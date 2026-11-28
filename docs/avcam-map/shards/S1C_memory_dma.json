@@ -2140,7 +2140,7 @@
         "page": "0xf8c59000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The Phase 0 reference is the word 0xf8c59ba2 at 0x638b1524, loaded by 'ldr r1,[pc,#0x3f0]' at 0x638b1130. 0x638b1130 lies in the data after the pop at 0x638b1120 that ends function 0x638b10a0 (size 152), not in executable code. The bytes a2 9b c5 f8 at 0x638b1524 are real code inside function 0x638b1240: 'ldr r3,[sp,#0x288]' (0x638b1524) followed by the first halfword of 'str.w r3,[r5,#0x78c]' (0x638b1526). Not established: what the data around 0x638b1124-0x638b1134 is; no use as an address was found.",
         "auto": {
           "domain": "1C"
         }
@@ -2149,7 +2149,7 @@
         "page": "0xf8c62000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The Phase 0 reference is the word 0xf8c620b0 at 0x6376cb68, loaded by 'ldr r0,[pc,#0x258]' at 0x6376c90c in function 0x6376c7e0 (size 316, ends 0x6376c91c); 0x6376c90c sits in a data block of repeating halfwords before 0x6376c91c, not in executable code. The bytes b0 20 c6 f8 at 0x6376cb68 straddle two instructions of function 0x6376cb1c: the tail of 'str.w r2,[r6,#0xb0]' (0x6376cb66) and the head of 'str.w r3,[r6,#0xb4]' (0x6376cb6a). Not established: what the data block at 0x6376c900-0x6376c91c is; no use as an address was found.",
         "auto": {
           "domain": "1C"
         }
@@ -2158,7 +2158,7 @@
         "page": "0xf8c66000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The Phase 0 reference is the word 0xf8c668bb at 0x6370c7cc, loaded by 'ldr r5,[pc,#0x200]' at 0x6370c5c8 in function 0x6370c2fa (size 1392). The bytes bb 68 c6 f8 at 0x6370c7cc are real code in that function: 'ldr r3,[r7,#8]' (0x6370c7cc) followed by the first halfword of 'str.w r8,[r6,#0xc]' (0x6370c7ce). The 'ldr' at 0x6370c5c8 is surrounded by data-like halfwords (0x6370c5b8-0x6370c5d6) in a linear decode. Not established: what the data near 0x6370c5c8 is; no use as an address was found.",
         "auto": {
           "domain": "1C"
         }
@@ -2167,7 +2167,7 @@
         "page": "0xf8c6f000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The Phase 0 reference is the word 0xf8c6f7fc, attributed to function 0x637536b0 (size 664, ends 0x63753948). It is loaded by 'ldr r7,[pc,#0xdc]' at 0x6375393c, which resolves to 0x63753a1c. 0x6375393c lies in a run of data-like halfwords (decoding as 'ldr rX,[pc,#k]', 'lsls r1,r7,#1' and 'adr', 0x63753900-0x63753946) just before the push.w at 0x63753948, not in executable code. The bytes fc f7 c6 f8 at 0x63753a1c are real code: the 4-byte instruction 'bl 0x6374fbac' in function 0x63753948 (size 2620). The same four bytes occur at only one other place in the image, 0x636e591c, where they are 'bl 0x636e1aac' in function 0x636e58d8. Not established: what the halfwords at 0x63753900-0x63753946 are; no use of the word as an address was found.",
         "auto": {
           "domain": "1C"
         }
@@ -2176,7 +2176,7 @@
         "page": "0xf8cd2000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The Phase 0 reference is in function 0x63850178 (size 3200, ends 0x63850df8) via 'ldr r5,[pc,#0x2e0]' at 0x63850d20, which loads the word 0xf8cd2000 at 0x63851004. 0x63850d20 lies in a data table of repeating 'ldr r5,[pc,#k]' / 'lsls r4,r7,#2' halfwords (0x63850d10-0x63850d4e); this table is inside the Phase 0 size range of function 0x63850178, ahead of the push.w at 0x63850df8. The bytes 00 20 cd f8 at 0x63851004 are real code: 'movs r0,#0' followed by the first halfword of 'str.w ip,[sp,#4]' (0x63851006). The same byte pattern also appears at 0x63ba4d4c and 0x63ba74c4, each 'movs r0,#0' followed by the head of a 'str.w' with sp base; at 0x635e3948 it straddles the tail of 'ldr.w r2,[ip]' (0x635e3946) and the head of 'str.w ip,[sp,#4]' (0x635e394a); 0x635cc546 is unaligned and was not decoded. Not established: what the table at 0x63850d10 is; no use as an address was found.",
         "auto": {
           "domain": "1C"
         }
