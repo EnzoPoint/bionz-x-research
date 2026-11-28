@@ -169,7 +169,7 @@
         "page": "0xf0136000",
         "literal_loads": 40,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The Phase 0 hits are 0xf013682b (function 0x636f4f4a, ldr at 0x636f4f78 reading pool word 0x636f532c) and 0xf0136833 (39 Phase 0 function records, e.g. ldr r0,[pc,#0x20] at 0x6363f7c4 reading 0x6363f7e8). Both ldr instructions are decode artifacts of literal-pool halfwords (each followed by movs r0,r0), and the words they read are plain code bytes: 0xf0136833 is the byte sequence 33 68 13 f0 01 0f = ldr r3,[r6] ; tst.w r3,#1 (at 0x6363f7e8 in the function at 0x6363f7dc; the following bne at 0x6363f7ee is consistent with a bit-0 flag test, purpose not established). Only the Phase 0 sites were checked, not every raw occurrence of such words in the image. Not established: any register at 0xf0136000.",
         "auto": {
           "domain": "1C"
         }
@@ -178,7 +178,7 @@
         "page": "0xf013d000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The only Phase 0 hit is 0xf013d104 (function 0x6370d810, ldr r5,[pc,#0x200] at 0x6370dae4 reading pool word 0x6370dce8). That ldr sits in a literal pool (preceded by data words, followed by movs r0,r0) and the word at 0x6370dce8 is the code bytes 04 d1 13 f0 = bne at 0x6370dce8 followed by the first half of the tst.w r3,#0x21 at 0x6370dcea (13f0 210f). Not established: any register at 0xf013d000.",
         "auto": {
           "domain": "1C"
         }
@@ -187,7 +187,7 @@
         "page": "0xf014d000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The only Phase 0 hit is 0xf014d13c (function 0x63b293be, ldr r7,[pc,#0x160] at 0x63b2952c reading pool word 0x63b29690). That ldr is a decode artifact of a literal-pool halfword (followed by movs r0,r0, amid pool data), and the word at 0x63b29690 is the code bytes 3c d1 14 f0 = bne ; first half of tst.w r4,#1 (14f0 010f follows). Not established: any register at 0xf014d000.",
         "auto": {
           "domain": "1C"
         }
@@ -196,7 +196,7 @@
         "page": "0xf015d000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The only Phase 0 hit is 0xf015d145 (function 0x639bdb24, ldr r3,[pc,#0x2d4] at 0x639bdd54 reading pool word 0x639be02c). That ldr is one of a run of pool halfwords at 0x639bdd48.. each followed by lsls r0,r3,#1, and the word at 0x639be02c is the code bytes 45 d1 15 f0 = bne ; first half of a 32-bit BL (15f0 9bfe). Not established: any register at 0xf015d000.",
         "auto": {
           "domain": "1C"
         }
@@ -205,7 +205,7 @@
         "page": "0xf016e000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The only Phase 0 hit is 0xf016e0a7 (function 0x639bd8a6, ldr r7,[pc,#0x258] at 0x639bd954 reading pool word 0x639bdbb0). That ldr is one of a run of pool halfwords at 0x639bd94c.. each followed by lsls r0,r3,#1, and the word at 0x639bdbb0 is the code bytes a7 e0 16 f0 = b ; first half of a 32-bit BL (16f0 d9f8). Not established: any register at 0xf016e000.",
         "auto": {
           "domain": "1C"
         }
