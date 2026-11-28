@@ -2050,7 +2050,7 @@
         "page": "0xf8c38000",
         "literal_loads": 2,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. Two Phase 0 literals are decode artifacts. (1) 0xf8c38008: the 'ldr r5,[pc,#0x2e0]' at 0x637f14a8 (enclosing function 0x637f13bc) is the literal-pool data word 0x00004db8 (bytes b8 4d 00 00), which the function's own 'ldr r3,[pc,#0xc4]' at 0x637f13e0 loads as a GOT-style offset; the decoded pool slot 0x637f178c holds 0xf8c38008 but is not a real load target. (2) 0xf8c3805e: the 'ldr r2,[pc,#0x240]' at 0x63a8d758 (function 0x63a8d6d8) is the pool word 0x00b14a90 (bytes 90 4a b1 00) loaded by the real 'ldr r3,[pc,#8]' at 0x63a8d74c and consumed by 'add r3,pc' at 0x63a8d750; the decoded slot 0x63a8d99c holds 0xf8c3805e. No instruction loads either value as an address. Not established: whether any real register page exists at 0xf8c38000 (the same words also occur in other pool-like places, e.g. 0x63b2e43c, 0x6374c910, 0x63764518, 0x639d3b6c, which were not examined).",
         "auto": {
           "domain": "1C"
         }
@@ -2059,7 +2059,7 @@
         "page": "0xf8c41000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. Phase 0 literal 0xf8c41090 is a decode artifact: the 'ldr r7,[pc,#0x360]' at 0x63771280 (function 0x637711b4) is the pool data word 0x00004fd8 (bytes d8 4f 00 00), which the real 'ldr r2,[pc,#0x10]' at 0x6377126e loads as a GOT-style offset for 'ldr r3,[r3,r2]' at 0x63771272. The decoded slot 0x637715e4 holds 0xf8c41090 but no instruction loads it as an address. Not established: whether a real register page exists at 0xf8c41000 (the same word also occurs at 0x6377165c and 0x637716d4, not examined).",
         "auto": {
           "domain": "1C"
         }
@@ -2068,7 +2068,7 @@
         "page": "0xf8c43000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. Phase 0 literal 0xf8c43b01 is a decode artifact and is also an odd, unaligned value (bit 0 set): the 'ldr r1,[pc,#0x3f0]' at 0x638dc988 (function 0x638dc944) is the pool data word 0x000049fc (bytes fc 49 00 00), which the real 'ldr r2,[pc,#0x3c]' at 0x638dc948 loads as a GOT-style offset. The decoded slot 0x638dcd7c holds 0xf8c43b01 but is not a load target. Not established: whether a real register page exists at 0xf8c43000 (the word 0xf8c43b01 occurs at 18 other file locations, e.g. 0x635fb476, 0x636a6884, which were not examined).",
         "auto": {
           "domain": "1C"
         }
@@ -2077,7 +2077,7 @@
         "page": "0xf8c44000",
         "literal_loads": 2,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. Both Phase 0 literals are decode artifacts and unaligned/odd values. (1) 0xf8c445a2: the 'ldr r1,[pc,#0x3f0]' at 0x638d2ac4 (enclosing function entered at 0x638d2a88, whose 'push {r4,lr}' is at 0x638d2a8e and which ends with 'pop {r4,pc}' at 0x638d2abe) is the pool data word 0x000049fc (bytes fc 49 00 00), which the real 'ldr r2,[pc,#0x38]' at 0x638d2a8a loads as a GOT-style offset for 'ldr r3,[r3,r2]' at 0x638d2a92; decoded slot 0x638d2eb8 holds 0xf8c445a2. (2) 0xf8c44809: the same pattern at 0x63bdc424 (function 0x63bdc3f2, whose real 'ldr r2,[pc,#0x20]' at 0x63bdc400 loads 0x49fc as a GOT-style offset); decoded slot 0x63bdc818 holds 0xf8c44809. No instruction loads either value as an address. Not established: whether a real register page exists at 0xf8c44000 (0xf8c44809 also occurs at 0x63bdc7ac, not examined).",
         "auto": {
           "domain": "1C"
         }
@@ -2086,7 +2086,7 @@
         "page": "0xf8c45000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. Phase 0 literal 0xf8c452fc is a decode artifact: the 'ldr r1,[pc,#0x3f0]' at 0x63be13b4 (function 0x63be1334, after its 'pop {r4,r5,r6,r7,pc}' at 0x63be13aa) is the pool data word 0x000049fc (bytes fc 49 00 00); decoded slot 0x63be17a8 holds 0xf8c452fc, which is not a load target. Not established: whether a real register page exists at 0xf8c45000.",
         "auto": {
           "domain": "1C"
         }
