@@ -232,7 +232,7 @@
         "page": "0xf019f000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. Phase 0 attributes literal 0xf019f581 to function 0x635fa988. The word at 0x635fa9f0 (bytes 81 f5 19 f0) straddles two BL instructions: the second half of the BL at 0x635fa9ee (to the stub log helper 0x63c154f4) and the first half of the BL at 0x635fa9f2 (to 0x63614980). The value is odd. The only decoded pc-relative load reaching it is ldr r0,[pc,#0x20] at 0x635fa9cc, which sits in the padding/data between the return at 0x635fa9ba and the next function at 0x635fa9d4. Not established: whether 0xf019f000 is accessed by any other code.",
         "auto": {
           "domain": "1C"
         }
