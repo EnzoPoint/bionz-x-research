@@ -412,7 +412,7 @@
         "page": "0xf8403000",
         "literal_loads": 5,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The Phase 0 value 0xf8403308 comes from 'ldr r0,[pc,#0x20]' decoded at 0x63bced04 (function 0x63bcec8c), 0x63bcfd24 (0x63bcfcac), 0x63bcffc8 (0x63bcff50), 0x63bd1220 (0x63bd1192) and 0x63bd19e4 (0x63bd1984). In 0x63bcec8c the real code ends with 'pop.w {r4,r5,r6,lr}' at 0x63bcecea and 'b.w 0x63ab27c4' at 0x63bcecee; the bytes from 0x63bcecf4 on are literal-pool data words, and the ldr at 0x63bced04 is a decode of one of them. The word it points at (0x63bced28) is the code bytes 08 33 40 f8 of 'adds r3,#8' / 'str r3,[r0],#4' (0x63bced28/0x63bced2a) inside the next function that starts at 0x63bced22 (push {r4,lr}); that is, 0xf8403308 is two Thumb instruction halfwords, not a register address. The other four sites show the same pattern (literal at 0x63bcfd48, 0x63bcffec, 0x63bd1244, 0x63bd1a08 all decode as 'adds r3,#8' followed by a 'str r3,[r0],#imm' halfword pair, preceded by data-word-like halfwords at the ldr site). Not established: whether any other literal of this page exists in the image (Phase 0 lists only the value 0xf8403308 for this page; no raw byte scan of the image for other 0xf8403xxx words was done).",
         "auto": {
           "domain": "1C"
         }
@@ -475,7 +475,7 @@
         "page": "0xf84cf000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The Phase 0 value 0xf84cf434 comes from 'ldr r7,[pc,#0x160]' decoded at 0x63b3044c (function 0x63b303b8), which sits among literal-pool data halfwords after 'pop {r4,r5,r6,pc}' at 0x63b3043e (0x63b30440..0x63b3044a decode as data, e.g. 'vhadd' junk). The referenced word at 0x63b305b0 is the bytes 34 f4 4c f8, i.e. the two halfwords of the real 'bl 0x6376464c' at 0x63b305b0 (preceded by 'ldrb r2,[r3,#5]' / 'ldr r3,[r3,#0x48]' at 0x63b305ac/0x63b305ae). So 0xf84cf434 is a BL encoding, not an address. Not established: any other use of the 0xf84cf000 range.",
         "auto": {
           "domain": "1C"
         }
@@ -664,7 +664,7 @@
         "page": "0xf8822000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The Phase 0 value 0xf8822300 comes from 'ldr r2,[pc,#0x2e0]' decoded at 0x63b80d6c (function 0x63b807a8), inside a run of data halfwords ('movs r0,r0' padding pairs at 0x63b80d6a/0x63b80d6e, i.e. a literal pool). The referenced word at 0x63b81050 is the bytes 00 23 82 f8: 'movs r3,#0' at 0x63b81050 followed by the first halfword of 'strb.w r3,[r2,#0x8d]' at 0x63b81052 (0x63b8104c is 'strb.w r3,[r2,#0x72]'). So 0xf8822300 is code bytes, not a register address. Not established: any other use of the 0xf8822000 range.",
         "auto": {
           "domain": "1C"
         }
@@ -1015,7 +1015,7 @@
         "page": "0xf8934000",
         "literal_loads": 3,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. Phase 0 sees three literal loads in this page: 0xf893447b by 'ldr r3,[pc,#0x188]' at 0x637a5fec (function 0x637a5f60; literal 0x637a6178) and by 'ldr r6,[pc,#0x2d8]' at 0x637bf0f8 (function 0x637becd4; literal 0x637bf3d4), and 0xf8934604 by 'ldr r2,[pc,#0x250]' at 0x63a89ba0 (function 0x63a89b10; literal 0x63a89df4). All three ldr sites are in runs of literal-pool data halfwords (e.g. 'lsls r4,r4,#2' / 'movs r0,r0' pairs at 0x637a5fea..0x637a5ff6 and 0x63a89b9e..0x63a89ba2). Each literal word is code bytes: 0x637a6178 and 0x637bf3d4 are 7b 44 93 f8 ('add r3,pc' followed by the first halfword of a 'ldrb.w' at 0x637a6178/0x637a617a and 0x637bf3d4/0x637bf3d6), and 0x63a89df4 is 04 46 93 f8 ('mov r4,r0' at 0x63a89df4 followed by 'ldrb.w r3,[r3,#0x2c]' at 0x63a89df6). So these are instruction bytes, not register addresses. Not established: any other use of the 0xf8934000 range (no raw byte scan of the image for other 0xf8934xxx words was done).",
         "auto": {
           "domain": "1C"
         }
@@ -1096,7 +1096,7 @@
         "page": "0xf8945000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The Phase 0 value 0xf894589c comes from 'ldr r4,[pc,#0x3f0]' decoded at 0x6393db64 (function 0x6393d4d0), immediately after the real function epilogue 'pop.w {r4,r5,r6,r7,r8,sb,sl,fp,pc}' at 0x6393db60, so it decodes literal-pool data. The referenced word at 0x6393df58 is the bytes 9c 58 94 f8: 'ldr r4,[r3,r2]' at 0x6393df58 followed by the first halfword of 'ldrb.w r0,[r4,#0x3c]' at 0x6393df5a (function entry 'push {r4,lr}' at 0x6393df56 preceded by 'add r3,pc' at 0x6393df54). So 0xf894589c is code bytes, not a register address. Not established: any other use of the 0xf8945000 range.",
         "auto": {
           "domain": "1C"
         }
