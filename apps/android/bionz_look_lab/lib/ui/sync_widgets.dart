@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
 import '../models/sync_models.dart';
+import 'camera_status.dart';
 import 'lab_icons.dart';
 import 'lab_widgets.dart';
 import 'motion.dart';
@@ -41,15 +42,12 @@ class SyncActivity extends StatelessWidget {
         text: l.syncFilesWaiting(s.queueLen),
       );
     } else if (connected) {
-      body = _Line(
-        dot: LabColors.live,
-        halo: true,
-        text: l.syncUpToDate,
-      );
+      body = _Line(dot: LabColors.live, halo: true, text: l.syncUpToDate);
     } else {
       body = _Line(
         dot: LabColors.warning,
         text: l.syncWaitingWifi(s.ssid),
+        leading: const CameraStatusDot(phase: CameraPhase.searching),
       );
     }
 
@@ -91,6 +89,7 @@ class _Line extends StatelessWidget {
     required this.text,
     this.halo = false,
     this.trailing,
+    this.leading,
   });
 
   final Color dot;
@@ -98,12 +97,15 @@ class _Line extends StatelessWidget {
   final bool halo;
   final Widget? trailing;
 
+  /// Replaces the plain dot (the searching pulse).
+  final Widget? leading;
+
   @override
   Widget build(BuildContext context) {
     return Row(
       children: [
         const SizedBox(width: 2),
-        StatusDot(color: dot, halo: halo),
+        leading ?? StatusDot(color: dot, halo: halo),
         const SizedBox(width: Space.xs + 2),
         Expanded(
           child: Text(

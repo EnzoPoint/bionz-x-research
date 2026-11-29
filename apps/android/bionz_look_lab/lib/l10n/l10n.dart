@@ -107,33 +107,20 @@ abstract final class LabFormat {
           .format(DateTime.fromMillisecondsSinceEpoch(ms));
 }
 
-/// The sync service's states, which it sends as English words. Unknown
-/// states are shown as they come.
+/// The sync service's states, which it sends as English words. Retry
+/// timings ("Waiting (10000 ms)") and any state the app does not know are
+/// shown as the friendly "Looking for your camera…", never as they come.
 extension NativeStates on AppLocalizations {
-  static final _waiting = RegExp(r'^Waiting \((\d+) ms\)$');
-
-  String connectionState(String raw) {
-    switch (raw) {
-      case 'Connected':
-        return stateConnected;
-      case 'Connecting':
-        return stateConnecting;
-      case 'Stopped':
-        return stateStopped;
-    }
-    final waiting = _waiting.firstMatch(raw);
-    if (waiting != null) {
-      return stateWaiting((int.parse(waiting.group(1)!) / 1000).ceil());
-    }
-    return raw;
-  }
+  String connectionState(String raw) => switch (raw) {
+    'Connected' => stateConnected,
+    'Connecting' => stateConnecting,
+    'Stopped' => stateStopped,
+    _ => stateWaiting,
+  };
 
   /// Start of the Home headline while the service looks for the camera.
-  String headlineLead(String raw) => switch (raw) {
-    'Connecting' => headConnectingLead,
-    _ when _waiting.hasMatch(raw) => headWaitingLead,
-    _ => '${connectionState(raw)} ',
-  };
+  String headlineLead(String raw) =>
+      raw == 'Connecting' ? headConnectingLead : headWaitingLead;
 
   String powerState(String raw) => switch (raw) {
     'ACTIVE' => powerActive,

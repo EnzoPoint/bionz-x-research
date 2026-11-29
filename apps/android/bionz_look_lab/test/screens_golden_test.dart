@@ -24,6 +24,7 @@ import 'package:bionz_look_lab/main.dart';
 import 'package:bionz_look_lab/models/look_models.dart';
 import 'package:bionz_look_lab/models/sync_models.dart';
 import 'package:bionz_look_lab/services/sync_bridge.dart';
+import 'package:bionz_look_lab/ui/camera_status.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -488,11 +489,38 @@ Future<void> _settleImages(WidgetTester tester) async {
   }
 }
 
+/// Sync is on but the camera is out of reach: the service reports a retry
+/// timing, which the screens must turn into words.
+class _SearchingBridge extends _SampleBridge {
+  @override
+  Future<SyncSnapshot> getSnapshot() async {
+    final s = await super.getSnapshot();
+    return SyncSnapshot(
+      serviceRunning: true,
+      connectionState: 'Waiting (10000 ms)',
+      ssid: s.ssid,
+      syncedCount: s.syncedCount,
+      lastError: 'connect timed out',
+      hookName: s.hookName,
+      recentFiles: s.recentFiles,
+      logs: s.logs,
+    );
+  }
+}
+
 Future<void> _pumpApp(
   WidgetTester tester,
   _Window w, {
   String language = 'en',
+  SyncBridge? bridge,
+  bool still = false,
 }) async {
+  // The searching dot breathes forever; capture it still.
+  if (still) {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+  }
   tester.view.physicalSize = w.size * w.dpr;
   tester.view.devicePixelRatio = w.dpr;
   tester.view.padding = FakeViewPadding(
@@ -506,7 +534,10 @@ Future<void> _pumpApp(
   addTearDown(tester.view.reset);
   // The language is pinned so goldens do not depend on the machine.
   await tester.pumpWidget(
-    BionzLookLabApp(bridge: _SampleBridge(), initialLanguage: language),
+    BionzLookLabApp(
+      bridge: bridge ?? _SampleBridge(),
+      initialLanguage: language,
+    ),
   );
   await tester.pumpAndSettle();
   await _settleImages(tester);
@@ -536,14 +567,29 @@ Future<void> _openEditor(WidgetTester tester) async {
   await _settleImages(tester);
 }
 
+Future<void> _openCamera(WidgetTester tester, String tooltip) async {
+  await tester.tap(find.byTooltip(tooltip));
+  await tester.pumpAndSettle();
+  await _settleImages(tester);
+}
+
+Future<void> _openTechnicalDetails(WidgetTester tester, String label) async {
+  await tester.ensureVisible(find.text(label));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(label));
+  await tester.pumpAndSettle();
+  await tester.drag(find.text(label), const Offset(0, -500));
+  await tester.pumpAndSettle();
+}
+
 typedef _Scene = Future<void> Function(WidgetTester tester);
 
 final _scenes = <String, _Scene>{
   'home': (t) async {},
-  'device': (t) async {
-    await t.tap(find.byTooltip('Sync Details & Logs'));
-    await t.pumpAndSettle();
-    await _settleImages(t);
+  'device': (t) => _openCamera(t, 'Sync Details & Logs'),
+  'device_details': (t) async {
+    await _openCamera(t, 'Sync Details & Logs');
+    await _openTechnicalDetails(t, 'Technical details');
   },
   'looks': (t) => _openTab(t, 'Looks'),
   'gallery': (t) => _openTab(t, 'Gallery'),
@@ -584,27 +630,66 @@ const _foldableScenes = {
   'editor',
 };
 
+/// French scenes: committed on the phone, every window in local preview.
+final _frScenes = <String, _Scene>{
+  'fr_home': (t) async {},
+  'fr_settings': (t) => _openTab(t, 'Réglages'),
+  'fr_editor_film': (t) async {
+    await _openEditor(t);
+    await t.tap(find.byTooltip('Pellicule'));
+    await t.pumpAndSettle();
+  },
+  'fr_device': (t) => _openCamera(t, 'Détails de la synchro'),
+  'fr_device_details': (t) async {
+    await _openCamera(t, 'Détails de la synchro');
+    await _openTechnicalDetails(t, 'Détails techniques');
+  },
+};
+
+/// The camera out of reach, in English and French.
+final _searchingScenes = <String, (String, _Scene)>{
+  'home_searching': ('en', (t) async {}),
+  'device_searching': ('en', (t) => _openCamera(t, 'Sync Details & Logs')),
+  'fr_home_searching': ('fr', (t) async {}),
+  'fr_device_searching': ('fr', (t) => _openCamera(t, 'Détails de la synchro')),
+};
+
 void main() {
   setUpAll(_loadFonts);
+  // "Last photo 2 min ago" whatever the day the goldens run.
+  setUpAll(
+    () =>
+        labClock = () =>
+            DateTime.fromMillisecondsSinceEpoch(_sampleNowMs + 2 * 60 * 1000),
+  );
 
-  // French: the screens with the most copy, on the phone.
-  testWidgets('phone fr_home', skip: _skip, (tester) async {
-    await _pumpApp(tester, _phone, language: 'fr');
-    await _expectScreen(_phone, 'fr_home');
-  });
-  testWidgets('phone fr_settings', skip: _skip, (tester) async {
-    await _pumpApp(tester, _phone, language: 'fr');
-    await tester.tap(find.byTooltip('Réglages'));
-    await tester.pumpAndSettle();
-    await _expectScreen(_phone, 'fr_settings');
-  });
-  testWidgets('phone fr_editor', skip: _skip, (tester) async {
-    await _pumpApp(tester, _phone, language: 'fr');
-    await _openEditor(tester);
-    await tester.tap(find.byTooltip('Pellicule'));
-    await tester.pumpAndSettle();
-    await _expectScreen(_phone, 'fr_editor_film');
-  });
+  final frWindows = _localPreview ? [_phone, _landscape] : [_phone];
+  for (final w in frWindows) {
+    for (final entry in _frScenes.entries) {
+      testWidgets('${w.name} ${entry.key}', skip: _skip, (tester) async {
+        await _pumpApp(tester, w, language: 'fr');
+        await entry.value(tester);
+        await _expectScreen(w, entry.key);
+      });
+    }
+  }
+
+  for (final w in [_phone, _landscape]) {
+    for (final entry in _searchingScenes.entries) {
+      final (language, scene) = entry.value;
+      testWidgets('${w.name} ${entry.key}', skip: _skip, (tester) async {
+        await _pumpApp(
+          tester,
+          w,
+          language: language,
+          bridge: _SearchingBridge(),
+          still: true,
+        );
+        await scene(tester);
+        await _expectScreen(w, entry.key);
+      });
+    }
+  }
 
   for (final w in [_phone, _landscape, _portrait]) {
     for (final entry in _scenes.entries) {

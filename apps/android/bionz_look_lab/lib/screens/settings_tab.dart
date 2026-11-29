@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../l10n/l10n.dart';
 import '../models/sync_models.dart';
 import '../services/sync_bridge.dart';
+import '../ui/camera_status.dart';
 import '../ui/lab_icons.dart';
 import '../ui/lab_widgets.dart';
 import '../ui/motion.dart';
@@ -327,13 +328,7 @@ class _SettingsTabState extends State<SettingsTab> {
   Widget _connection() {
     final l = context.l10n;
     final s = widget.snapshot;
-    final connected = s.connectionState == 'Connected';
-    final state = !s.serviceRunning
-        ? context.l10n.stateSyncOff
-        : l.connectionState(s.connectionState);
-    final dot = connected
-        ? LabColors.live
-        : (s.serviceRunning ? LabColors.warning : LabColors.tick);
+    final state = l.cameraState(s);
     final canSave = _dirty && !_saving;
 
     return Container(
@@ -366,7 +361,7 @@ class _SettingsTabState extends State<SettingsTab> {
                     const SizedBox(height: 3),
                     Row(
                       children: [
-                        StatusDot(color: dot, halo: connected),
+                        CameraStatusDot(phase: s.phase),
                         const SizedBox(width: 6),
                         Flexible(
                           child: Text(

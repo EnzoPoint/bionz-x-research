@@ -7,7 +7,15 @@ import 'package:bionz_look_lab/models/look_models.dart';
 import 'package:bionz_look_lab/models/sync_models.dart';
 import 'package:bionz_look_lab/services/sync_bridge.dart';
 import 'package:flutter/widgets.dart'
-    show EditableText, FadeTransition, Hero, Offset, SlideTransition, ValueKey;
+    show
+        Animation,
+        CustomPaint,
+        EditableText,
+        FadeTransition,
+        Hero,
+        Offset,
+        SlideTransition,
+        ValueKey;
 import 'package:flutter_test/flutter_test.dart';
 
 class _FakeSyncBridge implements SyncBridge {
@@ -250,6 +258,32 @@ class _TwoCameraBridge extends _FakeSyncBridge {
       );
 }
 
+/// Sync is on but the camera is not reached: the service reports a retry
+/// timing that must never be shown as such.
+class _SearchingBridge extends _FakeSyncBridge {
+  @override
+  Future<SyncSnapshot> getSnapshot() async => const SyncSnapshot(
+        serviceRunning: true,
+        connectionState: 'Waiting (10000 ms)',
+        lastError: 'connect timed out',
+      );
+}
+
+/// Progress (0 to 1) of the active ring drawn around a tab icon.
+double _ringProgress(WidgetTester tester, String tab) {
+  final paint = tester.widget<CustomPaint>(
+    find
+        .descendant(
+          of: find.byTooltip(tab),
+          matching: find.byWidgetPredicate(
+            (w) => w is CustomPaint && w.painter != null,
+          ),
+        )
+        .first,
+  );
+  return ((paint.painter as dynamic).progress as Animation<double>).value;
+}
+
 void main() {
   test('SyncSnapshot parses camera status and files safely', () {
     final snap = SyncSnapshot.fromMap({
@@ -363,8 +397,18 @@ void main() {
 
     await tester.tap(find.byTooltip('Sync Details & Logs'));
     await tester.pumpAndSettle();
-    expect(find.text('Live Sync Details & Logs'), findsOneWidget);
-    expect(find.text('Start Background Sync'), findsOneWidget);
+    // The camera page: plain state and one action; the technical side is
+    // folded away until asked for.
+    expect(find.text('a6400'), findsOneWidget);
+    expect(find.text('Not connected · sync is off'), findsOneWidget);
+    expect(find.text('Start syncing'), findsOneWidget);
+    expect(find.text('TRANSFER LOGS'), findsNothing);
+    await tester.ensureVisible(find.text('Technical details'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Technical details'));
+    await tester.pumpAndSettle();
+    expect(find.text('TRANSFER LOGS'), findsOneWidget);
+    expect(find.text('Ch 36 (80 MHz)'), findsOneWidget);
     await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
 
@@ -603,5 +647,71 @@ void main() {
     await tester.pumpAndSettle();
     expect(await store.load(), isNull);
     expect(find.byTooltip('Home'), findsOneWidget);
+  });
+
+  testWidgets('Looking for the camera reads as words, never as retry timings',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(BionzLookLabApp(bridge: _SearchingBridge()));
+    // The status dot breathes while searching, so settle frame by frame.
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(find.text('Looking for your a6400'), findsOneWidget);
+    expect(find.text('Looking for your camera…'), findsOneWidget);
+    expect(find.textContaining(' ms'), findsNothing);
+    expect(find.textContaining('Waiting ('), findsNothing);
+
+    await tester.tap(find.text('ILCE-6400'));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(find.text('Looking for your camera…'), findsOneWidget);
+    expect(find.text('Sync now'), findsOneWidget);
+    expect(find.text('Stop syncing'), findsOneWidget);
+    expect(find.textContaining('connect timed out'), findsNothing);
+    expect(find.textContaining(' ms'), findsNothing);
+  });
+
+  testWidgets('With animations off the searching dot stays still',
+      (WidgetTester tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pumpWidget(BionzLookLabApp(bridge: _SearchingBridge()));
+    // Settles: nothing repeats.
+    await tester.pumpAndSettle();
+    expect(find.text('Looking for your camera…'), findsOneWidget);
+  });
+
+  testWidgets('The active ring spins into place around the new tab',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(BionzLookLabApp(bridge: _FakeSyncBridge()));
+    await tester.pumpAndSettle();
+    expect(_ringProgress(tester, 'Home'), 1);
+    expect(_ringProgress(tester, 'Gallery'), 0);
+
+    await tester.tap(find.byTooltip('Gallery'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    final mid = _ringProgress(tester, 'Gallery');
+    expect(mid, greaterThan(0));
+    expect(mid, lessThan(1));
+
+    await tester.pumpAndSettle();
+    expect(_ringProgress(tester, 'Gallery'), 1);
+    expect(_ringProgress(tester, 'Home'), 0);
+  });
+
+  testWidgets('With animations off the ring moves at once',
+      (WidgetTester tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pumpWidget(BionzLookLabApp(bridge: _FakeSyncBridge()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Gallery'));
+    await tester.pump();
+    expect(_ringProgress(tester, 'Gallery'), 1);
+    expect(_ringProgress(tester, 'Home'), 0);
   });
 }

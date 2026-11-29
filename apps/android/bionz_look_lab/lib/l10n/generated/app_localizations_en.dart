@@ -148,7 +148,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String syncWaitingWifi(String ssid) {
-    return 'Waiting for the camera Wi-Fi ($ssid)';
+    return 'Looking for $ssid. Check that the camera is on and WiFiSync is running.';
   }
 
   @override
@@ -314,6 +314,85 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pendingLabel => 'pending';
 
   @override
+  String get cameraBrand => 'Sony';
+
+  @override
+  String get cameraModel => 'a6400';
+
+  @override
+  String get cameraSpecLine => 'ILCE-6400 · APS-C 24 MP · Wi-Fi 5 GHz';
+
+  @override
+  String get cameraStateOff => 'Not connected · sync is off';
+
+  @override
+  String cameraStateReceiving(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Connected · receiving $count photos',
+      one: 'Connected · receiving $count photo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get searchingHint =>
+      'Check that the camera is on and WiFiSync is running.';
+
+  @override
+  String get factWaiting => 'Waiting on the camera';
+
+  @override
+  String get factLastPhoto => 'Last photo';
+
+  @override
+  String get factSpeed => 'Transfer speed';
+
+  @override
+  String get factNone => 'None yet';
+
+  @override
+  String get sinceJustNow => 'just now';
+
+  @override
+  String sinceMinutes(int minutes) {
+    return '$minutes min ago';
+  }
+
+  @override
+  String sinceHours(int hours) {
+    return '$hours h ago';
+  }
+
+  @override
+  String get startSyncing => 'Start syncing';
+
+  @override
+  String get syncNowButton => 'Sync now';
+
+  @override
+  String get stopSyncing => 'Stop syncing';
+
+  @override
+  String get techDetails => 'Technical details';
+
+  @override
+  String get kvNetwork => 'Wi-Fi network';
+
+  @override
+  String get kvChannel => 'Channel';
+
+  @override
+  String get kvAddress => 'Address';
+
+  @override
+  String get kvCameraId => 'Camera id';
+
+  @override
+  String get kvPower => 'Power';
+
+  @override
   String get settingsTitle => 'Settings';
 
   @override
@@ -350,9 +429,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get stateStopped => 'Stopped';
 
   @override
-  String stateWaiting(int seconds) {
-    return 'Waiting ($seconds s)';
-  }
+  String get stateWaiting => 'Looking for your camera…';
 
   @override
   String get powerActive => 'active';
@@ -367,7 +444,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get headConnectingLead => 'Connecting to ';
 
   @override
-  String get headWaitingLead => 'Waiting for ';
+  String get headWaitingLead => 'Looking for your ';
 
   @override
   String get connectionHelp =>
