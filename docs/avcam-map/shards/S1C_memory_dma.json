@@ -376,7 +376,7 @@
         "page": "0xf8330000",
         "literal_loads": 2,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. Phase 0 derives this page from word 0xf83302ff (Phase 0 functions 0x63a6b098 and 0x63a6b18c). At 0x63a6b2c4 the bytes ff 02 33 f8 are the second halfword 0x02ff of and r2,r2,#0xff at 0x63a6b2c2 plus the first halfword 0xf833 of the next 32-bit instruction at 0x63a6b2c6. The identical byte sequence occurs 11 times, all 4-byte aligned, by raw 4-byte scan of the image: 0x63a6b2c4, 0x63a6b2f0, 0x63a6b31c, 0x63a6b348, 0x63a6b374, 0x63a6b3c0, 0x63a6b3ec, 0x63a6b418, 0x63a6b444, 0x63a6b470, 0x63a6b49c (spacing 0x2c except 0x4c between 0x63a6b374 and 0x63a6b3c0), consistent with a repeated instruction pattern, not an address. Not established: any real MMIO access to this page; other ways the page could be reached (computed addresses, MOVW/MOVT pairs) and every other Phase 0 or raw-scan occurrence of these words were not examined individually.",
         "auto": {
           "domain": "1C"
         }
@@ -421,7 +421,7 @@
         "page": "0xf8404000",
         "literal_loads": 2,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. Phase 0 derives this page from word 0xf8404b01 (Phase 0 functions 0x636387c2 and 0x6383b820). At 0x635dc764 the bytes 01 4b 40 f8 are the halfword 0x4b01 (ldr r3,[pc,#4]) plus the first halfword 0xf840 of a 32-bit instruction at 0x635dc766. At 0x63638868 and 0x6383bae8 the bytes are 01 4b 40 f8 04 3c 70 47 (halfwords 0x4b01, 0xf840, 0x3c04, 0x4770), preceded by data word 0xfffffc00, i.e. a short instruction sequence, not an address. Not established: any real MMIO access to this page; other ways the page could be reached (computed addresses, MOVW/MOVT pairs) and every other Phase 0 or raw-scan occurrence of these words were not examined individually.",
         "auto": {
           "domain": "1C"
         }
@@ -502,7 +502,7 @@
         "page": "0xf8524000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. Phase 0 derives this page from word 0xf852447a (Phase 0 function 0x63a73014). At 0x635de266/0x635de268 capstone shows ldr r2,[pc,#0x64] then add r2,pc; the halfword 0x447a at 0x635de268 is that add r2,pc and 0xf852 at 0x635de26a begins the next 32-bit instruction. At 0x63a73308 the bytes are 7a 44 52 f8 20 00 (add r2,pc then a 32-bit instruction with prefix 0xf852). The word is a PIC ldr+add pair's add halfword plus an instruction prefix, so it is plain code bytes, not an address. Not established: any real MMIO access to this page; other ways the page could be reached (computed addresses, MOVW/MOVT pairs) and every other Phase 0 or raw-scan occurrence of these words were not examined individually.",
         "auto": {
           "domain": "1C"
         }
@@ -538,7 +538,7 @@
         "page": "0xf855f000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. Phase 0 derives this page from word 0xf855fea1 (Phase 0 function 0x63663e80). At 0x63664024 the bytes a1 fe 55 f8 are the second halfword 0xfea1 of the bl at 0x63664022 (capstone target 0x639d3d68) plus the first halfword 0xf855 of the next 32-bit instruction at 0x63664026. A raw 4-byte scan of the image also finds 0xf855f000 itself once, unaligned, at 0x63bee7a2, where bytes 00 f0 55 f8 are the bl at 0x63bee7a2 (capstone target 0x63bee850), i.e. a branch encoding. Not established: any real MMIO access to this page; other ways the page could be reached (computed addresses, MOVW/MOVT pairs) and every other Phase 0 or raw-scan occurrence of these words were not examined individually.",
         "auto": {
           "domain": "1C"
         }
@@ -2536,7 +2536,7 @@
         "page": "0xf8dd2000",
         "literal_loads": 2,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. Phase 0 derives this page from words 0xf8dd29ec (Phase 0 function 0x638227e4) and 0xf8dd2201 (Phase 0 function 0x63bf32fe). 0xf8dd29ec at 0x638233f4 is the second halfword 0x29ec of ldr.w r2,[pc,#0x9ec] at 0x638233f2 plus the first halfword 0xf8dd of the next 32-bit instruction at 0x638233f6. 0xf8dd2201 at 0x63bf3acc is movs r2,#1 (0x2201) followed by the first halfword 0xf8dd of a 32-bit instruction; the same byte pair also occurs at 0x638bde28 (movs r2,#1, then 0xf8dd at 0x638bde2a). 0xf8dd is a Thumb-2 instruction prefix, so these are plain code bytes, not addresses. Not established: any real MMIO access to this page; other ways the page could be reached (computed addresses, MOVW/MOVT pairs) and every other Phase 0 or raw-scan occurrence of these words were not examined individually.",
         "auto": {
           "domain": "1C"
         }
