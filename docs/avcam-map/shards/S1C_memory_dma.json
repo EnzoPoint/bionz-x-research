@@ -2185,7 +2185,7 @@
         "page": "0xf8cd3000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The Phase 0 reference is value 0xf8cd34a8 attributed to function 0x639d3e04. The word at 0x639d4e34 (bytes a8 34 cd f8) is the tail of ldr.w r3,[sp,#0x4a8] (0x639d4e32) plus the head of str.w r3,[sp,#0x748] (0x639d4e36) in a live instruction stream (b at 0x639d4e3a to 0x639d4e58). The only PC-relative LDR that resolves to that word in a linear sweep is the decoded halfword at 0x639d4b88 (ldr r0,[pc,#0x2a8]); it is the low half of the data word 0x005748aa in a run of words 0x005748a1, 0x005748a0, 0x005748a5, 0x005748a8, 0x005748aa at 0x639d4b78..0x639d4b88 that follows bx lr at 0x639d4b76, so it is a decoded literal-pool word. The 0xf8cd halfword is the first halfword of a Thumb-2 STR.W Rt,[sp,#imm] encoding, so the value is plain code bytes read across an instruction boundary, not a peripheral address. Not established: any register in this page; any use of the value as an address.",
         "auto": {
           "domain": "1C"
         }
@@ -2194,7 +2194,7 @@
         "page": "0xf8cd4000",
         "literal_loads": 2,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. Two Phase 0 references. (a) value 0xf8cd46ce in function 0x638d4de0: the word at 0x638d5418 (bytes ce 46 cd f8) is the tail of add.w r6,r4,#0x6700 (0x638d5416) plus the head of str.w sl,[sp,#8] (0x638d541a) in a live instruction stream; the apparent loader at 0x638d5024 (ldr r1,[pc,#0x3f0], halfword 0x49fc) lies in a run of data-like words at 0x638d501c..0x638d502c (0x00ccd3f0, 0x0063847d, 0x000049fc, 0x00638220, 0x00646de4) after the call at 0x638d5018, not in a valid instruction stream. (b) value 0xf8cd4649 in function 0x63a17918: the word at 0x63a17cb0 (bytes 49 46 cd f8) is mov r1,sb (0x63a17cb0) plus the head of str.w ip,[sp,#0x18] (0x63a17cb2); the apparent loader at 0x63a179ac (ldr r4,[pc,#0x300], halfword 0x4cc0 of word 0x00544cc0) sits among data words 0x00544b0c, 0x00545fb6, 0x005454d4 at 0x63a179a0..0x63a179ac. The 0xf8cd halfword is the first halfword of a Thumb-2 STR.W Rt,[sp,#imm] encoding, so the value is plain code bytes read across an instruction boundary, not a peripheral address. Not established: any register in this page; any use of the value as an address.",
         "auto": {
           "domain": "1C"
         }
@@ -2203,7 +2203,7 @@
         "page": "0xf8cd6000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The Phase 0 reference is value 0xf8cd618b in function 0x63acd95e. The word at 0x63acdc60 (bytes 8b 61 cd f8) is the tail of add.w r1,sp,#0x458 (0x63acdc5e) plus the head of str.w r3,[sp,#0x458] (0x63acdc62) in a live instruction stream. The apparent loader at 0x63acda4c (ldr r0,[pc,#0x210], halfword 0x4884 of word 0x00ad4884) directly follows pop {r4-r7,pc} at 0x63acda4a and is a decoded literal-pool word. The 0xf8cd halfword is the first halfword of a Thumb-2 STR.W Rt,[sp,#imm] encoding, so the value is plain code bytes read across an instruction boundary, not a peripheral address. Not established: any register in this page; any use of the value as an address.",
         "auto": {
           "domain": "1C"
         }
@@ -2212,7 +2212,7 @@
         "page": "0xf8cd9000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The Phase 0 reference is value 0xf8cd9400 in function 0x6363d22c. The word at 0x6363d900 (bytes 00 94 cd f8) is str r4,[sp] (0x6363d900) plus the head of str.w r8,[sp,#8] (0x6363d902). The apparent loader at 0x6363d66c (ldr r7,[pc,#0x290], halfword 0x4fa4 of word 0x00f64fa4) directly follows pop.w {r4-r8,sb,sl,pc} at 0x6363d668 and is a decoded literal-pool word. The 0xf8cd halfword is the first halfword of a Thumb-2 STR.W Rt,[sp,#imm] encoding, so the value is plain code bytes read across an instruction boundary, not a peripheral address. Not established: any register in this page; any use of the value as an address.",
         "auto": {
           "domain": "1C"
         }
@@ -2221,7 +2221,7 @@
         "page": "0xf8cda000",
         "literal_loads": 2,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. Two Phase 0 references. (a) value 0xf8cda803 in function 0x639d3e04: the word at 0x639d4e64 (bytes 03 a8 cd f8) is add r0,sp,#0xc (0x639d4e64) plus the head of str.w r3,[sp,#0x7fc] (0x639d4e66); the apparent loader at 0x639d4aa0 (ldr r4,[pc,#0x3c0], halfword 0x4cf0 of word 0x004d4cf0) sits among data words 0x004e24dc, 0x004d4cf0, 0x004e24c3 at 0x639d4a9c..0x639d4aa4. (b) value 0xf8cda91c in function 0x637ee30c: the word at 0x637eeb44 (bytes 1c a9 cd f8) is add r1,sp,#0x70 (0x637eeb44) plus the head of str.w fp,[sp,#0x70] (0x637eeb46) in a live instruction stream; the apparent loader at 0x637ee860 (ldr r5,[pc,#0x2e0], word 0x00004db8) sits among data words 0x00000c20 (0x637ee85c) and 0x00c99036 (0x637ee864). The 0xf8cd halfword is the first halfword of a Thumb-2 STR.W Rt,[sp,#imm] encoding, so the value is plain code bytes read across an instruction boundary, not a peripheral address. Not established: any register in this page; any use of the value as an address.",
         "auto": {
           "domain": "1C"
         }
