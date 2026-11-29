@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
 import '../models/sync_models.dart';
 import 'lab_icons.dart';
 import 'lab_widgets.dart';
@@ -22,34 +23,33 @@ class SyncActivity extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = snapshot;
+    final l = context.l10n;
     final connected = s.connectionState == 'Connected';
     final receiving = s.activeFile.isNotEmpty;
     final Widget body;
     if (!s.serviceRunning) {
       body = _Line(
         dot: LabColors.tick,
-        text: 'Background sync is off.',
-        trailing: TextLink('Start', onTap: onStartService),
+        text: l.syncOff,
+        trailing: TextLink(l.start, onTap: onStartService),
       );
     } else if (receiving) {
       body = _Receiving(snapshot: s);
     } else if (s.queueLen > 0) {
       body = _Line(
         dot: LabColors.warning,
-        text: s.queueLen == 1
-            ? '1 file waiting on the camera'
-            : '${s.queueLen} files waiting on the camera',
+        text: l.syncFilesWaiting(s.queueLen),
       );
     } else if (connected) {
-      body = const _Line(
+      body = _Line(
         dot: LabColors.live,
         halo: true,
-        text: 'Up to date. New shots appear here within seconds.',
+        text: l.syncUpToDate,
       );
     } else {
       body = _Line(
         dot: LabColors.warning,
-        text: 'Waiting for the camera Wi-Fi (${s.ssid})',
+        text: l.syncWaitingWifi(s.ssid),
       );
     }
 
@@ -76,10 +76,7 @@ class SyncActivity extends StatelessWidget {
             ),
             if (s.serviceRunning && s.queueLen > 0) ...[
               const SizedBox(height: Space.xs),
-              const Text(
-                'A RAW+JPEG shot is two files on the card. The camera sends the best one, the RAW.',
-                style: LabType.caption,
-              ),
+              Text(l.syncRawJpegNote, style: LabType.caption),
             ],
           ],
         ),
@@ -151,7 +148,7 @@ class _Receiving extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      'Receiving ${s.activeFile}',
+                      context.l10n.syncReceiving(s.activeFile),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: LabType.label.copyWith(fontSize: 13),
@@ -172,8 +169,11 @@ class _Receiving extends StatelessWidget {
               const SizedBox(height: 5),
               Text(
                 s.queueLen > 0
-                    ? '${s.speedMbps.toStringAsFixed(1)} MB/s · ${s.queueLen} more waiting on the camera'
-                    : '${s.speedMbps.toStringAsFixed(1)} MB/s',
+                    ? context.l10n.syncMoreWaiting(
+                        LabFormat.speed(context, s.speedMbps),
+                        s.queueLen,
+                      )
+                    : LabFormat.speed(context, s.speedMbps),
                 style: LabType.code.copyWith(
                   fontSize: 11,
                   color: LabColors.muted,

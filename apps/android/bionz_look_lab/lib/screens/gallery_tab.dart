@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
 import '../models/sync_models.dart';
 import '../ui/lab_widgets.dart';
 import '../ui/photo_widgets.dart';
@@ -45,6 +46,7 @@ class GalleryTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final shownId = cameraFilter == '*'
         ? null
         : (cameraFilter ?? currentCameraId);
@@ -61,7 +63,7 @@ class GalleryTab extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Gallery', style: LabType.headline),
+                    Text(l.galleryTitle, style: LabType.headline),
                     const SizedBox(height: Space.xxs),
                     Text(
                       '$totalCount synced · DCIM/BionzLookLab · long press a frame for actions',
@@ -80,8 +82,8 @@ class GalleryTab extends StatelessWidget {
                             for (final h in history) ...[
                               LabChip(
                                 label: h.cameraId == currentCameraId
-                                    ? 'This camera (${h.count})'
-                                    : 'Camera ${h.cameraId} (${h.count})',
+                                    ? l.chipThisCamera(h.count)
+                                    : l.chipCamera(h.cameraId, h.count),
                                 selected:
                                     cameraFilter != '*' &&
                                     shownId == h.cameraId,
@@ -95,7 +97,9 @@ class GalleryTab extends StatelessWidget {
                             ],
                             LabChip(
                               label:
-                                  'All cameras (${history.fold<int>(0, (n, h) => n + h.count)})',
+                                  l.chipAllCameras(
+                                    history.fold<int>(0, (n, h) => n + h.count),
+                                  ),
                               selected: cameraFilter == '*',
                               onTap: () => onSelectCamera('*'),
                             ),
@@ -118,7 +122,7 @@ class GalleryTab extends StatelessWidget {
                 sliver: SliverToBoxAdapter(
                   child: MaxWidth(
                     child: EmptyPhotosState(
-                      hint: 'Photos appear here as soon as they arrive from the camera.',
+                      hint: l.emptyHintGallery,
                       serviceRunning: snapshot.serviceRunning,
                       onStartService: onStartService,
                       onSyncNow: onSyncNow,

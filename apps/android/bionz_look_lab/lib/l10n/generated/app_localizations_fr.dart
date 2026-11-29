@@ -1,0 +1,687 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for French (`fr`).
+class AppLocalizationsFr extends AppLocalizations {
+  AppLocalizationsFr([String locale = 'fr']) : super(locale);
+
+  @override
+  String get languageName => 'Français';
+
+  @override
+  String get languageSystem => 'Système';
+
+  @override
+  String get navHome => 'Accueil';
+
+  @override
+  String get navLooks => 'Pellicules';
+
+  @override
+  String get navGallery => 'Galerie';
+
+  @override
+  String get navSettings => 'Réglages';
+
+  @override
+  String get close => 'Fermer';
+
+  @override
+  String get cancel => 'Annuler';
+
+  @override
+  String get save => 'Enregistrer';
+
+  @override
+  String get saving => 'Enregistrement…';
+
+  @override
+  String get clear => 'Effacer';
+
+  @override
+  String get allow => 'Autoriser';
+
+  @override
+  String get configure => 'Régler';
+
+  @override
+  String get start => 'Démarrer';
+
+  @override
+  String get seeAll => 'Tout voir';
+
+  @override
+  String get syncNow => 'Synchroniser';
+
+  @override
+  String get startBackgroundSync => 'Lancer la synchro';
+
+  @override
+  String get stopBackgroundSync => 'Arrêter la synchro';
+
+  @override
+  String get unitMbps => 'Mo/s';
+
+  @override
+  String speed(String value) {
+    return '$value Mo/s';
+  }
+
+  @override
+  String get headConnectedLead => 'Connecté à ';
+
+  @override
+  String get headStoppedLead => 'Synchro ';
+
+  @override
+  String get headStoppedStrong => 'arrêtée';
+
+  @override
+  String get autoApplyTitle => 'Pellicule appliquée à l\'arrivée';
+
+  @override
+  String get autoApplyOff => 'Aucune (RAW seul)';
+
+  @override
+  String syncedPhotos(int count) {
+    return 'Photos synchronisées ($count)';
+  }
+
+  @override
+  String thisCameraOnly(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'Uniquement cet appareil. Les photos de $count autres appareils sont dans la Galerie.',
+      one: 'Uniquement cet appareil. Les photos d\'un autre appareil sont dans la Galerie.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get emptyTitle => 'Aucune photo pour l\'instant';
+
+  @override
+  String get emptyHintHome =>
+      'Touchez la carte de l\'appareil pour vous connecter au Wi-Fi 5 GHz de l\'a6400.';
+
+  @override
+  String get emptyHintGallery =>
+      'Vos photos arrivent ici dès que l\'appareil les envoie.';
+
+  @override
+  String get cardTapToStart => 'Touchez pour lancer la synchro';
+
+  @override
+  String cardNetwork(String chanspec) {
+    return '5 GHz · $chanspec';
+  }
+
+  @override
+  String get syncedLabel => 'synchronisées';
+
+  @override
+  String get tooltipSyncDetails => 'Détails de la synchro';
+
+  @override
+  String get syncOff => 'La synchro en arrière-plan est arrêtée.';
+
+  @override
+  String syncFilesWaiting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count fichiers en attente sur l\'appareil',
+      one: '$count fichier en attente sur l\'appareil',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get syncUpToDate =>
+      'Tout est à jour. Vos nouvelles photos arrivent ici en quelques secondes.';
+
+  @override
+  String syncWaitingWifi(String ssid) {
+    return 'En attente du Wi-Fi de l\'appareil ($ssid)';
+  }
+
+  @override
+  String get syncRawJpegNote =>
+      'En RAW+JPEG, une photo fait deux fichiers sur la carte. L\'appareil envoie le meilleur des deux : le RAW.';
+
+  @override
+  String syncReceiving(String file) {
+    return 'Réception de $file';
+  }
+
+  @override
+  String syncMoreWaiting(String speed, int count) {
+    return '$speed · encore $count en attente sur l\'appareil';
+  }
+
+  @override
+  String get galleryTitle => 'Galerie';
+
+  @override
+  String gallerySubtitle(int count) {
+    return '$count synchronisées · DCIM/BionzLookLab · appui long sur une photo pour plus d\'actions';
+  }
+
+  @override
+  String chipThisCamera(int count) {
+    return 'Cet appareil ($count)';
+  }
+
+  @override
+  String chipCamera(String id, int count) {
+    return 'Appareil $id ($count)';
+  }
+
+  @override
+  String chipAllCameras(int count) {
+    return 'Tous les appareils ($count)';
+  }
+
+  @override
+  String get looksTitle => 'Pellicules';
+
+  @override
+  String looksSubtitle(int stocks, int papers) {
+    return '$stocks pellicules · $papers papiers de tirage · touchez une carte pour l\'appliquer à l\'arrivée';
+  }
+
+  @override
+  String get tagCustom => 'PERSO';
+
+  @override
+  String get tagAutoApply => 'À L\'ARRIVÉE';
+
+  @override
+  String get tagAuto => 'AUTO';
+
+  @override
+  String get autoApplyOffCaption =>
+      'Aucune pellicule à l\'arrivée : les photos restent telles que l\'appareil les a prises.';
+
+  @override
+  String autoApplyCaption(
+    String stock,
+    String paper,
+    int dir,
+    int halation,
+    int grain,
+  ) {
+    return 'À l\'arrivée : $stock sur $paper · DIR $dir · Halo $halation · Grain $grain';
+  }
+
+  @override
+  String get recentEdits => 'Retouches récentes';
+
+  @override
+  String get recentEditsSubtitle =>
+      'Les photos que vous avez exportées avec une pellicule';
+
+  @override
+  String get recentEditsEmpty =>
+      'Rien d\'exporté pour l\'instant. Ouvrez une photo, choisissez une pellicule, puis Exporter.';
+
+  @override
+  String get actionsLabel => 'Actions';
+
+  @override
+  String photoInfo(String size, String kind) {
+    return '$size Mo · $kind';
+  }
+
+  @override
+  String get kindRaw => 'RAW 14 bits';
+
+  @override
+  String get kindJpeg => 'JPEG';
+
+  @override
+  String get editInLookLab => 'Retoucher dans Look Lab';
+
+  @override
+  String exportWith(String name) {
+    return 'Exporter avec $name';
+  }
+
+  @override
+  String get exportWithDetail =>
+      'Enregistre un JPEG retouché à côté de l\'original';
+
+  @override
+  String exportedTo(String path, int ms) {
+    return 'Exporté : $path ($ms ms)';
+  }
+
+  @override
+  String get exportComplete => 'Export terminé.';
+
+  @override
+  String get deviceTitle => 'Synchro en direct et journal';
+
+  @override
+  String get wifiSettings => 'Réglages Wi-Fi';
+
+  @override
+  String get tileBand => 'bande 5 GHz';
+
+  @override
+  String get tilePending => 'en attente sur\nl\'appareil';
+
+  @override
+  String get kvCamera => 'Appareil';
+
+  @override
+  String get kvPipeline => 'Traitement';
+
+  @override
+  String get cameraWaiting => 'En attente de l\'appareil…';
+
+  @override
+  String lastError(String error) {
+    return 'Dernière erreur : $error';
+  }
+
+  @override
+  String get batteryNotice =>
+      'Autorisez l\'usage illimité de la batterie pour continuer écran verrouillé.';
+
+  @override
+  String get transferLogs => 'Journal des transferts';
+
+  @override
+  String get noLogs => 'Aucun transfert pour l\'instant.';
+
+  @override
+  String photoCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count photos',
+      one: '$count photo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get pendingLabel => 'en attente';
+
+  @override
+  String get settingsTitle => 'Réglages';
+
+  @override
+  String get settingsSubtitle => 'Appareil et Look Lab';
+
+  @override
+  String get groupConnection => 'Connexion à l\'appareil';
+
+  @override
+  String get groupTransfer => 'Transfert';
+
+  @override
+  String get groupHistory => 'Historique des photos';
+
+  @override
+  String get groupBackground => 'Arrière-plan';
+
+  @override
+  String get groupStorage => 'Où sont enregistrées vos photos';
+
+  @override
+  String get groupLanguage => 'Langue';
+
+  @override
+  String get stateSyncOff => 'Synchro arrêtée';
+
+  @override
+  String get stateConnected => 'Connecté';
+
+  @override
+  String get stateConnecting => 'Connexion';
+
+  @override
+  String get stateStopped => 'Arrêtée';
+
+  @override
+  String stateWaiting(int seconds) {
+    return 'En attente ($seconds s)';
+  }
+
+  @override
+  String get powerActive => 'allumé';
+
+  @override
+  String get powerStandby => 'en veille';
+
+  @override
+  String get powerOff => 'éteint';
+
+  @override
+  String get headConnectingLead => 'Connexion à ';
+
+  @override
+  String get headWaitingLead => 'En attente de l\'';
+
+  @override
+  String get connectionHelp =>
+      'L\'appareil crée son propre réseau Wi-Fi. Saisissez le nom et le mot de passe qu\'il affiche.';
+
+  @override
+  String get fieldWifiName => 'Nom du Wi-Fi de l\'appareil';
+
+  @override
+  String get fieldWifiPassword => 'Mot de passe Wi-Fi';
+
+  @override
+  String get showPassword => 'Afficher le mot de passe';
+
+  @override
+  String get hidePassword => 'Masquer le mot de passe';
+
+  @override
+  String get suggestNetwork => 'Proposer ce réseau à Android';
+
+  @override
+  String get suggestNetworkDetail =>
+      'Votre téléphone rejoint tout seul le Wi-Fi de l\'appareil quand il est à portée.';
+
+  @override
+  String get advanced => 'Avancé';
+
+  @override
+  String get advancedHelp =>
+      'À modifier seulement si votre appareil utilise une autre adresse. Par défaut : 192.168.122.1, port 8765.';
+
+  @override
+  String get fieldCameraAddress => 'Adresse de l\'appareil';
+
+  @override
+  String get fieldPort => 'Port';
+
+  @override
+  String get undoChanges => 'Annuler les modifications';
+
+  @override
+  String get connectionSaved => 'Connexion à l\'appareil enregistrée.';
+
+  @override
+  String get instantPreview => 'Aperçu immédiat des RAW';
+
+  @override
+  String get instantPreviewDetail =>
+      'Affiche la photo dès la prise de vue grâce à l\'aperçu rapide de l\'appareil, pendant que le RAW 14 bits finit d\'arriver.';
+
+  @override
+  String get historyEmpty => 'Aucune photo pour l\'instant';
+
+  @override
+  String get historyEmptyDetail =>
+      'Les photos apparaissent ici, appareil par appareil, dès qu\'elles arrivent.';
+
+  @override
+  String historyCamera(String id) {
+    return 'Appareil $id';
+  }
+
+  @override
+  String historyThisCamera(String id) {
+    return 'Appareil $id · cet appareil';
+  }
+
+  @override
+  String historyDetail(String photos, String date) {
+    return '$photos · dernière le $date';
+  }
+
+  @override
+  String get forget => 'Oublier';
+
+  @override
+  String get clearAllHistory => 'Effacer tout l\'historique';
+
+  @override
+  String get clearAllHistoryDetail =>
+      'Oublier toutes les photos listées, pour tous les appareils.';
+
+  @override
+  String get historyNote =>
+      'Oublier masque seulement les photos dans les listes de l\'app. Les fichiers restent dans la galerie du téléphone, et l\'app sait qu\'elle les a déjà reçues : elle ne les télécharge pas une seconde fois. Pour supprimer les fichiers, passez par l\'app Galerie.';
+
+  @override
+  String get forgetTitle => 'Oublier les photos de cet appareil ?';
+
+  @override
+  String forgetBody(String photos, String id) {
+    return '$photos de l\'appareil $id quittent la liste de l\'app. Les fichiers restent dans la galerie du téléphone.';
+  }
+
+  @override
+  String forgotten(String id) {
+    return 'Photos de l\'appareil $id oubliées.';
+  }
+
+  @override
+  String get clearTitle => 'Effacer tout l\'historique ?';
+
+  @override
+  String clearBody(String photos) {
+    return 'Les $photos quittent la liste de l\'app, pour tous les appareils. Les fichiers restent dans la galerie du téléphone.';
+  }
+
+  @override
+  String get clearAction => 'Effacer l\'historique';
+
+  @override
+  String get historyCleared => 'Historique effacé.';
+
+  @override
+  String get batteryTitle => 'Continuer écran éteint';
+
+  @override
+  String get batteryOn =>
+      'Activé : Android laisse les transferts continuer en arrière-plan.';
+
+  @override
+  String get batteryOff =>
+      'Android peut suspendre les transferts pour économiser la batterie. Touchez Régler et autorisez l\'usage illimité.';
+
+  @override
+  String get storageTitle => 'Dans la galerie du téléphone, album BionzLookLab';
+
+  @override
+  String get storageDetail =>
+      'Dossier DCIM/BionzLookLab. Les RAW sont gardés tels que l\'appareil les a créés ; les photos retouchées avec une pellicule sont enregistrées en plus, en JPEG, à côté.';
+
+  @override
+  String get editorCancel => 'Annuler';
+
+  @override
+  String get editorUndo => 'Annuler l\'action';
+
+  @override
+  String get editorRedo => 'Rétablir';
+
+  @override
+  String get editorExport => 'Exporter';
+
+  @override
+  String get tooltipHistogram => 'Histogramme';
+
+  @override
+  String get tooltipSplit => 'Avant / après côte à côte';
+
+  @override
+  String get tooltipHoldOriginal => 'Maintenir pour voir l\'original';
+
+  @override
+  String get badgePreview => 'APERÇU';
+
+  @override
+  String get badgePreviewRaw => 'APERÇU • RAW…';
+
+  @override
+  String get tagOriginal => 'ORIGINAL';
+
+  @override
+  String get tagOriginalRaw => 'ORIGINAL RAW 14 BITS';
+
+  @override
+  String get paperLabel => 'PAPIER';
+
+  @override
+  String get resetZero => 'Remettre à 0';
+
+  @override
+  String get toolPresets => 'Préréglages';
+
+  @override
+  String get toolFilm => 'Pellicule';
+
+  @override
+  String get toolLight => 'Lumière';
+
+  @override
+  String get toolColor => 'Couleur';
+
+  @override
+  String get toolDetail => 'Détail';
+
+  @override
+  String get paramExposure => 'Exposition';
+
+  @override
+  String get paramContrast => 'Contraste';
+
+  @override
+  String get paramHighlights => 'Hautes lumières';
+
+  @override
+  String get paramShadows => 'Ombres';
+
+  @override
+  String get paramWhites => 'Blancs';
+
+  @override
+  String get paramBlacks => 'Noirs';
+
+  @override
+  String get paramTemp => 'Température';
+
+  @override
+  String get paramTint => 'Teinte';
+
+  @override
+  String get paramVibrance => 'Vibrance';
+
+  @override
+  String get paramSaturation => 'Saturation';
+
+  @override
+  String get paramDirCouplers => 'Coupleurs DIR';
+
+  @override
+  String get paramHalation => 'Halo';
+
+  @override
+  String get paramGrain => 'Grain';
+
+  @override
+  String get paramFade => 'Délavé';
+
+  @override
+  String get paramStructure => 'Structure';
+
+  @override
+  String get paramClarity => 'Clarté';
+
+  @override
+  String get paramSharpen => 'Netteté';
+
+  @override
+  String get paramVignette => 'Vignetage';
+
+  @override
+  String get presetsSheetTitle => 'Préréglages SpektraFilm';
+
+  @override
+  String get presetsSheetBody =>
+      'Gardez ces réglages comme votre propre pellicule, ou repartez d\'un scan neutre.';
+
+  @override
+  String get presetsSheetDivider => 'Ce rendu';
+
+  @override
+  String get savePreset => 'Enregistrer le préréglage';
+
+  @override
+  String get savePresetDetail =>
+      'Donnez-lui un nom, et appliquez-le aux photos qui arrivent si vous voulez';
+
+  @override
+  String get reset => 'Réinitialiser';
+
+  @override
+  String get resetDetail =>
+      'Pellicule et scan neutres, chaque curseur revient à sa valeur par défaut';
+
+  @override
+  String get autoApplyOffShort => 'Aucune pellicule à l\'arrivée.';
+
+  @override
+  String autoApplyOnArrival(String name) {
+    return 'Appliqué à l\'arrivée : $name';
+  }
+
+  @override
+  String savedPhoto(String path, int ms) {
+    return 'Enregistré : $path ($ms ms)';
+  }
+
+  @override
+  String get gradedExported => 'Photo retouchée exportée.';
+
+  @override
+  String exportFailed(String error) {
+    return 'Échec de l\'export : $error';
+  }
+
+  @override
+  String get savePresetTitle => 'Enregistrer le préréglage SpektraFilm';
+
+  @override
+  String get presetNameLabel => 'Nom du préréglage';
+
+  @override
+  String get presetNameHint => 'ex. Rue chaude 400';
+
+  @override
+  String get presetAutoApply =>
+      'Appliquer à toutes les photos qui arrivent de l\'appareil';
+
+  @override
+  String get presetDefaultName => 'Ma pellicule';
+
+  @override
+  String presetCopyName(String name) {
+    return '$name perso';
+  }
+
+  @override
+  String presetSavedAuto(String name) {
+    return '« $name » enregistré et appliqué aux nouvelles photos.';
+  }
+
+  @override
+  String presetSaved(String name) {
+    return 'Préréglage « $name » enregistré.';
+  }
+}

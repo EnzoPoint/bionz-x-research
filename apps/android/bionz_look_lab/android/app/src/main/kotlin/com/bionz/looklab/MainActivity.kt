@@ -155,6 +155,17 @@ class MainActivity : FlutterActivity() {
                 WifiSyncForegroundService.refreshFromStore(this)
                 result.success(store.cameraHistory())
             }
+            "getAppLanguage" -> {
+                result.success(uiPreferences().getString(KEY_APP_LANGUAGE, null))
+            }
+            "setAppLanguage" -> {
+                val args = call.arguments as? Map<*, *> ?: emptyMap<String, Any>()
+                val code = (args["code"] as? String)?.takeIf { it.isNotEmpty() }
+                val edit = uiPreferences().edit()
+                if (code == null) edit.remove(KEY_APP_LANGUAGE) else edit.putString(KEY_APP_LANGUAGE, code)
+                edit.apply()
+                result.success(null)
+            }
             "getLookCatalog" -> {
                 result.success(buildLookCatalogMap())
             }
@@ -309,6 +320,9 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    // App display choices, kept apart from the sync settings (SyncConfig).
+    private fun uiPreferences() = getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE)
+
     private fun buildLookCatalogMap(): Map<String, Any?> {
         val store = LookPresetStore(this)
         return mapOf(
@@ -329,5 +343,7 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val METHOD_CHANNEL = "com.bionz.looklab/sync"
         private const val EVENT_CHANNEL = "com.bionz.looklab/events"
+        private const val UI_PREFS_NAME = "bionz_looklab_ui"
+        private const val KEY_APP_LANGUAGE = "appLanguage"
     }
 }

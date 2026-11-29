@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
 import '../models/look_models.dart';
 import '../models/sync_models.dart';
 import '../services/sync_bridge.dart';
@@ -394,8 +395,8 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
         SnackBar(
           content: Text(
             res.localPath.isNotEmpty
-                ? 'Saved ${res.localPath} (${res.elapsedMs} ms)'
-                : 'Graded photo exported.',
+                ? context.l10n.savedPhoto(res.localPath, res.elapsedMs)
+                : context.l10n.gradedExported,
           ),
         ),
       );
@@ -404,36 +405,37 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
       if (!mounted) return;
       setState(() => _exporting = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Export failed: $e')),
+        SnackBar(content: Text(context.l10n.exportFailed('$e'))),
       );
     }
   }
 
   Future<void> _promptSavePreset() async {
+    final l = context.l10n;
     final nameCtrl = TextEditingController(
-      text: _preset.builtIn ? '${_preset.name} Custom' : _preset.name,
+      text: _preset.builtIn ? l.presetCopyName(_preset.name) : _preset.name,
     );
     bool setAuto = true;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Save SpektraFilm Preset'),
+          title: Text(l.savePresetTitle),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               TextField(
                 controller: nameCtrl,
                 autofocus: true,
-                decoration: const InputDecoration(
-                  labelText: 'Preset Name',
-                  hintText: 'e.g. Warm Street 400',
+                decoration: InputDecoration(
+                  labelText: l.presetNameLabel,
+                  hintText: l.presetNameHint,
                 ),
               ),
               const SizedBox(height: 12),
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Auto-apply to all incoming camera photos'),
+                title: Text(l.presetAutoApply),
                 value: setAuto,
                 onChanged: (v) => setDialogState(() => setAuto = v ?? true),
               ),
@@ -442,11 +444,11 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('Cancel'),
+              child: Text(l.cancel),
             ),
             FilledButton(
               onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('Save'),
+              child: Text(l.save),
             ),
           ],
         ),
@@ -455,7 +457,7 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
     if (confirmed != true || !mounted) return;
 
     final customName =
-        nameCtrl.text.trim().isEmpty ? 'Custom Look' : nameCtrl.text.trim();
+        nameCtrl.text.trim().isEmpty ? l.presetDefaultName : nameCtrl.text.trim();
     final newId = _preset.builtIn
         ? 'custom_${DateTime.now().millisecondsSinceEpoch}'
         : _preset.id;
@@ -479,9 +481,7 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          setAuto
-              ? 'Saved "$customName" and enabled Auto-Apply for new photos.'
-              : 'Saved preset "$customName".',
+          setAuto ? l.presetSavedAuto(customName) : l.presetSaved(customName),
         ),
       ),
     );
@@ -491,6 +491,7 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
   /// mockup's floating sheet.
   Future<void> _openPresetsSheet() async {
     final auto = _catalog.findPreset(_catalog.autoApplyPresetId);
+    final l = context.l10n;
     final action = await showFloatingSheet<String>(
       context,
       builder: (ctx) => Padding(
@@ -531,37 +532,37 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
             ),
             const SizedBox(height: Space.md),
             Text(
-              'SpektraFilm Presets',
+              l.presetsSheetTitle,
               textAlign: TextAlign.center,
               style: LabType.heading.copyWith(fontSize: 18, fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: Space.xxs),
             Text(
-              'Keep these settings as your own look, or start again from a neutral scan.',
+              l.presetsSheetBody,
               textAlign: TextAlign.center,
               style: LabType.body.copyWith(fontSize: 13, color: LabColors.muted),
             ),
             const SizedBox(height: Space.md),
-            const DividerLabel('This look'),
+            DividerLabel(l.presetsSheetDivider),
             const SizedBox(height: Space.sm),
             SheetOption(
               glyph: LabGlyph.bookmarkPlus,
-              title: 'Save Preset',
-              detail: 'Name it, and auto-apply it to incoming photos if you want',
+              title: l.savePreset,
+              detail: l.savePresetDetail,
               onTap: () => Navigator.of(ctx).pop('save'),
             ),
             const SizedBox(height: Space.xs),
             SheetOption(
               glyph: LabGlyph.reset,
-              title: 'Reset',
-              detail: 'Neutral stock and scan, every slider back to its default',
+              title: l.reset,
+              detail: l.resetDetail,
               onTap: () => Navigator.of(ctx).pop('reset'),
             ),
             const SizedBox(height: Space.md),
             Text(
               auto == null
-                  ? 'Auto-apply is off.'
-                  : 'Auto-apply on arrival: ${auto.name}',
+                  ? l.autoApplyOffShort
+                  : l.autoApplyOnArrival(auto.name),
               textAlign: TextAlign.center,
               style: LabType.caption,
             ),
@@ -650,19 +651,19 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
         children: [
           RoundIconButton(
             glyph: LabGlyph.close,
-            tooltip: 'Cancel',
+            tooltip: context.l10n.editorCancel,
             onPressed: _exporting ? null : () => Navigator.pop(context),
           ),
           const SizedBox(width: Space.xs),
           RoundIconButton(
             glyph: LabGlyph.undo,
-            tooltip: 'Undo',
+            tooltip: context.l10n.editorUndo,
             onPressed: _canUndo ? _undo : null,
           ),
           const SizedBox(width: Space.xs),
           RoundIconButton(
             glyph: LabGlyph.redo,
-            tooltip: 'Redo',
+            tooltip: context.l10n.editorRedo,
             onPressed: _canRedo ? _redo : null,
           ),
           const Spacer(),
@@ -674,7 +675,7 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
               minimumSize: const Size(0, 40),
               padding: const EdgeInsets.symmetric(horizontal: Space.lg - 2),
             ),
-            child: const Text('Export'),
+            child: Text(context.l10n.editorExport),
           ),
         ],
       ),
@@ -775,8 +776,8 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
                 child: Center(
                   child: _tag(
                     (_rawSession?.isTrueRaw ?? false)
-                        ? 'ORIGINAL 14-BIT RAW'
-                        : 'ORIGINAL',
+                        ? context.l10n.tagOriginalRaw
+                        : context.l10n.tagOriginal,
                     strong: true,
                   ),
                 ),
@@ -916,7 +917,11 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
           child: const Center(child: LabIcon(LabGlyph.split, size: 16)),
         ),
       ),
-      Positioned(bottom: inset, left: inset, child: _tag('ORIGINAL')),
+      Positioned(
+        bottom: inset,
+        left: inset,
+        child: _tag(context.l10n.tagOriginal),
+      ),
       Positioned(bottom: inset, right: inset, child: _tag('SPEKTRAFILM')),
     ];
   }
@@ -941,7 +946,7 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
   Widget _buildInfoRow() {
     final bool trueRaw = _rawSession?.isTrueRaw ?? false;
     final badgeText = _liveFile.isPreview
-        ? 'PREVIEW • RAW...'
+        ? context.l10n.badgePreviewRaw
         : (_liveFile.isRaw ? (trueRaw ? '14-BIT RAW' : 'RAW') : 'JPG');
 
     return Padding(
@@ -1004,7 +1009,7 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
           const SizedBox(width: Space.sm),
           RoundIconButton(
             glyph: LabGlyph.histogram,
-            tooltip: 'Histogram',
+            tooltip: context.l10n.tooltipHistogram,
             active: _showHistogram,
             size: 36,
             onPressed: () {
@@ -1015,7 +1020,7 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
           const SizedBox(width: 6),
           RoundIconButton(
             glyph: LabGlyph.split,
-            tooltip: 'Split Before / After',
+            tooltip: context.l10n.tooltipSplit,
             active: _splitCompare,
             size: 36,
             onPressed: () {
@@ -1038,7 +1043,7 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
               _syncShaderNotifier();
             },
             child: Tooltip(
-              message: 'Hold for Original',
+              message: context.l10n.tooltipHoldOriginal,
               child: Container(
                 width: 36,
                 height: 36,
@@ -1113,7 +1118,7 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (film)
-            _tabStrip(prefix: 'PAPER', [
+            _tabStrip(prefix: context.l10n.paperLabel, [
               for (final paper in _catalog.papers)
                 TextTab(
                   label: paper.name,
@@ -1154,8 +1159,8 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
           for (final p in params)
             TextTab(
               label: _preset.valueOf(p) == 0
-                  ? p.label
-                  : '${p.label} ${p.formatValue(_preset.valueOf(p))}',
+                  ? context.l10n.param(p)
+                  : '${context.l10n.param(p)} ${p.formatValue(_preset.valueOf(p))}',
               selected: p == _activeParam,
               onTap: () => setState(() => _activeParam = p),
             ),
@@ -1166,11 +1171,11 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
           child: Row(
             children: [
               Text(
-                '${_activeParam.label} ${_activeParam.formatValue(val)}',
+                '${context.l10n.param(_activeParam)} ${_activeParam.formatValue(val)}',
                 style: LabType.label.copyWith(fontFeatures: LabType.tabular),
               ),
               const Spacer(),
-              TextLink('Reset 0', onTap: _resetActiveParam),
+              TextLink(context.l10n.resetZero, onTap: _resetActiveParam),
             ],
           ),
         ),
@@ -1247,10 +1252,10 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
       child: Semantics(
         button: true,
         selected: selected,
-        label: cat.label,
+        label: context.l10n.tool(cat),
         excludeSemantics: true,
         child: Tooltip(
-          message: cat.label,
+          message: context.l10n.tool(cat),
           excludeFromSemantics: true,
           child: InkResponse(
             onTap: () => _selectCategory(cat),
@@ -1284,10 +1289,10 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
   Widget _presetsButton() {
     return Semantics(
       button: true,
-      label: 'Presets',
+      label: context.l10n.toolPresets,
       excludeSemantics: true,
       child: Tooltip(
-        message: 'Presets',
+        message: context.l10n.toolPresets,
         excludeFromSemantics: true,
         child: Center(
           heightFactor: 1,
@@ -1422,13 +1427,13 @@ class _LookSwatch extends StatelessWidget {
                       ),
                     ),
                     if (autoApply)
-                      const Positioned(
+                      Positioned(
                         bottom: -5,
                         left: 0,
                         right: 0,
                         child: Center(
                           child: LabBadge(
-                            'AUTO',
+                            context.l10n.tagAuto,
                             background: LabColors.ink,
                             color: LabColors.surface,
                             fontSize: 8,

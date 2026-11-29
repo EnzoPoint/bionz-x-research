@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
 import 'lab_icons.dart';
 import 'tokens.dart';
 
@@ -665,7 +666,7 @@ Future<T?> showFloatingSheet<T>(
               color: LabColors.surface,
               shape: const CircleBorder(),
               child: Tooltip(
-                message: 'Close',
+                message: ctx.l10n.close,
                 child: InkWell(
                   customBorder: const CircleBorder(),
                   onTap: () => Navigator.of(ctx).pop(),

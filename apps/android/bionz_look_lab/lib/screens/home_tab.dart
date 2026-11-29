@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
 import '../models/look_models.dart';
 import '../models/sync_models.dart';
 import '../ui/camera_art.dart';
@@ -60,12 +61,13 @@ class HomeTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
-      builder: (ctx, c) => c.maxWidth >= Breakpoints.wide ? _wide() : _single(),
+      builder: (ctx, c) =>
+          c.maxWidth >= Breakpoints.wide ? _wide(ctx.l10n) : _single(ctx.l10n),
     );
   }
 
   /// Phone composition; capped at a readable width on tablets.
-  Widget _single() {
+  Widget _single(AppLocalizations l) {
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(
         Space.gutter,
@@ -79,11 +81,11 @@ class HomeTab extends StatelessWidget {
           children: [
             _StateHeadline(snapshot: snapshot),
             const SizedBox(height: Space.sm),
-            ..._autoApply(wrap: false),
+            ..._autoApply(l, wrap: false),
             const SizedBox(height: Space.md),
             _card(),
             const SizedBox(height: Space.lg),
-            ..._photos(6),
+            ..._photos(l, 6),
           ],
         ),
       ),
@@ -91,7 +93,7 @@ class HomeTab extends StatelessWidget {
   }
 
   /// Wide screens: camera and auto-apply on the left, photos on the right.
-  Widget _wide() {
+  Widget _wide(AppLocalizations l) {
     return MaxWidth(
       maxWidth: 1180,
       child: Row(
@@ -111,7 +113,7 @@ class HomeTab extends StatelessWidget {
                 children: [
                   _StateHeadline(snapshot: snapshot),
                   const SizedBox(height: Space.sm),
-                  ..._autoApply(wrap: true),
+                  ..._autoApply(l, wrap: true),
                   const SizedBox(height: Space.md),
                   _card(),
                 ],
@@ -129,7 +131,7 @@ class HomeTab extends StatelessWidget {
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: _photos(9),
+                children: _photos(l, 9),
               ),
             ),
           ),
@@ -145,11 +147,11 @@ class HomeTab extends StatelessWidget {
     onOpenDetails: onOpenDetails,
   );
 
-  List<Widget> _autoApply({required bool wrap}) {
+  List<Widget> _autoApply(AppLocalizations l, {required bool wrap}) {
     final activeId = catalog.autoApplyPresetId;
     final chips = [
       LabChip(
-        label: 'OFF (Raw only)',
+        label: l.autoApplyOff,
         selected: activeId == null,
         onTap: () => onSelectAutoApply(null),
       ),
@@ -161,7 +163,7 @@ class HomeTab extends StatelessWidget {
         ),
     ];
     return [
-      const Eyebrow('Auto-Apply Film Preset'),
+      Eyebrow(l.autoApplyTitle),
       const SizedBox(height: 6),
       if (wrap)
         Wrap(spacing: 6, runSpacing: 6, children: chips)
@@ -179,29 +181,24 @@ class HomeTab extends StatelessWidget {
     ];
   }
 
-  List<Widget> _photos(int count) {
+  List<Widget> _photos(AppLocalizations l, int count) {
     return [
       SectionHeader(
-        'Synced Photos ($_totalCount)',
+        l.syncedPhotos(_totalCount),
         trailing: files.length > count
-            ? TextLink('See all', onTap: onSeeAll)
+            ? TextLink(l.seeAll, onTap: onSeeAll)
             : null,
       ),
       if (otherCameras > 0) ...[
         const SizedBox(height: 2),
-        Text(
-          otherCameras == 1
-              ? 'This camera only. Photos from another camera are in Gallery.'
-              : 'This camera only. Photos from $otherCameras other cameras are in Gallery.',
-          style: LabType.caption,
-        ),
+        Text(l.thisCameraOnly(otherCameras), style: LabType.caption),
       ],
       const SizedBox(height: Space.sm),
       SyncActivity(snapshot: snapshot, onStartService: onStartService),
       const SizedBox(height: Space.sm),
       if (files.isEmpty)
         EmptyPhotosState(
-          hint: 'Tap the camera card above to connect to the a6400 5 GHz hotspot.',
+          hint: l.emptyHintHome,
           serviceRunning: snapshot.serviceRunning,
           onStartService: onStartService,
           onSyncNow: onSyncNow,
@@ -229,10 +226,10 @@ class _StateHeadline extends StatelessWidget {
   Widget build(BuildContext context) {
     final isConnected = snapshot.connectionState == 'Connected';
     final (lead, strong) = isConnected
-        ? ('Connected to ', 'a6400')
+        ? (context.l10n.headConnectedLead, 'a6400')
         : (snapshot.serviceRunning
-              ? ('${snapshot.connectionState} ', 'a6400')
-              : ('Sync ', 'stopped'));
+              ? (context.l10n.headlineLead(snapshot.connectionState), 'a6400')
+              : (context.l10n.headStoppedLead, context.l10n.headStoppedStrong));
     return Text.rich(
       TextSpan(
         children: [
@@ -270,9 +267,9 @@ class _CameraCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final connected = snapshot.connectionState == 'Connected';
     final line = !snapshot.serviceRunning
-        ? 'Tap to start background sync'
+        ? context.l10n.cardTapToStart
         : (connected && snapshot.chanspec != '-'
-              ? '5 GHz · ${snapshot.chanspec}'
+              ? context.l10n.cardNetwork(snapshot.chanspec)
               : snapshot.ssid);
     final dot = connected
         ? LabColors.live
@@ -300,7 +297,7 @@ class _CameraCard extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          '${snapshot.speedMbps.toStringAsFixed(1)} MB/s',
+                          LabFormat.speed(context, snapshot.speedMbps),
                           maxLines: 1,
                           style: LabType.code.copyWith(
                             fontSize: 11,
@@ -312,7 +309,7 @@ class _CameraCard extends StatelessWidget {
                       ),
                       RoundIconButton(
                         glyph: LabGlyph.arrowUpRight,
-                        tooltip: 'Sync Details & Logs',
+                        tooltip: context.l10n.tooltipSyncDetails,
                         onPressed: onOpenDetails,
                         size: 34,
                       ),
@@ -364,7 +361,10 @@ class _CameraCard extends StatelessWidget {
                               style: LabType.product,
                             ),
                             const SizedBox(height: 4),
-                            const Text('synced', style: LabType.caption),
+                            Text(
+                              context.l10n.syncedLabel,
+                              style: LabType.caption,
+                            ),
                           ],
                         ),
                       ],

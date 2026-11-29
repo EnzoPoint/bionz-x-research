@@ -1,0 +1,1268 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:intl/intl.dart' as intl;
+
+import 'app_localizations_en.dart';
+import 'app_localizations_fr.dart';
+
+// ignore_for_file: type=lint
+
+/// Callers can lookup localized strings with an instance of AppLocalizations
+/// returned by `AppLocalizations.of(context)`.
+///
+/// Applications need to include `AppLocalizations.delegate()` in their app's
+/// `localizationDelegates` list, and the locales they support in the app's
+/// `supportedLocales` list. For example:
+///
+/// ```dart
+/// import 'generated/app_localizations.dart';
+///
+/// return MaterialApp(
+///   localizationsDelegates: AppLocalizations.localizationsDelegates,
+///   supportedLocales: AppLocalizations.supportedLocales,
+///   home: MyApplicationHome(),
+/// );
+/// ```
+///
+/// ## Update pubspec.yaml
+///
+/// Please make sure to update your pubspec.yaml to include the following
+/// packages:
+///
+/// ```yaml
+/// dependencies:
+///   # Internationalization support.
+///   flutter_localizations:
+///     sdk: flutter
+///   intl: any # Use the pinned version from flutter_localizations
+///
+///   # Rest of dependencies
+/// ```
+///
+/// ## iOS Applications
+///
+/// iOS applications define key application metadata, including supported
+/// locales, in an Info.plist file that is built into the application bundle.
+/// To configure the locales supported by your app, you’ll need to edit this
+/// file.
+///
+/// First, open your project’s ios/Runner.xcworkspace Xcode workspace file.
+/// Then, in the Project Navigator, open the Info.plist file under the Runner
+/// project’s Runner folder.
+///
+/// Next, select the Information Property List item, select Add Item from the
+/// Editor menu, then select Localizations from the pop-up menu.
+///
+/// Select and expand the newly-created Localizations item then, for each
+/// locale your application supports, add a new item and select the locale
+/// you wish to add from the pop-up menu in the Value field. This list should
+/// be consistent with the languages listed in the AppLocalizations.supportedLocales
+/// property.
+abstract class AppLocalizations {
+  AppLocalizations(String locale)
+    : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+
+  final String localeName;
+
+  static AppLocalizations of(BuildContext context) {
+    return Localizations.of<AppLocalizations>(context, AppLocalizations)!;
+  }
+
+  static const LocalizationsDelegate<AppLocalizations> delegate =
+      _AppLocalizationsDelegate();
+
+  /// A list of this localizations delegate along with the default localizations
+  /// delegates.
+  ///
+  /// Returns a list of localizations delegates containing this delegate along with
+  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
+  /// and GlobalWidgetsLocalizations.delegate.
+  ///
+  /// Additional delegates can be added by appending to this list in
+  /// MaterialApp. This list does not have to be used at all if a custom list
+  /// of delegates is preferred or required.
+  static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
+      <LocalizationsDelegate<dynamic>>[
+        delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+      ];
+
+  /// A list of this localizations delegate's supported locales.
+  static const List<Locale> supportedLocales = <Locale>[
+    Locale('en'),
+    Locale('fr'),
+  ];
+
+  /// This language's own name, shown in the language picker.
+  ///
+  /// In en, this message translates to:
+  /// **'English'**
+  String get languageName;
+
+  /// Follow the phone's language.
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get languageSystem;
+
+  /// No description provided for @navHome.
+  ///
+  /// In en, this message translates to:
+  /// **'Home'**
+  String get navHome;
+
+  /// No description provided for @navLooks.
+  ///
+  /// In en, this message translates to:
+  /// **'Looks'**
+  String get navLooks;
+
+  /// No description provided for @navGallery.
+  ///
+  /// In en, this message translates to:
+  /// **'Gallery'**
+  String get navGallery;
+
+  /// No description provided for @navSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get navSettings;
+
+  /// No description provided for @close.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get close;
+
+  /// No description provided for @cancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get cancel;
+
+  /// No description provided for @save.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get save;
+
+  /// No description provided for @saving.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving…'**
+  String get saving;
+
+  /// No description provided for @clear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get clear;
+
+  /// No description provided for @allow.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow'**
+  String get allow;
+
+  /// No description provided for @configure.
+  ///
+  /// In en, this message translates to:
+  /// **'Configure'**
+  String get configure;
+
+  /// No description provided for @start.
+  ///
+  /// In en, this message translates to:
+  /// **'Start'**
+  String get start;
+
+  /// No description provided for @seeAll.
+  ///
+  /// In en, this message translates to:
+  /// **'See all'**
+  String get seeAll;
+
+  /// No description provided for @syncNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync Now'**
+  String get syncNow;
+
+  /// No description provided for @startBackgroundSync.
+  ///
+  /// In en, this message translates to:
+  /// **'Start Background Sync'**
+  String get startBackgroundSync;
+
+  /// No description provided for @stopBackgroundSync.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop Background Sync'**
+  String get stopBackgroundSync;
+
+  /// No description provided for @unitMbps.
+  ///
+  /// In en, this message translates to:
+  /// **'MB/s'**
+  String get unitMbps;
+
+  /// No description provided for @speed.
+  ///
+  /// In en, this message translates to:
+  /// **'{value} MB/s'**
+  String speed(String value);
+
+  /// Regular-weight start of the Home headline; the camera name follows in bold.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected to '**
+  String get headConnectedLead;
+
+  /// No description provided for @headStoppedLead.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync '**
+  String get headStoppedLead;
+
+  /// No description provided for @headStoppedStrong.
+  ///
+  /// In en, this message translates to:
+  /// **'stopped'**
+  String get headStoppedStrong;
+
+  /// No description provided for @autoApplyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-Apply Film Preset'**
+  String get autoApplyTitle;
+
+  /// No description provided for @autoApplyOff.
+  ///
+  /// In en, this message translates to:
+  /// **'OFF (Raw only)'**
+  String get autoApplyOff;
+
+  /// No description provided for @syncedPhotos.
+  ///
+  /// In en, this message translates to:
+  /// **'Synced Photos ({count})'**
+  String syncedPhotos(int count);
+
+  /// No description provided for @thisCameraOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{This camera only. Photos from another camera are in Gallery.} other{This camera only. Photos from {count} other cameras are in Gallery.}}'**
+  String thisCameraOnly(int count);
+
+  /// No description provided for @emptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No synced photos yet'**
+  String get emptyTitle;
+
+  /// No description provided for @emptyHintHome.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap the camera card above to connect to the a6400 5 GHz hotspot.'**
+  String get emptyHintHome;
+
+  /// No description provided for @emptyHintGallery.
+  ///
+  /// In en, this message translates to:
+  /// **'Photos appear here as soon as they arrive from the camera.'**
+  String get emptyHintGallery;
+
+  /// No description provided for @cardTapToStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap to start background sync'**
+  String get cardTapToStart;
+
+  /// No description provided for @cardNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'5 GHz · {chanspec}'**
+  String cardNetwork(String chanspec);
+
+  /// No description provided for @syncedLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'synced'**
+  String get syncedLabel;
+
+  /// No description provided for @tooltipSyncDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync Details & Logs'**
+  String get tooltipSyncDetails;
+
+  /// No description provided for @syncOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Background sync is off.'**
+  String get syncOff;
+
+  /// No description provided for @syncFilesWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} file waiting on the camera} other{{count} files waiting on the camera}}'**
+  String syncFilesWaiting(int count);
+
+  /// No description provided for @syncUpToDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to date. New shots appear here within seconds.'**
+  String get syncUpToDate;
+
+  /// No description provided for @syncWaitingWifi.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the camera Wi-Fi ({ssid})'**
+  String syncWaitingWifi(String ssid);
+
+  /// No description provided for @syncRawJpegNote.
+  ///
+  /// In en, this message translates to:
+  /// **'A RAW+JPEG shot is two files on the card. The camera sends the best one, the RAW.'**
+  String get syncRawJpegNote;
+
+  /// No description provided for @syncReceiving.
+  ///
+  /// In en, this message translates to:
+  /// **'Receiving {file}'**
+  String syncReceiving(String file);
+
+  /// No description provided for @syncMoreWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'{speed} · {count} more waiting on the camera'**
+  String syncMoreWaiting(String speed, int count);
+
+  /// No description provided for @galleryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Gallery'**
+  String get galleryTitle;
+
+  /// No description provided for @gallerySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} synced · DCIM/BionzLookLab · long press a frame for actions'**
+  String gallerySubtitle(int count);
+
+  /// No description provided for @chipThisCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'This camera ({count})'**
+  String chipThisCamera(int count);
+
+  /// No description provided for @chipCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera {id} ({count})'**
+  String chipCamera(String id, int count);
+
+  /// No description provided for @chipAllCameras.
+  ///
+  /// In en, this message translates to:
+  /// **'All cameras ({count})'**
+  String chipAllCameras(int count);
+
+  /// No description provided for @looksTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Looks'**
+  String get looksTitle;
+
+  /// No description provided for @looksSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{stocks} film stocks · {papers} print papers · tap a card to auto-apply it'**
+  String looksSubtitle(int stocks, int papers);
+
+  /// No description provided for @tagCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'CUSTOM'**
+  String get tagCustom;
+
+  /// No description provided for @tagAutoApply.
+  ///
+  /// In en, this message translates to:
+  /// **'AUTO-APPLY'**
+  String get tagAutoApply;
+
+  /// No description provided for @tagAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'AUTO'**
+  String get tagAuto;
+
+  /// No description provided for @autoApplyOffCaption.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-apply is off: photos arrive as they left the camera.'**
+  String get autoApplyOffCaption;
+
+  /// No description provided for @autoApplyCaption.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-apply: {stock} on {paper} · DIR {dir} · Halation {halation} · Grain {grain}'**
+  String autoApplyCaption(
+    String stock,
+    String paper,
+    int dir,
+    int halation,
+    int grain,
+  );
+
+  /// No description provided for @recentEdits.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent edits'**
+  String get recentEdits;
+
+  /// No description provided for @recentEditsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Photos you exported with a look'**
+  String get recentEditsSubtitle;
+
+  /// No description provided for @recentEditsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing exported yet. Open a photo, pick a look, then Export.'**
+  String get recentEditsEmpty;
+
+  /// No description provided for @actionsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Actions'**
+  String get actionsLabel;
+
+  /// No description provided for @photoInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'{size} MB · {kind}'**
+  String photoInfo(String size, String kind);
+
+  /// No description provided for @kindRaw.
+  ///
+  /// In en, this message translates to:
+  /// **'14-bit RAW'**
+  String get kindRaw;
+
+  /// No description provided for @kindJpeg.
+  ///
+  /// In en, this message translates to:
+  /// **'JPEG'**
+  String get kindJpeg;
+
+  /// No description provided for @editInLookLab.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit in Look Lab'**
+  String get editInLookLab;
+
+  /// No description provided for @exportWith.
+  ///
+  /// In en, this message translates to:
+  /// **'Export with {name}'**
+  String exportWith(String name);
+
+  /// No description provided for @exportWithDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Saves a graded JPEG next to the original'**
+  String get exportWithDetail;
+
+  /// No description provided for @exportedTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Exported {path} ({ms} ms)'**
+  String exportedTo(String path, int ms);
+
+  /// No description provided for @exportComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Export complete.'**
+  String get exportComplete;
+
+  /// No description provided for @deviceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Live Sync Details & Logs'**
+  String get deviceTitle;
+
+  /// No description provided for @wifiSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Wi-Fi settings'**
+  String get wifiSettings;
+
+  /// No description provided for @tileBand.
+  ///
+  /// In en, this message translates to:
+  /// **'5 GHz band'**
+  String get tileBand;
+
+  /// No description provided for @tilePending.
+  ///
+  /// In en, this message translates to:
+  /// **'pending on\nthe camera'**
+  String get tilePending;
+
+  /// No description provided for @kvCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera'**
+  String get kvCamera;
+
+  /// No description provided for @kvPipeline.
+  ///
+  /// In en, this message translates to:
+  /// **'Pipeline'**
+  String get kvPipeline;
+
+  /// No description provided for @cameraWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for camera...'**
+  String get cameraWaiting;
+
+  /// No description provided for @lastError.
+  ///
+  /// In en, this message translates to:
+  /// **'Last error: {error}'**
+  String lastError(String error);
+
+  /// No description provided for @batteryNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow Unrestricted battery usage for locked-screen transfers.'**
+  String get batteryNotice;
+
+  /// No description provided for @transferLogs.
+  ///
+  /// In en, this message translates to:
+  /// **'Transfer Logs'**
+  String get transferLogs;
+
+  /// No description provided for @noLogs.
+  ///
+  /// In en, this message translates to:
+  /// **'No transfer logs yet.'**
+  String get noLogs;
+
+  /// No description provided for @photoCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} photo} other{{count} photos}}'**
+  String photoCount(int count);
+
+  /// No description provided for @pendingLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'pending'**
+  String get pendingLabel;
+
+  /// No description provided for @settingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get settingsTitle;
+
+  /// No description provided for @settingsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera & Look Lab Settings'**
+  String get settingsSubtitle;
+
+  /// No description provided for @groupConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera connection'**
+  String get groupConnection;
+
+  /// No description provided for @groupTransfer.
+  ///
+  /// In en, this message translates to:
+  /// **'Transfer'**
+  String get groupTransfer;
+
+  /// No description provided for @groupHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo history'**
+  String get groupHistory;
+
+  /// No description provided for @groupBackground.
+  ///
+  /// In en, this message translates to:
+  /// **'Background'**
+  String get groupBackground;
+
+  /// No description provided for @groupStorage.
+  ///
+  /// In en, this message translates to:
+  /// **'Where your photos are saved'**
+  String get groupStorage;
+
+  /// No description provided for @groupLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get groupLanguage;
+
+  /// No description provided for @stateSyncOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Background sync is off'**
+  String get stateSyncOff;
+
+  /// No description provided for @stateConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected'**
+  String get stateConnected;
+
+  /// No description provided for @stateConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting'**
+  String get stateConnecting;
+
+  /// No description provided for @stateStopped.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped'**
+  String get stateStopped;
+
+  /// The service waits before trying the camera again.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting ({seconds} s)'**
+  String stateWaiting(int seconds);
+
+  /// No description provided for @powerActive.
+  ///
+  /// In en, this message translates to:
+  /// **'active'**
+  String get powerActive;
+
+  /// No description provided for @powerStandby.
+  ///
+  /// In en, this message translates to:
+  /// **'standby'**
+  String get powerStandby;
+
+  /// No description provided for @powerOff.
+  ///
+  /// In en, this message translates to:
+  /// **'off'**
+  String get powerOff;
+
+  /// No description provided for @headConnectingLead.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting to '**
+  String get headConnectingLead;
+
+  /// No description provided for @headWaitingLead.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for '**
+  String get headWaitingLead;
+
+  /// No description provided for @connectionHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'The camera creates its own Wi-Fi network. Enter the name and password it shows.'**
+  String get connectionHelp;
+
+  /// No description provided for @fieldWifiName.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera Wi-Fi name'**
+  String get fieldWifiName;
+
+  /// No description provided for @fieldWifiPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Wi-Fi password'**
+  String get fieldWifiPassword;
+
+  /// No description provided for @showPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Show password'**
+  String get showPassword;
+
+  /// No description provided for @hidePassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide password'**
+  String get hidePassword;
+
+  /// No description provided for @suggestNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Suggest this network to Android'**
+  String get suggestNetwork;
+
+  /// No description provided for @suggestNetworkDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Your phone joins the camera Wi-Fi by itself when it is nearby.'**
+  String get suggestNetworkDetail;
+
+  /// No description provided for @advanced.
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced'**
+  String get advanced;
+
+  /// No description provided for @advancedHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Only change this if your camera uses another address. The default is 192.168.122.1, port 8765.'**
+  String get advancedHelp;
+
+  /// No description provided for @fieldCameraAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera address'**
+  String get fieldCameraAddress;
+
+  /// No description provided for @fieldPort.
+  ///
+  /// In en, this message translates to:
+  /// **'Port'**
+  String get fieldPort;
+
+  /// No description provided for @undoChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo changes'**
+  String get undoChanges;
+
+  /// No description provided for @connectionSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera connection saved.'**
+  String get connectionSaved;
+
+  /// No description provided for @instantPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Instant preview for RAW files'**
+  String get instantPreview;
+
+  /// No description provided for @instantPreviewDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Shows the photo as soon as you take it, using the camera\'s quick preview, while the full 14-bit RAW finishes downloading.'**
+  String get instantPreviewDetail;
+
+  /// No description provided for @historyEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No photos yet'**
+  String get historyEmpty;
+
+  /// No description provided for @historyEmptyDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Photos appear here per camera once they sync.'**
+  String get historyEmptyDetail;
+
+  /// No description provided for @historyCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera {id}'**
+  String historyCamera(String id);
+
+  /// No description provided for @historyThisCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera {id} · this camera'**
+  String historyThisCamera(String id);
+
+  /// No description provided for @historyDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'{photos} · last on {date}'**
+  String historyDetail(String photos, String date);
+
+  /// No description provided for @forget.
+  ///
+  /// In en, this message translates to:
+  /// **'Forget'**
+  String get forget;
+
+  /// No description provided for @clearAllHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all history'**
+  String get clearAllHistory;
+
+  /// No description provided for @clearAllHistoryDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Forget every photo the app lists, for every camera.'**
+  String get clearAllHistoryDetail;
+
+  /// No description provided for @historyNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Forgetting only hides photos from this app\'s lists. The files stay in your phone\'s gallery, and the app still knows it received them, so it does not download them again. To delete files, use your Gallery app.'**
+  String get historyNote;
+
+  /// No description provided for @forgetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Forget photos from this camera?'**
+  String get forgetTitle;
+
+  /// No description provided for @forgetBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{photos} from camera {id} leave this app\'s list. The files stay in your phone\'s gallery.'**
+  String forgetBody(String photos, String id);
+
+  /// No description provided for @forgotten.
+  ///
+  /// In en, this message translates to:
+  /// **'Photos from camera {id} forgotten.'**
+  String forgotten(String id);
+
+  /// No description provided for @clearTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear the whole history?'**
+  String get clearTitle;
+
+  /// No description provided for @clearBody.
+  ///
+  /// In en, this message translates to:
+  /// **'All {photos} leave this app\'s list, for every camera. The files stay in your phone\'s gallery.'**
+  String clearBody(String photos);
+
+  /// No description provided for @clearAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear history'**
+  String get clearAction;
+
+  /// No description provided for @historyCleared.
+  ///
+  /// In en, this message translates to:
+  /// **'History cleared.'**
+  String get historyCleared;
+
+  /// No description provided for @batteryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep syncing with the screen off'**
+  String get batteryTitle;
+
+  /// No description provided for @batteryOn.
+  ///
+  /// In en, this message translates to:
+  /// **'On: Android lets transfers continue in the background.'**
+  String get batteryOn;
+
+  /// No description provided for @batteryOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Android may pause transfers to save battery. Tap Configure and allow unrestricted battery use.'**
+  String get batteryOff;
+
+  /// No description provided for @storageTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'In your phone\'s gallery, BionzLookLab album'**
+  String get storageTitle;
+
+  /// No description provided for @storageDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Folder DCIM/BionzLookLab. RAW files are kept exactly as the camera made them; photos you give a look are saved as extra JPEGs next to them.'**
+  String get storageDetail;
+
+  /// No description provided for @editorCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get editorCancel;
+
+  /// No description provided for @editorUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get editorUndo;
+
+  /// No description provided for @editorRedo.
+  ///
+  /// In en, this message translates to:
+  /// **'Redo'**
+  String get editorRedo;
+
+  /// No description provided for @editorExport.
+  ///
+  /// In en, this message translates to:
+  /// **'Export'**
+  String get editorExport;
+
+  /// No description provided for @tooltipHistogram.
+  ///
+  /// In en, this message translates to:
+  /// **'Histogram'**
+  String get tooltipHistogram;
+
+  /// No description provided for @tooltipSplit.
+  ///
+  /// In en, this message translates to:
+  /// **'Split Before / After'**
+  String get tooltipSplit;
+
+  /// No description provided for @tooltipHoldOriginal.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold for Original'**
+  String get tooltipHoldOriginal;
+
+  /// No description provided for @badgePreview.
+  ///
+  /// In en, this message translates to:
+  /// **'PREVIEW'**
+  String get badgePreview;
+
+  /// No description provided for @badgePreviewRaw.
+  ///
+  /// In en, this message translates to:
+  /// **'PREVIEW • RAW...'**
+  String get badgePreviewRaw;
+
+  /// No description provided for @tagOriginal.
+  ///
+  /// In en, this message translates to:
+  /// **'ORIGINAL'**
+  String get tagOriginal;
+
+  /// No description provided for @tagOriginalRaw.
+  ///
+  /// In en, this message translates to:
+  /// **'ORIGINAL 14-BIT RAW'**
+  String get tagOriginalRaw;
+
+  /// No description provided for @paperLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'PAPER'**
+  String get paperLabel;
+
+  /// No description provided for @resetZero.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset 0'**
+  String get resetZero;
+
+  /// No description provided for @toolPresets.
+  ///
+  /// In en, this message translates to:
+  /// **'Presets'**
+  String get toolPresets;
+
+  /// No description provided for @toolFilm.
+  ///
+  /// In en, this message translates to:
+  /// **'Film'**
+  String get toolFilm;
+
+  /// No description provided for @toolLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Light'**
+  String get toolLight;
+
+  /// No description provided for @toolColor.
+  ///
+  /// In en, this message translates to:
+  /// **'Color'**
+  String get toolColor;
+
+  /// No description provided for @toolDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Detail'**
+  String get toolDetail;
+
+  /// No description provided for @paramExposure.
+  ///
+  /// In en, this message translates to:
+  /// **'Exposure'**
+  String get paramExposure;
+
+  /// No description provided for @paramContrast.
+  ///
+  /// In en, this message translates to:
+  /// **'Contrast'**
+  String get paramContrast;
+
+  /// No description provided for @paramHighlights.
+  ///
+  /// In en, this message translates to:
+  /// **'Highlights'**
+  String get paramHighlights;
+
+  /// No description provided for @paramShadows.
+  ///
+  /// In en, this message translates to:
+  /// **'Shadows'**
+  String get paramShadows;
+
+  /// No description provided for @paramWhites.
+  ///
+  /// In en, this message translates to:
+  /// **'Whites'**
+  String get paramWhites;
+
+  /// No description provided for @paramBlacks.
+  ///
+  /// In en, this message translates to:
+  /// **'Blacks'**
+  String get paramBlacks;
+
+  /// No description provided for @paramTemp.
+  ///
+  /// In en, this message translates to:
+  /// **'Temp'**
+  String get paramTemp;
+
+  /// No description provided for @paramTint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tint'**
+  String get paramTint;
+
+  /// No description provided for @paramVibrance.
+  ///
+  /// In en, this message translates to:
+  /// **'Vibrance'**
+  String get paramVibrance;
+
+  /// No description provided for @paramSaturation.
+  ///
+  /// In en, this message translates to:
+  /// **'Saturation'**
+  String get paramSaturation;
+
+  /// No description provided for @paramDirCouplers.
+  ///
+  /// In en, this message translates to:
+  /// **'DIR Couplers'**
+  String get paramDirCouplers;
+
+  /// No description provided for @paramHalation.
+  ///
+  /// In en, this message translates to:
+  /// **'Halation'**
+  String get paramHalation;
+
+  /// No description provided for @paramGrain.
+  ///
+  /// In en, this message translates to:
+  /// **'Grain'**
+  String get paramGrain;
+
+  /// No description provided for @paramFade.
+  ///
+  /// In en, this message translates to:
+  /// **'Fade'**
+  String get paramFade;
+
+  /// No description provided for @paramStructure.
+  ///
+  /// In en, this message translates to:
+  /// **'Structure'**
+  String get paramStructure;
+
+  /// No description provided for @paramClarity.
+  ///
+  /// In en, this message translates to:
+  /// **'Clarity'**
+  String get paramClarity;
+
+  /// No description provided for @paramSharpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Sharpen'**
+  String get paramSharpen;
+
+  /// No description provided for @paramVignette.
+  ///
+  /// In en, this message translates to:
+  /// **'Vignette'**
+  String get paramVignette;
+
+  /// No description provided for @presetsSheetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'SpektraFilm Presets'**
+  String get presetsSheetTitle;
+
+  /// No description provided for @presetsSheetBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep these settings as your own look, or start again from a neutral scan.'**
+  String get presetsSheetBody;
+
+  /// No description provided for @presetsSheetDivider.
+  ///
+  /// In en, this message translates to:
+  /// **'This look'**
+  String get presetsSheetDivider;
+
+  /// No description provided for @savePreset.
+  ///
+  /// In en, this message translates to:
+  /// **'Save Preset'**
+  String get savePreset;
+
+  /// No description provided for @savePresetDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Name it, and auto-apply it to incoming photos if you want'**
+  String get savePresetDetail;
+
+  /// No description provided for @reset.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get reset;
+
+  /// No description provided for @resetDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Neutral stock and scan, every slider back to its default'**
+  String get resetDetail;
+
+  /// No description provided for @autoApplyOffShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-apply is off.'**
+  String get autoApplyOffShort;
+
+  /// No description provided for @autoApplyOnArrival.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-apply on arrival: {name}'**
+  String autoApplyOnArrival(String name);
+
+  /// No description provided for @savedPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved {path} ({ms} ms)'**
+  String savedPhoto(String path, int ms);
+
+  /// No description provided for @gradedExported.
+  ///
+  /// In en, this message translates to:
+  /// **'Graded photo exported.'**
+  String get gradedExported;
+
+  /// No description provided for @exportFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Export failed: {error}'**
+  String exportFailed(String error);
+
+  /// No description provided for @savePresetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Save SpektraFilm Preset'**
+  String get savePresetTitle;
+
+  /// No description provided for @presetNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Preset Name'**
+  String get presetNameLabel;
+
+  /// No description provided for @presetNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. Warm Street 400'**
+  String get presetNameHint;
+
+  /// No description provided for @presetAutoApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-apply to all incoming camera photos'**
+  String get presetAutoApply;
+
+  /// No description provided for @presetDefaultName.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom Look'**
+  String get presetDefaultName;
+
+  /// No description provided for @presetCopyName.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} Custom'**
+  String presetCopyName(String name);
+
+  /// No description provided for @presetSavedAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved \"{name}\" and enabled Auto-Apply for new photos.'**
+  String presetSavedAuto(String name);
+
+  /// No description provided for @presetSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved preset \"{name}\".'**
+  String presetSaved(String name);
+}
+
+class _AppLocalizationsDelegate
+    extends LocalizationsDelegate<AppLocalizations> {
+  const _AppLocalizationsDelegate();
+
+  @override
+  Future<AppLocalizations> load(Locale locale) {
+    return SynchronousFuture<AppLocalizations>(lookupAppLocalizations(locale));
+  }
+
+  @override
+  bool isSupported(Locale locale) =>
+      <String>['en', 'fr'].contains(locale.languageCode);
+
+  @override
+  bool shouldReload(_AppLocalizationsDelegate old) => false;
+}
+
+AppLocalizations lookupAppLocalizations(Locale locale) {
+  // Lookup logic when only language code is specified.
+  switch (locale.languageCode) {
+    case 'en':
+      return AppLocalizationsEn();
+    case 'fr':
+      return AppLocalizationsFr();
+  }
+
+  throw FlutterError(
+    'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
+    'an issue with the localizations generation tool. Please file an issue '
+    'on GitHub with a reproducible sample app and the gen-l10n configuration '
+    'that was used.',
+  );
+}

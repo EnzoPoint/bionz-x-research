@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
 import '../models/look_models.dart';
 import '../models/sync_models.dart';
 import '../ui/lab_widgets.dart';
@@ -60,6 +61,7 @@ class LooksTab extends StatelessWidget {
     return LayoutBuilder(
       builder: (ctx, c) {
         final wide = c.maxWidth >= Breakpoints.wide;
+        final l = ctx.l10n;
         final column = wide ? 980.0 : Breakpoints.column;
         // The album strip runs the full width (no clipped card at the column
         // edge) but starts where the column's text starts.
@@ -73,10 +75,13 @@ class LooksTab extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Looks', style: LabType.headline),
+                    Text(l.looksTitle, style: LabType.headline),
                     const SizedBox(height: Space.xxs),
                     Text(
-                      '${catalog.stocks.length} film stocks · ${catalog.papers.length} print papers · tap a card to auto-apply it',
+                      l.looksSubtitle(
+                        catalog.stocks.length,
+                        catalog.papers.length,
+                      ),
                       style: LabType.caption,
                     ),
                   ],
@@ -97,7 +102,7 @@ class LooksTab extends StatelessWidget {
                   for (var i = 0; i <= catalog.presets.length; i++)
                     Align(
                       widthFactor: 0.84,
-                      child: _albumAt(i, activeId, thumbs),
+                      child: _albumAt(l, i, activeId, thumbs),
                     ),
                 ],
               ),
@@ -110,30 +115,36 @@ class LooksTab extends StatelessWidget {
                   Gutter(
                     child: Text(
                       active == null
-                          ? 'Auto-apply is off: photos arrive as they left the camera.'
-                          : 'Auto-apply: ${_stockName(active.stockId)} on ${_paperName(active.paperId)} · DIR ${active.dirCouplers} · Halation ${active.halation} · Grain ${active.grain}',
+                          ? l.autoApplyOffCaption
+                          : l.autoApplyCaption(
+                              _stockName(active.stockId),
+                              _paperName(active.paperId),
+                              active.dirCouplers,
+                              active.halation,
+                              active.grain,
+                            ),
                       style: LabType.caption.copyWith(
                         fontFeatures: LabType.tabular,
                       ),
                     ),
                   ),
                   const SizedBox(height: Space.xl),
-                  const Text(
-                    'Recent edits',
+                  Text(
+                    l.recentEdits,
                     textAlign: TextAlign.center,
                     style: LabType.heading,
                   ),
                   const SizedBox(height: 2),
-                  const Text(
-                    'Photos you exported with a look',
+                  Text(
+                    l.recentEditsSubtitle,
                     textAlign: TextAlign.center,
                     style: LabType.caption,
                   ),
                   const SizedBox(height: Space.md),
                   Gutter(
                     child: edited.isEmpty
-                        ? const Text(
-                            'Nothing exported yet. Open a photo, pick a look, then Export.',
+                        ? Text(
+                            l.recentEditsEmpty,
                             textAlign: TextAlign.center,
                             style: LabType.body,
                           )
@@ -154,12 +165,17 @@ class LooksTab extends StatelessWidget {
     );
   }
 
-  Widget _albumAt(int i, String? activeId, List<Uint8List> thumbs) {
+  Widget _albumAt(
+    AppLocalizations l,
+    int i,
+    String? activeId,
+    List<Uint8List> thumbs,
+  ) {
     final tilt = _tilts[i % _tilts.length];
     if (i == 0) {
       return _Album(
         tilt: tilt,
-        title: 'OFF (Raw only)',
+        title: l.autoApplyOff,
         tag: null,
         selected: activeId == null,
         cover: const _BoxCover(label: 'RAW'),
@@ -176,7 +192,7 @@ class LooksTab extends StatelessWidget {
     return _Album(
       tilt: tilt,
       title: p.name,
-      tag: p.builtIn ? filmSpeed(stock) : 'CUSTOM',
+      tag: p.builtIn ? filmSpeed(stock) : l.tagCustom,
       selected: activeId == p.id,
       cover: LocalAssetImage(lookReferenceAsset(p.stockId), fallback: fallback),
       darkCover: true,
@@ -252,8 +268,8 @@ class _Album extends StatelessWidget {
                       left: Space.xs,
                       top: Space.xs,
                       child: selected
-                          ? const LabBadge(
-                              'AUTO-APPLY',
+                          ? LabBadge(
+                              context.l10n.tagAutoApply,
                               background: LabColors.accent,
                               color: LabColors.onAccent,
                             )

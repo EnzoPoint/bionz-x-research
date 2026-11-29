@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
 import '../models/sync_models.dart';
 import '../services/sync_bridge.dart';
 import '../ui/camera_art.dart';
@@ -48,12 +49,12 @@ class DeviceScreen extends StatelessWidget {
         children: [
           _PlainIconButton(
             glyph: LabGlyph.back,
-            tooltip: 'Close',
+            tooltip: context.l10n.close,
             onPressed: () => Navigator.of(context).pop(),
           ),
           Expanded(
             child: Text(
-              'Live Sync Details & Logs',
+              context.l10n.deviceTitle,
               textAlign: TextAlign.center,
               style: LabType.caption.copyWith(
                 color: LabColors.ink,
@@ -63,7 +64,7 @@ class DeviceScreen extends StatelessWidget {
           ),
           _PlainIconButton(
             glyph: LabGlyph.wifi,
-            tooltip: 'Wi-Fi settings',
+            tooltip: context.l10n.wifiSettings,
             onPressed: bridge.openWifiSettings,
           ),
         ],
@@ -76,30 +77,30 @@ class DeviceScreen extends StatelessWidget {
     child: Center(child: CameraArt(width: math.min(maxWidth * 0.8, 360))),
   );
 
-  Widget _tiles() => Row(
+  Widget _tiles(BuildContext context) => Row(
     children: [
       Expanded(
         child: _InfoTile(
           top: const LabIcon(LabGlyph.wifi, size: 24),
           value: snapshot.chanspec,
-          label: '5 GHz band',
+          label: context.l10n.tileBand,
         ),
       ),
       const SizedBox(width: 6),
       Expanded(
         child: _InfoTile(
           top: Text(
-            snapshot.speedMbps.toStringAsFixed(2),
+            LabFormat.decimal(context, snapshot.speedMbps, digits: 2),
             style: LabType.tileFigure,
           ),
-          label: 'MB/s',
+          label: context.l10n.unitMbps,
         ),
       ),
       const SizedBox(width: 6),
       Expanded(
         child: _InfoTile(
           top: Text('${snapshot.queueLen}', style: LabType.tileFigure),
-          label: 'pending on\nthe camera',
+          label: context.l10n.tilePending,
         ),
       ),
     ],
@@ -137,7 +138,7 @@ class DeviceScreen extends StatelessWidget {
               padding: EdgeInsets.zero,
               children: [
                 _stage(width),
-                Gutter(child: _tiles()),
+                Gutter(child: _tiles(context)),
                 const SizedBox(height: Space.md),
                 const _SheetTop(),
                 ColoredBox(color: LabColors.surface, child: _details),
@@ -168,7 +169,7 @@ class DeviceScreen extends StatelessWidget {
                       constraints: const BoxConstraints(maxWidth: 460),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
-                        children: [_stage(460), _tiles()],
+                        children: [_stage(460), _tiles(context)],
                       ),
                     ),
                   ),
@@ -343,7 +344,9 @@ class _Details extends StatelessWidget {
                         const SizedBox(width: 6),
                         Flexible(
                           child: Text(
-                            snapshot.connectionState,
+                            context.l10n.connectionState(
+                              snapshot.connectionState,
+                            ),
                             style: LabType.label.copyWith(
                               fontSize: 15,
                               color: LabColors.accent,
@@ -395,19 +398,19 @@ class _Details extends StatelessWidget {
           ],
           const SizedBox(height: Space.sm),
           _kv(
-            'Camera',
+            context.l10n.kvCamera,
             snapshot.cameraId.isEmpty
-                ? 'Waiting for camera...'
-                : '${snapshot.cameraId} (${snapshot.powerState})',
+                ? context.l10n.cameraWaiting
+                : '${snapshot.cameraId} (${context.l10n.powerState(snapshot.powerState)})',
           ),
           const Divider(),
-          _kv('Pipeline', snapshot.hookName),
+          _kv(context.l10n.kvPipeline, snapshot.hookName),
           if (snapshot.lastError.isNotEmpty) ...[
             const Divider(),
             Padding(
               padding: const EdgeInsets.symmetric(vertical: Space.sm),
               child: Text(
-                'Last error: ${snapshot.lastError}',
+                context.l10n.lastError(snapshot.lastError),
                 style: LabType.caption.copyWith(color: LabColors.danger),
               ),
             ),
@@ -426,15 +429,15 @@ class _Details extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'Allow Unrestricted battery usage for locked-screen transfers.',
+                      context.l10n.batteryNotice,
                       style: LabType.caption,
                     ),
                   ),
                   TextButton(
                     onPressed: onAllowBattery,
-                    child: const Text('Allow'),
+                    child: Text(context.l10n.allow),
                   ),
                 ],
               ),
@@ -443,16 +446,16 @@ class _Details extends StatelessWidget {
           const SizedBox(height: Space.lg),
           Row(
             children: [
-              const Expanded(child: DividerLabel('Transfer Logs')),
+              Expanded(child: DividerLabel(context.l10n.transferLogs)),
               const SizedBox(width: Space.xs),
-              TextLink('Clear', onTap: onClearLogs),
+              TextLink(context.l10n.clear, onTap: onClearLogs),
             ],
           ),
           const SizedBox(height: Space.xs),
           if (snapshot.logs.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: Space.md),
-              child: Text('No transfer logs yet.', style: LabType.caption),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: Space.md),
+              child: Text(context.l10n.noLogs, style: LabType.caption),
             )
           else
             for (final line in snapshot.logs)
@@ -525,19 +528,21 @@ class _ActionBar extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    queueLen == 1 ? '1 photo' : '$queueLen photos',
+                    context.l10n.photoCount(queueLen),
                     style: LabType.label.copyWith(
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
                       fontFeatures: LabType.tabular,
                     ),
                   ),
-                  const Text('pending', style: LabType.caption),
+                  Text(context.l10n.pendingLabel, style: LabType.caption),
                 ],
               ),
             ),
             Tooltip(
-              message: running ? 'Stop Background Sync' : 'Sync Now',
+              message: running
+                  ? context.l10n.stopBackgroundSync
+                  : context.l10n.syncNow,
               child: OutlinedButton(
                 onPressed: running ? onStop : onSyncNow,
                 style: OutlinedButton.styleFrom(
@@ -553,7 +558,11 @@ class _ActionBar extends StatelessWidget {
             const SizedBox(width: Space.xs),
             FilledButton(
               onPressed: running ? onSyncNow : onStart,
-              child: Text(running ? 'Sync Now' : 'Start Background Sync'),
+              child: Text(
+                running
+                    ? context.l10n.syncNow
+                    : context.l10n.startBackgroundSync,
+              ),
             ),
           ],
         ),

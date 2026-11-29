@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:bionz_look_lab/l10n/l10n.dart';
 import 'package:bionz_look_lab/main.dart';
 import 'package:bionz_look_lab/models/look_models.dart';
 import 'package:bionz_look_lab/models/sync_models.dart';
@@ -568,5 +569,39 @@ void main() {
     await tester.pumpAndSettle();
     expect(bridge.forgotten, ['a6400001']);
     expect(find.text('Camera a6400001'), findsNothing);
+  });
+
+  testWidgets('Language can be switched to French and the choice is saved',
+      (WidgetTester tester) async {
+    final store = MemoryLanguageStore();
+    await tester.pumpWidget(
+      BionzLookLabApp(bridge: _FakeSyncBridge(), languageStore: store),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Connected to a6400'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Français'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Français'));
+    await tester.pumpAndSettle();
+
+    expect(await store.load(), 'fr');
+    expect(find.text('Réglages'), findsWidgets);
+    expect(find.byTooltip('Accueil'), findsOneWidget);
+    await tester.tap(find.byTooltip('Accueil'));
+    await tester.pumpAndSettle();
+    expect(find.text('Connecté à a6400'), findsOneWidget);
+
+    // Back to the phone's language.
+    await tester.tap(find.byTooltip('Réglages'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Système'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Système'));
+    await tester.pumpAndSettle();
+    expect(await store.load(), isNull);
+    expect(find.byTooltip('Home'), findsOneWidget);
   });
 }

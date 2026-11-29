@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
 import '../models/sync_models.dart';
 import 'motion.dart';
 import 'tokens.dart';
@@ -114,7 +115,9 @@ class FormatBadges extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final format = file.isPreview ? 'PREVIEW' : (file.isRaw ? 'RAW' : 'JPG');
+    final format = file.isPreview
+        ? context.l10n.badgePreview
+        : (file.isRaw ? 'RAW' : 'JPG');
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -251,8 +254,8 @@ class EmptyPhotosState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Text(
-            'No synced photos yet',
+          Text(
+            context.l10n.emptyTitle,
             textAlign: TextAlign.center,
             style: LabType.heading,
           ),
@@ -261,7 +264,11 @@ class EmptyPhotosState extends StatelessWidget {
           const SizedBox(height: Space.lg),
           FilledButton(
             onPressed: serviceRunning ? onSyncNow : onStartService,
-            child: Text(serviceRunning ? 'Sync Now' : 'Start Background Sync'),
+            child: Text(
+              serviceRunning
+                  ? context.l10n.syncNow
+                  : context.l10n.startBackgroundSync,
+            ),
           ),
         ],
       ),

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
 import '../models/look_models.dart';
 import '../models/sync_models.dart';
 import '../services/sync_bridge.dart';
@@ -31,11 +32,11 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  static const _tabs = [
-    LabNavItem('Home', LabGlyph.home),
-    LabNavItem('Looks', LabGlyph.canister),
-    LabNavItem('Gallery', LabGlyph.gallery),
-    LabNavItem('Settings', LabGlyph.settings),
+  List<LabNavItem> _tabs(AppLocalizations l) => [
+    LabNavItem(l.navHome, LabGlyph.home),
+    LabNavItem(l.navLooks, LabGlyph.canister),
+    LabNavItem(l.navGallery, LabGlyph.gallery),
+    LabNavItem(l.navSettings, LabGlyph.settings),
   ];
 
   SyncSnapshot _snapshot = const SyncSnapshot();
@@ -285,8 +286,8 @@ class _HomeScreenState extends State<HomeScreen> {
       SnackBar(
         content: Text(
           res.localPath.isNotEmpty
-              ? 'Exported ${res.localPath} (${res.elapsedMs} ms)'
-              : 'Export complete.',
+              ? context.l10n.exportedTo(res.localPath, res.elapsedMs)
+              : context.l10n.exportComplete,
         ),
       ),
     );
@@ -294,6 +295,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _showPhotoActions(SyncedFile file) async {
     final active = _catalog.findPreset(_catalog.autoApplyPresetId);
+    final l = context.l10n;
     await showFloatingSheet<void>(
       context,
       builder: (ctx) => Padding(
@@ -323,7 +325,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        '${file.sizeMb.toStringAsFixed(1)} MB · ${file.isRaw ? "14-bit RAW" : "JPEG"}',
+                        l.photoInfo(
+                          LabFormat.decimal(context, file.sizeMb),
+                          file.isRaw ? l.kindRaw : l.kindJpeg,
+                        ),
                         style: LabType.caption.copyWith(
                           fontFeatures: LabType.tabular,
                         ),
@@ -334,11 +339,11 @@ class _HomeScreenState extends State<HomeScreen> {
               ],
             ),
             const SizedBox(height: Space.md),
-            const DividerLabel('Actions'),
+            DividerLabel(l.actionsLabel),
             const SizedBox(height: Space.sm),
             SheetOption(
               glyph: LabGlyph.sliders,
-              title: 'Edit in Look Lab',
+              title: l.editInLookLab,
               onTap: () {
                 Navigator.of(ctx).pop();
                 _openEditor(file);
@@ -348,8 +353,8 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: Space.xs),
               SheetOption(
                 glyph: LabGlyph.download,
-                title: 'Export with ${active.name}',
-                detail: 'Saves a graded JPEG next to the original',
+                title: l.exportWith(active.name),
+                detail: l.exportWithDetail,
                 onTap: () async {
                   Navigator.of(ctx).pop();
                   await _exportWithActive(file, active);
@@ -400,7 +405,11 @@ class _HomeScreenState extends State<HomeScreen> {
       return Scaffold(
         body: Row(
           children: [
-            LabNavRail(items: _tabs, index: _tab, onSelect: select),
+            LabNavRail(
+              items: _tabs(context.l10n),
+              index: _tab,
+              onSelect: select,
+            ),
             Expanded(
               child: SafeArea(left: false, bottom: false, child: _buildTab()),
             ),
@@ -411,7 +420,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       body: SafeArea(bottom: false, child: _buildTab()),
       bottomNavigationBar: LabBottomNav(
-        items: _tabs,
+        items: _tabs(context.l10n),
         index: _tab,
         onSelect: select,
       ),

@@ -488,7 +488,11 @@ Future<void> _settleImages(WidgetTester tester) async {
   }
 }
 
-Future<void> _pumpApp(WidgetTester tester, _Window w) async {
+Future<void> _pumpApp(
+  WidgetTester tester,
+  _Window w, {
+  String language = 'en',
+}) async {
   tester.view.physicalSize = w.size * w.dpr;
   tester.view.devicePixelRatio = w.dpr;
   tester.view.padding = FakeViewPadding(
@@ -500,7 +504,10 @@ Future<void> _pumpApp(WidgetTester tester, _Window w) async {
     bottom: w.bottom * w.dpr,
   );
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(BionzLookLabApp(bridge: _SampleBridge()));
+  // The language is pinned so goldens do not depend on the machine.
+  await tester.pumpWidget(
+    BionzLookLabApp(bridge: _SampleBridge(), initialLanguage: language),
+  );
   await tester.pumpAndSettle();
   await _settleImages(tester);
 }
@@ -546,6 +553,12 @@ final _scenes = <String, _Scene>{
     await t.tap(find.text('Advanced'));
     await t.pumpAndSettle();
   },
+  // Bottom of Settings: photo history, background, storage, language.
+  'settings_end': (t) async {
+    await _openTab(t, 'Settings');
+    await t.drag(find.text('Transfer'), const Offset(0, -4000));
+    await t.pumpAndSettle();
+  },
   'editor': _openEditor,
   'editor_film': (t) async {
     await _openEditor(t);
@@ -573,6 +586,25 @@ const _foldableScenes = {
 
 void main() {
   setUpAll(_loadFonts);
+
+  // French: the screens with the most copy, on the phone.
+  testWidgets('phone fr_home', skip: _skip, (tester) async {
+    await _pumpApp(tester, _phone, language: 'fr');
+    await _expectScreen(_phone, 'fr_home');
+  });
+  testWidgets('phone fr_settings', skip: _skip, (tester) async {
+    await _pumpApp(tester, _phone, language: 'fr');
+    await tester.tap(find.byTooltip('Réglages'));
+    await tester.pumpAndSettle();
+    await _expectScreen(_phone, 'fr_settings');
+  });
+  testWidgets('phone fr_editor', skip: _skip, (tester) async {
+    await _pumpApp(tester, _phone, language: 'fr');
+    await _openEditor(tester);
+    await tester.tap(find.byTooltip('Pellicule'));
+    await tester.pumpAndSettle();
+    await _expectScreen(_phone, 'fr_editor_film');
+  });
 
   for (final w in [_phone, _landscape, _portrait]) {
     for (final entry in _scenes.entries) {
