@@ -1006,7 +1006,7 @@
         "page": "0xf8932000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. Phase 0 attributes literal 0xf8932004 to function 0x636845ec. The ldr at 0x63684618 (ldr r0,[pc,#0x90]) is a decode artifact: 0x63684610..0x6368461c are data words (0x8480c, 0x84810, 0x84824, 0x84828) that the real code at 0x636845ee/0x636845f2/0x636845f6/0x636845fa loads as struct offsets for str. Its target 0x636846ac holds 0xf8932004, but that word straddles the end of add.w r0,r0,#0x84000 at 0x636846aa and the start of ldrb.w r2,[r3,#0x50] at 0x636846ae, i.e. plain code bytes. Not established: any real MMIO access to this page; other ways the page could be reached (computed addresses, MOVW/MOVT pairs) were not scanned.",
         "auto": {
           "domain": "1C"
         }
@@ -1069,7 +1069,7 @@
         "page": "0xf8942000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. Phase 0 attributes literal 0xf8942014 to function 0x63873f30. The ldr r5,[pc,#0x98] at 0x63874060 is a decode artifact: 0x63874038..0x63874070 is a literal pool of data words (e.g. 0xba4c16, 0xa95f04) that real ldr instructions in 0x63873f36..0x63873fe4 load. Its target 0x638740fc holds 0xf8942014, but that word straddles strh.w r2,[sp,#0x14] at 0x638740fa and ldrb.w r2,[r4,#0x32d] at 0x638740fe, i.e. plain code bytes. Not established: any real MMIO access to this page; other ways the page could be reached (computed addresses, MOVW/MOVT pairs) were not scanned.",
         "auto": {
           "domain": "1C"
         }
@@ -1240,7 +1240,7 @@
         "page": "0xf8978000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. Phase 0 attributes literal 0xf89780d8 to function 0x63927134. The word 0xf89780d8 at 0x63928808 straddles bne.w at 0x63928806 (target 0x639289ba) and ldrb.w r2,[r7,#0x9ac] at 0x6392880a, i.e. plain code bytes in the stream that continues from ldr.w r3,[r7,#0x980] at 0x63928800. A linear capstone scan of 0x63927134..0x63928b34 finds one PC-relative load that targets 0x63928808: ldr r1,[pc,#0x310] at 0x639284f4. It decodes the aligned data word 0xa249c4 at 0x639284f4, the last of a run of data words at 0x639284e0..0x639284f4 (0xb6b34d, 0xa28c14, 0xa24736, 0x4f7e16, 0xa28bd4, 0xa249c4) that ends before the code at 0x639284f8 (cmp r3,#2), so it is treated as a decode artifact; no other such load was found by that scan (this does not rule out one elsewhere). Not established: any real MMIO access to this page; other ways the page could be reached (computed addresses, MOVW/MOVT pairs) were not scanned.",
         "auto": {
           "domain": "1C"
         }
@@ -1771,7 +1771,7 @@
         "page": "0xf8b51000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. Phase 0 attributes literal 0xf8b51044 to function 0x63a07718. The ldr r6,[pc,#0x210] at 0x63a07814 is a decode artifact: 0x63a07804..0x63a07818 is a literal pool of data words (0xb9aaaa, 0x554cea, 0x555c02, 0x554eb7, 0x554e84, 0x89a0) that real ldr instructions (e.g. 0x63a07770 loading 0x554e84 from 0x63a07814) use. Its target 0x63a07a28 holds 0xf8b51044, but that word straddles ldrh.w r1,[r1,#0x44] at 0x63a07a26 and ldrh.w r8,[r5,#0x40] at 0x63a07a2a, i.e. plain code bytes. Not established: any real MMIO access to this page; other ways the page could be reached (computed addresses, MOVW/MOVT pairs) were not scanned.",
         "auto": {
           "domain": "1C"
         }
@@ -1852,7 +1852,7 @@
         "page": "0xf8bbf000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. Phase 0 attributes literal 0xf8bbf234 to function 0x63b5d544. The ldr r4,[pc,#0x230] at 0x63b5d7fc is a decode artifact: 0x63b5d7fc is the data word 0xa44c8c that the real ldr at 0x63b5d54a loads. Its target 0x63b5da30 holds 0xf8bbf234, which is the 4-byte encoding of the instruction bl 0x63d91baa at 0x63b5da30, i.e. plain code bytes. Not established: any real MMIO access to this page; other ways the page could be reached (computed addresses, MOVW/MOVT pairs) were not scanned.",
         "auto": {
           "domain": "1C"
         }
