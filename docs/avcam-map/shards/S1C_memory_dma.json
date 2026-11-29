@@ -1735,7 +1735,7 @@
         "page": "0xf8b42000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The Phase 0 literal 0xf8b42016 is the 4-byte word at 0x63ad5740, which is not a literal-pool word: it straddles two code instructions, the second half 0x2016 of strh.w r2,[sp,#0x16] at 0x63ad573e and the first half 0xf8b4 of ldrh.w r2,[r4,#0xc2] at 0x63ad5742 (inside the function starting with push.w at 0x63ad5660). The decoded 'load' is ldr r3,[pc,#0xe0] at 0x63ad565c, which sits after bx lr at 0x63ad5656 and directly before that push.w, so it is data decoded as code. The word is an unaligned pair of instruction halfwords, not an address. Not established: whether any real code uses 0xf8b42000-0xf8b42fff as an address; no such use found in the Phase 0 mmio_ref rows for this page (one row, function 0x63ad5518).",
         "auto": {
           "domain": "1C"
         }
@@ -1798,7 +1798,7 @@
         "page": "0xf8b58000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The Phase 0 literal 0xf8b58ba1 is the 4-byte word at 0x63875524, which is code: ldrh r1,[r4,#0x1c] at 0x63875524 (halfword 0x8ba1) followed by the first halfword 0xf8b5 of ldrh.w r3,[r5,#0x3e0] at 0x63875526. The decoded 'load' is ldr r1,[pc,#0x140] at 0x638753e0, in a run of data-like halfwords (subs/lsls pairs from 0x638753d8) just before push {r0,r1,r2,r4,r5,lr} at 0x638753ec, so it is a literal-pool word decoded as code. The value is a pair of instruction halfwords, not an address. Not established: whether any real code uses 0xf8b58000-0xf8b58fff as an address; no such use found in the Phase 0 mmio_ref rows for this page (one row, function 0x63875010).",
         "auto": {
           "domain": "1C"
         }
@@ -1897,7 +1897,7 @@
         "page": "0xf8bd3000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The Phase 0 literal 0xf8bd301a is the 4-byte word at 0x638c63f8 (the whole-image byte search for it also finds 0x63791bf4, 0x63793792, 0x63793fc0, 0x63794852, 0x63b3fa96, 0x63b9a2ec, 0x63becb6a), which is code: the second half 0x301a of strh.w r3,[sp,#0x1a] at 0x638c63f6 followed by the first half 0xf8bd of ldrh.w r3,[sp,#0x48] at 0x638c63fa. The decoded 'load' is ldr r6,[pc,#0x158] at 0x638c629c, in a run of ldr/lsls data halfwords at 0x638c6294-0x638c629e just before push {r4,r5,lr} at 0x638c62a4, so it is data decoded as code. The value is an instruction halfword pair (ldrh.w/strh.w with sp base), not an address. Not established: whether any real code uses 0xf8bd3000-0xf8bd3fff as an address; no such use found in the Phase 0 mmio_ref rows for this page (one row, function 0x638c60fc).",
         "auto": {
           "domain": "1C"
         }
@@ -1933,7 +1933,7 @@
         "page": "0xf8bd8000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The Phase 0 literal 0xf8bd80a3 is the 4-byte word at 0x63b35804, which is code: strh r3,[r4,#4] at 0x63b35804 (halfword 0x80a3) followed by the first halfword 0xf8bd of ldrh.w r3,[sp,#0x38] at 0x63b35806. The decoded 'load' is ldr r7,[pc,#0x160] at 0x63b356a0 (aligned pc base 0x63b356a4 + 0x160 = 0x63b35804), inside the attributed function 0x63b3557c (size 334, ends 0x63b356ca); the word at 0x63b356a0 is 0x00004f58, in a pool of data words (e.g. 0x00a6cc58 at 0x63b35698, 0x0089b7de at 0x63b3569c) that follows pop {r4,r5,r6,pc} at 0x63b35694, so it is a pool word decoded as code. The same 4-byte pattern occurs at 24 file locations in the image (e.g. 0x63b14b6a, 0x63b2fc6c, 0x63b3553a, 0x63b35684, 0x63b35804, 0x63db91a6); the neighbours at 0x63b35530-0x63b35540, 0x63b35680-0x63b3568c and 0x63b35800-0x63b3580c are ldrh.w rN,[sp,#imm] / strh rN,[r4,#imm] code. The value is an instruction halfword pair, not an address. Not established: whether any real code uses 0xf8bd8000-0xf8bd8fff as an address; no such use found in the Phase 0 mmio_ref rows for this page (one row, function 0x63b3557c).",
         "auto": {
           "domain": "1C"
         }
@@ -2005,7 +2005,7 @@
         "page": "0xf8c0f000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The Phase 0 literal 0xf8c0f7fd is the 4-byte word at 0x636cdbb0 (the whole-image byte search also finds 0x639313d4, 0x6393cd78, 0x63957354, 0x63aab16c), which is code: the Thumb-2 BL at 0x636cdbb0 (halfwords 0xf7fd, 0xf8c0) with target 0x636cad34. The decoded 'load' is ldr r1,[pc,#0x3a8] at 0x636cd804, which follows pop {r3,r4,r5,pc} at 0x636cd802 and precedes push {r3,r4,r5,r6,r7,lr} at 0x636cd80c, so it is a literal-pool word decoded as code. The value is a BL encoding, not an address. Not established: whether any real code uses 0xf8c0f000-0xf8c0ffff as an address; no such use found in the Phase 0 mmio_ref rows for this page (one row, function 0x636cd7e8).",
         "auto": {
           "domain": "1C"
         }
