@@ -65,25 +65,6 @@ object LookLabImageIO {
         return bytes
     }
 
-    /**
-     * Populates Look Lab thumbnail and 1080px preview caches immediately from an
-     * on-camera ARW embedded JPEG preview before the full RAW completes downloading.
-     */
-    fun putCachedPreviewBytes(dcfName: String, jpegBytes: ByteArray) {
-        if (jpegBytes.size < 2) return
-        val orient = readExifOrientation(jpegBytes)
-        decodeByteArrayScaled(jpegBytes, 360, orient)?.let { thumbBmp ->
-            try {
-                thumbCache.put("$dcfName:360", compressJpeg(thumbBmp, 84))
-            } finally {
-                thumbBmp.recycle()
-            }
-        }
-        decodeByteArrayScaled(jpegBytes, 1080, orient)?.let { prevBmp ->
-            previewCache.put("$dcfName:1080", prevBmp)
-        }
-    }
-
     fun invalidateCache(dcfName: String) {
         thumbCache.remove("$dcfName:360")
         previewCache.remove("$dcfName:1080")
@@ -93,7 +74,7 @@ object LookLabImageIO {
      * Loads a GPU-ready editor session texture:
      * - For Sony .ARW: decodes true 14-bit sensor data via NativeRawDecoder into a
      *   14-stop scene-referred Log2 RGBA8888 texture (isLog2=true, isTrueRaw=true).
-     * - For .JPG / cached _preview.jpg: decodes sRGB RGBA8888 (isLog2=false).
+     * - For .JPG, or the live preview of a photo still on the camera: decodes sRGB RGBA8888 (isLog2=false).
      */
     fun loadEditorSession(
         context: Context,
@@ -377,9 +358,16 @@ object LookLabImageIO {
         if (directPublic.isFile && directPublic.canRead()) {
             decodeFileOrArw(directPublic, maxDim)?.let { return it }
         }
-        val uri = findMediaUriByName(context, dcfName) ?: return null
-        return decodeUriOrArw(context, uri, dcfName, maxDim)
+        findMediaUriByName(context, dcfName)?.let { uri ->
+            decodeUriOrArw(context, uri, dcfName, maxDim)?.let { return it }
+        }
+        // Still on the camera: its embedded preview, until the full file arrives.
+        return livePreviews(context).get(dcfName)?.let { decodeFileOrArw(it, maxDim) }
     }
+
+    /** Previews of photos still on the camera (app cache only, never the gallery). */
+    fun livePreviews(context: Context) =
+        LivePreviewCache(File(context.applicationContext.cacheDir, "live_previews"))
 
     private fun findMediaUriByName(context: Context, dcfName: String): Uri? {
         val collections = listOf(

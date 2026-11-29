@@ -61,8 +61,15 @@ data class CameraStatus(
     val powerState: Int,
     val apChanspec: Int,
     val apWidth: Int,
-    val uptimeMs: Long
+    val uptimeMs: Long,
+    /** Files still to fetch (a JPG superseded by its ARW not counted); -1 when absent. */
+    val queueReady: Int = -1,
+    /** Total size of those files; -1 when absent. */
+    val bytesPending: Long = -1L
 ) {
+    /** What the app shows as waiting on the camera. */
+    val waitingCount: Int get() = if (queueReady >= 0) queueReady else queueLen
+
     fun powerStateLabel(): String = when (powerState) {
         0 -> "OFF"
         1 -> "STANDBY"
