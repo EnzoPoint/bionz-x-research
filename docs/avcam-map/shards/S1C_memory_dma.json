@@ -1951,7 +1951,7 @@
         "page": "0xf8bda000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The Phase 0 reference is the literal 0xf8bda80f, an unaligned value, in function 0x635cd708 (size 1832). The ldr at 0x635cd918 (r2,[pc,#0x298]) reads the word at 0x635cdbb4. That word is Thumb code bytes 0F A8 BD F8: add r0,sp,#0x3c at 0x635cdbb4 followed by the first halfword of ldrh.w r1,[sp,#0x154] at 0x635cdbb6, right after mov.w r2,#0x104 / bl 0x638e6228 at 0x635cdbac/0x635cdbb0. The ldr at 0x635cd918 sits in a literal pool inside the function: the unconditional b at 0x635cd8f8 jumps to 0x635cd934, the vldr at 0x635cd8c8 and 0x635cd8e8 read pool constants at 0x635cd900 and 0x635cd914, and code resumes at 0x635cd92c (target of the beq at 0x635cd8a8). So the ldr is a decode artifact of pool data, and the word it reads is code, not an address. Not established: whether the other words equal to 0xf8bda80f (0x635cdd94, 0x638c4ee4, 0x638d3a60, 0x638d3a80) are code bytes; they were not examined.",
         "auto": {
           "domain": "1C"
         }
@@ -2014,7 +2014,7 @@
         "page": "0xf8c13000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The Phase 0 reference is the literal 0xf8c13a03, an unaligned value, in function 0x63bab88a (size 1044, ends 0x63babc9e). The ldr at 0x63babc5c (r5,[pc,#0x88]) reads the word at 0x63babce8, bytes 03 3A C1 F8 = subs r2,#3 at 0x63babce8 followed by the first halfword of str.w r2,[r1,#0x864] at 0x63babcea, after streq.w r0,[r1,#0x85c] / cmp r2,#4 / bne at 0x63babce0-0x63babce6. The ldr at 0x63babc5c is followed by movs r1,r5 / str r2,[r4,r0] / movs r1,r5 fragments (data table, not code), so it is a decode artifact. Not established: the real content of the data region at 0x63babc5c, which was not decoded; A whole-image byte scan for the 4-byte pattern 03 3A C1 F8 found only the word at 0x63babce8, and a scan of 16-bit pc-relative ldr (0x4800-0x4fff) and ldr.w literal encodings found only the ldr at 0x63babc5c targeting it; other routes (MOVW/MOVT, PIC) were not scanned.",
         "auto": {
           "domain": "1C"
         }
@@ -2293,7 +2293,7 @@
         "page": "0xf8d36000",
         "literal_loads": 3,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. Phase 0 attributes three literal loads of this page, with unaligned values 0xf8d36833, 0xf8d36873 and 0xf8d36803, to functions 0x63744550 (size 574, ends 0x6374478e), 0x63922a50 (size 684, ends 0x63922cfc) and 0x6393b408 (size 2408, ends 0x6393bd70). Each value is the byte pattern of two adjacent Thumb instructions. 0xf8d36833 = 33 68 D3 F8: ldr r3,[r6] at 0x63744a50 plus the first halfword of ldr.w r3,[r3,#0x188] at 0x63744a52. The ldr at 0x6374470c (r7,[pc,#0x340]) reads that word; it sits in a pool of repeating movs r0,r0 / lsls r0,r5,#2 style data fragments (0x63744702-0x6374473e) inside the function, and the word it reads is code past the function end (0x63744a4c blx r3, 0x63744a4e movs r1,#8 precede it). 0xf8d36873 = 73 68 D3 F8: ldr r3,[r6,#4] plus the first halfword of ldr.w fp,[r3,#8] at 0x63922d94 (the same pattern also at 0x6390f828 and, unaligned, at 0x6390aece). The ldr at 0x63922cf8 (r5,[pc,#0x98]) reads the word at 0x63922d94; it sits in the pool tail of function 0x63922a50 (ldr r5,[pc,..] / lsls r7,r3,#1 pairs at 0x63922cec-0x63922cfa) just before the push {r4,lr} at 0x63922cfc, and the word it reads is code after ldr.w r6,[pc,#0x404] / add r6,pc at 0x63922d8e/0x63922d92. 0xf8d36803 = 03 68 D3 F8: ldr r3,[r0] plus the first halfword of ldr.w r3,[r3,#0x10c] at 0x6393c0c8. The ldr at 0x6393bd3c (r0,[pc,#0x388]) reads it and sits in a run of repeating ldr/lsls pairs (0x6393bd1c-0x6393bd42), i.e. a data table decoded as code. In each case the loaded word is instruction bytes, so no MMIO address is loaded. A whole-image scan of 16-bit pc-relative ldr (0x4800-0x4fff) and ldr.w literal encodings found 0x6374470c, 0x63922cf8 and 0x6393bd3c as the only sites targeting 0x63744a50, 0x63922d94 and 0x6393c0c8 respectively; the pattern 0xf8d36833 occurs at 125 places in the image (62 word-aligned) and 0xf8d36803 at 641 (321 word-aligned) as common instruction pairs. Not established: whether any real code materializes an address in 0xf8d36000-0xf8d36fff by another route (MOVW/MOVT, PIC) was not scanned.",
         "auto": {
           "domain": "1C"
         }
@@ -2374,7 +2374,7 @@
         "page": "0xf8d48000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The Phase 0 reference is the literal 0xf8d4801a, an unaligned value, in function 0x63b7aad0 (size 244, ends 0x63b7abc4). The ldr at 0x63b7abb8 (r0,[pc,#0x100]) reads the word at 0x63b7acbc, bytes 1A 80 D4 F8 = strh r2,[r3] at 0x63b7acbc followed by the first halfword of ldr.w r3,[r4,#0x7c] at 0x63b7acbe (preceded by add.w r3,r7,#0x4c / stm r3!,{r0,r1} / mov r0,r5 at 0x63b7acb4-0x63b7acba). The ldr at 0x63b7abb8 is followed by movs r0,r0 and sits in the pool just before the push.w at 0x63b7abc4, i.e. it is a literal-pool word decoded as an instruction. Not established: other words equal to 0xf8d4801a (0x6380a1c0, 0x63b8b4f4, 0x63b9e69c) were not examined.",
         "auto": {
           "domain": "1C"
         }
@@ -2428,7 +2428,7 @@
         "page": "0xf8d56000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The Phase 0 reference is the literal 0xf8d567e3, an unaligned value, in function 0x636cebd0 (size 228, ends 0x636cecb4). The ldr at 0x636cec74 (r4,[pc,#0x2e0]) reads the word at 0x636cef58, bytes E3 67 D5 F8 = str r3,[r4,#0x7c] at 0x636cef58 followed by the first halfword of ldr.w r3,[r5,#0xcc] at 0x636cef5a (after ldr.w r3,[r5,#0xc8] / str r2,[r4,#0x14] / str r0,[r4,#0x1c] at 0x636cef50-0x636cef56). The ldr at 0x636cec74 is followed by movs r0,r0 data fragments in the pool region of the function, so it is a decode artifact. Not established: other words equal to 0xf8d567e3 (0x638aa03c, 0x63b11938, 0x63bf6e70) were not examined.",
         "auto": {
           "domain": "1C"
         }
