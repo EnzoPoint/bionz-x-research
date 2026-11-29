@@ -35,17 +35,26 @@ class PlatformSyncBridge implements SyncBridge {
   static const MethodChannel _method = MethodChannel('com.bionz.looklab/sync');
   static const EventChannel _event = EventChannel('com.bionz.looklab/events');
 
+  // Each EventChannel.receiveBroadcastStream() call installs its own native
+  // stream handler, replacing the one installed by the previous call, and
+  // cancelling a stream clears the native sink. Several consumers (home screen,
+  // details sheet, editor) therefore must share this single cached stream, whose
+  // underlying broadcast controller listens natively once and cancels only when
+  // the last listener leaves.
+  late final Stream<SyncSnapshot> _events = _event
+      .receiveBroadcastStream()
+      .map((dynamic raw) {
+        if (raw is Map) {
+          return SyncSnapshot.fromMap(raw);
+        }
+        return const SyncSnapshot();
+      })
+      .handleError((Object _) {
+        // Ignored in headless test environments.
+      });
+
   @override
-  Stream<SyncSnapshot> get events {
-    return _event.receiveBroadcastStream().map((dynamic raw) {
-      if (raw is Map) {
-        return SyncSnapshot.fromMap(raw);
-      }
-      return const SyncSnapshot();
-    }).handleError((Object _) {
-      // Ignored in headless test environments.
-    });
-  }
+  Stream<SyncSnapshot> get events => _events;
 
   @override
   Future<SyncSnapshot> getSnapshot() async {
