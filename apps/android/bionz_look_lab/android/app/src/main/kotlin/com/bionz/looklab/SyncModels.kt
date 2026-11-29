@@ -9,7 +9,7 @@ data class SyncConfig(
     val host: String = DEFAULT_HOST,
     val port: Int = DEFAULT_PORT,
     val autoSuggestWifi: Boolean = true,
-    val arwInstantPreview: Boolean = false
+    val arwInstantPreview: Boolean = DEFAULT_ARW_INSTANT_PREVIEW
 ) {
     fun toMap(): Map<String, Any> = mapOf(
         "ssid" to ssid,
@@ -25,6 +25,10 @@ data class SyncConfig(
         const val DEFAULT_PSK = "a6400-wifisync"
         const val DEFAULT_HOST = "192.168.122.1"
         const val DEFAULT_PORT = 8765
+
+        // On by default: the live gallery shows the camera's photos as previews
+        // before their RAW files (GET /preview/<seq>). A saved choice is kept.
+        const val DEFAULT_ARW_INSTANT_PREVIEW = true
         private const val PREFS_NAME = "bionz_wifisync_prefs"
 
         fun load(context: Context): SyncConfig {
@@ -35,7 +39,7 @@ data class SyncConfig(
                 host = prefs.getString("host", DEFAULT_HOST) ?: DEFAULT_HOST,
                 port = prefs.getInt("port", DEFAULT_PORT).coerceIn(1, 65535),
                 autoSuggestWifi = prefs.getBoolean("autoSuggestWifi", true),
-                arwInstantPreview = prefs.getBoolean("arwInstantPreview", false)
+                arwInstantPreview = prefs.getBoolean("arwInstantPreview", DEFAULT_ARW_INSTANT_PREVIEW)
             )
         }
 

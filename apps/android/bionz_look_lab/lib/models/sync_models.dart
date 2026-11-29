@@ -5,7 +5,7 @@ class SyncConfig {
     this.host = '192.168.122.1',
     this.port = 8765,
     this.autoSuggestWifi = true,
-    this.arwInstantPreview = false,
+    this.arwInstantPreview = true,
   });
 
   final String ssid;
@@ -22,7 +22,7 @@ class SyncConfig {
       host: (map['host'] as String?) ?? '192.168.122.1',
       port: (map['port'] as num?)?.toInt() ?? 8765,
       autoSuggestWifi: (map['autoSuggestWifi'] as bool?) ?? true,
-      arwInstantPreview: (map['arwInstantPreview'] as bool?) ?? false,
+      arwInstantPreview: (map['arwInstantPreview'] as bool?) ?? true,
     );
   }
 
