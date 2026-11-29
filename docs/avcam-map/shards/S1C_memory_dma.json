@@ -385,7 +385,7 @@
         "page": "0xf8332000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The only Phase 0 site is enclosing function 0x63b4d870 (size 0x1b4), 'ldr r1,[pc,#0x188]' at 0x63b4d990 -> word 0xf8332303 at 0x63b4db1c. 0x63b4d990 follows 'b 0x63b4d93e' at 0x63b4d98c and a nop at 0x63b4d98e, and the next decoded instructions (0x63b4d992 lsls, 0x63b4d994 cmp r8,r1, 0x63b4d996 movs r0,r0) are not coherent code, so 0x63b4d990 is treated as inline data and not as an executed load (no branch into it was searched for). The loaded word at 0x63b4db1c is code bytes: halfword 0x2303 is the second half of 'mla r3,r0,r3,r2' at 0x63b4db1a and halfword 0xf833 is the first half of 'ldrh.w r0,[r3,r1,lsl #1]' at 0x63b4db1e (branch target of 'cbz r2' at 0x63b4db0e). A raw byte search finds the word only at 0x63b4db1c. Phase 0 counts this as a literal load only because linear Thumb decode treats pool data as code, and the loaded word is itself code bytes. Not established: any meaning of the word as a constant, and any use of this value as an MMIO address (no search beyond the Phase 0 mmio_ref table was done).",
         "auto": {
           "domain": "1C"
         }
@@ -2275,7 +2275,7 @@
         "page": "0xf8d33000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The only Phase 0 site is enclosing function 0x6395d7fc (size 0x85a), 'ldr r1,[pc,#0x340]' at 0x6395e000 -> word 0xf8d330b8 at 0x6395e344. 0x6395e000 follows 'pop {r4-r7,pc}' at 0x6395dffc and a nop at 0x6395dffe, and the following decode (0x6395e002 lsls, 0x6395e004 ldrsb, 0x6395e006 lsls r4,r3,#1 ...) is a regular repeating pattern, not coherent code, so 0x6395e000 is treated as inline data and not as an executed load. The loaded word at 0x6395e344 is code bytes: halfword 0x30b8 is the second half of 'ldr.w r3,[r1,#0xb8]' at 0x6395e342 and halfword 0xf8d3 is the first half of 'ldr.w r3,[r3,#0x1d0]' at 0x6395e346. The same byte pair recurs at 0x6395e2f0 and 0x6395e2fc (ldr.w r3,[r1,#0xb8] at 0x6395e2ee/0x6395e2fa) and at other offsets; a raw byte search of the image finds 75 occurrences. Phase 0 counts this as a literal load only because linear Thumb decode treats pool data as code, and the loaded word is itself code bytes. Not established: any meaning of the word as a constant, and any use of this value as an MMIO address (no search beyond the Phase 0 mmio_ref table was done).",
         "auto": {
           "domain": "1C"
         }
@@ -2356,7 +2356,7 @@
         "page": "0xf8d44000",
         "literal_loads": 2,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. Phase 0 has two sites. (1) Function 0x638dd778 (size 0xf8), 'ldr r1,[pc,#0x290]' at 0x638dd84c -> word 0xf8d443cc at 0x638ddae0; 0x638dd84c follows 'bx lr' at 0x638dd84a and the next decode (0x638dd84e lsls, 0x638dd850 cmp r4,r0, 0x638dd852 movs r0,r0) is not coherent code, so it is treated as inline data and not as an executed load. The word at 0x638ddae0 is code bytes: halfword 0x43cc is the second half of 'add.w r3,r4,#0x6600' at 0x638ddade and 0xf8d4 is the first half of 'ldr.w r2,[r4,#0x788]' at 0x638ddae2 (raw byte search: 2 occurrences, 0x638ce280 and 0x638ddae0). (2) Function 0x6391e48e (size 0x188), 'ldr r1,[pc,#0x3f0]' at 0x6391e60c -> word 0xf8d44836 at 0x6391ea00; 0x6391e60c lies after 'pop.w {r4-r8,sb,sl,fp,pc}' at 0x6391e5fa and a nop at 0x6391e5fe, and 0x6391e60e is 'movs r0,r0', so it is treated as inline data and not as an executed load. The word at 0x6391ea00 is code bytes: halfword 0x4836 is 'ldr r0,[pc,#0xd8]' at 0x6391ea00 and 0xf8d4 is the first half of 'ldr.w r1,[r4,#0xe8]' at 0x6391ea02 (raw byte search: 1 occurrence). Phase 0 counts this as a literal load only because linear Thumb decode treats pool data as code, and the loaded word is itself code bytes. Not established: any meaning of the word as a constant, and any use of this value as an MMIO address (no search beyond the Phase 0 mmio_ref table was done).",
         "auto": {
           "domain": "1C"
         }
@@ -2509,7 +2509,7 @@
         "page": "0xf8dab000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The only Phase 0 site is enclosing function 0x638c60fc (size 0x1a8), 'ldr r5,[pc,#0x374]' at 0x638c6278 -> word 0xf8dab9f0 at 0x638c65f0. The decode around 0x638c6264-0x638c6286 is a repeating 'ldr r5,[pc,#k]; lsls r4,r4,#1' / 'ldrsb' / 'strb' pattern after 'bl 0x63d8939c' at 0x638c6260, not coherent code, so 0x638c6278 is treated as inline data and not as an executed load. The loaded word at 0x638c65f0 is code bytes: halfword 0xb9f0 is 'cbnz r0,0x638c6630' at 0x638c65f0 and 0xf8da is the first half of 'ldr.w r2,[sl,#8]' at 0x638c65f2. The word 0xf8dab9f0 also occurs at 16 other image offsets found by a raw byte search (e.g. 0x638c287c, 0x638c40ac, 0x63a122f0). Phase 0 counts this as a literal load only because linear Thumb decode treats pool data as code, and the loaded word is itself code bytes. Not established: any meaning of the word as a constant, and any use of this value as an MMIO address (no search beyond the Phase 0 mmio_ref table was done).",
         "auto": {
           "domain": "1C"
         }
@@ -2545,7 +2545,7 @@
         "page": "0xf8dd3000",
         "literal_loads": 2,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. Phase 0 has two sites. (1) Function 0x635ce7ec (size 0x194), 'ldr r5,[pc,#0x390]' at 0x635ce968 -> word 0xf8dd3067 at 0x635cecfc; the surrounding decode (0x635ce95c-0x635ce976) is a repeating 'ldr r5,[pc,#k]; lsls r4,r5,#3' pattern, not coherent code, so it is treated as inline data and not as an executed load. The word at 0x635cecfc is code bytes: halfword 0x3067 is the second half of 'ldrb.w r3,[r4,#0x67]' at 0x635cecfa and 0xf8dd is the first half of 'ldr.w ip,[sp,#0x30]' at 0x635cecfe (raw byte search: 1 occurrence). (2) Function 0x639d3e04 (size 0xde0), 'ldr r3,[pc,#0x384]' at 0x639d4a98 -> word 0xf8dd373c at 0x639d4e20; it follows 'bx lr' at 0x639d4a8c and a nop at 0x639d4a8e, and the neighbouring decode (0x639d4a90 movs r4,#0xea, 0x639d4a94 movs r4,#0xdf, 0x639d4a9a lsls ...) is not coherent code, so it is treated as inline data and not as an executed load. The word at 0x639d4e20 is code bytes: halfword 0x373c is the second half of 'strb.w r3,[sp,#0x73c]' at 0x639d4e1e and 0xf8dd is the first half of 'ldr.w r3,[sp,#0x4a0]' at 0x639d4e22 (raw byte search: 3 occurrences, 0x63913c22, 0x639178b8, 0x639d4e20). Phase 0 counts this as a literal load only because linear Thumb decode treats pool data as code, and the loaded word is itself code bytes. Not established: any meaning of the word as a constant, and any use of this value as an MMIO address (no search beyond the Phase 0 mmio_ref table was done).",
         "auto": {
           "domain": "1C"
         }
