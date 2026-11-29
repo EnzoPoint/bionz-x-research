@@ -8,6 +8,10 @@ import 'package:flutter/material.dart';
 import '../models/look_models.dart';
 import '../models/sync_models.dart';
 import '../services/sync_bridge.dart';
+import '../ui/camera_art.dart';
+import '../ui/lab_widgets.dart';
+import '../ui/photo_widgets.dart';
+import '../ui/tokens.dart';
 
 class _ShaderRenderState {
   const _ShaderRenderState({
@@ -45,11 +49,6 @@ class SnapseedEditorScreen extends StatefulWidget {
 }
 
 class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
-  static const _accent = Color(0xFFFF6D00);
-  static const _bgCanvas = Color(0xFF0B0D11);
-  static const _bgPanel = Color(0xFF141820);
-  static const _bgChip = Color(0xFF1E2430);
-
   late LookCatalog _catalog;
   late LookPreset _preset;
   late SyncedFile _liveFile;
@@ -478,16 +477,153 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
     );
   }
 
+  /// Preset actions: the former Presets dock (Save Preset, Reset) as a sheet.
+  Future<void> _openPresetsSheet() async {
+    final auto = _catalog.findPreset(_catalog.autoApplyPresetId);
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            Space.gutter,
+            0,
+            Space.gutter,
+            Space.md,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SheetHandle(),
+              const SizedBox(height: Space.lg),
+              Center(
+                child: Container(
+                  width: 76,
+                  height: 76,
+                  decoration: const BoxDecoration(
+                    color: LabColors.background,
+                    shape: BoxShape.circle,
+                  ),
+                  alignment: Alignment.center,
+                  child: Container(
+                    width: 54,
+                    height: 54,
+                    decoration: const BoxDecoration(
+                      color: LabColors.ink,
+                      shape: BoxShape.circle,
+                    ),
+                    alignment: Alignment.center,
+                    child: const ApertureIcon(
+                      size: 24,
+                      color: LabColors.surface,
+                      strokeWidth: 1.7,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: Space.md),
+              const Text(
+                'SpektraFilm Presets',
+                textAlign: TextAlign.center,
+                style: LabType.heading,
+              ),
+              const SizedBox(height: Space.xxs),
+              const Text(
+                'Keep these settings as your own look, or start again from a neutral scan.',
+                textAlign: TextAlign.center,
+                style: LabType.body,
+              ),
+              const SizedBox(height: Space.lg),
+              _sheetOption(
+                icon: Icons.bookmark_add_outlined,
+                title: 'Save Preset',
+                subtitle: 'Name it, and auto-apply it to incoming photos if you want.',
+                onTap: () => Navigator.of(ctx).pop('save'),
+              ),
+              const SizedBox(height: Space.xs),
+              _sheetOption(
+                icon: Icons.restart_alt_rounded,
+                title: 'Reset',
+                subtitle:
+                    'Neutral stock and scan, every slider back to its default.',
+                onTap: () => Navigator.of(ctx).pop('reset'),
+              ),
+              const SizedBox(height: Space.md),
+              Text(
+                auto == null
+                    ? 'Auto-apply is off.'
+                    : 'Auto-apply on arrival: ${auto.name}',
+                textAlign: TextAlign.center,
+                style: LabType.caption,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (action == 'save') {
+      await _promptSavePreset();
+    } else if (action == 'reset') {
+      _resetAll();
+    }
+  }
+
+  Widget _sheetOption({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: LabColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: Radii.mdAll,
+        side: BorderSide(color: LabColors.line),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: Space.md,
+            vertical: Space.sm,
+          ),
+          child: Row(
+            children: [
+              Icon(icon, size: 22),
+              const SizedBox(width: Space.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: LabType.label),
+                    const SizedBox(height: 2),
+                    Text(subtitle, style: LabType.caption),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: _bgCanvas,
       body: SafeArea(
+        bottom: false,
         child: Column(
           children: [
             _buildTopBar(),
             Expanded(child: _buildCanvas()),
-            _buildBottomDock(),
+            _buildInfoRow(),
+            _buildLooksRow(),
+            _buildCategoryPanel(),
+            _buildToolBar(),
           ],
         ),
       ),
@@ -495,163 +631,57 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
   }
 
   Widget _buildTopBar() {
-    final bool trueRaw = _rawSession?.isTrueRaw ?? false;
-    final badgeColor = _liveFile.isPreview
-        ? const Color(0xFFF59E0B)
-        : (_liveFile.isRaw ? _accent : const Color(0xFF14B8A6));
-    final badgeText = _liveFile.isPreview
-        ? 'PREVIEW • RAW...'
-        : (_liveFile.isRaw ? (trueRaw ? '14-BIT RAW' : 'RAW') : 'JPG');
-
-    return Container(
-      color: _bgPanel,
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        Space.gutter,
+        Space.xs,
+        Space.gutter,
+        Space.sm,
+      ),
       child: Row(
         children: [
-          IconButton(
+          RoundIconButton(
+            icon: Icons.close_rounded,
             tooltip: 'Cancel',
             onPressed: _exporting ? null : () => Navigator.pop(context),
-            icon: const Icon(Icons.close, color: Colors.white70, size: 22),
           ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  _liveFile.dcfName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                      decoration: BoxDecoration(
-                        color: badgeColor.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(4),
-                        border: Border.all(color: badgeColor.withValues(alpha: 0.55)),
-                      ),
-                      child: Text(
-                        badgeText,
-                        style: TextStyle(
-                          color: badgeColor,
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.4,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        _stockDisplayName(_preset.stockId),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white54, fontSize: 11),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          IconButton(
+          const SizedBox(width: Space.xs),
+          RoundIconButton(
+            icon: Icons.undo_rounded,
             tooltip: 'Undo',
             onPressed: _canUndo ? _undo : null,
-            icon: Icon(
-              Icons.undo,
-              size: 20,
-              color: _canUndo ? Colors.white : Colors.white24,
-            ),
           ),
-          IconButton(
+          const SizedBox(width: Space.xs),
+          RoundIconButton(
+            icon: Icons.redo_rounded,
             tooltip: 'Redo',
             onPressed: _canRedo ? _redo : null,
-            icon: Icon(
-              Icons.redo,
-              size: 20,
-              color: _canRedo ? Colors.white : Colors.white24,
-            ),
           ),
-          IconButton(
-            tooltip: 'Histogram',
-            onPressed: () {
-              setState(() => _showHistogram = !_showHistogram);
-              if (_showHistogram) _updateSampleHistogramNow();
-            },
-            icon: Icon(
-              Icons.bar_chart,
-              size: 20,
-              color: _showHistogram ? _accent : Colors.white60,
-            ),
-          ),
-          IconButton(
-            tooltip: 'Split Before / After',
-            onPressed: () {
-              setState(() => _splitCompare = !_splitCompare);
-              _syncShaderNotifier();
-            },
-            icon: Icon(
-              Icons.vertical_split,
-              size: 20,
-              color: _splitCompare ? _accent : Colors.white60,
-            ),
-          ),
-          Listener(
-            onPointerDown: (_) {
-              setState(() => _comparingOriginal = true);
-              _syncShaderNotifier();
-            },
-            onPointerUp: (_) {
-              setState(() => _comparingOriginal = false);
-              _syncShaderNotifier();
-            },
-            onPointerCancel: (_) {
-              setState(() => _comparingOriginal = false);
-              _syncShaderNotifier();
-            },
-            child: Tooltip(
-              message: 'Hold for Original',
-              child: Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: _comparingOriginal
-                      ? _accent.withValues(alpha: 0.25)
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(
-                  Icons.compare,
-                  size: 20,
-                  color: _comparingOriginal ? _accent : Colors.white70,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 4),
+          const Spacer(),
           FilledButton(
             onPressed: _exporting ? null : _exportPhoto,
             style: FilledButton.styleFrom(
-              backgroundColor: _accent,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              minimumSize: const Size(52, 32),
-              visualDensity: VisualDensity.compact,
+              minimumSize: const Size(0, 40),
+              padding: const EdgeInsets.symmetric(horizontal: Space.lg - 2),
             ),
-            child: const Text(
-              'Export',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-            ),
+            child: const Text('Export'),
           ),
         ],
       ),
+    );
+  }
+
+  /// Photo with crop-corner marks hugging its real bounds.
+  Widget _framed(Widget photo) {
+    return Stack(
+      children: [
+        ClipRRect(borderRadius: Radii.smAll, child: photo),
+        const Positioned.fill(
+          child: IgnorePointer(
+            child: CustomPaint(painter: _CropCornersPainter()),
+          ),
+        ),
+      ],
     );
   }
 
@@ -659,98 +689,75 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
     final hasGpu = _gpuImage != null && _shaderProgram != null;
     final shownBytes = _comparingOriginal ? _originalBytes : _previewBytes;
 
-    return Container(
-      color: _bgCanvas,
-      width: double.infinity,
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: Space.gutter - Space.xs),
       child: Stack(
         fit: StackFit.expand,
         children: [
           if (_loading)
-            const Center(child: CircularProgressIndicator())
+            const Center(
+              child: SizedBox.square(
+                dimension: 24,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            )
           else if (hasGpu)
             _buildGpuCanvas(_gpuImage!, _shaderProgram!)
           else if (shownBytes == null)
             const Center(
               child: Icon(
                 Icons.image_not_supported_outlined,
-                color: Colors.white38,
-                size: 56,
+                color: LabColors.muted,
+                size: 48,
               ),
             )
-          else if (_splitCompare && _originalBytes != null && _previewBytes != null)
+          else if (_splitCompare &&
+              _originalBytes != null &&
+              _previewBytes != null)
             _buildFallbackSplitCompare(_originalBytes!, _previewBytes!)
           else
             InteractiveViewer(
               minScale: 1.0,
               maxScale: 4.5,
               child: Padding(
-                padding: const EdgeInsets.all(10),
+                padding: const EdgeInsets.all(Space.xs),
                 child: Center(
-                  child: Image.memory(
-                    shownBytes,
-                    fit: BoxFit.contain,
-                    gaplessPlayback: true,
-                  ),
-                ),
-              ),
-            ),
-          if (_showHistogram && _histogram != null && !_loading)
-            Positioned(
-              top: 10,
-              right: 12,
-              child: IgnorePointer(
-                child: Container(
-                  width: 148,
-                  height: 58,
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.72),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.white12),
-                  ),
-                  child: CustomPaint(
-                    painter: _HistogramPainter(_histogram!),
+                  child: _framed(
+                    Image.memory(
+                      shownBytes,
+                      fit: BoxFit.contain,
+                      gaplessPlayback: true,
+                    ),
                   ),
                 ),
               ),
             ),
           if (_comparingOriginal)
             Positioned(
-              top: 12,
+              top: Space.md,
               left: 0,
               right: 0,
               child: IgnorePointer(
                 child: Center(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.75),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: _accent.withValues(alpha: 0.7)),
-                    ),
-                    child: Text(
-                      (_rawSession?.isTrueRaw ?? false)
-                          ? 'ORIGINAL 14-BIT RAW'
-                          : 'ORIGINAL',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.0,
-                      ),
-                    ),
+                  child: _tag(
+                    (_rawSession?.isTrueRaw ?? false)
+                        ? 'ORIGINAL 14-BIT RAW'
+                        : 'ORIGINAL',
+                    strong: true,
                   ),
                 ),
               ),
             ),
           if (_exporting)
             const Positioned(
-              top: 12,
-              left: 14,
-              child: SizedBox(
-                width: 16,
-                height: 16,
-                child: CircularProgressIndicator(strokeWidth: 2),
+              top: Space.md,
+              left: Space.md,
+              child: SizedBox.square(
+                dimension: 16,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: LabColors.surface,
+                ),
               ),
             ),
         ],
@@ -775,7 +782,7 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
 
     if (_splitCompare) {
       return Padding(
-        padding: const EdgeInsets.all(10),
+        padding: const EdgeInsets.all(Space.xs),
         child: Center(
           child: AspectRatio(
             aspectRatio: aspect,
@@ -793,29 +800,8 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      painted,
-                      Positioned(
-                        left: w * _splitPos - 1,
-                        top: 0,
-                        bottom: 0,
-                        child: Container(width: 2, color: Colors.white),
-                      ),
-                      Positioned(
-                        left: (w * _splitPos - 14).clamp(0.0, math.max(0.0, w - 28)),
-                        top: constraints.maxHeight * 0.5 - 14,
-                        child: Container(
-                          width: 28,
-                          height: 28,
-                          decoration: BoxDecoration(
-                            color: _accent,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white, width: 2),
-                          ),
-                          child: const Icon(Icons.drag_handle, size: 16, color: Colors.white),
-                        ),
-                      ),
-                      Positioned(bottom: 10, left: 10, child: _splitTag('ORIGINAL')),
-                      Positioned(bottom: 10, right: 10, child: _splitTag('SPEKTRAFILM')),
+                      ClipRRect(borderRadius: Radii.smAll, child: painted),
+                      ..._splitOverlay(w, constraints.maxHeight, 10),
                     ],
                   ),
                 );
@@ -830,8 +816,8 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
       minScale: 1.0,
       maxScale: 5.0,
       child: Padding(
-        padding: const EdgeInsets.all(10),
-        child: Center(child: painted),
+        padding: const EdgeInsets.all(Space.xs),
+        child: Center(child: _framed(painted)),
       ),
     );
   }
@@ -852,42 +838,29 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
             fit: StackFit.expand,
             children: [
               Padding(
-                padding: const EdgeInsets.all(10),
+                padding: const EdgeInsets.all(Space.xs),
                 child: Center(
-                  child: Image.memory(graded, fit: BoxFit.contain, gaplessPlayback: true),
+                  child: Image.memory(
+                    graded,
+                    fit: BoxFit.contain,
+                    gaplessPlayback: true,
+                  ),
                 ),
               ),
               ClipRect(
                 clipper: _LeftSplitClipper(_splitPos),
                 child: Padding(
-                  padding: const EdgeInsets.all(10),
+                  padding: const EdgeInsets.all(Space.xs),
                   child: Center(
-                    child: Image.memory(original, fit: BoxFit.contain, gaplessPlayback: true),
+                    child: Image.memory(
+                      original,
+                      fit: BoxFit.contain,
+                      gaplessPlayback: true,
+                    ),
                   ),
                 ),
               ),
-              Positioned(
-                left: w * _splitPos - 1,
-                top: 0,
-                bottom: 0,
-                child: Container(width: 2, color: Colors.white),
-              ),
-              Positioned(
-                left: (w * _splitPos - 14).clamp(0.0, w - 28),
-                top: constraints.maxHeight * 0.5 - 14,
-                child: Container(
-                  width: 28,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    color: _accent,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 2),
-                  ),
-                  child: const Icon(Icons.drag_handle, size: 16, color: Colors.white),
-                ),
-              ),
-              Positioned(bottom: 12, left: 14, child: _splitTag('ORIGINAL')),
-              Positioned(bottom: 12, right: 14, child: _splitTag('SPEKTRAFILM')),
+              ..._splitOverlay(w, constraints.maxHeight, 14),
             ],
           ),
         );
@@ -895,186 +868,161 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
     );
   }
 
-  Widget _splitTag(String text) {
+  /// Divider line, drag handle and the two labels of the split view.
+  List<Widget> _splitOverlay(double w, double h, double inset) {
+    return [
+      Positioned(
+        left: w * _splitPos - 1,
+        top: 0,
+        bottom: 0,
+        child: Container(width: 2, color: LabColors.surface),
+      ),
+      Positioned(
+        left: (w * _splitPos - 15).clamp(0.0, math.max(0.0, w - 30)),
+        top: h * 0.5 - 15,
+        child: Container(
+          width: 30,
+          height: 30,
+          decoration: const BoxDecoration(
+            color: LabColors.surface,
+            shape: BoxShape.circle,
+          ),
+          child: const Icon(Icons.drag_handle, size: 16, color: LabColors.ink),
+        ),
+      ),
+      Positioned(bottom: inset, left: inset, child: _tag('ORIGINAL')),
+      Positioned(bottom: inset, right: inset, child: _tag('SPEKTRAFILM')),
+    ];
+  }
+
+  Widget _tag(String text, {bool strong = false}) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: Space.xs, vertical: 4),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.7),
-        borderRadius: BorderRadius.circular(6),
+        color: LabColors.ink.withValues(alpha: strong ? 0.85 : 0.6),
+        borderRadius: Radii.pillAll,
       ),
       child: Text(
         text,
-        style: const TextStyle(
-          color: Colors.white70,
-          fontSize: 10,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.7,
-        ),
+        style: LabType.badge.copyWith(color: LabColors.surface),
       ),
     );
   }
 
-  Widget _buildBottomDock() {
-    return Container(
-      decoration: const BoxDecoration(
-        color: _bgPanel,
-        border: Border(top: BorderSide(color: Color(0xFF232936))),
+  Widget _buildInfoRow() {
+    final bool trueRaw = _rawSession?.isTrueRaw ?? false;
+    final badgeText = _liveFile.isPreview
+        ? 'PREVIEW • RAW...'
+        : (_liveFile.isRaw ? (trueRaw ? '14-BIT RAW' : 'RAW') : 'JPG');
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        Space.gutter,
+        Space.sm,
+        Space.gutter,
+        Space.xs,
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+      child: Row(
         children: [
-          if (_category == ToolCategory.presets)
-            _buildPresetsDock()
-          else if (_category == ToolCategory.film)
-            _buildFilmDock()
-          else
-            _buildParamDock(_category),
-          const Divider(height: 1, color: Color(0xFF232936)),
-          SizedBox(
-            height: 54,
-            child: Row(
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                for (final cat in ToolCategory.values)
-                  Expanded(
-                    child: InkWell(
-                      onTap: () => _selectCategory(cat),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            _categoryIcon(cat),
-                            size: 19,
-                            color: cat == _category ? _accent : Colors.white54,
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            cat.label,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: cat == _category
-                                  ? FontWeight.w600
-                                  : FontWeight.w400,
-                              color: cat == _category ? _accent : Colors.white60,
-                            ),
-                          ),
-                        ],
+                Text(
+                  _liveFile.dcfName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: LabType.label.copyWith(fontFeatures: LabType.tabular),
+                ),
+                const SizedBox(height: 3),
+                Row(
+                  children: [
+                    LabBadge(
+                      badgeText,
+                      outlined: true,
+                      color: _liveFile.isPreview
+                          ? LabColors.warning
+                          : LabColors.ink,
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        _stockDisplayName(_preset.stockId),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: LabType.caption,
                       ),
                     ),
-                  ),
+                  ],
+                ),
               ],
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPresetsDock() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'SpektraFilm Presets',
-                style: TextStyle(
-                  color: Colors.white70,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
+          if (_showHistogram && _histogram != null && !_loading) ...[
+            const SizedBox(width: Space.xs),
+            SizedBox(
+              width: 56,
+              height: 28,
+              child: IgnorePointer(
+                child: CustomPaint(painter: _HistogramPainter(_histogram!)),
+              ),
+            ),
+          ],
+          const SizedBox(width: Space.sm),
+          RoundIconButton(
+            icon: Icons.bar_chart_rounded,
+            tooltip: 'Histogram',
+            active: _showHistogram,
+            size: 36,
+            onPressed: () {
+              setState(() => _showHistogram = !_showHistogram);
+              if (_showHistogram) _updateSampleHistogramNow();
+            },
+          ),
+          const SizedBox(width: Space.xs),
+          RoundIconButton(
+            icon: Icons.vertical_split_outlined,
+            tooltip: 'Split Before / After',
+            active: _splitCompare,
+            size: 36,
+            onPressed: () {
+              setState(() => _splitCompare = !_splitCompare);
+              _syncShaderNotifier();
+            },
+          ),
+          const SizedBox(width: Space.xs),
+          Listener(
+            onPointerDown: (_) {
+              setState(() => _comparingOriginal = true);
+              _syncShaderNotifier();
+            },
+            onPointerUp: (_) {
+              setState(() => _comparingOriginal = false);
+              _syncShaderNotifier();
+            },
+            onPointerCancel: (_) {
+              setState(() => _comparingOriginal = false);
+              _syncShaderNotifier();
+            },
+            child: Tooltip(
+              message: 'Hold for Original',
+              child: Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: _comparingOriginal ? LabColors.ink : LabColors.surface,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: _comparingOriginal ? LabColors.ink : LabColors.line,
+                  ),
+                ),
+                child: Icon(
+                  Icons.compare,
+                  size: 17,
+                  color: _comparingOriginal ? LabColors.surface : LabColors.ink,
                 ),
               ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextButton.icon(
-                    onPressed: _resetAll,
-                    icon: const Icon(Icons.restart_alt, size: 16),
-                    label: const Text('Reset'),
-                    style: TextButton.styleFrom(
-                      foregroundColor: Colors.white60,
-                      visualDensity: VisualDensity.compact,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  FilledButton.icon(
-                    onPressed: _promptSavePreset,
-                    icon: const Icon(Icons.auto_awesome, size: 15),
-                    label: const Text('Save Preset'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: _accent,
-                      foregroundColor: Colors.white,
-                      visualDensity: VisualDensity.compact,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            height: 62,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: _catalog.presets.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (ctx, idx) {
-                final p = _catalog.presets[idx];
-                final active = p.id == _preset.id;
-                final isAuto = p.id == _catalog.autoApplyPresetId;
-                return InkWell(
-                  onTap: () => _applyPreset(p),
-                  borderRadius: BorderRadius.circular(10),
-                  child: Container(
-                    width: 142,
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: active ? _accent.withValues(alpha: 0.18) : _bgChip,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: active ? _accent : Colors.white12,
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                p.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: active ? Colors.white : Colors.white70,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                            if (isAuto)
-                              const Icon(
-                                Icons.auto_awesome,
-                                size: 13,
-                                color: _accent,
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          _stockDisplayName(p.stockId).replaceFirst('Kodak ', ''),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: Colors.white54, fontSize: 10.5),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
             ),
           ),
         ],
@@ -1082,75 +1030,82 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
     );
   }
 
-  Widget _buildFilmDock() {
-    final filmParams = AdjustParam.forCategory(ToolCategory.film);
+  /// Round swatches for the saved looks (presets). Tap applies, as before.
+  Widget _buildLooksRow() {
+    return SizedBox(
+      height: 86,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(
+          Space.gutter,
+          Space.xs,
+          Space.gutter,
+          0,
+        ),
+        itemCount: _catalog.presets.length,
+        separatorBuilder: (_, _) => const SizedBox(width: Space.xs),
+        itemBuilder: (ctx, idx) {
+          final p = _catalog.presets[idx];
+          final speed = filmSpeed(_stockDisplayName(p.stockId));
+          return _LookSwatch(
+            name: _swatchName(p.name, speed),
+            speed: speed,
+            selected: p.id == _preset.id,
+            autoApply: p.id == _catalog.autoApplyPresetId,
+            onTap: () => _applyPreset(p),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildCategoryPanel() {
+    final film = _category == ToolCategory.film;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      padding: const EdgeInsets.only(top: Space.xxs, bottom: Space.xxs),
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            height: 36,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: _catalog.stocks.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 6),
-              itemBuilder: (ctx, idx) {
-                final stock = _catalog.stocks[idx];
-                final selected = stock.id == _preset.stockId;
-                return ChoiceChip(
-                  label: Text(
-                    stock.name.replaceFirst('Kodak ', ''),
-                    style: const TextStyle(fontSize: 11.5),
-                  ),
-                  selected: selected,
-                  selectedColor: _accent,
-                  backgroundColor: _bgChip,
-                  side: BorderSide.none,
-                  visualDensity: VisualDensity.compact,
-                  onSelected: (_) => _applyStock(stock),
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: 6),
-          SizedBox(
-            height: 34,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: _catalog.papers.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 6),
-              itemBuilder: (ctx, idx) {
-                final paper = _catalog.papers[idx];
-                final selected = paper.id == _preset.paperId;
-                return ChoiceChip(
-                  label: Text(
-                    paper.name,
-                    style: const TextStyle(fontSize: 11),
-                  ),
-                  selected: selected,
-                  selectedColor: const Color(0xFF2563EB),
-                  backgroundColor: _bgChip,
-                  side: BorderSide.none,
-                  visualDensity: VisualDensity.compact,
-                  onSelected: (_) => _applyPaper(paper),
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: 6),
-          _buildParamSelectorAndSlider(filmParams),
+          if (film) ...[
+            _pillStrip([
+              for (final stock in _catalog.stocks)
+                LabPill(
+                  label: stock.name.replaceFirst('Kodak ', ''),
+                  selected: stock.id == _preset.stockId,
+                  inkWhenSelected: true,
+                  dense: true,
+                  onTap: () => _applyStock(stock),
+                ),
+            ]),
+            const SizedBox(height: Space.xs),
+            _pillStrip([
+              for (final paper in _catalog.papers)
+                LabPill(
+                  label: paper.name,
+                  selected: paper.id == _preset.paperId,
+                  inkWhenSelected: true,
+                  dense: true,
+                  onTap: () => _applyPaper(paper),
+                ),
+            ]),
+            const SizedBox(height: Space.xs),
+          ],
+          _buildParamSelectorAndSlider(AdjustParam.forCategory(_category)),
         ],
       ),
     );
   }
 
-  Widget _buildParamDock(ToolCategory category) {
-    final params = AdjustParam.forCategory(category);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-      child: _buildParamSelectorAndSlider(params),
+  Widget _pillStrip(List<Widget> pills) {
+    return SizedBox(
+      height: 32,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+        itemCount: pills.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 6),
+        itemBuilder: (_, i) => pills[i],
+      ),
     );
   }
 
@@ -1159,92 +1114,170 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        SizedBox(
-          height: 34,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: params.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 6),
-            itemBuilder: (ctx, idx) {
-              final p = params[idx];
-              final selected = p == _activeParam;
-              final pVal = _preset.valueOf(p);
-              return ChoiceChip(
-                label: Text(
-                  pVal == 0 ? p.label : '${p.label} ${p.formatValue(pVal)}',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: selected ? Colors.white : Colors.white70,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                  ),
-                ),
-                selected: selected,
-                selectedColor: _accent,
-                backgroundColor: _bgChip,
-                side: BorderSide.none,
-                visualDensity: VisualDensity.compact,
-                onSelected: (_) => setState(() => _activeParam = p),
-              );
-            },
+        _pillStrip([
+          for (final p in params)
+            LabPill(
+              label: _preset.valueOf(p) == 0
+                  ? p.label
+                  : '${p.label} ${p.formatValue(_preset.valueOf(p))}',
+              selected: p == _activeParam,
+              inkWhenSelected: true,
+              dense: true,
+              onTap: () => setState(() => _activeParam = p),
+            ),
+        ]),
+        const SizedBox(height: Space.sm),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+          child: Row(
+            children: [
+              Text(
+                '${_activeParam.label} ${_activeParam.formatValue(val)}',
+                style: LabType.label.copyWith(fontFeatures: LabType.tabular),
+              ),
+              const Spacer(),
+              TextLink('Reset 0', onTap: _resetActiveParam),
+            ],
           ),
-        ),
-        const SizedBox(height: 6),
-        Row(
-          children: [
-            Text(
-              '${_activeParam.label} ${_activeParam.formatValue(val)}',
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const Spacer(),
-            GestureDetector(
-              onTap: _resetActiveParam,
-              child: const Text(
-                'Reset 0',
-                style: TextStyle(color: Colors.white54, fontSize: 11),
-              ),
-            ),
-          ],
         ),
         GestureDetector(
           onDoubleTap: _resetActiveParam,
-          child: SizedBox(
-            height: 36,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: CustomPaint(
-                      painter: _RulerTickPainter(isBipolar: _activeParam.isBipolar),
-                    ),
-                  ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.md),
+            child: SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                trackHeight: 16,
+                trackShape: _DialTrackShape(
+                  min: _activeParam.min,
+                  max: _activeParam.max,
                 ),
-                SliderTheme(
-                  data: SliderTheme.of(context).copyWith(
-                    activeTrackColor: _accent,
-                    inactiveTrackColor: Colors.white24,
-                    thumbColor: Colors.white,
-                    overlayColor: _accent.withValues(alpha: 0.2),
-                    trackHeight: 2.5,
-                    thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
-                  ),
-                  child: Slider(
-                    min: _activeParam.min.toDouble(),
-                    max: _activeParam.max.toDouble(),
-                    value: val.toDouble(),
-                    onChanged: (d) => _updateSliderLive(d.round()),
-                    onChangeEnd: (_) => _commitSlider(),
+                thumbShape: const _DialThumbShape(),
+                overlayShape: SliderComponentShape.noOverlay,
+                activeTrackColor: LabColors.ink,
+                inactiveTrackColor: LabColors.tick,
+                thumbColor: LabColors.ink,
+              ),
+              child: Slider(
+                min: _activeParam.min.toDouble(),
+                max: _activeParam.max.toDouble(),
+                value: val.toDouble(),
+                onChanged: (d) => _updateSliderLive(d.round()),
+                onChangeEnd: (_) => _commitSlider(),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildToolBar() {
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    return SizedBox(
+      height: 82 + bottomInset,
+      child: Stack(
+        children: [
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 18,
+            bottom: 0,
+            child: const DecoratedBox(
+              decoration: BoxDecoration(
+                color: LabColors.surface,
+                border: Border(top: BorderSide(color: LabColors.line)),
+              ),
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.only(bottom: bottomInset),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                _toolItem(ToolCategory.film),
+                _toolItem(ToolCategory.light),
+                Expanded(child: _presetsButton()),
+                _toolItem(ToolCategory.color),
+                _toolItem(ToolCategory.detail),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _toolItem(ToolCategory cat) {
+    final selected = cat == _category;
+    final color = selected ? LabColors.ink : LabColors.muted;
+    return Expanded(
+      child: Semantics(
+        button: true,
+        selected: selected,
+        child: InkResponse(
+          onTap: () => _selectCategory(cat),
+          child: SizedBox(
+            height: 64,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(_categoryIcon(cat), size: 21, color: color),
+                const SizedBox(height: 3),
+                Text(
+                  cat.label,
+                  style: LabType.caption.copyWith(
+                    fontSize: 11,
+                    color: color,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   ),
                 ),
               ],
             ),
           ),
         ),
-      ],
+      ),
+    );
+  }
+
+  /// Raised black aperture button: opens the preset actions.
+  Widget _presetsButton() {
+    return Semantics(
+      button: true,
+      label: 'Preset actions',
+      child: GestureDetector(
+        onTap: _openPresetsSheet,
+        behavior: HitTestBehavior.opaque,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                color: LabColors.ink,
+                shape: BoxShape.circle,
+                border: Border.all(color: LabColors.background, width: 4),
+              ),
+              alignment: Alignment.center,
+              child: const ApertureIcon(
+                size: 22,
+                color: LabColors.surface,
+                strokeWidth: 1.6,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              'Presets',
+              style: LabType.caption.copyWith(
+                fontSize: 11,
+                color: LabColors.ink,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: Space.xs),
+          ],
+        ),
+      ),
     );
   }
 
@@ -1268,6 +1301,106 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
       if (s.id == stockId) return s.name;
     }
     return stockId;
+  }
+
+  /// The circle already shows the speed: "Kodak Portra 400" -> "Portra".
+  static String _swatchName(String name, String speed) {
+    var n = name.replaceFirst('Kodak ', '');
+    if (n.endsWith(' $speed')) n = n.substring(0, n.length - speed.length - 1);
+    return n;
+  }
+}
+
+/// A saved look as a round swatch: the film speed in the middle, the name
+/// below. Orange ring when it is the look on the photo; "AUTO" tag when it
+/// is the auto-apply look.
+class _LookSwatch extends StatelessWidget {
+  const _LookSwatch({
+    required this.name,
+    required this.speed,
+    required this.selected,
+    required this.autoApply,
+    required this.onTap,
+  });
+
+  final String name;
+  final String speed;
+  final bool selected;
+  final bool autoApply;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: SizedBox(
+          width: 72,
+          child: Column(
+            children: [
+              SizedBox(
+                width: 52,
+                height: 52,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Container(
+                      decoration: BoxDecoration(
+                        color: LabColors.surface,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: selected ? LabColors.accent : LabColors.line,
+                          width: selected ? 2.5 : 1,
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        speed,
+                        style: LabType.label.copyWith(
+                          fontSize: speed.length > 3 ? 12 : 14,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.4,
+                          fontFeatures: LabType.tabular,
+                        ),
+                      ),
+                    ),
+                    if (autoApply)
+                      Positioned(
+                        bottom: -5,
+                        left: 0,
+                        right: 0,
+                        child: Center(
+                          child: const LabBadge(
+                            'AUTO',
+                            background: LabColors.ink,
+                            color: LabColors.surface,
+                            fontSize: 8,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: Space.xs),
+              Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: LabType.caption.copyWith(
+                  fontSize: 11,
+                  color: selected ? LabColors.ink : LabColors.muted,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -1569,30 +1702,169 @@ class _HistogramPainter extends CustomPainter {
   bool shouldRepaint(covariant _HistogramPainter old) => old.hist != hist;
 }
 
-class _RulerTickPainter extends CustomPainter {
-  const _RulerTickPainter({required this.isBipolar});
-  final bool isBipolar;
+/// L-shaped crop marks in the four corners of the photo.
+class _CropCornersPainter extends CustomPainter {
+  const _CropCornersPainter();
 
   @override
   void paint(Canvas canvas, Size size) {
-    final tickPaint = Paint()
-      ..color = Colors.white24
-      ..strokeWidth = 1;
-    const count = 20;
-    const pad = 20.0;
-    final usable = (size.width - pad * 2).clamp(20.0, size.width);
-    for (var i = 0; i <= count; i++) {
-      final x = pad + (usable * i / count);
-      final isCenter = isBipolar && i == count ~/ 2;
-      final h = isCenter ? 10.0 : (i % 5 == 0 ? 6.0 : 3.5);
-      canvas.drawLine(
-        Offset(x, size.height - h - 2),
-        Offset(x, size.height - 2),
-        isCenter ? (Paint()..color = const Color(0xFFFF6D00)..strokeWidth = 1.5) : tickPaint,
+    if (size.isEmpty) return;
+    const inset = 8.0;
+    final arm = math.min(16.0, size.shortestSide / 6);
+    final p = Paint()
+      ..color = LabColors.surface.withValues(alpha: 0.92)
+      ..strokeWidth = 1.6
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.square;
+    final l = inset, t = inset, r = size.width - inset, b = size.height - inset;
+    canvas
+      ..drawPath(
+        Path()
+          ..moveTo(l, t + arm)
+          ..lineTo(l, t)
+          ..lineTo(l + arm, t),
+        p,
+      )
+      ..drawPath(
+        Path()
+          ..moveTo(r - arm, t)
+          ..lineTo(r, t)
+          ..lineTo(r, t + arm),
+        p,
+      )
+      ..drawPath(
+        Path()
+          ..moveTo(l, b - arm)
+          ..lineTo(l, b)
+          ..lineTo(l + arm, b),
+        p,
+      )
+      ..drawPath(
+        Path()
+          ..moveTo(r - arm, b)
+          ..lineTo(r, b)
+          ..lineTo(r, b - arm),
+        p,
       );
-    }
   }
 
   @override
-  bool shouldRepaint(covariant _RulerTickPainter old) => old.isBipolar != isBipolar;
+  bool shouldRepaint(covariant _CropCornersPainter old) => false;
+}
+
+/// Graduated ruler drawn as the slider track. Ticks between zero and the
+/// current value are ink, the rest grey; the parameter's real scale is
+/// printed under the five major ticks.
+class _DialTrackShape extends SliderTrackShape with BaseSliderTrackShape {
+  const _DialTrackShape({required this.min, required this.max});
+
+  final int min;
+  final int max;
+
+  static const _ticks = 40;
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset offset, {
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required Animation<double> enableAnimation,
+    required Offset thumbCenter,
+    Offset? secondaryOffset,
+    bool isEnabled = false,
+    bool isDiscrete = false,
+    required TextDirection textDirection,
+  }) {
+    final rect = getPreferredRect(
+      parentBox: parentBox,
+      offset: offset,
+      sliderTheme: sliderTheme,
+      isEnabled: isEnabled,
+      isDiscrete: isDiscrete,
+    );
+    final canvas = context.canvas;
+    final zeroX = min < 0 ? rect.center.dx : rect.left;
+    final lo = math.min(zeroX, thumbCenter.dx) - 0.5;
+    final hi = math.max(zeroX, thumbCenter.dx) + 0.5;
+    final on = Paint()..color = sliderTheme.activeTrackColor ?? LabColors.ink;
+    final off = Paint()
+      ..color = sliderTheme.inactiveTrackColor ?? LabColors.tick;
+
+    for (var i = 0; i <= _ticks; i++) {
+      final x = rect.left + rect.width * i / _ticks;
+      final major = i % 10 == 0;
+      final h = major
+          ? rect.height
+          : (i % 5 == 0 ? rect.height * 0.7 : rect.height * 0.42);
+      final paint = (x >= lo && x <= hi ? on : off)
+        ..strokeWidth = major ? 1.6 : 1.1;
+      canvas.drawLine(
+        Offset(x, rect.bottom - h),
+        Offset(x, rect.bottom),
+        paint,
+      );
+
+      if (major) {
+        final v = (min + (max - min) * i / _ticks).round();
+        final text = (min < 0 && v > 0) ? '+$v' : '$v';
+        final tp = TextPainter(
+          text: TextSpan(
+            text: text,
+            style: LabType.caption.copyWith(
+              fontSize: 10,
+              color: v == 0 && min < 0 ? LabColors.ink : LabColors.muted,
+              fontWeight: v == 0 && min < 0 ? FontWeight.w700 : FontWeight.w500,
+              fontFeatures: LabType.tabular,
+            ),
+          ),
+          textDirection: textDirection,
+        )..layout();
+        tp.paint(canvas, Offset(x - tp.width / 2, rect.bottom + 5));
+      }
+    }
+  }
+}
+
+/// Dial needle: a thin ink line with a caret above the ruler.
+class _DialThumbShape extends SliderComponentShape {
+  const _DialThumbShape();
+
+  @override
+  Size getPreferredSize(bool isEnabled, bool isDiscrete) => const Size(14, 60);
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset center, {
+    required Animation<double> activationAnimation,
+    required Animation<double> enableAnimation,
+    required bool isDiscrete,
+    required TextPainter labelPainter,
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required TextDirection textDirection,
+    required double value,
+    required double textScaleFactor,
+    required Size sizeWithOverflow,
+  }) {
+    final color = sliderTheme.thumbColor ?? LabColors.ink;
+    final canvas = context.canvas;
+    canvas.drawLine(
+      center.translate(0, -14),
+      center.translate(0, 9),
+      Paint()
+        ..color = color
+        ..strokeWidth = 2.4
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(center.dx - 5, center.dy - 22)
+        ..lineTo(center.dx + 5, center.dy - 22)
+        ..lineTo(center.dx, center.dy - 16)
+        ..close(),
+      Paint()..color = color,
+    );
+  }
 }

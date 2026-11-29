@@ -5,6 +5,7 @@ import 'package:bionz_look_lab/main.dart';
 import 'package:bionz_look_lab/models/look_models.dart';
 import 'package:bionz_look_lab/models/sync_models.dart';
 import 'package:bionz_look_lab/services/sync_bridge.dart';
+import 'package:flutter/widgets.dart' show EditableText;
 import 'package:flutter_test/flutter_test.dart';
 
 class _FakeSyncBridge implements SyncBridge {
@@ -238,7 +239,7 @@ void main() {
   });
 
   testWidgets(
-      'App shows unified single-screen UI, sheets, and GPU/fallback Look Lab editor',
+      'App shows home, device details, settings tab, and GPU/fallback Look Lab editor',
       (WidgetTester tester) async {
     final bridge = _FakeSyncBridge();
     await tester.pumpWidget(BionzLookLabApp(bridge: bridge));
@@ -266,7 +267,8 @@ void main() {
     await tester.tap(find.text('ARW Instant Preview + Background RAW'));
     await tester.pumpAndSettle();
     expect((await bridge.getConfig()).arwInstantPreview, isTrue);
-    await tester.tap(find.byTooltip('Close'));
+    // Settings is a tab now (it was a sheet with a Close button).
+    await tester.tap(find.byTooltip('Home'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Kodak Portra 400'));
@@ -291,5 +293,71 @@ void main() {
     await tester.tap(find.byTooltip('Cancel'));
     await tester.pumpAndSettle();
     expect(find.text('Synced Photos (2)'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Tabs and sheets keep auto-apply, gallery, endpoint and preset actions reachable',
+      (WidgetTester tester) async {
+    final bridge = _FakeSyncBridge();
+    await tester.pumpWidget(BionzLookLabApp(bridge: bridge));
+    await tester.pumpAndSettle();
+
+    // Home card starts the service while it is stopped (old header rule).
+    await tester.tap(find.text('ILCE-6400'));
+    await tester.pumpAndSettle();
+    expect(bridge.started, isTrue);
+
+    // Looks: tapping a print sets the auto-apply preset, OFF clears it.
+    await tester.tap(find.byTooltip('Looks'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('CineStill 800T').first);
+    await tester.pumpAndSettle();
+    expect((await bridge.getLookCatalog()).autoApplyPresetId,
+        'builtin_cinestill_800t');
+    await tester.tap(find.text('OFF (Raw only)'));
+    await tester.pumpAndSettle();
+    expect((await bridge.getLookCatalog()).autoApplyPresetId, isNull);
+
+    // Gallery lists every synced photo; long press opens the photo actions.
+    await tester.tap(find.byTooltip('Gallery'));
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text('DSC00123'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit in Look Lab'), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+
+    // Settings: the endpoint sheet saves and closes, as the old sheet did.
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    // First field of the sheet is the SSID.
+    await tester.enterText(find.byType(EditableText).first, 'A6400-TEST');
+    await tester.tap(find.text('Save Endpoint'));
+    await tester.pumpAndSettle();
+    expect((await bridge.getConfig()).ssid, 'A6400-TEST');
+    expect(find.text('Save Endpoint'), findsNothing);
+    expect(find.text('A6400-TEST'), findsOneWidget);
+
+    // Editor: the central button opens Save Preset and Reset.
+    await tester.tap(find.byTooltip('Gallery'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('DSC00123'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Presets'));
+    await tester.pumpAndSettle();
+    expect(find.text('Save Preset'), findsOneWidget);
+    expect(find.text('Reset'), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Film'));
+    await tester.pumpAndSettle();
+    expect(find.text('Halation 18'), findsOneWidget); // Portra 400 preset
+    await tester.tap(find.text('Presets'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reset'));
+    await tester.pumpAndSettle();
+    expect(find.text('Halation 20'), findsOneWidget); // model default
   });
 }
