@@ -197,5 +197,22 @@
   "presetDefaultName": "Ma pellicule",
   "presetCopyName": "{name} perso",
   "presetSavedAuto": "«\u00a0{name}\u00a0» enregistré et appliqué aux nouvelles photos.",
-  "presetSaved": "Préréglage «\u00a0{name}\u00a0» enregistré."
+  "presetSaved": "Préréglage «\u00a0{name}\u00a0» enregistré.",
+  "liveSyncing": "Synchronisation depuis l'appareil",
+  "livePaused": "En pause\u00a0: en attente du Wi-Fi de l'appareil",
+  "liveCount": "{done} sur {total}",
+  "liveRemaining": "{size} restants",
+  "liveRemainingEta": "{size} restants · {eta}",
+  "livePreviews": "Chargement des aperçus · {done} sur {total}",
+  "liveOnCamera": "Sur l'appareil · {count}",
+  "liveOnPhone": "Sur le téléphone · {count}",
+  "liveTileOnCamera": "{name}, sur l'appareil",
+  "liveTileArriving": "{name}, en cours de copie",
+  "liveStillOnCamera": "La photo {name} est encore sur l'appareil. Vous pourrez l'ouvrir dès son arrivée.",
+  "etaUnderMinute": "moins d'une minute",
+  "etaMinutes": "environ {minutes}\u00a0min",
+  "etaHours": "environ {hours}\u00a0h {minutes}\u00a0min",
+  "sizeKb": "{value}\u00a0Ko",
+  "sizeMb": "{value}\u00a0Mo",
+  "sizeGb": "{value}\u00a0Go"
 }

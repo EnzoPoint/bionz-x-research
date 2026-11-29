@@ -105,6 +105,22 @@ abstract final class LabFormat {
   static String date(BuildContext c, int ms) =>
       DateFormat.yMMMd(_locale(c))
           .format(DateTime.fromMillisecondsSinceEpoch(ms));
+
+  /// "820 KB", "512 MB", "1.9 GB" (binary units, like the photo sizes).
+  static String bytes(BuildContext c, int n) {
+    const kb = 1024, mb = kb * 1024, gb = mb * 1024;
+    if (n >= gb) return c.l10n.sizeGb(decimal(c, n / gb));
+    if (n >= mb) return c.l10n.sizeMb(decimal(c, n / mb, digits: 0));
+    return c.l10n.sizeKb(decimal(c, n / kb, digits: 0));
+  }
+
+  /// "less than a minute", "about 12 min", "about 1 h 5 min" (rounded up).
+  static String eta(BuildContext c, Duration d) {
+    if (d.inSeconds < 60) return c.l10n.etaUnderMinute;
+    final minutes = (d.inSeconds / 60).ceil();
+    if (minutes < 60) return c.l10n.etaMinutes(minutes);
+    return c.l10n.etaHours(minutes ~/ 60, minutes % 60);
+  }
 }
 
 /// The sync service's states, which it sends as English words. Unknown

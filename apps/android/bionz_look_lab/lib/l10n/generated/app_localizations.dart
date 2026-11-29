@@ -1231,6 +1231,108 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Saved preset \"{name}\".'**
   String presetSaved(String name);
+
+  /// No description provided for @liveSyncing.
+  ///
+  /// In en, this message translates to:
+  /// **'Syncing from the camera'**
+  String get liveSyncing;
+
+  /// No description provided for @livePaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused: waiting for the camera Wi-Fi'**
+  String get livePaused;
+
+  /// No description provided for @liveCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{done} of {total}'**
+  String liveCount(int done, int total);
+
+  /// No description provided for @liveRemaining.
+  ///
+  /// In en, this message translates to:
+  /// **'{size} left'**
+  String liveRemaining(String size);
+
+  /// No description provided for @liveRemainingEta.
+  ///
+  /// In en, this message translates to:
+  /// **'{size} left · {eta}'**
+  String liveRemainingEta(String size, String eta);
+
+  /// No description provided for @livePreviews.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading previews · {done} of {total}'**
+  String livePreviews(int done, int total);
+
+  /// No description provided for @liveOnCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'On the camera · {count}'**
+  String liveOnCamera(int count);
+
+  /// No description provided for @liveOnPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'On the phone · {count}'**
+  String liveOnPhone(int count);
+
+  /// No description provided for @liveTileOnCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, on the camera'**
+  String liveTileOnCamera(String name);
+
+  /// No description provided for @liveTileArriving.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, arriving'**
+  String liveTileArriving(String name);
+
+  /// No description provided for @liveStillOnCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is still on the camera. You can open it as soon as it arrives.'**
+  String liveStillOnCamera(String name);
+
+  /// No description provided for @etaUnderMinute.
+  ///
+  /// In en, this message translates to:
+  /// **'less than a minute'**
+  String get etaUnderMinute;
+
+  /// No description provided for @etaMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'about {minutes} min'**
+  String etaMinutes(int minutes);
+
+  /// No description provided for @etaHours.
+  ///
+  /// In en, this message translates to:
+  /// **'about {hours} h {minutes} min'**
+  String etaHours(int hours, int minutes);
+
+  /// No description provided for @sizeKb.
+  ///
+  /// In en, this message translates to:
+  /// **'{value} KB'**
+  String sizeKb(String value);
+
+  /// No description provided for @sizeMb.
+  ///
+  /// In en, this message translates to:
+  /// **'{value} MB'**
+  String sizeMb(String value);
+
+  /// No description provided for @sizeGb.
+  ///
+  /// In en, this message translates to:
+  /// **'{value} GB'**
+  String sizeGb(String value);
 }
 
 class _AppLocalizationsDelegate

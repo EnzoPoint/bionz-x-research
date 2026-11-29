@@ -72,6 +72,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final prev = _snapshot;
       setState(() => _snapshot = snap);
       _prefetchThumbnails(snap.recentFiles);
+      _prefetchCameraPreviews(snap.cameraQueue);
       if (snap.syncedCount != prev.syncedCount ||
           snap.gradedCount != prev.gradedCount) {
         _refreshGradedPhotos();
@@ -106,6 +107,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _gradedNames = results[4] as Set<String>;
     });
     _prefetchThumbnails(snap.recentFiles);
+    _prefetchCameraPreviews(snap.cameraQueue);
     _refreshHistory();
   }
 
@@ -166,6 +168,16 @@ class _HomeScreenState extends State<HomeScreen> {
     return files.where((f) => f.cameraId == id).toList(growable: false);
   }
 
+  /// Files still on the connected camera, beside the photos shown: only
+  /// while that camera's photos are shown (or every camera's).
+  List<CameraQueueItem> get _shownCameraItems {
+    final filter = _cameraFilter;
+    if (filter != null && filter != '*' && filter != _snapshot.cameraId) {
+      return const [];
+    }
+    return _snapshot.cameraTilesBeside(_shownFiles);
+  }
+
   int get _shownCount {
     final id = _shownCameraId;
     if (id != null && _history.length > 1) {
@@ -217,26 +229,53 @@ class _HomeScreenState extends State<HomeScreen> {
   /// In-flight loads are tracked per file version, not per name.
   void _prefetchThumbnails(List<SyncedFile> files) {
     for (final f in files.take(36)) {
-      final sig = '${f.crc32Hex}:${f.sizeBytes}';
-      final stale = _thumbSig[f.dcfName] != sig;
-      if (stale) _thumbSig[f.dcfName] = sig;
-      final loadKey = '${f.dcfName}|$sig';
-      if ((!stale && _thumbCache.containsKey(f.dcfName)) ||
-          _thumbLoading.contains(loadKey)) {
-        continue;
-      }
-      _thumbLoading.add(loadKey);
-      widget.bridge.loadPhotoThumbnail(f.dcfName).then((bytes) {
-        _thumbLoading.remove(loadKey);
-        if (!mounted || bytes == null) return;
-        // Ignore a late answer for a version that has since been replaced.
-        if (_thumbSig[f.dcfName] != sig) return;
-        setState(() => _thumbCache[f.dcfName] = bytes);
-      });
+      _loadThumb(f.dcfName, '${f.crc32Hex}:${f.sizeBytes}');
     }
   }
 
+  /// Thumbnails of the camera's previews (live gallery), as they arrive. The
+  /// full file's signature differs, so its thumbnail replaces the preview.
+  void _prefetchCameraPreviews(List<CameraQueueItem> items) {
+    for (final c in items.where((c) => c.hasPreview).take(60)) {
+      _loadThumb(c.dcfName, 'preview:${c.sizeBytes}');
+    }
+  }
+
+  void _loadThumb(String name, String sig) {
+    final stale = _thumbSig[name] != sig;
+    if (stale) _thumbSig[name] = sig;
+    final loadKey = '$name|$sig';
+    if ((!stale && _thumbCache.containsKey(name)) ||
+        _thumbLoading.contains(loadKey)) {
+      return;
+    }
+    _thumbLoading.add(loadKey);
+    widget.bridge.loadPhotoThumbnail(name).then((bytes) {
+      _thumbLoading.remove(loadKey);
+      if (!mounted || bytes == null) return;
+      // Ignore a late answer for a version that has since been replaced.
+      if (_thumbSig[name] != sig) return;
+      setState(() => _thumbCache[name] = bytes);
+    });
+  }
+
   Uint8List? _thumbFor(String dcfName) => _thumbCache[dcfName];
+
+  /// A camera tile: its preview opens in the editor (which moves to the full
+  /// file when that arrives); without a preview there is nothing to open yet.
+  void _openCameraItem(CameraQueueItem item) {
+    if (item.hasPreview && _thumbFor(item.dcfName) != null) {
+      _openEditor(item.asPreviewFile(_snapshot.cameraId));
+      return;
+    }
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(context.l10n.liveStillOnCamera(fileStem(item.dcfName))),
+        ),
+      );
+  }
 
   Future<void> _selectAutoApply(String? presetId) async {
     if (_busyPreset) return;
@@ -468,6 +507,8 @@ class _HomeScreenState extends State<HomeScreen> {
           currentCameraId: _currentCameraId,
           cameraFilter: _cameraFilter,
           onSelectCamera: _selectCamera,
+          cameraItems: _shownCameraItems,
+          onCameraItemTap: _openCameraItem,
           gradedNames: _gradedNames,
           thumbFor: _thumbFor,
           onOpenPhoto: _openEditor,
@@ -498,6 +539,8 @@ class _HomeScreenState extends State<HomeScreen> {
           gradedNames: _gradedNames,
           thumbFor: _thumbFor,
           onCameraTap: _onCameraCardTap,
+          cameraItems: _shownCameraItems,
+          onCameraItemTap: _openCameraItem,
           onOpenDetails: _openSyncDetails,
           onSelectAutoApply: _selectAutoApply,
           onOpenPhoto: _openEditor,

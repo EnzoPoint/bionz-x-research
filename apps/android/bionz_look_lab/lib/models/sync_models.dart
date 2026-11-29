@@ -111,6 +111,8 @@ class SyncSnapshot {
     this.lastError = '',
     this.hookName = 'NoOpPostTransferHook (Transfer-only v1)',
     this.recentFiles = const [],
+    this.cameraQueue = const [],
+    this.live = const LiveSession(),
     this.logs = const [],
   });
 
@@ -134,10 +136,28 @@ class SyncSnapshot {
   final String lastError;
   final String hookName;
   final List<SyncedFile> recentFiles;
+
+  /// Files still on the camera, newest first (live gallery).
+  final List<CameraQueueItem> cameraQueue;
+
+  /// Progress of the current sync session.
+  final LiveSession live;
   final List<String> logs;
+
+  /// Camera tiles to show next to [files]: those of the connected camera that
+  /// are not already among them (the full file replaces its tile).
+  List<CameraQueueItem> cameraTilesBeside(List<SyncedFile> files) {
+    if (cameraQueue.isEmpty) return const [];
+    final shown = {for (final f in files) f.dcfName};
+    return cameraQueue
+        .where((c) => !shown.contains(c.dcfName))
+        .toList(growable: false);
+  }
 
   factory SyncSnapshot.fromMap(Map<dynamic, dynamic> map) {
     final rawFiles = map['recentFiles'] as List<dynamic>? ?? const [];
+    final rawQueue = map['cameraQueue'] as List<dynamic>? ?? const [];
+    final rawLive = map['liveSession'];
     final rawLogs = map['logs'] as List<dynamic>? ?? const [];
     return SyncSnapshot(
       serviceRunning: (map['serviceRunning'] as bool?) ?? false,
@@ -161,7 +181,148 @@ class SyncSnapshot {
           .whereType<Map<dynamic, dynamic>>()
           .map(SyncedFile.fromMap)
           .toList(growable: false),
+      cameraQueue: rawQueue
+          .whereType<Map<dynamic, dynamic>>()
+          .map(CameraQueueItem.fromMap)
+          .where((c) => c.dcfName.isNotEmpty)
+          .toList(growable: false),
+      live: rawLive is Map ? LiveSession.fromMap(rawLive) : const LiveSession(),
       logs: rawLogs.map((e) => e.toString()).toList(growable: false),
+    );
+  }
+}
+
+enum CameraItemState {
+  /// Still on the camera, nothing received yet (maybe its preview).
+  onCamera,
+
+  /// The full file is arriving now.
+  receiving,
+
+  /// Verified, being saved to the phone's gallery.
+  saving,
+}
+
+/// A file of the camera's queue, shown as a tile until its full file arrives.
+class CameraQueueItem {
+  const CameraQueueItem({
+    required this.seqId,
+    required this.dcfName,
+    required this.sizeBytes,
+    this.state = CameraItemState.onCamera,
+    this.hasPreview = false,
+    this.receivedBytes = 0,
+  });
+
+  final int seqId;
+  final String dcfName;
+  final int sizeBytes;
+  final CameraItemState state;
+
+  /// The camera's embedded preview has arrived (thumbnail available).
+  final bool hasPreview;
+  final int receivedBytes;
+
+  bool get isRaw => dcfName.toUpperCase().endsWith('.ARW');
+
+  /// Share of the full file received, 0..1.
+  double get progress {
+    if (state == CameraItemState.saving) return 1.0;
+    if (sizeBytes <= 0) return 0.0;
+    return (receivedBytes / sizeBytes).clamp(0.0, 1.0);
+  }
+
+  /// The preview as a file the editor can open; it upgrades itself to the
+  /// full file when that arrives (same rule as the instant preview).
+  SyncedFile asPreviewFile(String cameraId) => SyncedFile(
+    cameraId: cameraId,
+    dcfName: dcfName,
+    seqId: seqId,
+    sizeBytes: sizeBytes,
+    crc32Hex: 'preview',
+    localPath: '',
+    syncedAtMs: 0,
+  );
+
+  factory CameraQueueItem.fromMap(Map<dynamic, dynamic> map) {
+    return CameraQueueItem(
+      seqId: (map['seqId'] as num?)?.toInt() ?? 0,
+      dcfName: (map['dcfName'] as String?) ?? '',
+      sizeBytes: (map['sizeBytes'] as num?)?.toInt() ?? 0,
+      state: switch (map['state']) {
+        'receiving' => CameraItemState.receiving,
+        'saving' => CameraItemState.saving,
+        _ => CameraItemState.onCamera,
+      },
+      hasPreview: (map['hasPreview'] as bool?) ?? false,
+      receivedBytes: (map['receivedBytes'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+/// One sync session: from the first file waiting on the camera until the
+/// camera has nothing left. Counts survive a dropped connection.
+class LiveSession {
+  const LiveSession({
+    this.filesDone = 0,
+    this.filesTotal = 0,
+    this.bytesDone = 0,
+    this.bytesRemaining = 0,
+    this.rateBytesPerSec = 0,
+    this.previewsDone = 0,
+    this.previewsTotal = 0,
+    this.previewsSupported,
+  });
+
+  final int filesDone;
+  final int filesTotal;
+
+  /// Full files received, including the part of the one in flight.
+  final int bytesDone;
+
+  /// Still to receive (manifest sizes, or what the camera reports beyond them).
+  final int bytesRemaining;
+
+  /// Measured speed; 0 while unknown.
+  final double rateBytesPerSec;
+  final int previewsDone;
+  final int previewsTotal;
+
+  /// null until the camera answers; false when it has no previews.
+  final bool? previewsSupported;
+
+  /// Files are still waiting.
+  bool get active => filesTotal > filesDone;
+
+  /// Share of the session done, by bytes (smooth while a RAW arrives); by
+  /// files when sizes are unknown.
+  double get fraction {
+    final all = bytesDone + bytesRemaining;
+    if (all > 0) return (bytesDone / all).clamp(0.0, 1.0);
+    return filesTotal > 0 ? (filesDone / filesTotal).clamp(0.0, 1.0) : 0.0;
+  }
+
+  /// Time left at the measured speed; null while the speed is unknown.
+  Duration? get eta {
+    if (rateBytesPerSec <= 0 || bytesRemaining <= 0) return null;
+    return Duration(seconds: (bytesRemaining / rateBytesPerSec).ceil());
+  }
+
+  /// The camera's previews are being fetched.
+  bool get loadingPreviews =>
+      previewsSupported != false && previewsDone < previewsTotal;
+
+  factory LiveSession.fromMap(Map<dynamic, dynamic> map) {
+    int i(String k) => (map[k] as num?)?.toInt() ?? 0;
+    return LiveSession(
+      filesDone: i('filesDone'),
+      filesTotal: i('filesTotal'),
+      bytesDone: i('bytesDone'),
+      bytesRemaining: i('bytesRemaining'),
+      rateBytesPerSec: (map['rateBytesPerSec'] as num?)?.toDouble() ?? 0,
+      previewsDone: i('previewsDone'),
+      previewsTotal: i('previewsTotal'),
+      previewsSupported: map['previewsSupported'] as bool?,
     );
   }
 }
