@@ -19,3 +19,9 @@ flutter:
   uses-material-design: true
   shaders:
     - shaders/spektrafilm_raw.frag
+  # Plus Jakarta Sans (SIL OFL 1.1, see assets/fonts/OFL.txt), bundled so text
+  # renders the same with no internet while the phone is on the camera's Wi-Fi.
+  fonts:
+    - family: PlusJakartaSans
+      fonts:
+        - asset: assets/fonts/PlusJakartaSans-VariableFont_wght.ttf
