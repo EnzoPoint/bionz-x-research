@@ -25,6 +25,13 @@ android {
         }
     }
 
+    testOptions {
+        unitTests.all {
+            // Robolectric's Android 16 runtime reads JDK internals.
+            it.jvmArgs("--add-opens=java.base/jdk.internal.access=ALL-UNNAMED")
+        }
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.
@@ -42,6 +49,12 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    // JVM tests of SyncStore: Robolectric runs the real Android SQLite.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.17")
 }
 
 // GNU Make in ndk-build rejects spaces in absolute project paths ("a6400 project"),

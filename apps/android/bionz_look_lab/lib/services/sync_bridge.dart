@@ -29,6 +29,20 @@ abstract class SyncBridge {
   Future<RawEditorSession?> loadRawEditorSession(String dcfName);
   Future<Set<String>> getGradedPhotos();
   Future<LookExportResult> exportGradedPhoto(String dcfName, LookPreset preset);
+
+  /// Cameras the app keeps photos for, most recent first.
+  Future<List<CameraHistory>> getCameraHistory();
+
+  /// The newest listed photos of one camera, or of every camera when
+  /// [cameraId] is null. Null when the platform cannot answer.
+  Future<List<SyncedFile>?> getRecentFiles({String? cameraId, int limit = 50});
+
+  /// Hides one camera's photos from the app's lists. The app still knows
+  /// they were received; files stay in the gallery.
+  Future<List<CameraHistory>> forgetCamera(String cameraId);
+
+  /// Hides every camera's photos from the app's lists.
+  Future<List<CameraHistory>> clearSyncHistory();
 }
 
 class PlatformSyncBridge implements SyncBridge {
@@ -272,5 +286,59 @@ class PlatformSyncBridge implements SyncBridge {
       return const LookExportResult(localPath: '', elapsedMs: 0);
     }
     return const LookExportResult(localPath: '', elapsedMs: 0);
+  }
+
+  @override
+  Future<List<CameraHistory>> getCameraHistory() async {
+    try {
+      return CameraHistory.listFrom(
+        await _method.invokeMethod<dynamic>('getCameraHistory'),
+      );
+    } on MissingPluginException {
+      return const [];
+    }
+  }
+
+  @override
+  Future<List<SyncedFile>?> getRecentFiles({
+    String? cameraId,
+    int limit = 50,
+  }) async {
+    try {
+      final raw = await _method.invokeMethod<List<dynamic>>('getRecentFiles', {
+        'cameraId': cameraId,
+        'limit': limit,
+      });
+      return (raw ?? const [])
+          .whereType<Map<dynamic, dynamic>>()
+          .map(SyncedFile.fromMap)
+          .toList(growable: false);
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  @override
+  Future<List<CameraHistory>> forgetCamera(String cameraId) async {
+    try {
+      return CameraHistory.listFrom(
+        await _method.invokeMethod<dynamic>('forgetCamera', {
+          'cameraId': cameraId,
+        }),
+      );
+    } on MissingPluginException {
+      return const [];
+    }
+  }
+
+  @override
+  Future<List<CameraHistory>> clearSyncHistory() async {
+    try {
+      return CameraHistory.listFrom(
+        await _method.invokeMethod<dynamic>('clearSyncHistory'),
+      );
+    } on MissingPluginException {
+      return const [];
+    }
   }
 }

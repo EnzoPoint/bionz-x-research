@@ -165,3 +165,33 @@ class SyncSnapshot {
     );
   }
 }
+
+/// Photos the app keeps for one camera (camera history).
+class CameraHistory {
+  const CameraHistory({
+    required this.cameraId,
+    required this.count,
+    required this.lastSyncedAtMs,
+  });
+
+  final String cameraId;
+  final int count;
+  final int lastSyncedAtMs;
+
+  factory CameraHistory.fromMap(Map<dynamic, dynamic> map) {
+    return CameraHistory(
+      cameraId: (map['cameraId'] as String?) ?? '',
+      count: (map['count'] as num?)?.toInt() ?? 0,
+      lastSyncedAtMs: (map['lastSyncedAtMs'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  static List<CameraHistory> listFrom(dynamic raw) {
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map<dynamic, dynamic>>()
+        .map(CameraHistory.fromMap)
+        .where((h) => h.cameraId.isNotEmpty)
+        .toList(growable: false);
+  }
+}

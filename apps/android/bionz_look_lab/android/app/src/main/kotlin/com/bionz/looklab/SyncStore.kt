@@ -19,6 +19,7 @@ class SyncStore(context: Context) :
                 crc32 TEXT NOT NULL,
                 local_path TEXT NOT NULL,
                 synced_at_ms INTEGER NOT NULL,
+                hidden INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (camera_id, dcf_name)
             )
             """.trimIndent()
@@ -34,9 +35,14 @@ class SyncStore(context: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        onCreate(db)
+        if (oldVersion < 2) {
+            // Version 2: forgotten photos are hidden, not deleted, so the app
+            // still knows they were received (isSynced).
+            db.execSQL("ALTER TABLE synced_files ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0")
+        }
     }
 
+    /** True for every photo ever received, hidden ones included. */
     @Synchronized
     fun isSynced(cameraId: String, dcfName: String): Boolean {
         readableDatabase.rawQuery(
@@ -108,22 +114,26 @@ class SyncStore(context: Context) :
 
     @Synchronized
     fun totalCount(): Int {
-        readableDatabase.rawQuery("SELECT COUNT(*) FROM synced_files", null).use { cursor ->
+        readableDatabase.rawQuery("SELECT COUNT(*) FROM synced_files WHERE hidden = 0", null).use { cursor ->
             return if (cursor.moveToFirst()) cursor.getInt(0) else 0
         }
     }
 
+    /** Newest photos the app lists, of one camera or of all when [cameraId] is null. */
     @Synchronized
-    fun recentFiles(limit: Int = 50): List<SyncedFileRecord> {
+    fun recentFiles(limit: Int = 50, cameraId: String? = null): List<SyncedFileRecord> {
         val out = ArrayList<SyncedFileRecord>()
+        val byCamera = if (cameraId == null) "" else "AND camera_id = ?"
+        val args = listOfNotNull(cameraId, limit.toString()).toTypedArray()
         readableDatabase.rawQuery(
             """
             SELECT camera_id, dcf_name, seq_id, size_bytes, crc32, local_path, synced_at_ms
             FROM synced_files
+            WHERE hidden = 0 $byCamera
             ORDER BY synced_at_ms DESC
             LIMIT ?
             """.trimIndent(),
-            arrayOf(limit.toString())
+            args
         ).use { cursor ->
             while (cursor.moveToNext()) {
                 out.add(
@@ -142,8 +152,52 @@ class SyncStore(context: Context) :
         return out
     }
 
+    /** One row per camera that has listed photos, most recent first. */
+    @Synchronized
+    fun cameraHistory(): List<Map<String, Any>> {
+        val out = ArrayList<Map<String, Any>>()
+        readableDatabase.rawQuery(
+            """
+            SELECT camera_id, COUNT(*), MAX(synced_at_ms)
+            FROM synced_files
+            WHERE hidden = 0
+            GROUP BY camera_id
+            ORDER BY MAX(synced_at_ms) DESC
+            """.trimIndent(),
+            null
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                out.add(
+                    mapOf(
+                        "cameraId" to cursor.getString(0),
+                        "count" to cursor.getInt(1),
+                        "lastSyncedAtMs" to cursor.getLong(2)
+                    )
+                )
+            }
+        }
+        return out
+    }
+
+    /**
+     * Hides one camera's photos from the app's lists. The rows stay, so
+     * isSynced still knows them and a photo the camera offers again is
+     * skipped instead of downloaded twice. Files stay in the phone's gallery.
+     */
+    @Synchronized
+    fun forgetCamera(cameraId: String): Int = hide("camera_id = ? AND hidden = 0", arrayOf(cameraId))
+
+    /** Hides every camera's photos; see [forgetCamera]. */
+    @Synchronized
+    fun clearHistory(): Int = hide("hidden = 0", null)
+
+    private fun hide(where: String, args: Array<String>?): Int {
+        val cv = ContentValues().apply { put("hidden", 1) }
+        return writableDatabase.update("synced_files", cv, where, args)
+    }
+
     companion object {
         private const val DB_NAME = "bionz_wifisync.db"
-        private const val DB_VERSION = 1
+        private const val DB_VERSION = 2
     }
 }

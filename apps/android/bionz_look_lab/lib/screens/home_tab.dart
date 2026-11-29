@@ -19,6 +19,9 @@ class HomeTab extends StatelessWidget {
   const HomeTab({
     super.key,
     required this.snapshot,
+    required this.files,
+    required this.totalCount,
+    required this.otherCameras,
     required this.catalog,
     required this.gradedNames,
     required this.thumbFor,
@@ -33,6 +36,13 @@ class HomeTab extends StatelessWidget {
   });
 
   final SyncSnapshot snapshot;
+
+  /// Photos of the camera shown (the connected or last one).
+  final List<SyncedFile> files;
+  final int totalCount;
+
+  /// How many other cameras have photos in the app (shown in Gallery).
+  final int otherCameras;
   final LookCatalog catalog;
   final Set<String> gradedNames;
   final ThumbLookup thumbFor;
@@ -45,9 +55,7 @@ class HomeTab extends StatelessWidget {
   final VoidCallback onStartService;
   final VoidCallback onSyncNow;
 
-  int get _totalCount => snapshot.syncedCount > 0
-      ? snapshot.syncedCount
-      : snapshot.recentFiles.length;
+  int get _totalCount => totalCount;
 
   @override
   Widget build(BuildContext context) {
@@ -172,7 +180,6 @@ class HomeTab extends StatelessWidget {
   }
 
   List<Widget> _photos(int count) {
-    final files = snapshot.recentFiles;
     return [
       SectionHeader(
         'Synced Photos ($_totalCount)',
@@ -180,6 +187,15 @@ class HomeTab extends StatelessWidget {
             ? TextLink('See all', onTap: onSeeAll)
             : null,
       ),
+      if (otherCameras > 0) ...[
+        const SizedBox(height: 2),
+        Text(
+          otherCameras == 1
+              ? 'This camera only. Photos from another camera are in Gallery.'
+              : 'This camera only. Photos from $otherCameras other cameras are in Gallery.',
+          style: LabType.caption,
+        ),
+      ],
       const SizedBox(height: Space.sm),
       SyncActivity(snapshot: snapshot, onStartService: onStartService),
       const SizedBox(height: Space.sm),

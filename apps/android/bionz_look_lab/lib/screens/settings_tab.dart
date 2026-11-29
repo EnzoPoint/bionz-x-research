@@ -18,6 +18,10 @@ class SettingsTab extends StatefulWidget {
     required this.snapshot,
     required this.onConfigSaved,
     required this.onBatteryRefresh,
+    required this.history,
+    required this.currentCameraId,
+    required this.onForgetCamera,
+    required this.onClearHistory,
   });
 
   final SyncBridge bridge;
@@ -26,6 +30,10 @@ class SettingsTab extends StatefulWidget {
   final SyncSnapshot snapshot;
   final ValueChanged<SyncConfig> onConfigSaved;
   final VoidCallback onBatteryRefresh;
+  final List<CameraHistory> history;
+  final String? currentCameraId;
+  final Future<void> Function(String cameraId) onForgetCamera;
+  final Future<void> Function() onClearHistory;
 
   @override
   State<SettingsTab> createState() => _SettingsTabState();
@@ -164,6 +172,16 @@ class _SettingsTabState extends State<SettingsTab> {
                 ],
               ),
               const SizedBox(height: Space.lg),
+              const _GroupLabel('Photo history'),
+              _history(),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(Space.xxs, Space.xs, Space.xxs, 0),
+                child: Text(
+                  'Forgetting only hides photos from this app\'s lists. The files stay in your phone\'s gallery, and the app still knows it received them, so it does not download them again. To delete files, use your Gallery app.',
+                  style: LabType.caption,
+                ),
+              ),
+              const SizedBox(height: Space.lg),
               const _GroupLabel('Background'),
               RowGroup(
                 children: [
@@ -197,6 +215,120 @@ class _SettingsTabState extends State<SettingsTab> {
                 ],
               ),
             ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  static const _months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+
+  static String _date(int ms) {
+    if (ms <= 0) return 'unknown date';
+    final d = DateTime.fromMillisecondsSinceEpoch(ms);
+    return '${d.day} ${_months[d.month - 1]} ${d.year}';
+  }
+
+  Future<bool> _confirm({
+    required String title,
+    required String body,
+    required String action,
+  }) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(body),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(action),
+          ),
+        ],
+      ),
+    );
+    return ok == true;
+  }
+
+  Future<void> _forget(CameraHistory h) async {
+    final ok = await _confirm(
+      title: 'Forget photos from this camera?',
+      body:
+          'The ${h.count} photos from camera ${h.cameraId} leave this app\'s list. The files stay in your phone\'s gallery.',
+      action: 'Forget',
+    );
+    if (!ok || !mounted) return;
+    await widget.onForgetCamera(h.cameraId);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Photos from camera ${h.cameraId} forgotten.')),
+    );
+  }
+
+  Future<void> _clearAll() async {
+    final total = widget.history.fold<int>(0, (n, h) => n + h.count);
+    final ok = await _confirm(
+      title: 'Clear the whole history?',
+      body:
+          'All $total photos leave this app\'s list, for every camera. The files stay in your phone\'s gallery.',
+      action: 'Clear history',
+    );
+    if (!ok || !mounted) return;
+    await widget.onClearHistory();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('History cleared.')));
+  }
+
+  Widget _history() {
+    if (widget.history.isEmpty) {
+      return const RowGroup(
+        children: [
+          SettingRow(
+            title: 'No photos yet',
+            subtitle: 'Photos appear here per camera once they sync.',
+          ),
+        ],
+      );
+    }
+    return RowGroup(
+      children: [
+        for (final h in widget.history)
+          SettingRow(
+            title: h.cameraId == widget.currentCameraId
+                ? 'Camera ${h.cameraId} · this camera'
+                : 'Camera ${h.cameraId}',
+            subtitle:
+                '${h.count == 1 ? '1 photo' : '${h.count} photos'} · last on ${_date(h.lastSyncedAtMs)}',
+            trailing: TextButton(
+              onPressed: () => _forget(h),
+              child: const Text('Forget'),
+            ),
+          ),
+        SettingRow(
+          title: 'Clear all history',
+          subtitle: 'Forget every photo the app lists, for every camera.',
+          trailing: OutlinedButton(
+            onPressed: _clearAll,
+            style: OutlinedButton.styleFrom(foregroundColor: LabColors.danger),
+            child: const Text('Clear'),
           ),
         ),
       ],

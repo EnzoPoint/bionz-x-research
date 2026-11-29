@@ -413,6 +413,37 @@ class _SampleBridge implements SyncBridge {
     LookPreset preset,
   ) async => const LookExportResult(localPath: '', elapsedMs: 0);
 
+  @override
+  Future<List<SyncedFile>?> getRecentFiles({
+    String? cameraId,
+    int limit = 50,
+  }) async => (await getSnapshot()).recentFiles
+      .where((f) => cameraId == null || f.cameraId == cameraId)
+      .take(limit)
+      .toList();
+
+  // The real camera, plus the rehearsal camera whose photos are still listed.
+  @override
+  Future<List<CameraHistory>> getCameraHistory() async => const [
+    CameraHistory(
+      cameraId: 'a6c5b626',
+      count: 128,
+      lastSyncedAtMs: _sampleNowMs,
+    ),
+    CameraHistory(
+      cameraId: 'a6400001',
+      count: 12,
+      lastSyncedAtMs: _sampleNowMs - 4 * Duration.millisecondsPerDay,
+    ),
+  ];
+
+  @override
+  Future<List<CameraHistory>> forgetCamera(String cameraId) async =>
+      getCameraHistory();
+
+  @override
+  Future<List<CameraHistory>> clearSyncHistory() async => const [];
+
   static HistogramData _histogram() {
     List<int> curve(double mu, double sigma, double gain) =>
         List<int>.generate(64, (i) {

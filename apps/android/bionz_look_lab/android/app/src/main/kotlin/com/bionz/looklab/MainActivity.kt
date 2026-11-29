@@ -132,6 +132,29 @@ class MainActivity : FlutterActivity() {
                 WifiSyncForegroundService.clearLogs()
                 result.success(true)
             }
+            "getCameraHistory" -> {
+                result.success(SyncStore(this).cameraHistory())
+            }
+            "getRecentFiles" -> {
+                val args = call.arguments as? Map<*, *> ?: emptyMap<String, Any>()
+                val cameraId = (args["cameraId"] as? String)?.takeIf { it.isNotEmpty() }
+                val limit = (args["limit"] as? Number)?.toInt() ?: 50
+                result.success(SyncStore(this).recentFiles(limit, cameraId).map { it.toMap() })
+            }
+            "forgetCamera" -> {
+                val args = call.arguments as? Map<*, *> ?: emptyMap<String, Any>()
+                val cameraId = (args["cameraId"] as? String) ?: ""
+                val store = SyncStore(this)
+                if (cameraId.isNotEmpty()) store.forgetCamera(cameraId)
+                WifiSyncForegroundService.refreshFromStore(this)
+                result.success(store.cameraHistory())
+            }
+            "clearSyncHistory" -> {
+                val store = SyncStore(this)
+                store.clearHistory()
+                WifiSyncForegroundService.refreshFromStore(this)
+                result.success(store.cameraHistory())
+            }
             "getLookCatalog" -> {
                 result.success(buildLookCatalogMap())
             }

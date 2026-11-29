@@ -843,6 +843,17 @@ class WifiSyncForegroundService : Service() {
             updateState { logs.clear() }
         }
 
+        /** Re-reads the synced list after records were forgotten. */
+        fun refreshFromStore(context: Context) {
+            val store = SyncStore(context)
+            val total = store.totalCount()
+            val recent = store.recentFiles()
+            updateState {
+                syncedCount = total
+                recentFiles = recent
+            }
+        }
+
         fun addListener(listener: (Map<String, Any>) -> Unit) {
             listeners.add(listener)
         }

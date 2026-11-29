@@ -153,6 +153,100 @@ class _FakeSyncBridge implements SyncBridge {
         localPath: 'DCIM/BionzLookLab/Graded/${dcfName}_test.JPG',
         elapsedMs: 120,
       );
+
+  List<CameraHistory> history = const [
+    CameraHistory(cameraId: 'a6400000', count: 2, lastSyncedAtMs: 1700000000),
+  ];
+  final List<String> forgotten = [];
+
+  @override
+  Future<List<CameraHistory>> getCameraHistory() async => history;
+
+  @override
+  Future<List<SyncedFile>?> getRecentFiles({
+    String? cameraId,
+    int limit = 50,
+  }) async =>
+      (await getSnapshot())
+          .recentFiles
+          .where((f) => cameraId == null || f.cameraId == cameraId)
+          .take(limit)
+          .toList();
+
+  @override
+  Future<List<CameraHistory>> forgetCamera(String cameraId) async {
+    forgotten.add(cameraId);
+    history = history.where((h) => h.cameraId != cameraId).toList();
+    return history;
+  }
+
+  @override
+  Future<List<CameraHistory>> clearSyncHistory() async {
+    history = const [];
+    return history;
+  }
+}
+
+/// The real camera is connected; the rehearsal camera's photos are still
+/// in the app's records, one of them too old for the live list.
+class _TwoCameraBridge extends _FakeSyncBridge {
+  _TwoCameraBridge() {
+    history = const [
+      CameraHistory(cameraId: 'a6c5b626', count: 1, lastSyncedAtMs: 1764400000000),
+      CameraHistory(cameraId: 'a6400001', count: 2, lastSyncedAtMs: 1764300000000),
+    ];
+  }
+
+  final List<String?> cameraQueries = [];
+
+  @override
+  Future<List<SyncedFile>?> getRecentFiles({
+    String? cameraId,
+    int limit = 50,
+  }) async {
+    cameraQueries.add(cameraId);
+    final live = await super.getRecentFiles(cameraId: cameraId, limit: limit);
+    if (cameraId != 'a6400001') return live;
+    return [
+      ...?live,
+      const SyncedFile(
+        cameraId: 'a6400001',
+        dcfName: 'DSC00004.ARW',
+        seqId: 4,
+        sizeBytes: 24000000,
+        crc32Hex: '01020303',
+        localPath: 'DCIM/BionzLookLab/DSC00004.ARW',
+        syncedAtMs: 1764200000000,
+      ),
+    ];
+  }
+
+  @override
+  Future<SyncSnapshot> getSnapshot() async => const SyncSnapshot(
+        connectionState: 'Connected',
+        cameraId: 'a6c5b626',
+        syncedCount: 2,
+        recentFiles: [
+          SyncedFile(
+            cameraId: 'a6c5b626',
+            dcfName: 'DSC01844.ARW',
+            seqId: 1844,
+            sizeBytes: 25165824,
+            crc32Hex: '9f3a61c1',
+            localPath: 'DCIM/BionzLookLab/DSC01844.ARW',
+            syncedAtMs: 1764400000000,
+          ),
+          SyncedFile(
+            cameraId: 'a6400001',
+            dcfName: 'DSC00005.ARW',
+            seqId: 5,
+            sizeBytes: 24000000,
+            crc32Hex: '01020304',
+            localPath: 'DCIM/BionzLookLab/DSC00005.ARW',
+            syncedAtMs: 1764300000000,
+          ),
+        ],
+      );
 }
 
 void main() {
@@ -433,5 +527,46 @@ void main() {
     await tester.tap(find.text('Reset'));
     await tester.pumpAndSettle();
     expect(find.text('Halation 20'), findsOneWidget); // model default
+  });
+
+  testWidgets('Photos follow the current camera; old cameras can be forgotten',
+      (WidgetTester tester) async {
+    final bridge = _TwoCameraBridge();
+    await tester.pumpWidget(BionzLookLabApp(bridge: bridge));
+    await tester.pumpAndSettle();
+
+    // Home shows the connected camera only.
+    expect(find.byKey(const ValueKey('DSC01844.ARW')), findsOneWidget);
+    expect(find.byKey(const ValueKey('DSC00005.ARW')), findsNothing);
+
+    // Gallery: another camera's photos are read for that camera, so one too
+    // old for the live list still shows; "All cameras" shows the live list.
+    await tester.tap(find.byTooltip('Gallery'));
+    await tester.pumpAndSettle();
+    expect(find.text('DSC00005'), findsNothing);
+    await tester.tap(find.text('Camera a6400001 (2)'));
+    await tester.pumpAndSettle();
+    expect(bridge.cameraQueries.last, 'a6400001');
+    expect(find.text('DSC00005'), findsOneWidget);
+    expect(find.text('DSC00004'), findsOneWidget);
+    expect(find.text('DSC01844'), findsNothing);
+    await tester.tap(find.text('All cameras (3)'));
+    await tester.pumpAndSettle();
+    expect(find.text('DSC00005'), findsOneWidget);
+    expect(find.text('DSC01844'), findsOneWidget);
+
+    // Settings: forgetting asks first, then forgets that camera only.
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Camera a6400001'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Forget').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Forget photos from this camera?'), findsOneWidget);
+    // The dialog's button is the last "Forget" in the tree.
+    await tester.tap(find.text('Forget').last);
+    await tester.pumpAndSettle();
+    expect(bridge.forgotten, ['a6400001']);
+    expect(find.text('Camera a6400001'), findsNothing);
   });
 }

@@ -13,6 +13,12 @@ class GalleryTab extends StatelessWidget {
   const GalleryTab({
     super.key,
     required this.snapshot,
+    required this.files,
+    required this.totalCount,
+    required this.history,
+    required this.currentCameraId,
+    required this.cameraFilter,
+    required this.onSelectCamera,
     required this.gradedNames,
     required this.thumbFor,
     required this.onOpenPhoto,
@@ -22,6 +28,14 @@ class GalleryTab extends StatelessWidget {
   });
 
   final SyncSnapshot snapshot;
+  final List<SyncedFile> files;
+  final int totalCount;
+  final List<CameraHistory> history;
+  final String? currentCameraId;
+
+  /// null: the current camera; '*': every camera; otherwise a camera id.
+  final String? cameraFilter;
+  final ValueChanged<String?> onSelectCamera;
   final Set<String> gradedNames;
   final ThumbLookup thumbFor;
   final ValueChanged<SyncedFile> onOpenPhoto;
@@ -31,11 +45,9 @@ class GalleryTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final files = snapshot.recentFiles;
-    final totalCount = snapshot.syncedCount > 0
-        ? snapshot.syncedCount
-        : files.length;
-
+    final shownId = cameraFilter == '*'
+        ? null
+        : (cameraFilter ?? currentCameraId);
     return LayoutBuilder(
       builder: (ctx, c) {
         final width = c.maxWidth.clamp(0.0, 1100.0);
@@ -57,6 +69,40 @@ class GalleryTab extends StatelessWidget {
                         fontFeatures: LabType.tabular,
                       ),
                     ),
+                    if (history.length > 1) ...[
+                      const SizedBox(height: Space.sm),
+                      SizedBox(
+                        height: 32,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          clipBehavior: Clip.none,
+                          children: [
+                            for (final h in history) ...[
+                              LabChip(
+                                label: h.cameraId == currentCameraId
+                                    ? 'This camera (${h.count})'
+                                    : 'Camera ${h.cameraId} (${h.count})',
+                                selected:
+                                    cameraFilter != '*' &&
+                                    shownId == h.cameraId,
+                                onTap: () => onSelectCamera(
+                                  h.cameraId == currentCameraId
+                                      ? null
+                                      : h.cameraId,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                            ],
+                            LabChip(
+                              label:
+                                  'All cameras (${history.fold<int>(0, (n, h) => n + h.count)})',
+                              selected: cameraFilter == '*',
+                              onTap: () => onSelectCamera('*'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: Space.sm),
                     SyncActivity(
                       snapshot: snapshot,

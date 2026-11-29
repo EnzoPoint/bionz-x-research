@@ -45,6 +45,16 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _batteryExempt = true;
   bool _busyPreset = false;
   int _tab = 0;
+  List<CameraHistory> _history = const [];
+
+  /// Which camera's photos to show: null for the connected (or last)
+  /// camera, '*' for every camera, otherwise a camera id.
+  String? _cameraFilter;
+
+  /// The shown camera's own newest photos, read per camera so they do not
+  /// depend on the 50 newest photos of all cameras.
+  List<SyncedFile>? _cameraFiles;
+  String? _cameraFilesId;
 
   final Map<String, Uint8List> _thumbCache = {};
   final Map<String, String> _thumbSig = {};
@@ -64,6 +74,9 @@ class _HomeScreenState extends State<HomeScreen> {
       if (snap.syncedCount != prev.syncedCount ||
           snap.gradedCount != prev.gradedCount) {
         _refreshGradedPhotos();
+        _refreshHistory();
+      } else if (_newestKey(snap) != _newestKey(prev)) {
+        _refreshCameraFiles();
       }
     });
   }
@@ -92,6 +105,97 @@ class _HomeScreenState extends State<HomeScreen> {
       _gradedNames = results[4] as Set<String>;
     });
     _prefetchThumbnails(snap.recentFiles);
+    _refreshHistory();
+  }
+
+  Future<void> _refreshHistory() async {
+    final history = await widget.bridge.getCameraHistory();
+    if (!mounted) return;
+    setState(() => _history = history);
+    _refreshCameraFiles();
+  }
+
+  /// Changes when a photo arrives or the newest one is replaced (instant
+  /// preview, then the RAW), or when another camera connects.
+  static String _newestKey(SyncSnapshot s) {
+    final f = s.recentFiles.isEmpty ? null : s.recentFiles.first;
+    return '${s.cameraId}|${f?.dcfName}|${f?.crc32Hex}|${f?.sizeBytes}';
+  }
+
+  /// Camera whose own photo list is needed, or null when every photo shows.
+  String? get _filteredCameraId => _history.length > 1 ? _shownCameraId : null;
+
+  Future<void> _refreshCameraFiles() async {
+    final id = _filteredCameraId;
+    final files = id == null
+        ? null
+        : await widget.bridge.getRecentFiles(cameraId: id);
+    if (!mounted || id != _filteredCameraId) return;
+    setState(() {
+      _cameraFiles = files;
+      _cameraFilesId = id;
+    });
+    if (files != null) _prefetchThumbnails(files);
+  }
+
+  void _selectCamera(String? filter) {
+    setState(() => _cameraFilter = filter);
+    _refreshCameraFiles();
+  }
+
+  /// The camera shown by default: the one connected now, else the one that
+  /// synced last.
+  String? get _currentCameraId {
+    if (_snapshot.cameraId.isNotEmpty) return _snapshot.cameraId;
+    if (_history.isNotEmpty) return _history.first.cameraId;
+    final files = _snapshot.recentFiles;
+    return files.isEmpty ? null : files.first.cameraId;
+  }
+
+  String? get _shownCameraId =>
+      _cameraFilter == '*' ? null : (_cameraFilter ?? _currentCameraId);
+
+  List<SyncedFile> get _shownFiles {
+    final id = _filteredCameraId;
+    final files = _snapshot.recentFiles;
+    if (id == null) return files;
+    final own = _cameraFiles;
+    if (own != null && _cameraFilesId == id) return own;
+    // Until the camera's own list arrives (or without one).
+    return files.where((f) => f.cameraId == id).toList(growable: false);
+  }
+
+  int get _shownCount {
+    final id = _shownCameraId;
+    if (id != null && _history.length > 1) {
+      for (final h in _history) {
+        if (h.cameraId == id) return h.count;
+      }
+      return _shownFiles.length;
+    }
+    return _snapshot.syncedCount > 0
+        ? _snapshot.syncedCount
+        : _snapshot.recentFiles.length;
+  }
+
+  Future<void> _forgetCamera(String cameraId) async {
+    final history = await widget.bridge.forgetCamera(cameraId);
+    if (!mounted) return;
+    setState(() {
+      _history = history;
+      if (_cameraFilter == cameraId) _cameraFilter = null;
+    });
+    _refreshCameraFiles();
+  }
+
+  Future<void> _clearHistory() async {
+    final history = await widget.bridge.clearSyncHistory();
+    if (!mounted) return;
+    setState(() {
+      _history = history;
+      _cameraFilter = null;
+    });
+    _refreshCameraFiles();
   }
 
   Future<void> _refreshGradedPhotos() async {
@@ -339,7 +443,7 @@ class _HomeScreenState extends State<HomeScreen> {
       case 1:
         return LooksTab(
           catalog: _catalog,
-          files: _snapshot.recentFiles,
+          files: _shownFiles,
           gradedNames: _gradedNames,
           thumbFor: _thumbFor,
           onSelectAutoApply: _selectAutoApply,
@@ -349,6 +453,12 @@ class _HomeScreenState extends State<HomeScreen> {
       case 2:
         return GalleryTab(
           snapshot: _snapshot,
+          files: _shownFiles,
+          totalCount: _shownCount,
+          history: _history,
+          currentCameraId: _currentCameraId,
+          cameraFilter: _cameraFilter,
+          onSelectCamera: _selectCamera,
           gradedNames: _gradedNames,
           thumbFor: _thumbFor,
           onOpenPhoto: _openEditor,
@@ -364,10 +474,17 @@ class _HomeScreenState extends State<HomeScreen> {
           snapshot: _snapshot,
           onConfigSaved: (cfg) => setState(() => _config = cfg),
           onBatteryRefresh: _refreshBattery,
+          history: _history,
+          currentCameraId: _currentCameraId,
+          onForgetCamera: _forgetCamera,
+          onClearHistory: _clearHistory,
         );
       default:
         return HomeTab(
           snapshot: _snapshot,
+          files: _shownFiles,
+          totalCount: _shownCount,
+          otherCameras: _history.length > 1 ? _history.length - 1 : 0,
           catalog: _catalog,
           gradedNames: _gradedNames,
           thumbFor: _thumbFor,
