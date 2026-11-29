@@ -1942,7 +1942,7 @@
         "page": "0xf8bd9000",
         "literal_loads": 3,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The Phase 0 values 0xf8bd9300, 0xf8bd9009 and 0xf8bd9a0a are pairs of adjacent Thumb-2 code halfwords (0xf8bd is the first halfword of an LDR.W/LDRH.W with Rn=sp), not address constants. 0xf8bd9300 at 0x636f8a9c and 0x636f8b48 (Phase 0 attributes this value to function 0x636f87c8, whose range 0x636f87c8..0x636f8864 does not contain these two words): the low halfword 0x9300 is 'str r3,[sp]' at 0x636f8a9c (0x636f8b48) and the high halfword is the first half of 'ldrh.w r3,[sp,#0x11e]' at 0x636f8a9e (0x636f8b4a). 0xf8bd9a0a at 0x63b82ae8 (Phase 0 attributes this value to function 0x63b81f98, whose range ends at 0x63b8278c): low halfword 'ldr r2,[sp,#0x28]', high halfword the first half of 'ldrh.w r1,[sp,#0xea]' at 0x63b82aea. The 'ldr r4,[pc,#0x360]' at 0x63b82784 that resolves to 0x63b82ae8 sits in a run of data decoded as junk (0x63b82764..0x63b8278a) just before the push.w at 0x63b8278c, and 'ldr r1,[pc,#0x2e8]' at 0x636f885c (resolves to 0x636f8b48) likewise sits in a pool-like data run (0x636f8840..0x636f8862), so neither is a real literal load. 0xf8bd9009 occurs at 0x63b4e91e and 0x63b58080 as 'str r0,[sp,#0x24]' followed by 'ldrh.w r3,[sp,#0x106]' at 0x63b4e920 and 'ldrh.w r3,[sp,#0x52]' at 0x63b58082, and at 0x63b747e6 as the second half of 'strb.w sb,[r7,#9]' at 0x63b747e4 followed by 'ldrh.w r3,[sp,#0x36]' at 0x63b747e8. Phase 0 attributes this value to function 0x63b55948: its 'ldr r1,[pc,#0x380]' at 0x63b57cfc resolves to 0x63b58080 and sits in a pool-like data run (0x63b57cc8..0x63b57d0e) after the 'pop.w' at 0x63b57cc2, just before the push at 0x63b57d10, so it is not a real load either. Not established: the Phase 0 hit locations are not an exhaustive scan, and no register or peripheral at 0xf8bd9xxx is shown to exist.",
         "auto": {
           "domain": "1C"
         }
@@ -2032,7 +2032,7 @@
         "page": "0xf8c32000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The Phase 0 value 0xf8c32204 (attributed to function 0x637bf7e2, range ends at 0x637bf934) is two adjacent code halfwords at 0x637bfb98: low halfword 0x2204 is the second half of 'ldr.w r2,[r6,#0x204]' at 0x637bfb96, high halfword 0xf8c3 is the first half of 'str.w r2,[r3,#0x2c4]' at 0x637bfb9a. The 'ldr r0,[pc,#0x298]' at 0x637bf8fc that resolves to this word sits in a run of PIC-offset literal words and 'add r3,pc' sequences (0x637bf8e8..0x637bf91e), not a real load of 0xf8c32204. The same bytes also occur at 0x63825680, 0x638c3b36 and 0x638d3f90 (not examined). Not established: whether any other code uses a 0xf8c32xxx address.",
         "auto": {
           "domain": "1C"
         }
@@ -2266,7 +2266,7 @@
         "page": "0xf8d32000",
         "literal_loads": 3,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The Phase 0 values 0xf8d3202e, 0xf8d32200 and 0xf8d32109 are code halfword pairs, 0xf8d3 being the first half of an 'ldr.w rX,[r3,#imm]'. 0xf8d3202e at 0x637020ec (Phase 0 attributes it to function 0x63701e28, range ends at 0x63701ef8): low halfword 0x202e is the second half of 'ldrb.w r2,[r2,#0x2e]' at 0x637020ea, high halfword is the first half of 'ldr.w r3,[r3,#0xa74]' at 0x637020ee. 0xf8d32200 at 0x63719cec (Phase 0 attributes it to function 0x63719836, range ends at 0x63719ba4): low halfword is 'movs r2,#0' at 0x63719cec, high halfword the first half of 'ldr.w r3,[r3,#0x94]' at 0x63719cee. 0xf8d32109 at 0x6371ddc4 and 0x6371dffa (Phase 0 attributes it to function 0x6371d894, range ends at 0x6371da1e): 'movs r1,#9' followed by the first half of 'ldr.w r3,[r3,#0x94]' at 0x6371ddc6 and 0x6371dffc. The 'ldr r5,[pc,#0x3c0]' at 0x6371da00 (resolves to 0x6371ddc4), 'ldr r5,[pc,#0x200]' at 0x63701ee8 (resolves to 0x637020ec) and 'ldr r5,[pc,#0x200]' at 0x63719ae8 (resolves to 0x63719cec) sit in pool-like data runs, not real loads. Not established: the Phase 0 hit locations are not an exhaustive scan, and no register at 0xf8d32xxx is shown to exist.",
         "auto": {
           "domain": "1C"
         }
@@ -2338,7 +2338,7 @@
         "page": "0xf8d41000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The Phase 0 value 0xf8d410e0 at 0x636d2794 (attributed to function 0x636d25bc, range ends at 0x636d264a) is two adjacent code halfwords: low halfword 0x10e0 is the second half of 'ldr.w r1,[r4,#0xe0]' at 0x636d2792, high halfword 0xf8d4 is the first half of 'ldr.w r2,[r4,#0xe4]' at 0x636d2796 (context 0x636d2778..0x636d27a0). The 'ldr r6,[pc,#0x16c]' at 0x636d2624 that resolves to this word sits in a run of pool-like data after the 'pop {r4,r5,r6,pc}' at 0x636d2620, not a real load. The same bytes occur at 0x636d2262 and 0x638ded8c (not examined). Not established: whether any code uses a 0xf8d41xxx address.",
         "auto": {
           "domain": "1C"
         }
@@ -2464,7 +2464,7 @@
         "page": "0xf8d83000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The Phase 0 value 0xf8d8320c at 0x63836a84 (function 0x63835cb8) is two adjacent code halfwords: low halfword 0x320c is the second half of 'strh.w r3,[r4,#0x20c]' at 0x63836a82, high halfword 0xf8d8 is the first half of 'ldr.w r3,[r8]' at 0x63836a86 (context 0x63836a68..0x63836a8e). Its single Phase 0 literal load, 'ldr r6,[pc,#0x1b0]' at 0x638368d0 (resolves to 0x63836a84), sits in a pool-like data run (0x638368a8..0x638368fe) and is therefore a decode artifact; no other occurrence of the word was found by a whole-image byte search of the little-endian word at any byte offset (this is the only match for that exact 32-bit value). Not established: whether any other code uses a 0xf8d83xxx address.",
         "auto": {
           "domain": "1C"
         }
