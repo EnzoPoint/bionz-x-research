@@ -1231,7 +1231,7 @@
         "page": "0xf8975000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The only Phase 0 reference is value 0xf89758ef in function 0x637fc614 (decoded 'ldr r6,[pc,#0x10]' at 0x637fc85c, literal word at 0x637fc870). The bytes ef 58 97 f8 at 0x637fc870 are instruction code: 'ldr r7,[r5,r3]' (0x58ef) at 0x637fc870 followed by the first halfword 0xf897 of 'ldrb.w r6,[r7,#0xe7]' at 0x637fc872 (after the add at 0x637fc86e in the prologue of the code starting with push.w at 0x637fc864). The Phase 0 pc-relative 'load' is therefore a decode of data bytes, not a use of the value as an address. Not established: that no other, real reference to this page exists elsewhere in the image (only the Phase 0 mmio_ref rows and the literal words listed here were checked).",
         "auto": {
           "domain": "1C"
         }
@@ -1276,7 +1276,7 @@
         "page": "0xf89d2000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The only Phase 0 reference is value 0xf89d2b2b in function 0x63878780 (decoded 'ldr r5,[pc,#0x3b8]' at 0x638787f0 and 'ldr r5,[pc,#0x3b0]' at 0x638787f8, both resolving to the word at 0x63878bac). The bytes 2b 2b 9d f8 at 0x63878bac are instruction code: 'cmp r3,#0x2b' (0x2b2b) at 0x63878bac followed by the first halfword 0xf89d of 'ldrb.w r4,[sp,#0xc]' at 0x63878bae. The Phase 0 pc-relative 'load' is therefore a decode of data bytes, not a use of the value as an address. Not established: that no other, real reference to this page exists elsewhere in the image (only the Phase 0 mmio_ref rows and the literal words listed here were checked).",
         "auto": {
           "domain": "1C"
         }
@@ -1348,7 +1348,7 @@
         "page": "0xf89df000",
         "literal_loads": 3,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. Phase 0 lists three values on this page, all with first halfword 0xf89d, the encoding prefix of 'ldrb.w rX,[sp,#imm]': (1) 0xf89df5b9 in function 0x6370e5f4 ('ldr r5,[pc,#0x200]' at 0x6370e68c, literal word at 0x6370e890 = tail halfword 0xf5b9 of the 'bl' at 0x6370e88e to 0x63c9d404 plus 0xf89d of 'ldrb.w r3,[sp,#0x90]' at 0x6370e892); (2) 0xf89dfe97 in function 0x639ed8d4 ('ldr r0,[pc,#0x390]' at 0x639ed9ac, literal word at 0x639edd40 = tail of the 'bl' at 0x639edd3e to 0x63d65a70 plus 0xf89d of 'ldrb.w r3,[sp,#8]' at 0x639edd42); (3) 0xf89dffdd in function 0x63bc3808 (word at 0x63bc4cf8 = tail of the 'bl' at 0x63bc4cf6 to 0x63bc1cb4 plus 0xf89d of 'ldrb.w r3,[sp,#0x3c]' at 0x63bc4cfa; the decoded 'ldr r0,[pc,#0x100]' at 0x63bc4bf4 resolves to this word, and that site lies between the 'pop.w' at 0x63bc4be8 and the 'push' at 0x63bc4bf8, in bytes 40 48 00 00 that follow other small pool-like words, so it is not code that uses the value). The Phase 0 pc-relative 'load' is therefore a decode of data bytes, not a use of the value as an address. Not established: that no other, real reference to this page exists elsewhere in the image (only the Phase 0 mmio_ref rows and the literal words listed here were checked).",
         "auto": {
           "domain": "1C"
         }
@@ -1726,7 +1726,7 @@
         "page": "0xf8b3a000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The only Phase 0 reference is value 0xf8b3a01a in function 0x63b2b88c (decoded 'ldr r7,[pc,#0x160]' at 0x63b2bbb8, literal word at 0x63b2bd1c). The bytes 1a a0 b3 f8 at 0x63b2bd1c are instruction code: second halfword 0xa01a of 'ldrh.w sl,[r3,#0x1a]' at 0x63b2bd1a followed by the first halfword 0xf8b3 of 'ldrh.w lr,[r3,#0x1c]' at 0x63b2bd1e. The Phase 0 pc-relative 'load' is therefore a decode of data bytes, not a use of the value as an address. Not established: that no other, real reference to this page exists elsewhere in the image (only the Phase 0 mmio_ref rows and the literal words listed here were checked).",
         "auto": {
           "domain": "1C"
         }
@@ -1789,7 +1789,7 @@
         "page": "0xf8b54000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The only Phase 0 reference is value 0xf8b54692 in function 0x63bc0ec4 (decoded 'ldr r7,[pc,#0x370]' at 0x63bc0f98, literal word at 0x63bc130c). The bytes 92 46 b5 f8 at 0x63bc130c are instruction code: 'mov sl,r2' (0x4692) at 0x63bc130c followed by the first halfword 0xf8b5 of 'ldrh.w r1,[r5,#0x70c]' at 0x63bc130e. The Phase 0 pc-relative 'load' is therefore a decode of data bytes, not a use of the value as an address. Not established: that no other, real reference to this page exists elsewhere in the image (only the Phase 0 mmio_ref rows and the literal words listed here were checked).",
         "auto": {
           "domain": "1C"
         }
