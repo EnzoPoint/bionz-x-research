@@ -3,8 +3,8 @@ import 'package:flutter/painting.dart';
 /// Design tokens for BIONZ Look Lab.
 ///
 /// Every screen takes its colours, spacing, radii and type from here, so the
-/// app keeps one visual system. Orange is the only accent: primary actions,
-/// the active pill and the selected state. Everything else is ink on paper.
+/// app keeps one visual system. Orange is the only accent: the main action,
+/// the active choice and film badges. Everything else is ink on paper.
 abstract final class LabColors {
   static const Color background = Color(0xFFF3F3F5);
   static const Color surface = Color(0xFFFFFFFF);
@@ -22,6 +22,9 @@ abstract final class LabColors {
 
   static const Color accent = Color(0xFFE8661C);
   static const Color onAccent = Color(0xFFFFFFFF);
+
+  /// Modal barrier, a warm grey like the mockup's shade.
+  static const Color scrim = Color(0x8C77787D);
 
   /// Status colours, used for small text and dots only.
   static const Color live = Color(0xFF2F9E5B);
@@ -49,55 +52,81 @@ abstract final class Space {
   static const double gutter = md;
 }
 
-/// One radius scale.
+/// One radius scale. Cards, tiles and gallery photos are square, like
+/// prints; only small parts and sheets are rounded.
 abstract final class Radii {
-  /// Badges, small tags, photo corners inside the editor.
+  /// Badges, chips, rectangular buttons.
+  static const double xs = 3;
+
+  /// Thumbnails in lists, option rows.
   static const double sm = 6;
 
-  /// Photos, tiles, inputs, option rows.
-  static const double md = 12;
+  /// Editor canvas, album cards, floating sheets.
+  static const double md = 10;
 
-  /// Cards and sheets.
-  static const double lg = 20;
+  /// Top corners of full-width sheets.
+  static const double lg = 16;
 
   static const double pill = 999;
 
+  static const BorderRadius xsAll = BorderRadius.all(Radius.circular(xs));
   static const BorderRadius smAll = BorderRadius.all(Radius.circular(sm));
   static const BorderRadius mdAll = BorderRadius.all(Radius.circular(md));
-  static const BorderRadius lgAll = BorderRadius.all(Radius.circular(lg));
+  static const BorderRadius lgTop = BorderRadius.vertical(
+    top: Radius.circular(lg),
+  );
   static const BorderRadius pillAll = BorderRadius.all(Radius.circular(pill));
 }
 
-/// Type scale. Three weights only (500, 700, 800). Big titles use tight
-/// negative tracking; counts and measurements use tabular figures.
+/// Layout breakpoints, measured on the width a screen actually gets.
+abstract final class Breakpoints {
+  /// Below this, the phone composition.
+  static const double medium = 600;
+
+  /// From this content width, deliberate two-pane layouts.
+  static const double wide = 760;
+
+  /// From this window width, the navigation moves to a left rail.
+  static const double rail = 840;
+
+  /// Single-column pages never grow wider than this.
+  static const double column = 560;
+}
+
+/// Type scale. Plus Jakarta Sans for words, JetBrains Mono for technical
+/// labels (file names, badges, addresses, logs). Counts use tabular figures.
 abstract final class LabType {
   static const String family = 'PlusJakartaSans';
+  static const String mono = 'JetBrainsMono';
   static const List<FontFeature> tabular = [FontFeature.tabularFigures()];
 
-  static const TextStyle display = TextStyle(
+  /// Page headline: state or page name. Kept moderate on purpose.
+  static const TextStyle headline = TextStyle(
     fontFamily: family,
-    fontSize: 34,
-    height: 1.06,
+    fontSize: 28,
+    height: 1.1,
     fontWeight: FontWeight.w800,
-    letterSpacing: -1.5,
+    letterSpacing: -0.6,
     color: LabColors.ink,
   );
 
-  static const TextStyle title = TextStyle(
+  /// Product name (camera model) and big numbers next to it.
+  static const TextStyle product = TextStyle(
     fontFamily: family,
-    fontSize: 26,
-    height: 1.08,
+    fontSize: 28,
+    height: 1.0,
     fontWeight: FontWeight.w800,
-    letterSpacing: -1.0,
+    letterSpacing: -0.9,
     color: LabColors.ink,
+    fontFeatures: tabular,
   );
 
   static const TextStyle heading = TextStyle(
     fontFamily: family,
-    fontSize: 17,
+    fontSize: 16,
     height: 1.25,
     fontWeight: FontWeight.w700,
-    letterSpacing: -0.35,
+    letterSpacing: -0.2,
     color: LabColors.ink,
   );
 
@@ -114,7 +143,7 @@ abstract final class LabType {
     fontSize: 14,
     height: 1.3,
     fontWeight: FontWeight.w700,
-    letterSpacing: -0.15,
+    letterSpacing: -0.1,
     color: LabColors.ink,
   );
 
@@ -126,53 +155,52 @@ abstract final class LabType {
     color: LabColors.muted,
   );
 
-  /// Small sentence-case label above a title or a group of rows.
-  static const TextStyle eyebrow = TextStyle(
+  /// Big light figures in the device tiles.
+  static const TextStyle tileFigure = TextStyle(
     fontFamily: family,
-    fontSize: 13,
-    height: 1.25,
-    fontWeight: FontWeight.w700,
-    letterSpacing: -0.1,
-    color: LabColors.muted,
-  );
-
-  /// Format badges on photos (RAW, + FILM, PREVIEW).
-  static const TextStyle badge = TextStyle(
-    fontFamily: family,
-    fontSize: 9.5,
+    fontSize: 28,
     height: 1.0,
-    fontWeight: FontWeight.w800,
-    letterSpacing: 0.6,
-    color: LabColors.ink,
-  );
-
-  /// Counts and measurements next to a label (tabular figures).
-  static const TextStyle figure = TextStyle(
-    fontFamily: family,
-    fontSize: 26,
-    height: 1.0,
-    fontWeight: FontWeight.w700,
-    letterSpacing: -0.8,
+    fontWeight: FontWeight.w300,
+    letterSpacing: -0.6,
     color: LabColors.ink,
     fontFeatures: tabular,
   );
 
-  /// Frame numbers under photos, like a contact sheet.
-  static const TextStyle frame = TextStyle(
-    fontFamily: family,
-    fontSize: 11,
-    height: 1.2,
+  /// Technical text: file names, addresses, channel.
+  static const TextStyle code = TextStyle(
+    fontFamily: mono,
+    fontSize: 12,
+    height: 1.35,
     fontWeight: FontWeight.w500,
-    letterSpacing: 0.2,
-    color: LabColors.muted,
-    fontFeatures: tabular,
+    color: LabColors.inkSoft,
   );
 
-  /// Transfer logs keep the platform monospace face.
+  /// Format badges and small tags (RAW, + FILM, AUTO).
+  static const TextStyle badge = TextStyle(
+    fontFamily: mono,
+    fontSize: 10,
+    height: 1.0,
+    fontWeight: FontWeight.w700,
+    letterSpacing: 0.2,
+    color: LabColors.ink,
+  );
+
+  /// Spaced uppercase divider label, as in the mockup's "SUGGESTIONS".
+  static const TextStyle divider = TextStyle(
+    fontFamily: mono,
+    fontSize: 10,
+    height: 1.0,
+    fontWeight: FontWeight.w500,
+    letterSpacing: 2.0,
+    color: LabColors.muted,
+  );
+
+  /// Transfer logs.
   static const TextStyle log = TextStyle(
-    fontFamily: 'monospace',
-    fontSize: 11,
-    height: 1.5,
+    fontFamily: mono,
+    fontSize: 10.5,
+    height: 1.55,
+    fontWeight: FontWeight.w400,
     color: LabColors.inkSoft,
   );
 }

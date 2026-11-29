@@ -5,11 +5,13 @@ import 'package:flutter/material.dart';
 import '../models/look_models.dart';
 import '../models/sync_models.dart';
 import '../ui/lab_widgets.dart';
+import '../ui/local_assets.dart';
 import '../ui/photo_widgets.dart';
 import '../ui/tokens.dart';
 
-/// Looks: every preset as a print, tilted on the table. Tapping a print makes
-/// it the auto-apply look (the same call as the pills on Home).
+/// Looks: every preset as an album card, tilted and overlapping as in the
+/// mockup. Tapping a card makes it the auto-apply look (the same call as the
+/// chips on Home). Below, the photos that have a graded copy.
 class LooksTab extends StatelessWidget {
   const LooksTab({
     super.key,
@@ -30,7 +32,7 @@ class LooksTab extends StatelessWidget {
   final ValueChanged<SyncedFile> onOpenPhoto;
   final ValueChanged<SyncedFile> onPhotoActions;
 
-  static const _tilts = [-0.055, 0.04, -0.03, 0.05, -0.045];
+  static const _tilts = [-0.08, 0.06, -0.045, 0.07, -0.06, 0.05];
 
   String _stockName(String id) {
     for (final s in catalog.stocks) {
@@ -50,132 +52,161 @@ class LooksTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final activeId = catalog.autoApplyPresetId;
     final active = catalog.findPreset(activeId);
-    final covers = files.map((f) => thumbFor(f.dcfName)).nonNulls.toList();
+    final thumbs = files.map((f) => thumbFor(f.dcfName)).nonNulls.toList();
     final edited = files
         .where((f) => gradedNames.contains(f.dcfName))
         .toList(growable: false);
 
-    return ListView(
-      padding: const EdgeInsets.only(top: Space.md, bottom: Space.xl),
-      children: [
-        Gutter(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Eyebrow(
-                '${catalog.stocks.length} film stocks · ${catalog.papers.length} print papers',
-              ),
-              const SizedBox(height: Space.xs),
-              const Text('Looks', style: LabType.display),
-              const SizedBox(height: Space.xs),
-              const Text(
-                'Tap a print to auto-apply its look to every photo that arrives.',
-                style: LabType.body,
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: Space.sm),
-        SizedBox(
-          height: 276,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(
-              Space.gutter + Space.xxs,
-              Space.md,
-              Space.gutter,
-              Space.md,
-            ),
-            itemCount: 1 + catalog.presets.length,
-            separatorBuilder: (_, _) => const SizedBox(width: Space.sm),
-            itemBuilder: (ctx, idx) {
-              final tilt = _tilts[idx % _tilts.length];
-              if (idx == 0) {
-                return _Print(
-                  tilt: tilt,
-                  title: 'OFF (Raw only)',
-                  subtitle: 'No look on arrival',
-                  cover: null,
-                  coverLabel: 'RAW',
-                  selected: activeId == null,
-                  onTap: () => onSelectAutoApply(null),
-                );
-              }
-              final p = catalog.presets[idx - 1];
-              final stock = _stockName(p.stockId);
-              final detail = p.name == stock
-                  ? 'on ${_paperName(p.paperId)}'
-                  : stock;
-              return _Print(
-                tilt: tilt,
-                title: p.name,
-                subtitle: p.builtIn ? detail : 'Custom · $detail',
-                cover: covers.isEmpty
-                    ? null
-                    : covers[(idx - 1) % covers.length],
-                coverLabel: filmSpeed(stock),
-                selected: activeId == p.id,
-                onTap: () => onSelectAutoApply(p.id),
-              );
-            },
-          ),
-        ),
-        Gutter(
-          child: Text(
-            active == null
-                ? 'Auto-apply is off: photos arrive as they left the camera.'
-                : 'Auto-apply: ${_stockName(active.stockId)} on ${_paperName(active.paperId)} · DIR ${active.dirCouplers} · Halation ${active.halation} · Grain ${active.grain}',
-            style: LabType.caption.copyWith(fontFeatures: LabType.tabular),
-          ),
-        ),
-        const SizedBox(height: Space.xl),
-        Gutter(child: const SectionHeader('Recent edits')),
-        const SizedBox(height: 2),
-        Gutter(
-          child: const Text(
-            'Photos you exported with a look',
-            style: LabType.caption,
-          ),
-        ),
-        const SizedBox(height: Space.md),
-        Gutter(
-          child: edited.isEmpty
-              ? const Text(
-                  'Nothing exported yet. Open a photo, pick a look, then Export.',
-                  style: LabType.body,
-                )
-              : _EditsGrid(
-                  files: edited,
-                  thumbFor: thumbFor,
-                  onTap: onOpenPhoto,
-                  onLongPress: onPhotoActions,
+    return LayoutBuilder(
+      builder: (ctx, c) {
+        final wide = c.maxWidth >= Breakpoints.wide;
+        final column = wide ? 980.0 : Breakpoints.column;
+        // The album strip runs the full width (no clipped card at the column
+        // edge) but starts where the column's text starts.
+        final inset = ((c.maxWidth - column) / 2).clamp(0.0, double.infinity);
+        return ListView(
+          padding: const EdgeInsets.only(top: Space.sm, bottom: Space.xl),
+          children: [
+            MaxWidth(
+              maxWidth: column,
+              child: Gutter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Looks', style: LabType.headline),
+                    const SizedBox(height: Space.xxs),
+                    Text(
+                      '${catalog.stocks.length} film stocks · ${catalog.papers.length} print papers · tap a card to auto-apply it',
+                      style: LabType.caption,
+                    ),
+                  ],
                 ),
-        ),
-      ],
+              ),
+            ),
+            SizedBox(
+              height: 262,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: EdgeInsets.fromLTRB(
+                  inset + Space.gutter + Space.xs,
+                  Space.lg,
+                  Space.gutter + Space.xs,
+                  Space.md,
+                ),
+                children: [
+                  for (var i = 0; i <= catalog.presets.length; i++)
+                    Align(
+                      widthFactor: 0.84,
+                      child: _albumAt(i, activeId, thumbs),
+                    ),
+                ],
+              ),
+            ),
+            MaxWidth(
+              maxWidth: column,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Gutter(
+                    child: Text(
+                      active == null
+                          ? 'Auto-apply is off: photos arrive as they left the camera.'
+                          : 'Auto-apply: ${_stockName(active.stockId)} on ${_paperName(active.paperId)} · DIR ${active.dirCouplers} · Halation ${active.halation} · Grain ${active.grain}',
+                      style: LabType.caption.copyWith(
+                        fontFeatures: LabType.tabular,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: Space.xl),
+                  const Text(
+                    'Recent edits',
+                    textAlign: TextAlign.center,
+                    style: LabType.heading,
+                  ),
+                  const SizedBox(height: 2),
+                  const Text(
+                    'Photos you exported with a look',
+                    textAlign: TextAlign.center,
+                    style: LabType.caption,
+                  ),
+                  const SizedBox(height: Space.md),
+                  Gutter(
+                    child: edited.isEmpty
+                        ? const Text(
+                            'Nothing exported yet. Open a photo, pick a look, then Export.',
+                            textAlign: TextAlign.center,
+                            style: LabType.body,
+                          )
+                        : _EditsGrid(
+                            files: edited,
+                            columns: wide ? 4 : 2,
+                            thumbFor: thumbFor,
+                            onTap: onOpenPhoto,
+                            onLongPress: onPhotoActions,
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _albumAt(int i, String? activeId, List<Uint8List> thumbs) {
+    final tilt = _tilts[i % _tilts.length];
+    if (i == 0) {
+      return _Album(
+        tilt: tilt,
+        title: 'OFF (Raw only)',
+        tag: null,
+        selected: activeId == null,
+        cover: const _BoxCover(label: 'RAW'),
+        darkCover: false,
+        onTap: () => onSelectAutoApply(null),
+      );
+    }
+    final p = catalog.presets[i - 1];
+    final stock = _stockName(p.stockId);
+    final thumb = thumbs.isEmpty ? null : thumbs[(i - 1) % thumbs.length];
+    final fallback = thumb != null
+        ? PhotoThumb(bytes: thumb)
+        : _BoxCover(label: filmSpeed(stock));
+    return _Album(
+      tilt: tilt,
+      title: p.name,
+      tag: p.builtIn ? filmSpeed(stock) : 'CUSTOM',
+      selected: activeId == p.id,
+      cover: LocalAssetImage(lookReferenceAsset(p.stockId), fallback: fallback),
+      darkCover: true,
+      onTap: () => onSelectAutoApply(p.id),
     );
   }
 }
 
-class _Print extends StatelessWidget {
-  const _Print({
+class _Album extends StatelessWidget {
+  const _Album({
     required this.tilt,
     required this.title,
-    required this.subtitle,
-    required this.cover,
-    required this.coverLabel,
+    required this.tag,
     required this.selected,
+    required this.cover,
+    required this.darkCover,
     required this.onTap,
   });
 
   final double tilt;
   final String title;
-  final String subtitle;
-  final Uint8List? cover;
-  final String coverLabel;
+  final String? tag;
   final bool selected;
-  final VoidCallback onTap;
+  final Widget cover;
 
-  static const double width = 152;
+  /// Photo covers get a shade at the top so the white title stays legible.
+  /// Text sits at the top so credits printed at the bottom of a reference
+  /// photo stay visible.
+  final bool darkCover;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -184,65 +215,75 @@ class _Print extends StatelessWidget {
       child: Semantics(
         button: true,
         selected: selected,
+        label: title,
         child: GestureDetector(
           onTap: onTap,
           child: Container(
-            width: width,
-            padding: const EdgeInsets.fromLTRB(7, 7, 7, 10),
+            width: 158,
+            height: 198,
             decoration: BoxDecoration(
               color: LabColors.surface,
+              borderRadius: Radii.mdAll,
               border: Border.all(
-                color: selected ? LabColors.accent : LabColors.line,
-                width: selected ? 1.5 : 1,
+                color: selected ? LabColors.accent : LabColors.surface,
+                width: 3,
               ),
-              borderRadius: const BorderRadius.all(Radius.circular(3)),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                AspectRatio(
-                  aspectRatio: 4 / 5,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      if (cover != null)
-                        PhotoThumb(
-                          bytes: cover,
-                          borderRadius: const BorderRadius.all(
-                            Radius.circular(1.5),
-                          ),
-                        )
-                      else
-                        _BoxCover(label: coverLabel),
-                      if (selected)
-                        Positioned(
-                          left: Space.xs - 2,
-                          top: Space.xs - 2,
-                          child: const LabBadge(
-                            'AUTO-APPLY',
-                            background: LabColors.accent,
-                            color: LabColors.onAccent,
-                          ),
+            child: ClipRRect(
+              borderRadius: const BorderRadius.all(
+                Radius.circular(Radii.md - 3),
+              ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  cover,
+                  if (darkCover)
+                    const DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment(0, 0.05),
+                          colors: [Color(0x99000000), Color(0x00000000)],
                         ),
-                    ],
+                      ),
+                    ),
+                  if (selected || tag != null)
+                    Positioned(
+                      left: Space.xs,
+                      top: Space.xs,
+                      child: selected
+                          ? const LabBadge(
+                              'AUTO-APPLY',
+                              background: LabColors.accent,
+                              color: LabColors.onAccent,
+                            )
+                          : LabBadge(
+                              tag!,
+                              background: darkCover
+                                  ? const Color(0x99000000)
+                                  : LabColors.surface,
+                              color: darkCover
+                                  ? LabColors.surface
+                                  : LabColors.ink,
+                            ),
+                    ),
+                  Positioned(
+                    left: Space.sm - 2,
+                    right: Space.sm - 2,
+                    top: Space.xl + 2,
+                    child: Text(
+                      title,
+                      maxLines: 2,
+                      style: LabType.label.copyWith(
+                        fontSize: 16,
+                        height: 1.1,
+                        letterSpacing: -0.3,
+                        color: darkCover ? LabColors.surface : LabColors.ink,
+                      ),
+                    ),
                   ),
-                ),
-                const SizedBox(height: Space.xs),
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: LabType.label.copyWith(fontSize: 13),
-                ),
-                const SizedBox(height: 1),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: LabType.caption.copyWith(fontSize: 11),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -251,8 +292,8 @@ class _Print extends StatelessWidget {
   }
 }
 
-/// Cover used before any thumbnail exists: the film speed set like the
-/// number on a film box.
+/// Cover used without any photo: the film speed set like the number on a
+/// film box.
 class _BoxCover extends StatelessWidget {
   const _BoxCover({required this.label});
 
@@ -262,16 +303,12 @@ class _BoxCover extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       color: LabColors.sunken,
-      padding: const EdgeInsets.all(Space.sm),
+      padding: const EdgeInsets.fromLTRB(Space.sm, 0, Space.sm, Space.xs),
       alignment: Alignment.bottomLeft,
       child: Text(
         label,
         maxLines: 1,
-        style: LabType.display.copyWith(
-          fontSize: 40,
-          color: LabColors.muted,
-          fontFeatures: LabType.tabular,
-        ),
+        style: LabType.product.copyWith(fontSize: 44, color: LabColors.tick),
       ),
     );
   }
@@ -280,12 +317,14 @@ class _BoxCover extends StatelessWidget {
 class _EditsGrid extends StatelessWidget {
   const _EditsGrid({
     required this.files,
+    required this.columns,
     required this.thumbFor,
     required this.onTap,
     required this.onLongPress,
   });
 
   final List<SyncedFile> files;
+  final int columns;
   final ThumbLookup thumbFor;
   final ValueChanged<SyncedFile> onTap;
   final ValueChanged<SyncedFile> onLongPress;
@@ -293,19 +332,20 @@ class _EditsGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rows = <Widget>[];
-    for (var i = 0; i < files.length; i += 2) {
+    for (var i = 0; i < files.length; i += columns) {
       if (rows.isNotEmpty) rows.add(const SizedBox(height: Space.md));
       rows.add(
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(child: _tile(files[i])),
-            const SizedBox(width: Space.sm),
-            Expanded(
-              child: i + 1 < files.length
-                  ? _tile(files[i + 1])
-                  : const SizedBox.shrink(),
-            ),
+            for (var j = 0; j < columns; j++) ...[
+              if (j > 0) const SizedBox(width: Space.sm),
+              Expanded(
+                child: i + j < files.length
+                    ? _tile(files[i + j])
+                    : const SizedBox.shrink(),
+              ),
+            ],
           ],
         ),
       );
@@ -318,6 +358,8 @@ class _EditsGrid extends StatelessWidget {
     bytes: thumbFor(f.dcfName),
     graded: true,
     aspectRatio: 4 / 5,
+    caption: f.dcfName,
+    borderRadius: Radii.smAll,
     onTap: () => onTap(f),
     onLongPress: () => onLongPress(f),
   );

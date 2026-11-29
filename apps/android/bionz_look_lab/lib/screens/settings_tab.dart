@@ -58,94 +58,106 @@ class _SettingsTabState extends State<SettingsTab> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(
         Space.gutter,
-        Space.md,
+        Space.sm,
         Space.gutter,
         Space.xl,
       ),
       children: [
-        const Eyebrow('Camera & Look Lab Settings'),
-        const SizedBox(height: Space.xs),
-        const Text('Settings', style: LabType.display),
-        const SizedBox(height: Space.lg),
-        const _GroupLabel('Transfer'),
-        RowGroup(
-          children: [
-            SettingRow(
-              title: 'ARW Instant Preview + Background RAW',
-              subtitle: 'Show the embedded JPEG preview immediately while the 14-bit .ARW finishes transferring.',
-              trailing: Switch(
-                value: _cfg.arwInstantPreview,
-                onChanged: (v) =>
-                    _saveToggles(_cfg.copyWith(arwInstantPreview: v)),
-              ),
-              onTap: () => _saveToggles(
-                _cfg.copyWith(arwInstantPreview: !_cfg.arwInstantPreview),
-              ),
-            ),
-            SettingRow(
-              title: 'Auto-Suggest 5 GHz Camera Wi-Fi',
-              subtitle:
-                  'Register Android Wi-Fi suggestion for the A6400 5 GHz AP.',
-              trailing: Switch(
-                value: _cfg.autoSuggestWifi,
-                onChanged: (v) =>
-                    _saveToggles(_cfg.copyWith(autoSuggestWifi: v)),
-              ),
-              onTap: () => _saveToggles(
-                _cfg.copyWith(autoSuggestWifi: !_cfg.autoSuggestWifi),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: Space.lg),
-        const _GroupLabel('Camera AP Endpoint'),
-        RowGroup(
-          children: [
-            SettingRow(
-              title: _cfg.ssid,
-              subtitle: '${_cfg.host}:${_cfg.port}',
-              trailing: OutlinedButton(
-                onPressed: widget.onEditEndpoint,
-                child: const Text('Edit'),
-              ),
-              onTap: widget.onEditEndpoint,
-            ),
-          ],
-        ),
-        const SizedBox(height: Space.lg),
-        const _GroupLabel('Background'),
-        RowGroup(
-          children: [
-            SettingRow(
-              title: 'Unrestricted Background Battery',
-              subtitle: widget.batteryExempt
-                  ? 'Enabled for background transfers.'
-                  : 'Tap Configure to disable battery throttling.',
-              subtitleColor: widget.batteryExempt
-                  ? LabColors.live
-                  : LabColors.warning,
-              trailing: OutlinedButton(
-                onPressed: () async {
-                  await widget.bridge.requestBatteryOptimizationExemption();
-                  widget.onBatteryRefresh();
-                },
-                child: const Text('Configure'),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: Space.lg),
-        const _GroupLabel('Storage'),
-        const RowGroup(
-          children: [
-            SettingRow(
-              title: 'Destination Storage',
-              subtitle: 'DCIM/BionzLookLab (14-bit RAW + JPEG)',
-            ),
-          ],
+        MaxWidth(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: _rows(),
+          ),
         ),
       ],
     );
+  }
+
+  List<Widget> _rows() {
+    return [
+      const Text('Settings', style: LabType.headline),
+      const SizedBox(height: Space.xxs),
+      const Text('Camera & Look Lab Settings', style: LabType.caption),
+      const SizedBox(height: Space.lg),
+      const _GroupLabel('Transfer'),
+      RowGroup(
+        children: [
+          SettingRow(
+            title: 'ARW Instant Preview + Background RAW',
+            subtitle: 'Show the embedded JPEG preview immediately while the 14-bit .ARW finishes transferring.',
+            trailing: Switch(
+              value: _cfg.arwInstantPreview,
+              onChanged: (v) =>
+                  _saveToggles(_cfg.copyWith(arwInstantPreview: v)),
+            ),
+            onTap: () => _saveToggles(
+              _cfg.copyWith(arwInstantPreview: !_cfg.arwInstantPreview),
+            ),
+          ),
+          SettingRow(
+            title: 'Auto-Suggest 5 GHz Camera Wi-Fi',
+            subtitle:
+                'Register Android Wi-Fi suggestion for the A6400 5 GHz AP.',
+            trailing: Switch(
+              value: _cfg.autoSuggestWifi,
+              onChanged: (v) => _saveToggles(_cfg.copyWith(autoSuggestWifi: v)),
+            ),
+            onTap: () => _saveToggles(
+              _cfg.copyWith(autoSuggestWifi: !_cfg.autoSuggestWifi),
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: Space.lg),
+      const _GroupLabel('Camera AP Endpoint'),
+      RowGroup(
+        children: [
+          SettingRow(
+            title: _cfg.ssid,
+            subtitle: '${_cfg.host}:${_cfg.port}',
+            subtitleIsCode: true,
+            trailing: OutlinedButton(
+              onPressed: widget.onEditEndpoint,
+              child: const Text('Edit'),
+            ),
+            onTap: widget.onEditEndpoint,
+          ),
+        ],
+      ),
+      const SizedBox(height: Space.lg),
+      const _GroupLabel('Background'),
+      RowGroup(
+        children: [
+          SettingRow(
+            title: 'Unrestricted Background Battery',
+            subtitle: widget.batteryExempt
+                ? 'Enabled for background transfers.'
+                : 'Tap Configure to disable battery throttling.',
+            subtitleColor: widget.batteryExempt
+                ? LabColors.live
+                : LabColors.warning,
+            trailing: OutlinedButton(
+              onPressed: () async {
+                await widget.bridge.requestBatteryOptimizationExemption();
+                widget.onBatteryRefresh();
+              },
+              child: const Text('Configure'),
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: Space.lg),
+      const _GroupLabel('Storage'),
+      const RowGroup(
+        children: [
+          SettingRow(
+            title: 'Destination Storage',
+            subtitle: 'DCIM/BionzLookLab (14-bit RAW + JPEG)',
+            subtitleIsCode: true,
+          ),
+        ],
+      ),
+    ];
   }
 }
 

@@ -9,7 +9,9 @@ import '../models/look_models.dart';
 import '../models/sync_models.dart';
 import '../services/sync_bridge.dart';
 import '../ui/camera_art.dart';
+import '../ui/lab_icons.dart';
 import '../ui/lab_widgets.dart';
+import '../ui/local_assets.dart';
 import '../ui/photo_widgets.dart';
 import '../ui/tokens.dart';
 
@@ -477,88 +479,85 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
     );
   }
 
-  /// Preset actions: the former Presets dock (Save Preset, Reset) as a sheet.
+  /// Preset actions: the former Presets dock (Save Preset, Reset), in the
+  /// mockup's floating sheet.
   Future<void> _openPresetsSheet() async {
     final auto = _catalog.findPreset(_catalog.autoApplyPresetId);
-    final action = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(
-            Space.gutter,
-            0,
-            Space.gutter,
-            Space.md,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const SheetHandle(),
-              const SizedBox(height: Space.lg),
-              Center(
+    final action = await showFloatingSheet<String>(
+      context,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(
+          Space.md,
+          Space.lg,
+          Space.md,
+          Space.md,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 72,
+                height: 72,
+                decoration: const BoxDecoration(
+                  color: LabColors.background,
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
                 child: Container(
-                  width: 76,
-                  height: 76,
+                  width: 52,
+                  height: 52,
                   decoration: const BoxDecoration(
-                    color: LabColors.background,
+                    color: LabColors.ink,
                     shape: BoxShape.circle,
                   ),
                   alignment: Alignment.center,
-                  child: Container(
-                    width: 54,
-                    height: 54,
-                    decoration: const BoxDecoration(
-                      color: LabColors.ink,
-                      shape: BoxShape.circle,
-                    ),
-                    alignment: Alignment.center,
-                    child: const ApertureIcon(
-                      size: 24,
-                      color: LabColors.surface,
-                      strokeWidth: 1.7,
-                    ),
+                  child: const ApertureIcon(
+                    size: 22,
+                    color: LabColors.surface,
+                    strokeWidth: 1.6,
                   ),
                 ),
               ),
-              const SizedBox(height: Space.md),
-              const Text(
-                'SpektraFilm Presets',
-                textAlign: TextAlign.center,
-                style: LabType.heading,
-              ),
-              const SizedBox(height: Space.xxs),
-              const Text(
-                'Keep these settings as your own look, or start again from a neutral scan.',
-                textAlign: TextAlign.center,
-                style: LabType.body,
-              ),
-              const SizedBox(height: Space.lg),
-              _sheetOption(
-                icon: Icons.bookmark_add_outlined,
-                title: 'Save Preset',
-                subtitle: 'Name it, and auto-apply it to incoming photos if you want.',
-                onTap: () => Navigator.of(ctx).pop('save'),
-              ),
-              const SizedBox(height: Space.xs),
-              _sheetOption(
-                icon: Icons.restart_alt_rounded,
-                title: 'Reset',
-                subtitle:
-                    'Neutral stock and scan, every slider back to its default.',
-                onTap: () => Navigator.of(ctx).pop('reset'),
-              ),
-              const SizedBox(height: Space.md),
-              Text(
-                auto == null
-                    ? 'Auto-apply is off.'
-                    : 'Auto-apply on arrival: ${auto.name}',
-                textAlign: TextAlign.center,
-                style: LabType.caption,
-              ),
-            ],
-          ),
+            ),
+            const SizedBox(height: Space.md),
+            Text(
+              'SpektraFilm Presets',
+              textAlign: TextAlign.center,
+              style: LabType.heading.copyWith(fontSize: 18, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: Space.xxs),
+            Text(
+              'Keep these settings as your own look, or start again from a neutral scan.',
+              textAlign: TextAlign.center,
+              style: LabType.body.copyWith(fontSize: 13, color: LabColors.muted),
+            ),
+            const SizedBox(height: Space.md),
+            const DividerLabel('This look'),
+            const SizedBox(height: Space.sm),
+            SheetOption(
+              glyph: LabGlyph.bookmarkPlus,
+              title: 'Save Preset',
+              detail: 'Name it, and auto-apply it to incoming photos if you want',
+              onTap: () => Navigator.of(ctx).pop('save'),
+            ),
+            const SizedBox(height: Space.xs),
+            SheetOption(
+              glyph: LabGlyph.reset,
+              title: 'Reset',
+              detail: 'Neutral stock and scan, every slider back to its default',
+              onTap: () => Navigator.of(ctx).pop('reset'),
+            ),
+            const SizedBox(height: Space.md),
+            Text(
+              auto == null
+                  ? 'Auto-apply is off.'
+                  : 'Auto-apply on arrival: ${auto.name}',
+              textAlign: TextAlign.center,
+              style: LabType.caption,
+            ),
+          ],
         ),
       ),
     );
@@ -570,61 +569,62 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
     }
   }
 
-  Widget _sheetOption({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required VoidCallback onTap,
-  }) {
-    return Material(
-      color: LabColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: Radii.mdAll,
-        side: BorderSide(color: LabColors.line),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: Space.md,
-            vertical: Space.sm,
-          ),
-          child: Row(
-            children: [
-              Icon(icon, size: 22),
-              const SizedBox(width: Space.sm),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: LabType.label),
-                    const SizedBox(height: 2),
-                    Text(subtitle, style: LabType.caption),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
         bottom: false,
-        child: Column(
-          children: [
-            _buildTopBar(),
-            Expanded(child: _buildCanvas()),
-            _buildInfoRow(),
-            _buildLooksRow(),
-            _buildCategoryPanel(),
-            _buildToolBar(),
-          ],
+        child: LayoutBuilder(
+          builder: (ctx, c) {
+            // Unfolded phone in landscape: photo on the left, tools in a
+            // side panel.
+            if (c.maxWidth >= Breakpoints.wide && c.maxWidth > c.maxHeight) {
+              return Column(
+                children: [
+                  _buildTopBar(),
+                  Expanded(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: Space.md),
+                            child: _buildCanvas(),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 390,
+                          child: Column(
+                            children: [
+                              const Spacer(),
+                              _buildInfoRow(),
+                              _buildLooksRow(),
+                              _buildCategoryPanel(),
+                              _buildToolBar(),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            }
+            // Phone, and portrait tablets with the tools kept to a column.
+            Widget limit(Widget w) => c.maxWidth >= Breakpoints.medium
+                ? MaxWidth(child: w)
+                : w;
+            return Column(
+              children: [
+                _buildTopBar(),
+                Expanded(child: _buildCanvas()),
+                limit(_buildInfoRow()),
+                limit(_buildLooksRow()),
+                limit(_buildCategoryPanel()),
+                _buildToolBar(),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -641,26 +641,28 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
       child: Row(
         children: [
           RoundIconButton(
-            icon: Icons.close_rounded,
+            glyph: LabGlyph.close,
             tooltip: 'Cancel',
             onPressed: _exporting ? null : () => Navigator.pop(context),
           ),
           const SizedBox(width: Space.xs),
           RoundIconButton(
-            icon: Icons.undo_rounded,
+            glyph: LabGlyph.undo,
             tooltip: 'Undo',
             onPressed: _canUndo ? _undo : null,
           ),
           const SizedBox(width: Space.xs),
           RoundIconButton(
-            icon: Icons.redo_rounded,
+            glyph: LabGlyph.redo,
             tooltip: 'Redo',
             onPressed: _canRedo ? _redo : null,
           ),
           const Spacer(),
-          FilledButton(
+          OutlinedButton(
             onPressed: _exporting ? null : _exportPhoto,
-            style: FilledButton.styleFrom(
+            style: OutlinedButton.styleFrom(
+              backgroundColor: LabColors.surface,
+              shape: const StadiumBorder(),
               minimumSize: const Size(0, 40),
               padding: const EdgeInsets.symmetric(horizontal: Space.lg - 2),
             ),
@@ -671,16 +673,25 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
     );
   }
 
-  /// Photo with crop-corner marks hugging its real bounds.
+  /// "PORTRA 400" from "Kodak Portra 400".
+  String get _filmTag =>
+      _stockDisplayName(_preset.stockId).replaceFirst('Kodak ', '').toUpperCase();
+
+  /// Photo with crop-corner marks and the film tag hugging its real bounds.
   Widget _framed(Widget photo) {
     return Stack(
       children: [
-        ClipRRect(borderRadius: Radii.smAll, child: photo),
+        ClipRRect(borderRadius: Radii.mdAll, child: photo),
         const Positioned.fill(
-          child: IgnorePointer(
-            child: CustomPaint(painter: _CropCornersPainter()),
-          ),
+          child: IgnorePointer(child: CustomPaint(painter: _CropCornersPainter())),
         ),
+        if (!_comparingOriginal)
+          Positioned(
+            top: Space.sm,
+            left: 0,
+            right: 0,
+            child: IgnorePointer(child: Center(child: _tag(_filmTag))),
+          ),
       ],
     );
   }
@@ -705,15 +716,9 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
             _buildGpuCanvas(_gpuImage!, _shaderProgram!)
           else if (shownBytes == null)
             const Center(
-              child: Icon(
-                Icons.image_not_supported_outlined,
-                color: LabColors.muted,
-                size: 48,
-              ),
+              child: LabIcon(LabGlyph.gallery, size: 40, color: LabColors.tick),
             )
-          else if (_splitCompare &&
-              _originalBytes != null &&
-              _previewBytes != null)
+          else if (_splitCompare && _originalBytes != null && _previewBytes != null)
             _buildFallbackSplitCompare(_originalBytes!, _previewBytes!)
           else
             InteractiveViewer(
@@ -800,7 +805,7 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      ClipRRect(borderRadius: Radii.smAll, child: painted),
+                      ClipRRect(borderRadius: Radii.mdAll, child: painted),
                       ..._splitOverlay(w, constraints.maxHeight, 10),
                     ],
                   ),
@@ -840,11 +845,7 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
               Padding(
                 padding: const EdgeInsets.all(Space.xs),
                 child: Center(
-                  child: Image.memory(
-                    graded,
-                    fit: BoxFit.contain,
-                    gaplessPlayback: true,
-                  ),
+                  child: Image.memory(graded, fit: BoxFit.contain, gaplessPlayback: true),
                 ),
               ),
               ClipRect(
@@ -852,11 +853,7 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
                 child: Padding(
                   padding: const EdgeInsets.all(Space.xs),
                   child: Center(
-                    child: Image.memory(
-                      original,
-                      fit: BoxFit.contain,
-                      gaplessPlayback: true,
-                    ),
+                    child: Image.memory(original, fit: BoxFit.contain, gaplessPlayback: true),
                   ),
                 ),
               ),
@@ -887,7 +884,7 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
             color: LabColors.surface,
             shape: BoxShape.circle,
           ),
-          child: const Icon(Icons.drag_handle, size: 16, color: LabColors.ink),
+          child: const Center(child: LabIcon(LabGlyph.split, size: 16)),
         ),
       ),
       Positioned(bottom: inset, left: inset, child: _tag('ORIGINAL')),
@@ -899,12 +896,15 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: Space.xs, vertical: 4),
       decoration: BoxDecoration(
-        color: LabColors.ink.withValues(alpha: strong ? 0.85 : 0.6),
+        color: LabColors.ink.withValues(alpha: strong ? 0.85 : 0.5),
         borderRadius: Radii.pillAll,
       ),
       child: Text(
         text,
-        style: LabType.badge.copyWith(color: LabColors.surface),
+        style: LabType.badge.copyWith(
+          color: LabColors.surface,
+          letterSpacing: 1.0,
+        ),
       ),
     );
   }
@@ -920,7 +920,7 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
         Space.gutter,
         Space.sm,
         Space.gutter,
-        Space.xs,
+        Space.xxs,
       ),
       child: Row(
         children: [
@@ -933,17 +933,20 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
                   _liveFile.dcfName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: LabType.label.copyWith(fontFeatures: LabType.tabular),
+                  style: LabType.code.copyWith(
+                    fontSize: 13,
+                    color: LabColors.ink,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 4),
                 Row(
                   children: [
                     LabBadge(
                       badgeText,
                       outlined: true,
-                      color: _liveFile.isPreview
-                          ? LabColors.warning
-                          : LabColors.ink,
+                      background: LabColors.surface,
+                      color: _liveFile.isPreview ? LabColors.warning : LabColors.ink,
                     ),
                     const SizedBox(width: 6),
                     Flexible(
@@ -971,7 +974,7 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
           ],
           const SizedBox(width: Space.sm),
           RoundIconButton(
-            icon: Icons.bar_chart_rounded,
+            glyph: LabGlyph.histogram,
             tooltip: 'Histogram',
             active: _showHistogram,
             size: 36,
@@ -980,9 +983,9 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
               if (_showHistogram) _updateSampleHistogramNow();
             },
           ),
-          const SizedBox(width: Space.xs),
+          const SizedBox(width: 6),
           RoundIconButton(
-            icon: Icons.vertical_split_outlined,
+            glyph: LabGlyph.split,
             tooltip: 'Split Before / After',
             active: _splitCompare,
             size: 36,
@@ -991,7 +994,7 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
               _syncShaderNotifier();
             },
           ),
-          const SizedBox(width: Space.xs),
+          const SizedBox(width: 6),
           Listener(
             onPointerDown: (_) {
               setState(() => _comparingOriginal = true);
@@ -1017,10 +1020,12 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
                     color: _comparingOriginal ? LabColors.ink : LabColors.line,
                   ),
                 ),
-                child: Icon(
-                  Icons.compare,
-                  size: 17,
-                  color: _comparingOriginal ? LabColors.surface : LabColors.ink,
+                child: Center(
+                  child: LabIcon(
+                    LabGlyph.eye,
+                    size: 18,
+                    color: _comparingOriginal ? LabColors.surface : LabColors.ink,
+                  ),
                 ),
               ),
             ),
@@ -1030,26 +1035,38 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
     );
   }
 
-  /// Round swatches for the saved looks (presets). Tap applies, as before.
+  /// Round swatches, as in the mockup: the saved looks (presets), or the
+  /// film stocks while the Film tool is open. Each shows the stock's
+  /// reference photo when one is bundled, its film speed otherwise.
   Widget _buildLooksRow() {
+    final film = _category == ToolCategory.film;
+    final count = film ? _catalog.stocks.length : _catalog.presets.length;
     return SizedBox(
-      height: 86,
+      height: 90,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(
-          Space.gutter,
-          Space.xs,
-          Space.gutter,
-          0,
-        ),
-        itemCount: _catalog.presets.length,
-        separatorBuilder: (_, _) => const SizedBox(width: Space.xs),
+        padding: const EdgeInsets.fromLTRB(Space.gutter, Space.xs, Space.gutter, 0),
+        itemCount: count,
+        separatorBuilder: (_, _) => const SizedBox(width: Space.xxs),
         itemBuilder: (ctx, idx) {
+          if (film) {
+            final stock = _catalog.stocks[idx];
+            final speed = filmSpeed(stock.name);
+            return _LookSwatch(
+              name: _swatchName(stock.name, speed),
+              speed: speed,
+              asset: lookReferenceAsset(stock.id),
+              selected: stock.id == _preset.stockId,
+              autoApply: false,
+              onTap: () => _applyStock(stock),
+            );
+          }
           final p = _catalog.presets[idx];
           final speed = filmSpeed(_stockDisplayName(p.stockId));
           return _LookSwatch(
             name: _swatchName(p.name, speed),
             speed: speed,
+            asset: lookReferenceAsset(p.stockId),
             selected: p.id == _preset.id,
             autoApply: p.id == _catalog.autoApplyPresetId,
             onTap: () => _applyPreset(p),
@@ -1062,49 +1079,39 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
   Widget _buildCategoryPanel() {
     final film = _category == ToolCategory.film;
     return Padding(
-      padding: const EdgeInsets.only(top: Space.xxs, bottom: Space.xxs),
+      padding: const EdgeInsets.only(bottom: Space.xxs),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (film) ...[
-            _pillStrip([
-              for (final stock in _catalog.stocks)
-                LabPill(
-                  label: stock.name.replaceFirst('Kodak ', ''),
-                  selected: stock.id == _preset.stockId,
-                  inkWhenSelected: true,
-                  dense: true,
-                  onTap: () => _applyStock(stock),
-                ),
-            ]),
-            const SizedBox(height: Space.xs),
-            _pillStrip([
+          if (film)
+            _tabStrip(prefix: 'PAPER', [
               for (final paper in _catalog.papers)
-                LabPill(
+                TextTab(
                   label: paper.name,
                   selected: paper.id == _preset.paperId,
-                  inkWhenSelected: true,
-                  dense: true,
                   onTap: () => _applyPaper(paper),
                 ),
             ]),
-            const SizedBox(height: Space.xs),
-          ],
           _buildParamSelectorAndSlider(AdjustParam.forCategory(_category)),
         ],
       ),
     );
   }
 
-  Widget _pillStrip(List<Widget> pills) {
+  Widget _tabStrip(List<Widget> tabs, {String? prefix}) {
     return SizedBox(
-      height: 32,
-      child: ListView.separated(
+      height: 36,
+      child: ListView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-        itemCount: pills.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 6),
-        itemBuilder: (_, i) => pills[i],
+        padding: const EdgeInsets.symmetric(horizontal: Space.gutter - Space.xs),
+        children: [
+          if (prefix != null)
+            Padding(
+              padding: const EdgeInsets.only(left: Space.xs, right: Space.xxs, bottom: 7),
+              child: Center(child: Text(prefix, style: LabType.divider)),
+            ),
+          ...tabs,
+        ],
       ),
     );
   }
@@ -1114,19 +1121,17 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _pillStrip([
+        _tabStrip([
           for (final p in params)
-            LabPill(
+            TextTab(
               label: _preset.valueOf(p) == 0
                   ? p.label
                   : '${p.label} ${p.formatValue(_preset.valueOf(p))}',
               selected: p == _activeParam,
-              inkWhenSelected: true,
-              dense: true,
               onTap: () => setState(() => _activeParam = p),
             ),
         ]),
-        const SizedBox(height: Space.sm),
+        const SizedBox(height: Space.xs),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
           child: Row(
@@ -1174,15 +1179,15 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
   Widget _buildToolBar() {
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     return SizedBox(
-      height: 82 + bottomInset,
+      height: 78 + bottomInset,
       child: Stack(
         children: [
-          Positioned(
+          const Positioned(
             left: 0,
             right: 0,
-            top: 18,
+            top: 20,
             bottom: 0,
-            child: const DecoratedBox(
+            child: DecoratedBox(
               decoration: BoxDecoration(
                 color: LabColors.surface,
                 border: Border(top: BorderSide(color: LabColors.line)),
@@ -1209,29 +1214,36 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
 
   Widget _toolItem(ToolCategory cat) {
     final selected = cat == _category;
-    final color = selected ? LabColors.ink : LabColors.muted;
     return Expanded(
       child: Semantics(
         button: true,
         selected: selected,
-        child: InkResponse(
-          onTap: () => _selectCategory(cat),
-          child: SizedBox(
-            height: 64,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(_categoryIcon(cat), size: 21, color: color),
-                const SizedBox(height: 3),
-                Text(
-                  cat.label,
-                  style: LabType.caption.copyWith(
-                    fontSize: 11,
-                    color: color,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+        label: cat.label,
+        excludeSemantics: true,
+        child: Tooltip(
+          message: cat.label,
+          excludeFromSemantics: true,
+          child: InkResponse(
+            onTap: () => _selectCategory(cat),
+            radius: 26,
+            child: SizedBox(
+              height: 58,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  LabIcon(
+                    _categoryGlyph(cat),
+                    size: 22,
+                    color: selected ? LabColors.ink : LabColors.muted,
+                    strokeWidth: selected ? 2.0 : 1.7,
                   ),
-                ),
-              ],
+                  const SizedBox(height: 6),
+                  StatusDot(
+                    color: selected ? LabColors.ink : Colors.transparent,
+                    size: 4,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -1243,56 +1255,53 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
   Widget _presetsButton() {
     return Semantics(
       button: true,
-      label: 'Preset actions',
-      child: GestureDetector(
-        onTap: _openPresetsSheet,
-        behavior: HitTestBehavior.opaque,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(
-                color: LabColors.ink,
-                shape: BoxShape.circle,
-                border: Border.all(color: LabColors.background, width: 4),
+      label: 'Presets',
+      excludeSemantics: true,
+      child: Tooltip(
+        message: 'Presets',
+        excludeFromSemantics: true,
+        child: Center(
+          heightFactor: 1,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: Space.sm + 2),
+            child: Material(
+              color: LabColors.ink,
+              shape: const CircleBorder(
+                side: BorderSide(color: LabColors.background, width: 4),
               ),
-              alignment: Alignment.center,
-              child: const ApertureIcon(
-                size: 22,
-                color: LabColors.surface,
-                strokeWidth: 1.6,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              'Presets',
-              style: LabType.caption.copyWith(
-                fontSize: 11,
-                color: LabColors.ink,
-                fontWeight: FontWeight.w700,
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: _openPresetsSheet,
+                child: const SizedBox.square(
+                  dimension: 60,
+                  child: Center(
+                    child: ApertureIcon(
+                      size: 24,
+                      color: LabColors.surface,
+                      strokeWidth: 1.6,
+                    ),
+                  ),
+                ),
               ),
             ),
-            const SizedBox(height: Space.xs),
-          ],
+          ),
         ),
       ),
     );
   }
 
-  IconData _categoryIcon(ToolCategory cat) {
+  LabGlyph _categoryGlyph(ToolCategory cat) {
     switch (cat) {
       case ToolCategory.presets:
-        return Icons.auto_awesome_mosaic;
+        return LabGlyph.canister;
       case ToolCategory.film:
-        return Icons.camera_roll_outlined;
+        return LabGlyph.film;
       case ToolCategory.light:
-        return Icons.wb_sunny_outlined;
+        return LabGlyph.tone;
       case ToolCategory.color:
-        return Icons.palette_outlined;
+        return LabGlyph.circles;
       case ToolCategory.detail:
-        return Icons.tune;
+        return LabGlyph.sliders;
     }
   }
 
@@ -1303,21 +1312,28 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
     return stockId;
   }
 
-  /// The circle already shows the speed: "Kodak Portra 400" -> "Portra".
+  /// The circle already shows the speed, so the name drops it and the
+  /// brand: "Kodak Portra 400" -> "Portra", "Ilford HP5 Plus 400" ->
+  /// "HP5 Plus", "Neutral Digital" -> "Neutral".
   static String _swatchName(String name, String speed) {
-    var n = name.replaceFirst('Kodak ', '');
+    if (!speed.contains(RegExp(r'\d'))) return name.split(' ').first;
+    var n = name;
+    for (final brand in const ['Kodak ', 'Fujichrome ', 'Fuji ', 'Ilford ']) {
+      if (n.startsWith(brand)) n = n.substring(brand.length);
+    }
     if (n.endsWith(' $speed')) n = n.substring(0, n.length - speed.length - 1);
     return n;
   }
 }
 
-/// A saved look as a round swatch: the film speed in the middle, the name
-/// below. Orange ring when it is the look on the photo; "AUTO" tag when it
-/// is the auto-apply look.
+/// A look as a round swatch: its reference photo (or the film speed) in the
+/// circle, the name below. Ink double ring when selected, as in the mockup;
+/// "AUTO" tag when it is the auto-apply look.
 class _LookSwatch extends StatelessWidget {
   const _LookSwatch({
     required this.name,
     required this.speed,
+    required this.asset,
     required this.selected,
     required this.autoApply,
     required this.onTap,
@@ -1325,12 +1341,27 @@ class _LookSwatch extends StatelessWidget {
 
   final String name;
   final String speed;
+  final String asset;
   final bool selected;
   final bool autoApply;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final fallback = ColoredBox(
+      color: LabColors.surface,
+      child: Center(
+        child: Text(
+          speed,
+          style: LabType.label.copyWith(
+            fontSize: speed.length > 3 ? 11.5 : 13.5,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.4,
+            fontFeatures: LabType.tabular,
+          ),
+        ),
+      ),
+    );
     return Semantics(
       button: true,
       selected: selected,
@@ -1342,38 +1373,32 @@ class _LookSwatch extends StatelessWidget {
           child: Column(
             children: [
               SizedBox(
-                width: 52,
-                height: 52,
+                width: 54,
+                height: 54,
                 child: Stack(
                   clipBehavior: Clip.none,
                   children: [
                     Container(
+                      padding: EdgeInsets.all(selected ? 2.5 : 0),
                       decoration: BoxDecoration(
                         color: LabColors.surface,
                         shape: BoxShape.circle,
                         border: Border.all(
-                          color: selected ? LabColors.accent : LabColors.line,
-                          width: selected ? 2.5 : 1,
+                          color: selected ? LabColors.ink : LabColors.line,
+                          width: selected ? 2 : 1,
                         ),
                       ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        speed,
-                        style: LabType.label.copyWith(
-                          fontSize: speed.length > 3 ? 12 : 14,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.4,
-                          fontFeatures: LabType.tabular,
-                        ),
+                      child: ClipOval(
+                        child: LocalAssetImage(asset, fallback: fallback),
                       ),
                     ),
                     if (autoApply)
-                      Positioned(
+                      const Positioned(
                         bottom: -5,
                         left: 0,
                         right: 0,
                         child: Center(
-                          child: const LabBadge(
+                          child: LabBadge(
                             'AUTO',
                             background: LabColors.ink,
                             color: LabColors.surface,
@@ -1797,7 +1822,12 @@ class _DialTrackShape extends SliderTrackShape with BaseSliderTrackShape {
       final h = major
           ? rect.height
           : (i % 5 == 0 ? rect.height * 0.7 : rect.height * 0.42);
-      final paint = (x >= lo && x <= hi ? on : off)
+      final inRange = x >= lo && x <= hi;
+      final t = i / _ticks;
+      final edge = ((t < 0.5 ? t : 1 - t) / 0.18).clamp(0.0, 1.0);
+      final base = inRange ? on.color : off.color;
+      final paint = Paint()
+        ..color = base.withValues(alpha: inRange ? 1.0 : 0.35 + 0.65 * edge)
         ..strokeWidth = major ? 1.6 : 1.1;
       canvas.drawLine(
         Offset(x, rect.bottom - h),

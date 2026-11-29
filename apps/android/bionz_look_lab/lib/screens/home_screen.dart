@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../models/look_models.dart';
 import '../models/sync_models.dart';
 import '../services/sync_bridge.dart';
+import '../ui/lab_icons.dart';
 import '../ui/lab_widgets.dart';
 import '../ui/photo_widgets.dart';
 import '../ui/tokens.dart';
@@ -31,10 +32,10 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   static const _tabs = [
-    LabNavItem('Home', Icons.home_outlined, Icons.home_rounded),
-    LabNavItem('Looks', Icons.camera_roll_outlined, Icons.camera_roll),
-    LabNavItem('Gallery', Icons.photo_library_outlined, Icons.photo_library),
-    LabNavItem('Settings', Icons.settings_outlined, Icons.settings),
+    LabNavItem('Home', LabGlyph.home),
+    LabNavItem('Looks', LabGlyph.canister),
+    LabNavItem('Gallery', LabGlyph.gallery),
+    LabNavItem('Settings', LabGlyph.settings),
   ];
 
   SyncSnapshot _snapshot = const SyncSnapshot();
@@ -180,71 +181,69 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _showPhotoActions(SyncedFile file) async {
     final active = _catalog.findPreset(_catalog.autoApplyPresetId);
-    await showModalBottomSheet<void>(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            Space.gutter,
-            0,
-            Space.gutter,
-            Space.sm,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const SheetHandle(),
-              const SizedBox(height: Space.md),
-              Row(
-                children: [
-                  SizedBox.square(
-                    dimension: 56,
-                    child: PhotoThumb(bytes: _thumbFor(file.dcfName)),
-                  ),
-                  const SizedBox(width: Space.sm),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(file.dcfName, style: LabType.heading),
-                        const SizedBox(height: 2),
-                        Text(
-                          '${file.sizeMb.toStringAsFixed(1)} MB · ${file.isRaw ? "14-bit RAW" : "JPEG"}',
-                          style: LabType.caption.copyWith(
-                            fontFeatures: LabType.tabular,
-                          ),
+    await showFloatingSheet<void>(
+      context,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.all(Space.md),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                SizedBox.square(
+                  dimension: 56,
+                  child: PhotoThumb(bytes: _thumbFor(file.dcfName)),
+                ),
+                const SizedBox(width: Space.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        file.dcfName,
+                        style: LabType.code.copyWith(
+                          fontSize: 14,
+                          color: LabColors.ink,
+                          fontWeight: FontWeight.w700,
                         ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '${file.sizeMb.toStringAsFixed(1)} MB · ${file.isRaw ? "14-bit RAW" : "JPEG"}',
+                        style: LabType.caption.copyWith(
+                          fontFeatures: LabType.tabular,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-              const SizedBox(height: Space.md),
-              const Divider(),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.tune),
-                title: const Text('Edit in Look Lab'),
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  _openEditor(file);
-                },
-              ),
-              if (active != null) ...[
-                const Divider(),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.file_download_outlined),
-                  title: Text('Export with ${active.name}'),
-                  onTap: () async {
-                    Navigator.of(ctx).pop();
-                    await _exportWithActive(file, active);
-                  },
                 ),
               ],
+            ),
+            const SizedBox(height: Space.md),
+            const DividerLabel('Actions'),
+            const SizedBox(height: Space.sm),
+            SheetOption(
+              glyph: LabGlyph.sliders,
+              title: 'Edit in Look Lab',
+              onTap: () {
+                Navigator.of(ctx).pop();
+                _openEditor(file);
+              },
+            ),
+            if (active != null) ...[
+              const SizedBox(height: Space.xs),
+              SheetOption(
+                glyph: LabGlyph.download,
+                title: 'Export with ${active.name}',
+                detail: 'Saves a graded JPEG next to the original',
+                onTap: () async {
+                  Navigator.of(ctx).pop();
+                  await _exportWithActive(file, active);
+                },
+              ),
             ],
-          ),
+          ],
         ),
       ),
     );
@@ -292,12 +291,28 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Unfolded phone in landscape and other wide windows: a left rail keeps
+    // the height for content. Otherwise the bottom bar of the mockup.
+    final rail = MediaQuery.sizeOf(context).width >= Breakpoints.rail;
+    void select(int i) => setState(() => _tab = i);
+    if (rail) {
+      return Scaffold(
+        body: Row(
+          children: [
+            LabNavRail(items: _tabs, index: _tab, onSelect: select),
+            Expanded(
+              child: SafeArea(left: false, bottom: false, child: _buildTab()),
+            ),
+          ],
+        ),
+      );
+    }
     return Scaffold(
       body: SafeArea(bottom: false, child: _buildTab()),
       bottomNavigationBar: LabBottomNav(
         items: _tabs,
         index: _tab,
-        onSelect: (i) => setState(() => _tab = i),
+        onSelect: select,
       ),
     );
   }

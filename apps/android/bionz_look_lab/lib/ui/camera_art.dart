@@ -2,54 +2,83 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+import 'local_assets.dart';
 import 'tokens.dart';
 
-/// Flat front view of a compact APS-C mirrorless body on an orange disc.
+/// The connected camera on an orange disc, as in the approved mockup.
 ///
-/// Drawn in a 248 x 160 design box (camera 220 x 140, offset so the disc
-/// shows above and left of the body) and scaled to [width]. No gradients,
-/// no brand marks: body, grip, top controls, mount and lens.
+/// Shows the local-only photo [kCameraPhotoAsset] when it is bundled and a
+/// flat painted mirrorless body otherwise (no gradients, no brand marks).
+/// The box is 1.4:1; the camera is fitted inside it and centered, and the
+/// disc sits behind its upper-left part and may overflow the box a little.
 class CameraArt extends StatelessWidget {
-  const CameraArt({super.key, required this.width, this.showDisc = true});
+  const CameraArt({
+    super.key,
+    required this.width,
+    this.showDisc = true,
+    this.asset = kCameraPhotoAsset,
+  });
 
   final double width;
   final bool showDisc;
+  final String asset;
 
-  static const double _aspect = 160 / 248;
+  static const double aspect = 1.4;
 
   @override
   Widget build(BuildContext context) {
+    final height = width / aspect;
+    final disc = width * 0.56;
     return ExcludeSemantics(
       child: SizedBox(
         width: width,
-        height: width * _aspect,
-        child: CustomPaint(painter: _MirrorlessPainter(showDisc: showDisc)),
+        height: height,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            if (showDisc)
+              Positioned(
+                left: -width * 0.04,
+                top: -height * 0.06,
+                child: Container(
+                  width: disc,
+                  height: disc,
+                  decoration: const BoxDecoration(
+                    color: LabColors.accent,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+            Positioned.fill(
+              child: LocalAssetImage(
+                asset,
+                fit: BoxFit.contain,
+                fallback: const CustomPaint(painter: _MirrorlessPainter()),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
 class _MirrorlessPainter extends CustomPainter {
-  const _MirrorlessPainter({required this.showDisc});
-
-  final bool showDisc;
+  const _MirrorlessPainter();
 
   static const _lens = Offset(134, 84);
 
   @override
   void paint(Canvas canvas, Size size) {
+    // 220 x 140 design box, fitted (contain) and centered in [size].
+    final scale = math.min(size.width / 220, size.height / 140);
     canvas.save();
-    canvas.scale(size.width / 248, size.height / 160);
+    canvas.translate(
+      (size.width - 220 * scale) / 2,
+      (size.height - 140 * scale) / 2,
+    );
+    canvas.scale(scale);
     final fill = Paint()..isAntiAlias = true;
-
-    if (showDisc) {
-      canvas.drawCircle(
-        const Offset(70, 66),
-        62,
-        fill..color = LabColors.accent,
-      );
-    }
-    canvas.translate(24, 18);
 
     // Strap lugs.
     fill.color = LabColors.bodyEdge;
@@ -161,8 +190,7 @@ class _MirrorlessPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _MirrorlessPainter old) =>
-      old.showDisc != showDisc;
+  bool shouldRepaint(covariant _MirrorlessPainter old) => false;
 }
 
 /// Six-blade aperture mark, used for the editor's central button.

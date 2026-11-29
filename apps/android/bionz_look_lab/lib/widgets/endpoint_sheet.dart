@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/sync_models.dart';
 import '../services/sync_bridge.dart';
+import '../ui/lab_icons.dart';
 import '../ui/lab_widgets.dart';
 import '../ui/tokens.dart';
 
@@ -92,10 +93,10 @@ class _EndpointSheetState extends State<EndpointSheet> {
               Row(
                 children: [
                   const Expanded(
-                    child: Text('Camera AP Endpoint', style: LabType.title),
+                    child: Text('Camera AP Endpoint', style: LabType.headline),
                   ),
                   RoundIconButton(
-                    icon: Icons.close_rounded,
+                    glyph: LabGlyph.close,
                     tooltip: 'Close',
                     onPressed: () => Navigator.of(context).pop(),
                     size: 36,

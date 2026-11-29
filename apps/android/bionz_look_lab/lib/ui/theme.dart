@@ -26,7 +26,8 @@ ThemeData buildLabTheme() {
     fontWeight: FontWeight.w700,
     letterSpacing: -0.1,
   );
-  const buttonShape = StadiumBorder();
+  // Rectangular buttons with a small radius, like the mockup's sync button.
+  const buttonShape = RoundedRectangleBorder(borderRadius: Radii.xsAll);
   const buttonSize = Size(48, 48);
 
   return ThemeData(
@@ -38,8 +39,8 @@ ThemeData buildLabTheme() {
     splashFactory: InkRipple.splashFactory,
     dividerColor: LabColors.line,
     textTheme: const TextTheme(
-      displaySmall: LabType.display,
-      headlineSmall: LabType.title,
+      displaySmall: LabType.headline,
+      headlineSmall: LabType.product,
       titleLarge: LabType.heading,
       titleMedium: LabType.label,
       titleSmall: LabType.label,
@@ -48,7 +49,7 @@ ThemeData buildLabTheme() {
       bodySmall: LabType.caption,
       labelLarge: buttonText,
       labelMedium: LabType.caption,
-      labelSmall: LabType.eyebrow,
+      labelSmall: LabType.caption,
     ),
     iconTheme: const IconThemeData(color: LabColors.ink, size: 22),
     dividerTheme: const DividerThemeData(
@@ -106,7 +107,7 @@ ThemeData buildLabTheme() {
             : Colors.transparent,
       ),
       side: const BorderSide(color: LabColors.muted, width: 1.5),
-      shape: const RoundedRectangleBorder(borderRadius: Radii.smAll),
+      shape: const RoundedRectangleBorder(borderRadius: Radii.xsAll),
     ),
     progressIndicatorTheme: const ProgressIndicatorThemeData(
       color: LabColors.ink,
@@ -128,15 +129,15 @@ ThemeData buildLabTheme() {
         vertical: Space.sm + 2,
       ),
       border: OutlineInputBorder(
-        borderRadius: Radii.mdAll,
+        borderRadius: Radii.xsAll,
         borderSide: BorderSide(color: LabColors.line),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: Radii.mdAll,
+        borderRadius: Radii.xsAll,
         borderSide: BorderSide(color: LabColors.line),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: Radii.mdAll,
+        borderRadius: Radii.xsAll,
         borderSide: BorderSide(color: LabColors.ink, width: 1.4),
       ),
     ),
@@ -154,14 +155,14 @@ ThemeData buildLabTheme() {
         color: LabColors.surface,
       ),
       behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: Radii.mdAll),
+      shape: RoundedRectangleBorder(borderRadius: Radii.xsAll),
       elevation: 0,
     ),
     dialogTheme: const DialogThemeData(
       backgroundColor: LabColors.surface,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: Radii.lgAll),
+      shape: RoundedRectangleBorder(borderRadius: Radii.mdAll),
       titleTextStyle: LabType.heading,
       contentTextStyle: LabType.body,
     ),
@@ -170,10 +171,9 @@ ThemeData buildLabTheme() {
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       modalElevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.lg)),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: Radii.lgTop),
       showDragHandle: false,
+      constraints: BoxConstraints(maxWidth: Breakpoints.column),
     ),
     tooltipTheme: const TooltipThemeData(
       decoration: BoxDecoration(

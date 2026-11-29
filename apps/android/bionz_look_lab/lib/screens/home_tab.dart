@@ -1,14 +1,18 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../models/look_models.dart';
 import '../models/sync_models.dart';
 import '../ui/camera_art.dart';
+import '../ui/lab_icons.dart';
 import '../ui/lab_widgets.dart';
 import '../ui/photo_widgets.dart';
 import '../ui/tokens.dart';
 
 /// Home: connection state, the camera as a product card, the auto-apply
-/// look, and the latest synced photos.
+/// look, and the latest synced photos. One column on phones (and a centered
+/// column on portrait tablets); two panes on wide screens.
 class HomeTab extends StatelessWidget {
   const HomeTab({
     super.key,
@@ -39,71 +43,165 @@ class HomeTab extends StatelessWidget {
   final VoidCallback onStartService;
   final VoidCallback onSyncNow;
 
-  static const _latestCount = 6;
+  int get _totalCount => snapshot.syncedCount > 0
+      ? snapshot.syncedCount
+      : snapshot.recentFiles.length;
 
   @override
   Widget build(BuildContext context) {
-    final files = snapshot.recentFiles;
-    final totalCount = snapshot.syncedCount > 0
-        ? snapshot.syncedCount
-        : files.length;
+    return LayoutBuilder(
+      builder: (ctx, c) => c.maxWidth >= Breakpoints.wide ? _wide() : _single(),
+    );
+  }
 
-    // Short, bounded page (at most six photos): build it all at once.
+  /// Phone composition; capped at a readable width on tablets.
+  Widget _single() {
     return SingleChildScrollView(
-      padding: const EdgeInsets.only(top: Space.md, bottom: Space.xl),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      padding: const EdgeInsets.fromLTRB(
+        Space.gutter,
+        Space.sm,
+        Space.gutter,
+        Space.xl,
+      ),
+      child: MaxWidth(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _StateHeadline(snapshot: snapshot),
+            const SizedBox(height: Space.sm),
+            ..._autoApply(wrap: false),
+            const SizedBox(height: Space.md),
+            _card(),
+            const SizedBox(height: Space.lg),
+            ..._photos(6),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Wide screens: camera and auto-apply on the left, photos on the right.
+  Widget _wide() {
+    return MaxWidth(
+      maxWidth: 1180,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Gutter(child: _StateHeader(snapshot: snapshot)),
-          const SizedBox(height: Space.lg),
-          Gutter(
-            child: _CameraCard(
-              snapshot: snapshot,
-              totalCount: totalCount,
-              onTap: onCameraTap,
-              onOpenDetails: onOpenDetails,
+          SizedBox(
+            width: 380,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(
+                Space.lg,
+                Space.md,
+                0,
+                Space.xl,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _StateHeadline(snapshot: snapshot),
+                  const SizedBox(height: Space.sm),
+                  ..._autoApply(wrap: true),
+                  const SizedBox(height: Space.md),
+                  _card(),
+                ],
+              ),
             ),
           ),
-          const SizedBox(height: Space.lg),
-          Gutter(child: const SectionHeader('Auto-Apply Film Preset')),
-          const SizedBox(height: Space.sm),
-          _AutoApplyPills(catalog: catalog, onSelect: onSelectAutoApply),
-          const SizedBox(height: Space.lg),
-          Gutter(
-            child: SectionHeader(
-              'Synced Photos ($totalCount)',
-              trailing: files.length > _latestCount
-                  ? TextLink('See all', onTap: onSeeAll)
-                  : null,
+          const SizedBox(width: Space.lg + Space.xxs),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(
+                0,
+                Space.md + 6,
+                Space.lg,
+                Space.xl,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: _photos(9),
+              ),
             ),
-          ),
-          const SizedBox(height: Space.sm),
-          Gutter(
-            child: files.isEmpty
-                ? EmptyPhotosState(
-                    hint: 'Tap the camera card above to connect to the a6400 5 GHz hotspot.',
-                    serviceRunning: snapshot.serviceRunning,
-                    onStartService: onStartService,
-                    onSyncNow: onSyncNow,
-                  )
-                : MasonryGallery(
-                    files: files.take(_latestCount).toList(growable: false),
-                    thumbFor: thumbFor,
-                    gradedNames: gradedNames,
-                    onTap: onOpenPhoto,
-                    onLongPress: onPhotoActions,
-                  ),
           ),
         ],
       ),
     );
   }
+
+  Widget _card() => _CameraCard(
+    snapshot: snapshot,
+    totalCount: _totalCount,
+    onTap: onCameraTap,
+    onOpenDetails: onOpenDetails,
+  );
+
+  List<Widget> _autoApply({required bool wrap}) {
+    final activeId = catalog.autoApplyPresetId;
+    final chips = [
+      LabChip(
+        label: 'OFF (Raw only)',
+        selected: activeId == null,
+        onTap: () => onSelectAutoApply(null),
+      ),
+      for (final p in catalog.presets)
+        LabChip(
+          label: p.name,
+          selected: activeId == p.id,
+          onTap: () => onSelectAutoApply(p.id),
+        ),
+    ];
+    return [
+      const Eyebrow('Auto-Apply Film Preset'),
+      const SizedBox(height: 6),
+      if (wrap)
+        Wrap(spacing: 6, runSpacing: 6, children: chips)
+      else
+        SizedBox(
+          height: 32,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            itemCount: chips.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 6),
+            itemBuilder: (_, i) => chips[i],
+          ),
+        ),
+    ];
+  }
+
+  List<Widget> _photos(int count) {
+    final files = snapshot.recentFiles;
+    return [
+      SectionHeader(
+        'Synced Photos ($_totalCount)',
+        trailing: files.length > count
+            ? TextLink('See all', onTap: onSeeAll)
+            : null,
+      ),
+      const SizedBox(height: Space.sm),
+      if (files.isEmpty)
+        EmptyPhotosState(
+          hint: 'Tap the camera card above to connect to the a6400 5 GHz hotspot.',
+          serviceRunning: snapshot.serviceRunning,
+          onStartService: onStartService,
+          onSyncNow: onSyncNow,
+        )
+      else
+        MasonryGallery(
+          files: files.take(count).toList(growable: false),
+          thumbFor: thumbFor,
+          gradedNames: gradedNames,
+          onTap: onOpenPhoto,
+          onLongPress: onPhotoActions,
+        ),
+    ];
+  }
 }
 
-/// "Connected to a6400", "Sync stopped": the old header label, set big with
-/// the last word in bold.
-class _StateHeader extends StatelessWidget {
-  const _StateHeader({required this.snapshot});
+/// "Connected to a6400", "Sync stopped": the old header label as the page
+/// headline, last word in bold (the mockup's "Hey Enzo" slot).
+class _StateHeadline extends StatelessWidget {
+  const _StateHeadline({required this.snapshot});
 
   final SyncSnapshot snapshot;
 
@@ -115,28 +213,26 @@ class _StateHeader extends StatelessWidget {
         : (snapshot.serviceRunning
               ? ('${snapshot.connectionState} ', 'a6400')
               : ('Sync ', 'stopped'));
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Eyebrow('Live Sync'),
-        const SizedBox(height: Space.xs),
-        Text.rich(
+    return Text.rich(
+      TextSpan(
+        children: [
           TextSpan(
-            children: [
-              TextSpan(
-                text: lead,
-                style: const TextStyle(fontWeight: FontWeight.w500),
-              ),
-              TextSpan(text: strong),
-            ],
+            text: lead,
+            style: const TextStyle(
+              fontWeight: FontWeight.w400,
+              letterSpacing: -0.4,
+            ),
           ),
-          style: LabType.display,
-        ),
-      ],
+          TextSpan(text: strong),
+        ],
+      ),
+      style: LabType.headline,
     );
   }
 }
 
+/// The camera as a product card: camera centered over the orange disc,
+/// model and connection under it, synced count on the right.
 class _CameraCard extends StatelessWidget {
   const _CameraCard({
     required this.snapshot,
@@ -150,158 +246,123 @@ class _CameraCard extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback onOpenDetails;
 
-  String get _networkLine {
-    if (!snapshot.serviceRunning) return 'Tap to start background sync';
-    if (snapshot.connectionState == 'Connected' && snapshot.chanspec != '-') {
-      return '5 GHz · ${snapshot.chanspec}';
-    }
-    return snapshot.ssid;
-  }
-
   @override
   Widget build(BuildContext context) {
+    final connected = snapshot.connectionState == 'Connected';
+    final line = !snapshot.serviceRunning
+        ? 'Tap to start background sync'
+        : (connected && snapshot.chanspec != '-'
+              ? '5 GHz · ${snapshot.chanspec}'
+              : snapshot.ssid);
+    final dot = connected
+        ? LabColors.live
+        : (snapshot.serviceRunning ? LabColors.warning : LabColors.tick);
     final transferring = snapshot.activeFile.isNotEmpty;
+    final progress = snapshot.progress.clamp(0.0, 1.0);
+
     return Material(
       color: LabColors.surface,
-      borderRadius: Radii.lgAll,
-      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(Space.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Stack(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(top: Space.xs),
-                    child: LayoutBuilder(
-                      builder: (ctx, c) => CameraArt(
-                        width: (c.maxWidth * 0.68).clamp(0.0, 240.0),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    top: 0,
-                    right: 0,
-                    child: RoundIconButton(
-                      icon: Icons.north_east_rounded,
-                      tooltip: 'Sync Details & Logs',
-                      onPressed: onOpenDetails,
-                      size: 36,
-                    ),
-                  ),
-                ],
+        child: Stack(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                Space.md,
+                Space.xs,
+                Space.xs,
+                Space.md,
               ),
-              const SizedBox(height: Space.md),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('ILCE-6400', style: LabType.title),
-                        const SizedBox(height: Space.xxs),
-                        Text(
-                          _networkLine,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          transferring
+                              ? '${snapshot.activeFile}  ${(progress * 100).round()}%  ·  ${snapshot.speedMbps.toStringAsFixed(1)} MB/s'
+                              : '${snapshot.speedMbps.toStringAsFixed(1)} MB/s',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: LabType.label.copyWith(
-                            fontSize: 13,
-                            color: LabColors.accent,
+                          style: LabType.code.copyWith(
+                            fontSize: 11,
+                            color: transferring
+                                ? LabColors.inkSoft
+                                : LabColors.muted,
                           ),
+                        ),
+                      ),
+                      RoundIconButton(
+                        glyph: LabGlyph.arrowUpRight,
+                        tooltip: 'Sync Details & Logs',
+                        onPressed: onOpenDetails,
+                        size: 34,
+                      ),
+                    ],
+                  ),
+                  LayoutBuilder(
+                    builder: (ctx, c) => Center(
+                      child: CameraArt(width: math.min(c.maxWidth * 0.7, 300)),
+                    ),
+                  ),
+                  const SizedBox(height: Space.sm),
+                  Padding(
+                    padding: const EdgeInsets.only(right: Space.xs),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('ILCE-6400', style: LabType.product),
+                              const SizedBox(height: 6),
+                              Row(
+                                children: [
+                                  StatusDot(color: dot, halo: connected),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      line,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: LabType.label.copyWith(
+                                        fontSize: 13,
+                                        color: LabColors.accent,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: Space.sm),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text('$totalCount', style: LabType.product),
+                            const SizedBox(height: 4),
+                            const Text('synced', style: LabType.caption),
+                          ],
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(width: Space.sm),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text('$totalCount', style: LabType.figure),
-                      const SizedBox(height: 2),
-                      const Text('synced', style: LabType.caption),
-                    ],
-                  ),
                 ],
               ),
-              const SizedBox(height: Space.md),
-              const Divider(),
-              const SizedBox(height: Space.sm),
-              Row(
-                children: [
-                  Text(
-                    '${snapshot.speedMbps.toStringAsFixed(1)} MB/s',
-                    style: LabType.caption.copyWith(
-                      color: LabColors.ink,
-                      fontWeight: FontWeight.w700,
-                      fontFeatures: LabType.tabular,
-                    ),
-                  ),
-                  const SizedBox(width: Space.sm),
-                  Expanded(
-                    child: transferring
-                        ? ClipRRect(
-                            borderRadius: Radii.pillAll,
-                            child: LinearProgressIndicator(
-                              value: snapshot.progress.clamp(0.0, 1.0),
-                              minHeight: 3,
-                            ),
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-                  if (transferring) ...[
-                    const SizedBox(width: Space.sm),
-                    Text(
-                      '${(snapshot.progress.clamp(0.0, 1.0) * 100).round()}%',
-                      style: LabType.caption.copyWith(
-                        fontFeatures: LabType.tabular,
-                      ),
-                    ),
-                  ],
-                ],
+            ),
+            // Transfer progress as a hairline along the card's top edge.
+            if (transferring)
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 0,
+                child: LinearProgressIndicator(value: progress, minHeight: 2),
               ),
-            ],
-          ),
+          ],
         ),
-      ),
-    );
-  }
-}
-
-class _AutoApplyPills extends StatelessWidget {
-  const _AutoApplyPills({required this.catalog, required this.onSelect});
-
-  final LookCatalog catalog;
-  final ValueChanged<String?> onSelect;
-
-  @override
-  Widget build(BuildContext context) {
-    final activeId = catalog.autoApplyPresetId;
-    return SizedBox(
-      height: 38,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-        itemCount: 1 + catalog.presets.length,
-        separatorBuilder: (_, _) => const SizedBox(width: Space.xs),
-        itemBuilder: (ctx, idx) {
-          if (idx == 0) {
-            return LabPill(
-              label: 'OFF (Raw only)',
-              selected: activeId == null,
-              onTap: () => onSelect(null),
-            );
-          }
-          final p = catalog.presets[idx - 1];
-          return LabPill(
-            label: p.name,
-            selected: activeId == p.id,
-            onTap: () => onSelect(p.id),
-          );
-        },
       ),
     );
   }

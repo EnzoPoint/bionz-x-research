@@ -5,7 +5,9 @@ import '../ui/lab_widgets.dart';
 import '../ui/photo_widgets.dart';
 import '../ui/tokens.dart';
 
-/// Gallery: every synced photo as a contact sheet, with frame numbers.
+/// Gallery: every synced photo as a contact sheet, square frames with their
+/// frame numbers. The number of columns follows the width (about 120 dp a
+/// frame, at least three).
 class GalleryTab extends StatelessWidget {
   const GalleryTab({
     super.key,
@@ -33,77 +35,76 @@ class GalleryTab extends StatelessWidget {
         ? snapshot.syncedCount
         : files.length;
 
-    return CustomScrollView(
-      slivers: [
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(
-            Space.gutter,
-            Space.md,
-            Space.gutter,
-            Space.lg,
-          ),
-          sliver: SliverToBoxAdapter(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Eyebrow('Contact sheet'),
-                const SizedBox(height: Space.xs),
-                const Text('Gallery', style: LabType.display),
-                const SizedBox(height: Space.xs),
-                Text(
-                  '$totalCount synced · DCIM/BionzLookLab · long press for actions',
-                  style: LabType.caption.copyWith(
-                    fontFeatures: LabType.tabular,
+    return LayoutBuilder(
+      builder: (ctx, c) {
+        final width = c.maxWidth.clamp(0.0, 1100.0);
+        final side = (c.maxWidth - width) / 2 + Space.gutter;
+        final columns = ((width - 2 * Space.gutter) / 120).floor().clamp(3, 8);
+        return CustomScrollView(
+          slivers: [
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(side, Space.sm, side, Space.md),
+              sliver: SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Gallery', style: LabType.headline),
+                    const SizedBox(height: Space.xxs),
+                    Text(
+                      '$totalCount synced · DCIM/BionzLookLab · long press a frame for actions',
+                      style: LabType.caption.copyWith(
+                        fontFeatures: LabType.tabular,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (files.isEmpty)
+              SliverPadding(
+                padding: EdgeInsets.symmetric(horizontal: side),
+                sliver: SliverToBoxAdapter(
+                  child: MaxWidth(
+                    child: EmptyPhotosState(
+                      hint: 'Photos appear here as soon as they arrive from the camera.',
+                      serviceRunning: snapshot.serviceRunning,
+                      onStartService: onStartService,
+                      onSyncNow: onSyncNow,
+                    ),
                   ),
                 ),
-              ],
-            ),
-          ),
-        ),
-        if (files.isEmpty)
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-            sliver: SliverToBoxAdapter(
-              child: EmptyPhotosState(
-                hint: 'Photos appear here as soon as they arrive from the camera.',
-                serviceRunning: snapshot.serviceRunning,
-                onStartService: onStartService,
-                onSyncNow: onSyncNow,
+              )
+            else
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(side, 0, side, Space.xl),
+                sliver: SliverGrid(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: columns,
+                    crossAxisSpacing: 5,
+                    mainAxisSpacing: Space.sm,
+                    childAspectRatio: 0.86,
+                  ),
+                  delegate: SliverChildBuilderDelegate(
+                    childCount: files.length,
+                    (ctx, idx) {
+                      final f = files[idx];
+                      return PhotoTile(
+                        key: ValueKey(f.dcfName),
+                        file: f,
+                        bytes: thumbFor(f.dcfName),
+                        graded: gradedNames.contains(f.dcfName),
+                        aspectRatio: 1,
+                        caption: fileStem(f.dcfName),
+                        onTap: () => onOpenPhoto(f),
+                        onLongPress: () => onPhotoActions(f),
+                      );
+                    },
+                  ),
+                ),
               ),
-            ),
-          )
-        else
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(
-              Space.gutter,
-              0,
-              Space.gutter,
-              Space.xl,
-            ),
-            sliver: SliverGrid(
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 3,
-                crossAxisSpacing: Space.xs,
-                mainAxisSpacing: Space.md,
-                childAspectRatio: 0.82,
-              ),
-              delegate: SliverChildBuilderDelegate(childCount: files.length, (
-                ctx,
-                idx,
-              ) {
-                final f = files[idx];
-                return PhotoTile(
-                  file: f,
-                  bytes: thumbFor(f.dcfName),
-                  graded: gradedNames.contains(f.dcfName),
-                  aspectRatio: 1,
-                  onTap: () => onOpenPhoto(f),
-                  onLongPress: () => onPhotoActions(f),
-                );
-              }),
-            ),
-          ),
-      ],
+          ],
+        );
+      },
     );
   }
 }

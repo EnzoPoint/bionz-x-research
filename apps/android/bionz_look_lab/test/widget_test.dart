@@ -5,7 +5,7 @@ import 'package:bionz_look_lab/main.dart';
 import 'package:bionz_look_lab/models/look_models.dart';
 import 'package:bionz_look_lab/models/sync_models.dart';
 import 'package:bionz_look_lab/services/sync_bridge.dart';
-import 'package:flutter/widgets.dart' show EditableText;
+import 'package:flutter/widgets.dart' show EditableText, ValueKey;
 import 'package:flutter_test/flutter_test.dart';
 
 class _FakeSyncBridge implements SyncBridge {
@@ -245,12 +245,12 @@ void main() {
     await tester.pumpWidget(BionzLookLabApp(bridge: bridge));
     await tester.pumpAndSettle();
 
-    expect(find.text('Live Sync'), findsOneWidget);
+    expect(find.text('Connected to a6400'), findsOneWidget);
     expect(find.text('Auto-Apply Film Preset'), findsOneWidget);
     expect(find.text('OFF (Raw only)'), findsOneWidget);
     expect(find.text('Kodak Portra 400'), findsOneWidget);
     expect(find.text('Synced Photos (2)'), findsOneWidget);
-    expect(find.text('DSC00123'), findsOneWidget);
+    expect(find.byKey(const ValueKey('DSC00123.ARW')), findsOneWidget);
     expect(find.text('RAW'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Sync Details & Logs'));
@@ -271,22 +271,27 @@ void main() {
     await tester.tap(find.byTooltip('Home'));
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.text('Kodak Portra 400'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Kodak Portra 400'));
     await tester.pumpAndSettle();
-
-    await tester.ensureVisible(find.text('DSC00123'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('DSC00123'));
+    expect((await bridge.getLookCatalog()).autoApplyPresetId,
+        'builtin_portra_400');
     await tester.pumpAndSettle();
 
-    expect(find.text('Presets'), findsOneWidget);
-    expect(find.text('Film'), findsOneWidget);
-    expect(find.text('Light'), findsOneWidget);
-    expect(find.text('Color'), findsOneWidget);
-    expect(find.text('Detail'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('DSC00123.ARW')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('DSC00123.ARW')));
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('Presets'), findsOneWidget);
+    expect(find.byTooltip('Film'), findsOneWidget);
+    expect(find.byTooltip('Light'), findsOneWidget);
+    expect(find.byTooltip('Color'), findsOneWidget);
+    expect(find.byTooltip('Detail'), findsOneWidget);
     expect(find.text('Export'), findsOneWidget);
 
-    await tester.tap(find.text('Detail'));
+    await tester.tap(find.byTooltip('Detail'));
     await tester.pumpAndSettle();
     expect(find.text('Structure +8'), findsWidgets);
 
@@ -345,16 +350,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('DSC00123'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Presets'));
+    await tester.tap(find.byTooltip('Presets'));
     await tester.pumpAndSettle();
     expect(find.text('Save Preset'), findsOneWidget);
     expect(find.text('Reset'), findsOneWidget);
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Film'));
+    await tester.tap(find.byTooltip('Film'));
     await tester.pumpAndSettle();
     expect(find.text('Halation 18'), findsOneWidget); // Portra 400 preset
-    await tester.tap(find.text('Presets'));
+    await tester.tap(find.byTooltip('Presets'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Reset'));
     await tester.pumpAndSettle();

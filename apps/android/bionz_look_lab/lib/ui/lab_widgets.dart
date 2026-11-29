@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'lab_icons.dart';
 import 'tokens.dart';
 
 /// Pads a page section with the side gutter.
@@ -17,25 +18,50 @@ class Gutter extends StatelessWidget {
   }
 }
 
-/// Small muted label above a title or a group of rows (sentence case).
+/// Keeps a column at a readable width and centers it on wide screens.
+class MaxWidth extends StatelessWidget {
+  const MaxWidth({
+    super.key,
+    this.maxWidth = Breakpoints.column,
+    required this.child,
+  });
+
+  final double maxWidth;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth),
+        // Fill the allowed width so start-aligned content stays on the
+        // column's edge instead of shrinking and centering.
+        child: SizedBox(width: double.infinity, child: child),
+      ),
+    );
+  }
+}
+
+/// Small muted label above a group of rows (sentence case).
 class Eyebrow extends StatelessWidget {
-  const Eyebrow(this.text, {super.key, this.color});
+  const Eyebrow(this.text, {super.key});
 
   final String text;
-  final Color? color;
 
   @override
   Widget build(BuildContext context) {
     return Text(
       text,
-      style: color == null
-          ? LabType.eyebrow
-          : LabType.eyebrow.copyWith(color: color),
+      style: LabType.caption.copyWith(
+        fontWeight: FontWeight.w700,
+        color: LabColors.muted,
+      ),
     );
   }
 }
 
-/// Section title with an optional trailing action, aligned on the baseline.
+/// Section title with an optional trailing action on the baseline.
 class SectionHeader extends StatelessWidget {
   const SectionHeader(this.title, {super.key, this.trailing});
 
@@ -45,7 +71,7 @@ class SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         Expanded(child: Text(title, style: LabType.heading)),
         ?trailing,
@@ -65,7 +91,7 @@ class TextLink extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      borderRadius: Radii.smAll,
+      borderRadius: Radii.xsAll,
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: Space.xxs,
@@ -74,7 +100,7 @@ class TextLink extends StatelessWidget {
         child: Text(
           label,
           style: LabType.caption.copyWith(
-            color: onTap == null ? LabColors.muted : LabColors.ink,
+            color: onTap == null ? LabColors.tick : LabColors.muted,
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -83,18 +109,39 @@ class TextLink extends StatelessWidget {
   }
 }
 
+/// Spaced mono label between two hairlines, as in the mockup's sheet.
+class DividerLabel extends StatelessWidget {
+  const DividerLabel(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        const Expanded(child: Divider()),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Space.xs),
+          child: Text(text.toUpperCase(), style: LabType.divider),
+        ),
+        const Expanded(child: Divider()),
+      ],
+    );
+  }
+}
+
 /// White round icon button with a hairline ring. [active] fills it with ink.
 class RoundIconButton extends StatelessWidget {
   const RoundIconButton({
     super.key,
-    required this.icon,
+    required this.glyph,
     required this.tooltip,
     required this.onPressed,
     this.active = false,
     this.size = 40,
   });
 
-  final IconData icon;
+  final LabGlyph glyph;
   final String tooltip;
   final VoidCallback? onPressed;
   final bool active;
@@ -118,7 +165,9 @@ class RoundIconButton extends StatelessWidget {
           onTap: onPressed,
           child: SizedBox.square(
             dimension: size,
-            child: Icon(icon, size: size * 0.48, color: fg),
+            child: Center(
+              child: LabIcon(glyph, size: size * 0.5, color: fg),
+            ),
           ),
         ),
       ),
@@ -126,52 +175,46 @@ class RoundIconButton extends StatelessWidget {
   }
 }
 
-/// Rounded choice pill. Selected pills are flat orange, or ink when
-/// [inkWhenSelected] is set (used for focus changes that do not alter output).
-class LabPill extends StatelessWidget {
-  const LabPill({
+/// Small rectangular choice chip, white and borderless like the mockup's
+/// filter chips. The selected one is flat orange.
+class LabChip extends StatelessWidget {
+  const LabChip({
     super.key,
     required this.label,
     required this.selected,
     required this.onTap,
-    this.inkWhenSelected = false,
-    this.dense = false,
   });
 
   final String label;
   final bool selected;
   final VoidCallback? onTap;
-  final bool inkWhenSelected;
-  final bool dense;
 
   @override
   Widget build(BuildContext context) {
-    final selectedBg = inkWhenSelected ? LabColors.ink : LabColors.accent;
     return Semantics(
       button: true,
       selected: selected,
       child: Material(
-        color: selected ? selectedBg : LabColors.surface,
-        shape: StadiumBorder(
-          side: BorderSide(color: selected ? selectedBg : LabColors.line),
-        ),
+        color: selected ? LabColors.accent : LabColors.surface,
+        borderRadius: Radii.xsAll,
         child: InkWell(
-          customBorder: const StadiumBorder(),
+          borderRadius: Radii.xsAll,
           onTap: onTap,
-          child: Container(
-            height: dense ? 32 : 38,
-            padding: EdgeInsets.symmetric(
-              horizontal: dense ? Space.sm : Space.md,
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              label,
-              maxLines: 1,
-              style: LabType.caption.copyWith(
-                fontSize: dense ? 12 : 13,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: selected ? LabColors.surface : LabColors.ink,
-                fontFeatures: LabType.tabular,
+          child: SizedBox(
+            height: 32,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Space.sm),
+              child: Center(
+                widthFactor: 1,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  style: LabType.caption.copyWith(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: selected ? LabColors.onAccent : LabColors.ink,
+                  ),
+                ),
               ),
             ),
           ),
@@ -181,24 +224,87 @@ class LabPill extends StatelessWidget {
   }
 }
 
-/// Small round status dot.
+/// Text tab: a word, ink and underlined when selected, muted otherwise.
+/// Used where the old design had rows of pills.
+class TextTab extends StatelessWidget {
+  const TextTab({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: Radii.xsAll,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Space.xs),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                label,
+                maxLines: 1,
+                style: LabType.caption.copyWith(
+                  fontSize: 13,
+                  color: selected ? LabColors.ink : LabColors.muted,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  fontFeatures: LabType.tabular,
+                ),
+              ),
+              const SizedBox(height: 5),
+              Container(
+                height: 2,
+                width: 18,
+                color: selected ? LabColors.ink : Colors.transparent,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Small round status dot; [halo] adds the mockup's soft ring (live state).
 class StatusDot extends StatelessWidget {
-  const StatusDot({super.key, required this.color, this.size = 8});
+  const StatusDot({
+    super.key,
+    required this.color,
+    this.size = 7,
+    this.halo = false,
+  });
 
   final Color color;
   final double size;
+  final bool halo;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      decoration: BoxDecoration(
+        color: color,
+        shape: BoxShape.circle,
+        boxShadow: halo
+            ? [BoxShadow(color: color.withValues(alpha: 0.22), spreadRadius: 3)]
+            : null,
+      ),
     );
   }
 }
 
-/// White block holding rows separated by hairlines.
+/// White block holding rows separated by hairlines (square corners).
 class RowGroup extends StatelessWidget {
   const RowGroup({super.key, required this.children});
 
@@ -213,12 +319,8 @@ class RowGroup extends StatelessWidget {
       }
       rows.add(children[i]);
     }
-    return Container(
-      decoration: const BoxDecoration(
-        color: LabColors.surface,
-        borderRadius: Radii.lgAll,
-      ),
-      clipBehavior: Clip.antiAlias,
+    return ColoredBox(
+      color: LabColors.surface,
       child: Column(mainAxisSize: MainAxisSize.min, children: rows),
     );
   }
@@ -231,6 +333,7 @@ class SettingRow extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.subtitleColor,
+    this.subtitleIsCode = false,
     this.trailing,
     this.onTap,
   });
@@ -238,11 +341,13 @@ class SettingRow extends StatelessWidget {
   final String title;
   final String? subtitle;
   final Color? subtitleColor;
+  final bool subtitleIsCode;
   final Widget? trailing;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
+    final subStyle = subtitleIsCode ? LabType.code : LabType.caption;
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -264,8 +369,8 @@ class SettingRow extends StatelessWidget {
                     Text(
                       subtitle!,
                       style: subtitleColor == null
-                          ? LabType.caption
-                          : LabType.caption.copyWith(color: subtitleColor),
+                          ? subStyle
+                          : subStyle.copyWith(color: subtitleColor),
                     ),
                   ],
                 ],
@@ -283,14 +388,84 @@ class SettingRow extends StatelessWidget {
 }
 
 class LabNavItem {
-  const LabNavItem(this.label, this.icon, this.selectedIcon);
+  const LabNavItem(this.label, this.glyph);
 
   final String label;
-  final IconData icon;
-  final IconData selectedIcon;
+  final LabGlyph glyph;
 }
 
-/// Bottom navigation: white bar, hairline on top, ink for the current tab.
+/// Navigation icon with the mockup's active mark: a half ring drawn around
+/// the lower-left of the icon.
+class _NavIcon extends StatelessWidget {
+  const _NavIcon({
+    required this.item,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final LabNavItem item;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: item.label,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: item.label,
+        excludeFromSemantics: true,
+        child: InkResponse(
+          onTap: onTap,
+          radius: 28,
+          child: SizedBox.square(
+            dimension: 52,
+            child: CustomPaint(
+              painter: selected ? const _HalfRingPainter() : null,
+              child: Center(
+                child: LabIcon(
+                  item.glyph,
+                  size: 22,
+                  color: selected ? LabColors.ink : LabColors.muted,
+                  strokeWidth: selected ? 2.0 : 1.7,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HalfRingPainter extends CustomPainter {
+  const _HalfRingPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = Rect.fromCircle(center: size.center(Offset.zero), radius: 19);
+    canvas.drawArc(
+      r,
+      0.785, // 45 degrees: from lower right, round the bottom and left side
+      3.1416,
+      false,
+      Paint()
+        ..isAntiAlias = true
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..strokeCap = StrokeCap.round
+        ..color = LabColors.ink,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _HalfRingPainter old) => false;
+}
+
+/// Bottom navigation for phones and portrait tablets: icons only, white bar,
+/// hairline on top. Items stay grouped in the middle on wide screens.
 class LabBottomNav extends StatelessWidget {
   const LabBottomNav({
     super.key,
@@ -313,49 +488,64 @@ class LabBottomNav extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: SizedBox(
-          height: 60,
-          child: Row(
-            children: [
-              for (var i = 0; i < items.length; i++)
-                Expanded(child: _navButton(items[i], i == index, i)),
-            ],
+          height: 64,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  for (var i = 0; i < items.length; i++)
+                    _NavIcon(
+                      item: items[i],
+                      selected: i == index,
+                      onTap: () => onSelect(i),
+                    ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
     );
   }
+}
 
-  Widget _navButton(LabNavItem item, bool selected, int i) {
-    final color = selected ? LabColors.ink : LabColors.muted;
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: item.label,
-      excludeSemantics: true,
-      child: Tooltip(
-        message: item.label,
-        excludeFromSemantics: true,
-        child: InkResponse(
-          onTap: () => onSelect(i),
-          containedInkWell: true,
-          highlightShape: BoxShape.rectangle,
+/// Left rail for wide screens (unfolded phone in landscape).
+class LabNavRail extends StatelessWidget {
+  const LabNavRail({
+    super.key,
+    required this.items,
+    required this.index,
+    required this.onSelect,
+  });
+
+  final List<LabNavItem> items;
+  final int index;
+  final ValueChanged<int> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        color: LabColors.surface,
+        border: Border(right: BorderSide(color: LabColors.line)),
+      ),
+      child: SafeArea(
+        right: false,
+        child: SizedBox(
+          width: 76,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(
-                selected ? item.selectedIcon : item.icon,
-                size: 22,
-                color: color,
-              ),
-              const SizedBox(height: 3),
-              Text(
-                item.label,
-                style: LabType.caption.copyWith(
-                  fontSize: 11,
-                  color: color,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              for (var i = 0; i < items.length; i++) ...[
+                if (i > 0) const SizedBox(height: Space.md),
+                _NavIcon(
+                  item: items[i],
+                  selected: i == index,
+                  onTap: () => onSelect(i),
                 ),
-              ),
+              ],
             ],
           ),
         ),
@@ -382,4 +572,109 @@ class SheetHandle extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Option row inside a sheet: icon, title, optional detail, hairline frame.
+class SheetOption extends StatelessWidget {
+  const SheetOption({
+    super.key,
+    required this.glyph,
+    required this.title,
+    this.detail,
+    required this.onTap,
+  });
+
+  final LabGlyph glyph;
+  final String title;
+  final String? detail;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: LabColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: Radii.smAll,
+        side: BorderSide(color: LabColors.line),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: Space.sm,
+            vertical: Space.sm,
+          ),
+          child: Row(
+            children: [
+              LabIcon(glyph, size: 22),
+              const SizedBox(width: Space.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: LabType.label),
+                    if (detail != null) ...[
+                      const SizedBox(height: 2),
+                      Text(detail!, style: LabType.caption),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Floating sheet as in the mockup: an inset white card with a round close
+/// button under it. Returns what the content pops with.
+Future<T?> showFloatingSheet<T>(
+  BuildContext context, {
+  required WidgetBuilder builder,
+}) {
+  return showModalBottomSheet<T>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    barrierColor: LabColors.scrim,
+    elevation: 0,
+    constraints: const BoxConstraints(maxWidth: Breakpoints.column),
+    builder: (ctx) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(Space.xs, 0, Space.xs, Space.xs),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Material(
+                color: LabColors.surface,
+                borderRadius: const BorderRadius.all(Radius.circular(14)),
+                clipBehavior: Clip.antiAlias,
+                child: SingleChildScrollView(child: builder(ctx)),
+              ),
+            ),
+            const SizedBox(height: Space.sm),
+            Material(
+              color: LabColors.surface,
+              shape: const CircleBorder(),
+              child: Tooltip(
+                message: 'Close',
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () => Navigator.of(ctx).pop(),
+                  child: const SizedBox.square(
+                    dimension: 52,
+                    child: Center(child: LabIcon(LabGlyph.close, size: 20)),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
