@@ -574,7 +574,7 @@
         "page": "0xf858f000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. Phase 0 attributes literal 0xf858f06d to function 0x638d29a8 (ends with pop.w at 0x638d2a40). The pc-relative loads in its real code (0x638d29a8 through the pop.w at 0x638d2a40) are at 0x638d29b4 (pool word 0x638d2a44 = 0x00ccf82a), 0x638d2a0e and 0x638d2a24 (pool word 0x638d2a48 = 0x000074b8), none of which is 0xf858f06d. The word 0xf858f06d sits at 0x638d2e58 in another function (0x638d2d0c) and is code: halfwords 0xf06d 0xf858 are the BL at 0x638d2e58 to 0x6393ff0c, preceded by LDR/ADD r0 at 0x638d2e54/0x638d2e56. The decoded ldr r1,[pc,#0x3f0] at 0x638d2a64 (halfword 0x49fc) lies in the literal pool after the pop.w at 0x638d2a40, so it is data decoded as code. A scan of every halfword offset of the image for 16-bit LDR-literal and LDR.W-literal encodings that resolve to 0x638d2e58 finds only that 0x638d2a64 artifact. Not established: which data the 0x638d2a64 pool bytes really are.",
         "auto": {
           "domain": "1C"
         }
@@ -619,7 +619,7 @@
         "page": "0xf86af000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. Phase 0 attributes literal 0xf86af202 to function 0x63a13100 (ends at 0x63a132ac). Its real pc-relative loads at 0x63a13120 (pool word 0x63a13290 = 0x00b8f0b4) and 0x63a13276 (pool word 0x63a13294 = 0x0000783c) are not 0xf86af202. The word 0xf86af202 sits at 0x63a1341c in function 0x63a13314 and is code: halfwords 0xf202 0xf86a are the BL at 0x63a1341c to 0x63c154f4, preceded by ADD r3,pc at 0x63a1341a. The decoded ldr r3,[pc,#0x170] at 0x63a132a8 (halfword 0x4b5c) is followed by the halfword 0x0000 at 0x63a132aa and then by a new function prologue (push {r4,r5,r6,lr}) at 0x63a132ac, so it is trailing pool data decoded as code. A scan of every halfword offset of the image for 16-bit LDR-literal and LDR.W-literal encodings resolving to 0x63a1341c finds only that 0x63a132a8 artifact. Not established: which data the 0x63a132a8 bytes really are.",
         "auto": {
           "domain": "1C"
         }
@@ -682,7 +682,7 @@
         "page": "0xf8824000",
         "literal_loads": 2,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. Literal 0xf882447a is code bytes, not an address: halfwords 0x447a 0xf882 are ADD r2,pc followed by the first half of a STRB.W. Example at 0x637bf4ac (add r2,pc) and 0x637bf4ae (strb.w r3,[r2,#0x16c]); another at 0x63bdf0ec (add r2,pc) and 0x63bdf0ee (strb.w r3,[r2,#0x7b4]). Phase 0 attributes it to functions 0x637becd4 and 0x63bdecc6 through decoded loads that are data: in 0x637becd4 the ldr r6,[pc,#0x3c8] at 0x637bf0e0 is in a run of alternating ldr/lsls pairs (0x637bf0cc..0x637bf0ee, repeated halfword 0x00a3, i.e. a data table), resolving to 0x637bf4ac; in 0x63bdecc6 (ends at 0x63bded00, real code returns with pop at 0x63bdecec) the ldr r1,[pc,#0x3f0] at 0x63bdecf8 (halfword 0x49fc, followed by 0x0000) is in the pool after that return, resolving to 0x63bdf0ec. The same bytes also occur (49 occurrences image-wide by a byte search) at 0x63bdf01a and 0x63bdf0b6 (both unaligned, address 2 mod 4), and at 0x63bdf068 and 0x63bdf218 (each ADD r2,pc followed by STRB.W). A scan of every halfword offset of the image for 16-bit LDR-literal and LDR.W-literal encodings resolving to 0x637bf4ac, 0x63bdf068, 0x63bdf0ec and 0x63bdf218 finds only the two artifacts at 0x637bf0e0 and 0x63bdecf8. Not established: what the artifact bytes at 0x637bf0cc..0x637bf0ee and 0x63bdecf8 are.",
         "auto": {
           "domain": "1C"
         }
@@ -1087,7 +1087,7 @@
         "page": "0xf8944000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. Literal 0xf8944b1e at 0x63bddfa8 is code bytes, not an address: halfwords 0x4b1e 0xf894 are LDR r3,[pc,#0x78] at 0x63bddfa8 followed by the first half of LDRB.W r2,[r4,#0x1f8] at 0x63bddfaa, in function 0x63bddfa4 (push {r4,lr}). Phase 0 attributes it to function 0x63bddb82 (real code returns with pop {r3,pc} at 0x63bddba8) through ldr r1,[pc,#0x3f0] at 0x63bddbb4 (halfword 0x49fc, followed by 0x0000), which sits in the pool after that return, so it is data decoded as code. A scan of every halfword offset of the image for 16-bit LDR-literal and LDR.W-literal encodings resolving to 0x63bddfa8 finds only that 0x63bddbb4 artifact. Not established: what the bytes at 0x63bddbb4 really are.",
         "auto": {
           "domain": "1C"
         }
@@ -1141,7 +1141,7 @@
         "page": "0xf894e000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. Literal 0xf894e003 is code bytes, not an address: halfwords 0xe003 0xf894 are a B instruction followed by the first half of LDRB.W. At 0x6399c814 it decodes as b #0x6399c81e then ldrb.w r2,[r4,#0x2c] at 0x6399c816; the same bytes also occur unaligned at 0x6399c7d6 and 0x6399d1ce (b then ldrb.w at 0x6399c7d8 for the first). Phase 0 attributes it to function 0x6399c174 through ldr r7,[pc,#0x13c] at 0x6399c6d6, which is jump-table data of the tbb at 0x6399c6d0 (table bytes 0x6399c6d4.. 07 07 4f 4f ...), so it is data decoded as code, resolving to 0x6399c814. A scan of every halfword offset of the image for 16-bit LDR-literal and LDR.W-literal encodings resolving to 0x6399c814 finds only that 0x6399c6d6 artifact. Not established: which switch the tbb at 0x6399c6d0 dispatches for, beyond it being the jump table.",
         "auto": {
           "domain": "1C"
         }
