@@ -691,7 +691,7 @@
         "page": "0xf8825000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The only Phase 0 literal is 0xf88258fa in function 0x63aca734; the 4-aligned word at 0x63aca998 (bytes fa 58 82 f8) is the two code halfwords 0x58fa (decoded as ldr r2,[r7,r3] at 0x63aca998, right after ldr r1,[pc,#0xc4] at 0x63aca996) and 0xf882 (first halfword of the next 32-bit Thumb-2 instruction, decoded as strb.w sb,[r2,#0x1e8] at 0x63aca99a), so it is instruction bytes and not a pool constant. The apparent loader ldr r7,[pc,#0x100] at 0x63aca894 follows b.w 0x63d8db06 at 0x63aca886 and a nop at 0x63aca88a and is followed by movs r2,r0 / movs r3,r0 at 0x63aca88c/0x63aca88e, which looks like data decoded as code. Not established: whether 0x63aca894 is ever executed; no other literal for this page exists in Phase 0.",
         "auto": {
           "domain": "1C"
         }
@@ -1024,7 +1024,7 @@
         "page": "0xf8935000",
         "literal_loads": 10,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. Phase 0 lists 10 literal loads (values 0xf893581b, 0xf893585b, 0xf893589b, 0xf89358e3, 0xf89358eb, 0xf89358f3). In each checked case the word is two code halfwords: 0xf893 is the first halfword of a Thumb-2 LDRB.W Rt,[r3,#imm12] and the low halfword is a complete 16-bit ldr (register offset) that decodes in sequence (in the examples below, the word is followed by ldrb.w r3,[r3,#0x32] at +2). Examples: word 0x63bdc594 (bytes 5b 58 93 f8) is ldr r3,[r3,r1] (0x585b) at 0x63bdc594, loaded by ldr r1,[pc,#0x3f0] at 0x63bdc1a0 in function 0x63bdc16e; word 0x63bdcfcc (bytes 9b 58 93 f8) is ldr r3,[r3,r2] (0x589b) at 0x63bdcfcc, loaded by ldr r1,[pc,#0x3f0] at 0x63bdcbd8 in function 0x63bdcba6, whose Phase 0 size is 58 bytes. The same ldr r1,[pc,#0x3f0] pattern recurs at 0x63bdd164 and 0x63bddf14, with the pool word at 0x63bdd558 and 0x63bde308 respectively. Not established: each of the 10 loads was not individually inspected; the other word occurrences were only seen to share the 0xf893 prefix; whether the ldr sites are executed.",
         "auto": {
           "domain": "1C"
         }
@@ -1114,7 +1114,7 @@
         "page": "0xf8948000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The only Phase 0 literal is 0xf89480df in function 0x6377d318 (size 60); the loading ldr r6,[pc,#0x300] at 0x6377d34c sits right after pop {r4,r5,pc} at 0x6377d34a, i.e. past the function's return, and resolves to the word at 0x6377d650 (bytes df 80 94 f8). That word is 0x80df, the second halfword of bne.w 0x6377d810 at 0x6377d64e (cmp r0,#0 at 0x6377d64c), plus 0xf894, the first halfword of the following 32-bit instruction (LDRB.W Rt,[r4,#imm12]-class prefix). So it is instruction bytes, not an address. Not established: whether 0x6377d34c is ever executed.",
         "auto": {
           "domain": "1C"
         }
@@ -1150,7 +1150,7 @@
         "page": "0xf894f000",
         "literal_loads": 4,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. Phase 0 lists 4 literals (0xf894feb7, 0xf894fa81, 0xf894fa39, 0xf894fbad) in functions 0x638b0ff8, 0x63b2b280, 0x63b2b362, 0x63bdb38a. Each resolved word is the second halfword of a BL plus 0xf894 (first halfword of an LDRB.W Rt,[r4,#imm12]): word 0x638b148c is the tail of bl 0x638b11fc at 0x638b148a; word 0x63b2b4a0 is the tail of bl 0x63db19a4 at 0x63b2b49e; word 0x63b2b530 is the tail of bl 0x63db19a4 at 0x63b2b52e; word 0x63bdb7b0 is the tail of bl 0x6393ff0c at 0x63bdb7ae. The loading ldr instructions (0x638b1098 ldr r1,[pc,#0x3f0]; 0x63b2b33c and 0x63b2b3cc ldr r7,[pc,#0x160]; 0x63bdb3bc ldr r1,[pc,#0x3f0]) are preceded by halfwords that decode as ldrh/ldrsh/ldr/ldm/lsls fragments, consistent with data decoded as code. Not established: whether those ldr sites are executed.",
         "auto": {
           "domain": "1C"
         }
@@ -1195,7 +1195,7 @@
         "page": "0xf8964000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. The only Phase 0 literal is 0xf8964a31 in function 0x63976f68 (size 92); ldr r1,[pc,#0x80] at 0x63976f6c resolves to the word at 0x63976ff0 (bytes 31 4a 96 f8). That word is 0x4a31, decoded as ldr r2,[pc,#0xc4] at 0x63976ff0 right after bl 0x63d40d20 at 0x63976fec, plus 0xf896, the first halfword of a following LDRB.W Rt,[r6,#imm12]. So it is instruction bytes, not an address. Not established: whether the ldr at 0x63976f6c is executed (the halfwords before the 0x63976f68 push look like data).",
         "auto": {
           "domain": "1C"
         }
