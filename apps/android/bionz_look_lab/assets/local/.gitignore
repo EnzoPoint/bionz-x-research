@@ -1,0 +1,5 @@
+# Local-only preview images (third-party photos): never commit them.
+*.png
+*.jpg
+*.jpeg
+*.webp

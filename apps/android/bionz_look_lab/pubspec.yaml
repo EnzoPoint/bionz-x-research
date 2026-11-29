@@ -17,11 +17,20 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # Optional local-only preview images (camera photo, film reference photos).
+  # Only README files are committed; see assets/local/README.md.
+  assets:
+    - assets/local/
+    - assets/local/looks/
   shaders:
     - shaders/spektrafilm_raw.frag
-  # Plus Jakarta Sans (SIL OFL 1.1, see assets/fonts/OFL.txt), bundled so text
-  # renders the same with no internet while the phone is on the camera's Wi-Fi.
+  # Plus Jakarta Sans and JetBrains Mono (both SIL OFL 1.1, licences in
+  # assets/fonts/), bundled so text renders the same with no internet while
+  # the phone is on the camera's Wi-Fi.
   fonts:
     - family: PlusJakartaSans
       fonts:
         - asset: assets/fonts/PlusJakartaSans-VariableFont_wght.ttf
+    - family: JetBrainsMono
+      fonts:
+        - asset: assets/fonts/JetBrainsMono-VariableFont_wght.ttf
