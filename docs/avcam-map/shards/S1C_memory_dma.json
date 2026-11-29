@@ -322,7 +322,7 @@
         "page": "0xf814f000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. Phase 0 literal 0xf814f7fd in function 0x636cd99e (26 bytes per Phase 0) comes from a decoded 'ldr r7,[pc,#0x350]' at 0x636cd9b4 whose target 0x636cdd08 is not a pool word: the bytes there (fd f7 14 f8) are the 'bl 0x636cad34' at 0x636cdd08, preceded by 'add r5,pc' at 0x636cdd04 and 'mov r0,r5' at 0x636cdd06, so 0xf814f7fd is code bytes. Not established: the purpose of the code around 0x636cdd08; any hardware at 0xf814f000.",
         "auto": {
           "domain": "1C"
         }
@@ -331,7 +331,7 @@
         "page": "0xf81a4000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. Phase 0 literal 0xf81a44fa in function 0x63bfd4f0 (730 bytes per Phase 0) comes from a decoded 'ldr r4,[pc,#0x3d0]' at 0x63bfd7bc whose target 0x63bfdb90 is not a pool word: the bytes there (fa 44 1a f8) are 'add sl,pc' at 0x63bfdb90 plus the first halfword of 'ldrb.w sl,[sl,fp]' at 0x63bfdb92 (same pair also at 0x63bfdaee), so 0xf81a44fa is code bytes. Not established: the purpose of the code around 0x63bfdb90; any hardware at 0xf81a4000.",
         "auto": {
           "domain": "1C"
         }
@@ -340,7 +340,7 @@
         "page": "0xf820f000",
         "literal_loads": 2,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. Both Phase 0 literals on this page are code bytes. 0xf820f7f4 in function 0x6376fb2c (204 bytes per Phase 0) comes from a decoded 'ldr r7,[pc,#0x290]' at 0x6376fbdc whose target 0x6376fe70 holds the instruction 'bl 0x63763eb4' (bytes f4 f7 20 f8), a log helper call. 0xf820f7ff in function 0x63a227a0 (428 bytes per Phase 0) comes from a decoded 'ldr r2,[pc,#0x1b0]' at 0x63a22934 whose target 0x63a22ae8 is not a pool word: the bytes there (ff f7 20 f8) are the 'bl 0x63a21b2c' at 0x63a22ae8. The decoded load sits at the start of a literal pool (bytes 6c 4a 00 00 at 0x63a22934, after the pop at 0x63a2292a and nop at 0x63a2292e, pool words from 0x63a22930), which is itself a decode artifact. Not established: the purpose of the code around 0x63a22ae8; any hardware at 0xf820f000.",
         "auto": {
           "domain": "1C"
         }
@@ -349,7 +349,7 @@
         "page": "0xf8230000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. Phase 0 literal 0xf823020c in function 0x63a09970 (268 bytes per Phase 0) comes from a decoded 'ldr r7,[pc,#0x168]' at 0x63a09a74 whose target 0x63a09be0 is not a pool word: the bytes there (0c 02 23 f8) are the second halfword of 'bfi r2,r0,#0,#0xd' (0x63a09bde) and the first halfword of 'strh r2,[r3,#0x20]!' (0x63a09be2), so 0xf823020c is code bytes. Not established: the purpose of this code; any hardware at 0xf8230000.",
         "auto": {
           "domain": "1C"
         }
@@ -358,7 +358,7 @@
         "page": "0xf82ef000",
         "literal_loads": 1,
         "state": "UNMAPPED",
-        "notes": "",
+        "notes": "Not an MMIO page: av-cam.bin SHA-256 90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e (ILCE-6400 2.00 updater); Thumb disassembly via capstone at base 0x635c6000. Phase 0 literal 0xf82ef7fd in function 0x63884f60 (592 bytes per Phase 0) comes from a decoded 'ldr r7,[pc,#0x3c0]' at 0x63884f7a whose target 0x6388533c is not a pool word: the bytes there (fd f7 2e f8) are the 'bl 0x6388239c' at 0x6388533c, so 0xf82ef7fd is code bytes. Not established: the purpose of the code around 0x6388533c; any hardware at 0xf82ef000.",
         "auto": {
           "domain": "1C"
         }
