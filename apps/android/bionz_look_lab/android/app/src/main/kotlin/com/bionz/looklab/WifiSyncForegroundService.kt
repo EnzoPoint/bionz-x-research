@@ -24,8 +24,10 @@ import java.net.Inet4Address
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantLock
@@ -39,6 +41,22 @@ class WifiSyncForegroundService : Service() {
     private val postProcessExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "WiFiSyncPostProc")
     }
+
+    // Auto-apply grading (full-resolution RAW decode + film render) runs here,
+    // one photo at a time, so it never delays publishing the next photo or
+    // telling the app that a photo has arrived.
+    private val gradeExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "WiFiSyncGrade")
+    }
+
+    // Staged files that a post-process or grade task still owns. A photo is
+    // recorded before its grade runs, so drainVerifiedStaging must skip these
+    // instead of deleting a file that is still waiting for its look.
+    private val stagedInUse: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    // Set in onDestroy: grades still queued then are skipped, not run later.
+    @Volatile
+    private var destroyed = false
 
     private lateinit var store: SyncStore
     private lateinit var connectivityManager: ConnectivityManager
@@ -116,10 +134,18 @@ class WifiSyncForegroundService : Service() {
 
     override fun onDestroy() {
         stopSyncLoop()
+        destroyed = true
         postProcessExecutor.shutdown()
+        gradeExecutor.shutdown()
+        // One 5 s budget on the main thread for both executors, not 5 s each.
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
         try {
-            postProcessExecutor.awaitTermination(5, TimeUnit.SECONDS)
+            for (executor in listOf(postProcessExecutor, gradeExecutor)) {
+                val left = deadline - System.nanoTime()
+                if (left <= 0L || !executor.awaitTermination(left, TimeUnit.NANOSECONDS)) break
+            }
         } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
         }
         super.onDestroy()
     }
@@ -411,6 +437,8 @@ class WifiSyncForegroundService : Service() {
             for (vf in staged) {
                 if (!vf.isFile) continue
                 postProcessExecutor.execute {
+                    // Still owned by a post-process or grade task: leave it.
+                    if (!stagedInUse.add(vf.path)) return@execute
                     try {
                         if (!store.isSynced(camId, vf.name)) {
                             val t0 = System.nanoTime()
@@ -438,7 +466,7 @@ class WifiSyncForegroundService : Service() {
                     } catch (t: Throwable) {
                         log("Recovery failed (${vf.name}): ${t.message}")
                     } finally {
-                        vf.delete()
+                        releaseStaged(vf)
                     }
                 }
             }
@@ -635,7 +663,10 @@ class WifiSyncForegroundService : Service() {
         val nextAck = client.postAck(entry.seqId, dl.sizeBytes, dl.crc32Hex)
         store.updateWatermark(cameraId, nextAck)
 
+        val receivedNs = System.nanoTime()
+        stagedInUse.add(verifiedFile.path)
         postProcessExecutor.execute {
+            var handedToGrader = false
             try {
                 val pubT0 = System.nanoTime()
                 val savedPath = CameraHttpClient.publishToMediaStore(this, verifiedFile, entry.name)
@@ -651,23 +682,52 @@ class WifiSyncForegroundService : Service() {
                 )
                 LookLabImageIO.invalidateCache(entry.name)
                 store.recordSynced(record)
-                val gradeT0 = System.nanoTime()
-                postTransferHook.onFileVerified(record, verifiedFile)
-                val gradeMs = (System.nanoTime() - gradeT0) / 1_000_000L
+                // Show and count the photo now; the graded badge follows once
+                // its look has been rendered.
                 updateState {
                     syncedCount = store.totalCount()
                     recentFiles = store.recentFiles()
                     speedMbps = finalMbs
-                    hookName = postTransferHook.name
                 }
-                val resumedTag = if (dl.resumedFromBytes > 0L) " (resumed from ${dl.resumedFromBytes})" else ""
-                log("Synced ${entry.name} [${String.format(Locale.US, "%.2f", finalMbs)} MB/s] dl=${dlMs}ms pub=${pubMs}ms grade=${gradeMs}ms CRC=${dl.crc32Hex}$resumedTag")
+                val shownMs = (System.nanoTime() - receivedNs) / 1_000_000L
+                try {
+                    gradeExecutor.execute {
+                        try {
+                            if (destroyed) {
+                                log("Grade skipped (${entry.name}): service stopped")
+                                return@execute
+                            }
+                            val gradeT0 = System.nanoTime()
+                            postTransferHook.onFileVerified(record, verifiedFile)
+                            val gradeMs = (System.nanoTime() - gradeT0) / 1_000_000L
+                            // Only what grading changes: the graded badge and the hook.
+                            updateState {
+                                gradedCount += 1
+                                hookName = postTransferHook.name
+                            }
+                            val resumedTag = if (dl.resumedFromBytes > 0L) " (resumed from ${dl.resumedFromBytes})" else ""
+                            log("Synced ${entry.name} [${String.format(Locale.US, "%.2f", finalMbs)} MB/s] dl=${dlMs}ms pub=${pubMs}ms shown=${shownMs}ms grade=${gradeMs}ms CRC=${dl.crc32Hex}$resumedTag")
+                        } catch (t: Throwable) {
+                            log("Grade failed (${entry.name}): ${t.message}")
+                        } finally {
+                            releaseStaged(verifiedFile)
+                        }
+                    }
+                    handedToGrader = true
+                } catch (_: RejectedExecutionException) {
+                    log("Grade skipped (${entry.name}): service stopped")
+                }
             } catch (t: Throwable) {
                 log("Post-process failed (${entry.name}): ${t.message}")
             } finally {
-                verifiedFile.delete()
+                if (!handedToGrader) releaseStaged(verifiedFile)
             }
         }
+    }
+
+    private fun releaseStaged(file: File) {
+        file.delete()
+        stagedInUse.remove(file.path)
     }
 
     private fun log(message: String) {
@@ -703,6 +763,7 @@ class WifiSyncForegroundService : Service() {
             var progress: Double = 0.0
             var speedMbps: Double = 0.0
             var syncedCount: Int = 0
+            var gradedCount: Int = 0
             var lastError: String = ""
             var hookName: String = "NoOpPostTransferHook (Transfer-only v1)"
             var recentFiles: List<SyncedFileRecord> = emptyList()
@@ -722,6 +783,7 @@ class WifiSyncForegroundService : Service() {
                 "progress" to progress,
                 "speedMbps" to speedMbps,
                 "syncedCount" to syncedCount,
+                "gradedCount" to gradedCount,
                 "lastError" to lastError,
                 "hookName" to hookName,
                 "recentFiles" to recentFiles.map { it.toMap() },

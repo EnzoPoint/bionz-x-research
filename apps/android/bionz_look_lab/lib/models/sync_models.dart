@@ -107,6 +107,7 @@ class SyncSnapshot {
     this.progress = 0.0,
     this.speedMbps = 0.0,
     this.syncedCount = 0,
+    this.gradedCount = 0,
     this.lastError = '',
     this.hookName = 'NoOpPostTransferHook (Transfer-only v1)',
     this.recentFiles = const [],
@@ -126,6 +127,10 @@ class SyncSnapshot {
   final double progress;
   final double speedMbps;
   final int syncedCount;
+
+  /// Grades finished by the running service; the app re-reads the graded
+  /// photos when it changes.
+  final int gradedCount;
   final String lastError;
   final String hookName;
   final List<SyncedFile> recentFiles;
@@ -148,6 +153,7 @@ class SyncSnapshot {
       progress: (map['progress'] as num?)?.toDouble() ?? 0.0,
       speedMbps: (map['speedMbps'] as num?)?.toDouble() ?? 0.0,
       syncedCount: (map['syncedCount'] as num?)?.toInt() ?? 0,
+      gradedCount: (map['gradedCount'] as num?)?.toInt() ?? 0,
       lastError: (map['lastError'] as String?) ?? '',
       hookName:
           (map['hookName'] as String?) ?? 'NoOpPostTransferHook (Transfer-only v1)',

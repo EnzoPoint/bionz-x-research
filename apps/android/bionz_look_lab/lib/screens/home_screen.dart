@@ -58,10 +58,11 @@ class _HomeScreenState extends State<HomeScreen> {
     _loadInitial();
     _sub = widget.bridge.events.listen((snap) {
       if (!mounted) return;
-      final prevCount = _snapshot.syncedCount;
+      final prev = _snapshot;
       setState(() => _snapshot = snap);
       _prefetchThumbnails(snap.recentFiles);
-      if (snap.syncedCount != prevCount) {
+      if (snap.syncedCount != prev.syncedCount ||
+          snap.gradedCount != prev.gradedCount) {
         _refreshGradedPhotos();
       }
     });
@@ -105,20 +106,26 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() => _batteryExempt = exempt);
   }
 
+  /// Loads missing thumbnails, and reloads one when its file changed (the
+  /// instant preview replaced by the full RAW). The current thumbnail stays
+  /// on screen until the new one arrives, so the tile never goes blank.
+  /// In-flight loads are tracked per file version, not per name.
   void _prefetchThumbnails(List<SyncedFile> files) {
     for (final f in files.take(36)) {
       final sig = '${f.crc32Hex}:${f.sizeBytes}';
-      if (_thumbSig[f.dcfName] != sig) {
-        _thumbCache.remove(f.dcfName);
-        _thumbSig[f.dcfName] = sig;
-      }
-      if (_thumbCache.containsKey(f.dcfName) || _thumbLoading.contains(f.dcfName)) {
+      final stale = _thumbSig[f.dcfName] != sig;
+      if (stale) _thumbSig[f.dcfName] = sig;
+      final loadKey = '${f.dcfName}|$sig';
+      if ((!stale && _thumbCache.containsKey(f.dcfName)) ||
+          _thumbLoading.contains(loadKey)) {
         continue;
       }
-      _thumbLoading.add(f.dcfName);
+      _thumbLoading.add(loadKey);
       widget.bridge.loadPhotoThumbnail(f.dcfName).then((bytes) {
-        _thumbLoading.remove(f.dcfName);
+        _thumbLoading.remove(loadKey);
         if (!mounted || bytes == null) return;
+        // Ignore a late answer for a version that has since been replaced.
+        if (_thumbSig[f.dcfName] != sig) return;
         setState(() => _thumbCache[f.dcfName] = bytes);
       });
     }

@@ -22,6 +22,10 @@ class MainActivity : FlutterActivity() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val lookExecutor = Executors.newSingleThreadExecutor()
+
+    // Grid thumbnails get their own thread so they never wait behind an
+    // editor render or an export running on lookExecutor.
+    private val thumbExecutor = Executors.newSingleThreadExecutor()
     private val previewGen = AtomicLong(0L)
     private var eventSink: EventChannel.EventSink? = null
     private val stateListener: (Map<String, Any>) -> Unit = { snap ->
@@ -188,7 +192,7 @@ class MainActivity : FlutterActivity() {
             "loadPhotoThumbnail" -> {
                 val args = call.arguments as? Map<*, *> ?: emptyMap<String, Any>()
                 val dcfName = (args["dcfName"] as? String) ?: ""
-                lookExecutor.execute {
+                thumbExecutor.execute {
                     val bytes = try {
                         LookLabImageIO.loadThumbnailJpeg(this@MainActivity, dcfName)
                     } catch (_: Throwable) {
@@ -295,6 +299,7 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         WifiSyncForegroundService.removeListener(stateListener)
         lookExecutor.shutdownNow()
+        thumbExecutor.shutdownNow()
         super.onDestroy()
     }
 

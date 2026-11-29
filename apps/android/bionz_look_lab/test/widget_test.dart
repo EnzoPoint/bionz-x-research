@@ -134,8 +134,15 @@ class _FakeSyncBridge implements SyncBridge {
   @override
   Future<RawEditorSession?> loadRawEditorSession(String dcfName) async => null;
 
+  int gradedReads = 0;
+
   @override
-  Future<Set<String>> getGradedPhotos() async => const {};
+  Future<Set<String>> getGradedPhotos() async {
+    gradedReads++;
+    return const {};
+  }
+
+  void emit(SyncSnapshot snapshot) => _ctrl.add(snapshot);
 
   @override
   Future<LookExportResult> exportGradedPhoto(
@@ -203,6 +210,11 @@ void main() {
     expect(decoded.whites, -25);
     expect(decoded.clarity, 32);
     expect(decoded.sharpen, 45);
+  });
+
+  test('SyncSnapshot reads the grade counter, 0 when missing', () {
+    expect(SyncSnapshot.fromMap({'gradedCount': 4}).gradedCount, 4);
+    expect(SyncSnapshot.fromMap(const {}).gradedCount, 0);
   });
 
   test('SyncedFile detects interim preview entries', () {
@@ -301,6 +313,22 @@ void main() {
     await tester.tap(find.byTooltip('Cancel'));
     await tester.pumpAndSettle();
     expect(find.text('Synced Photos (2)'), findsOneWidget);
+  });
+
+  testWidgets('A finished grade makes the app re-read the graded photos',
+      (WidgetTester tester) async {
+    final bridge = _FakeSyncBridge();
+    await tester.pumpWidget(BionzLookLabApp(bridge: bridge));
+    await tester.pumpAndSettle();
+
+    // The photo is shown and counted before its look is rendered...
+    bridge.emit(const SyncSnapshot(syncedCount: 3));
+    await tester.pumpAndSettle();
+    final afterArrival = bridge.gradedReads;
+    // ...and the graded badge follows when the service reports the grade.
+    bridge.emit(const SyncSnapshot(syncedCount: 3, gradedCount: 1));
+    await tester.pumpAndSettle();
+    expect(bridge.gradedReads, afterArrival + 1);
   });
 
   testWidgets('With animations off, a photo opens at once, with no hero flight',
