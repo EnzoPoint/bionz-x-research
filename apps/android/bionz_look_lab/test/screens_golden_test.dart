@@ -1,9 +1,17 @@
-// Phone-size golden screenshots of the main screens, for design review.
+// Golden screenshots of the main screens, for design review.
 //
-// Rendered at 393 x 852 logical px with the bundled Plus Jakarta Sans and the
-// synthetic photos in test/assets/sample_photos (marked TEST ASSET).
+// Rendered with the bundled fonts, the synthetic photos in
+// test/assets/sample_photos (marked TEST ASSET) and a catalog that mirrors
+// the native one. Three windows: a 393 x 852 phone, and the unfolded inner
+// screen of a foldable in landscape (932 x 704) and portrait (704 x 932).
 // Goldens are pixel-exact and platform-sensitive, so they only run on macOS.
-// Regenerate with:  flutter test --update-goldens test/screens_golden_test.dart
+//
+// Regenerate:  flutter test --update-goldens test/screens_golden_test.dart
+//
+// Local preview (never committed): with images dropped in assets/local/,
+//   flutter test --update-goldens --dart-define=LOCAL_PREVIEW=true \
+//     test/screens_golden_test.dart
+// writes every screen at every size to test/goldens/local/ (git-ignored).
 @Tags(['golden'])
 library;
 
@@ -20,9 +28,35 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const _phone = Size(393, 852);
-const _dpr = 2.0;
+const _localPreview = bool.fromEnvironment('LOCAL_PREVIEW');
 final _skip = !Platform.isMacOS;
+
+class _Window {
+  const _Window(this.name, this.size, this.dpr, this.top, this.bottom);
+
+  final String name;
+  final Size size;
+  final double dpr;
+  final double top;
+  final double bottom;
+}
+
+const _phone = _Window('phone', Size(393, 852), 2.0, 28, 18);
+// Local previews use the foldable's real density (420 dpi).
+const _landscape = _Window(
+  'landscape',
+  Size(932, 704),
+  _localPreview ? 2.625 : 1.25,
+  24,
+  16,
+);
+const _portrait = _Window(
+  'portrait',
+  Size(704, 932),
+  _localPreview ? 2.625 : 1.25,
+  24,
+  16,
+);
 
 /// dcfName -> synthetic sample photo. Newest first, like the native list.
 const _samples = <String, String>{
@@ -40,43 +74,221 @@ Uint8List _photo(String dcfName) =>
     File('test/assets/sample_photos/test_asset_${_samples[dcfName]}.jpg')
         .readAsBytesSync();
 
+/// Mirrors the native catalog (SpektraFilmEngine.STOCKS / PAPERS and the
+/// built-in presets of LookPreset.kt), plus one custom preset.
+LookCatalog _nativeLikeCatalog() {
+  const stocks = [
+    FilmStockInfo(
+      id: 'neutral',
+      name: 'Neutral Digital',
+      subtitle: 'Bypass emulsion curves',
+      defaultHalation: 0,
+      defaultGrain: 0,
+      defaultDirCouplers: 0,
+    ),
+    FilmStockInfo(
+      id: 'portra_400',
+      name: 'Kodak Portra 400',
+      subtitle: 'Natural skin tones, soft highlights',
+      defaultHalation: 18,
+      defaultGrain: 24,
+      defaultDirCouplers: 55,
+    ),
+    FilmStockInfo(
+      id: 'portra_160',
+      name: 'Kodak Portra 160',
+      subtitle: 'Fine grain pastel portrait negative',
+      defaultHalation: 14,
+      defaultGrain: 15,
+      defaultDirCouplers: 50,
+    ),
+    FilmStockInfo(
+      id: 'gold_200',
+      name: 'Kodak Gold 200',
+      subtitle: 'Golden warmth, rich mids & blues',
+      defaultHalation: 26,
+      defaultGrain: 34,
+      defaultDirCouplers: 62,
+    ),
+    FilmStockInfo(
+      id: 'ektar_100',
+      name: 'Kodak Ektar 100',
+      subtitle: 'Ultra-vivid landscapes & deep reds',
+      defaultHalation: 20,
+      defaultGrain: 14,
+      defaultDirCouplers: 78,
+    ),
+    FilmStockInfo(
+      id: 'vision3_250d',
+      name: 'Kodak Vision3 250D',
+      subtitle: 'Cinema ECN-2 wide dynamic range',
+      defaultHalation: 24,
+      defaultGrain: 28,
+      defaultDirCouplers: 52,
+    ),
+    FilmStockInfo(
+      id: 'cinestill_800t',
+      name: 'CineStill 800T',
+      subtitle: 'Remjet-free tungsten halation glow',
+      defaultHalation: 72,
+      defaultGrain: 42,
+      defaultDirCouplers: 52,
+    ),
+    FilmStockInfo(
+      id: 'pro_400h',
+      name: 'Fuji Pro 400H',
+      subtitle: 'Airy mint-cyan shadows, pastel mids',
+      defaultHalation: 14,
+      defaultGrain: 22,
+      defaultDirCouplers: 48,
+    ),
+    FilmStockInfo(
+      id: 'velvia_50',
+      name: 'Fujichrome Velvia 50',
+      subtitle: 'Punchy slide reversal contrast',
+      defaultHalation: 10,
+      defaultGrain: 12,
+      defaultDirCouplers: 72,
+    ),
+    FilmStockInfo(
+      id: 'hp5_400',
+      name: 'Ilford HP5 Plus 400',
+      subtitle: 'Classic silver-gelatin B&W negative',
+      defaultHalation: 12,
+      defaultGrain: 48,
+      defaultDirCouplers: 0,
+    ),
+  ];
+  const papers = [
+    PrintPaperInfo(
+      id: 'endura',
+      name: 'Kodak Endura',
+      subtitle: 'Warm RA-4 paper with smooth shadows',
+    ),
+    PrintPaperInfo(
+      id: 'crystal_archive',
+      name: 'Fuji Crystal Archive',
+      subtitle: 'Crisp whites & cool clean contrast',
+    ),
+    PrintPaperInfo(
+      id: 'neutral_scan',
+      name: 'Neutral Scan',
+      subtitle: 'Flat scanner balance without tint',
+    ),
+    PrintPaperInfo(
+      id: 'warm_silver',
+      name: 'Warm Silver Gelatin',
+      subtitle: 'Rich silver blacks & ivory highlights',
+    ),
+  ];
+  const presets = [
+    LookPreset(
+      id: 'builtin_portra_400',
+      name: 'Kodak Portra 400',
+      stockId: 'portra_400',
+      paperId: 'endura',
+      builtIn: true,
+      contrast: 6,
+      structure: 8,
+      highlights: -14,
+      shadows: 14,
+      warmth: 10,
+      dirCouplers: 55,
+      halation: 18,
+      grain: 24,
+      fade: 6,
+    ),
+    LookPreset(
+      id: 'builtin_gold_200',
+      name: 'Kodak Gold 200',
+      stockId: 'gold_200',
+      paperId: 'endura',
+      builtIn: true,
+      contrast: 14,
+      structure: 12,
+      highlights: -10,
+      shadows: 6,
+      warmth: 18,
+      saturation: 12,
+      dirCouplers: 62,
+      halation: 26,
+      grain: 34,
+      fade: 4,
+    ),
+    LookPreset(
+      id: 'builtin_cinestill_800t',
+      name: 'CineStill 800T',
+      stockId: 'cinestill_800t',
+      paperId: 'crystal_archive',
+      builtIn: true,
+      contrast: 16,
+      structure: 6,
+      highlights: -18,
+      shadows: 12,
+      warmth: -16,
+      tint: -6,
+      dirCouplers: 52,
+      halation: 72,
+      grain: 42,
+      fade: 10,
+    ),
+    LookPreset(
+      id: 'builtin_pro_400h',
+      name: 'Fuji Pro 400H',
+      stockId: 'pro_400h',
+      paperId: 'crystal_archive',
+      builtIn: true,
+      contrast: 4,
+      structure: 4,
+      highlights: -18,
+      shadows: 20,
+      warmth: -6,
+      tint: -10,
+      dirCouplers: 48,
+      halation: 14,
+      grain: 22,
+      fade: 12,
+    ),
+    LookPreset(
+      id: 'builtin_hp5_400',
+      name: 'Ilford HP5 Plus',
+      stockId: 'hp5_400',
+      paperId: 'warm_silver',
+      builtIn: true,
+      contrast: 26,
+      structure: 28,
+      highlights: -14,
+      shadows: -8,
+      dirCouplers: 0,
+      halation: 12,
+      grain: 48,
+      fade: 14,
+      vignette: 16,
+    ),
+    LookPreset(
+      id: 'custom_warm_street',
+      name: 'Warm Street',
+      stockId: 'gold_200',
+      paperId: 'endura',
+      warmth: 18,
+      contrast: 10,
+      halation: 26,
+      grain: 34,
+      dirCouplers: 62,
+    ),
+  ];
+  return const LookCatalog(
+    stocks: stocks,
+    papers: papers,
+    presets: presets,
+    autoApplyPresetId: 'builtin_portra_400',
+  );
+}
+
 class _SampleBridge implements SyncBridge {
   final _ctrl = StreamController<SyncSnapshot>.broadcast();
-  LookCatalog _catalog = _sampleCatalog();
+  LookCatalog _catalog = _nativeLikeCatalog();
   SyncConfig _config = const SyncConfig(arwInstantPreview: true);
-
-  static LookCatalog _sampleCatalog() {
-    final base = LookCatalog.fallbackDefaults();
-    return LookCatalog(
-      stocks: base.stocks,
-      papers: base.papers,
-      presets: [
-        ...base.presets,
-        const LookPreset(
-          id: 'custom_warm_street',
-          name: 'Warm Street',
-          stockId: 'gold_200',
-          paperId: 'endura',
-          warmth: 18,
-          contrast: 10,
-          halation: 26,
-          grain: 34,
-          dirCouplers: 62,
-        ),
-        const LookPreset(
-          id: 'custom_night_mono',
-          name: 'Night Mono',
-          stockId: 'hp5_400',
-          paperId: 'crystal_archive',
-          contrast: 22,
-          grain: 48,
-          dirCouplers: 0,
-          halation: 12,
-        ),
-      ],
-      autoApplyPresetId: 'builtin_portra_400',
-    );
-  }
 
   @override
   Stream<SyncSnapshot> get events => _ctrl.stream;
@@ -226,115 +438,107 @@ Future<void> _loadFonts() async {
     }
     await loader.load();
   }
-  // The test engine has no system fonts; transfer logs use 'monospace'.
-  final sfMono = File('/System/Library/Fonts/SFNSMono.ttf');
-  if (sfMono.existsSync()) {
-    final bytes = sfMono.readAsBytesSync();
-    await (FontLoader(
-      'monospace',
-    )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
-  }
 }
 
+/// Lets thumbnails decode and local assets resolve (or fail) for real.
 Future<void> _settleImages(WidgetTester tester) async {
-  for (var pass = 0; pass < 2; pass++) {
+  for (var pass = 0; pass < 3; pass++) {
     await tester.runAsync(() async {
       for (final e in find.byType(Image).evaluate()) {
-        await precacheImage((e.widget as Image).image, e);
+        await precacheImage((e.widget as Image).image, e, onError: (_, _) {});
       }
+      await Future<void>.delayed(const Duration(milliseconds: 60));
     });
     await tester.pumpAndSettle();
   }
 }
 
-Future<_SampleBridge> _pumpApp(WidgetTester tester) async {
-  tester.view.physicalSize = _phone * _dpr;
-  tester.view.devicePixelRatio = _dpr;
-  tester.view.padding = const FakeViewPadding(
-    top: 28 * _dpr,
-    bottom: 18 * _dpr,
+Future<void> _pumpApp(WidgetTester tester, _Window w) async {
+  tester.view.physicalSize = w.size * w.dpr;
+  tester.view.devicePixelRatio = w.dpr;
+  tester.view.padding = FakeViewPadding(
+    top: w.top * w.dpr,
+    bottom: w.bottom * w.dpr,
   );
-  tester.view.viewPadding = const FakeViewPadding(
-    top: 28 * _dpr,
-    bottom: 18 * _dpr,
+  tester.view.viewPadding = FakeViewPadding(
+    top: w.top * w.dpr,
+    bottom: w.bottom * w.dpr,
   );
   addTearDown(tester.view.reset);
-  final bridge = _SampleBridge();
-  await tester.pumpWidget(BionzLookLabApp(bridge: bridge));
+  await tester.pumpWidget(BionzLookLabApp(bridge: _SampleBridge()));
   await tester.pumpAndSettle();
   await _settleImages(tester);
-  return bridge;
 }
 
-Future<void> _expectScreen(String name) => expectLater(
+Future<void> _expectScreen(_Window w, String name) => expectLater(
   find.byType(BionzLookLabApp),
-  matchesGoldenFile('goldens/$name.png'),
+  matchesGoldenFile(
+    _localPreview
+        ? 'goldens/local/${w.name}/$name.png'
+        : 'goldens/${w.name}/$name.png',
+  ),
 );
+
+Future<void> _openTab(WidgetTester tester, String tab) async {
+  await tester.tap(find.byTooltip(tab));
+  await tester.pumpAndSettle();
+  await _settleImages(tester);
+}
+
+Future<void> _openEditor(WidgetTester tester) async {
+  final tile = find.byKey(const ValueKey('DSC01843.ARW'));
+  await tester.ensureVisible(tile);
+  await tester.pumpAndSettle();
+  await tester.tap(tile);
+  await tester.pumpAndSettle();
+  await _settleImages(tester);
+}
+
+typedef _Scene = Future<void> Function(WidgetTester tester);
+
+final _scenes = <String, _Scene>{
+  'home': (t) async {},
+  'device': (t) async {
+    await t.tap(find.byTooltip('Sync Details & Logs'));
+    await t.pumpAndSettle();
+    await _settleImages(t);
+  },
+  'looks': (t) => _openTab(t, 'Looks'),
+  'gallery': (t) => _openTab(t, 'Gallery'),
+  'settings': (t) => _openTab(t, 'Settings'),
+  'editor': _openEditor,
+  'editor_film': (t) async {
+    await _openEditor(t);
+    await t.tap(find.byTooltip('Film'));
+    await t.pumpAndSettle();
+    await _settleImages(t);
+  },
+  'add_filter_sheet': (t) async {
+    await _openEditor(t);
+    await t.tap(find.byTooltip('Presets'));
+    await t.pumpAndSettle();
+  },
+};
+
+/// Committed goldens: every screen on the phone, the main four on the
+/// foldable. The local preview renders everything everywhere.
+const _foldableScenes = {'home', 'device', 'looks', 'editor'};
 
 void main() {
   setUpAll(_loadFonts);
 
-  testWidgets('home', skip: _skip, (tester) async {
-    await _pumpApp(tester);
-    await _expectScreen('home');
-  });
-
-  testWidgets('device', skip: _skip, (tester) async {
-    await _pumpApp(tester);
-    await tester.tap(find.byTooltip('Sync Details & Logs'));
-    await tester.pumpAndSettle();
-    await _settleImages(tester);
-    await _expectScreen('device');
-  });
-
-  testWidgets('looks', skip: _skip, (tester) async {
-    await _pumpApp(tester);
-    await tester.tap(find.byTooltip('Looks'));
-    await tester.pumpAndSettle();
-    await _settleImages(tester);
-    await _expectScreen('looks');
-  });
-
-  testWidgets('gallery', skip: _skip, (tester) async {
-    await _pumpApp(tester);
-    await tester.tap(find.byTooltip('Gallery'));
-    await tester.pumpAndSettle();
-    await _settleImages(tester);
-    await _expectScreen('gallery');
-  });
-
-  testWidgets('settings', skip: _skip, (tester) async {
-    await _pumpApp(tester);
-    await tester.tap(find.byTooltip('Settings'));
-    await tester.pumpAndSettle();
-    await _expectScreen('settings');
-  });
-
-  Future<void> openEditor(WidgetTester tester) async {
-    await _pumpApp(tester);
-    await tester.ensureVisible(find.text('DSC01843'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('DSC01843'));
-    await tester.pumpAndSettle();
-    await _settleImages(tester);
+  for (final w in [_phone, _landscape, _portrait]) {
+    for (final entry in _scenes.entries) {
+      if (!_localPreview &&
+          w != _phone &&
+          !_foldableScenes.contains(entry.key)) {
+        continue;
+      }
+      testWidgets('${w.name} ${entry.key}', skip: _skip, (tester) async {
+        await _pumpApp(tester, w);
+        await entry.value(tester);
+        await _expectScreen(w, entry.key);
+      });
+    }
   }
-
-  testWidgets('editor', skip: _skip, (tester) async {
-    await openEditor(tester);
-    await _expectScreen('editor');
-  });
-
-  testWidgets('editor film tools', skip: _skip, (tester) async {
-    await openEditor(tester);
-    await tester.tap(find.text('Film'));
-    await tester.pumpAndSettle();
-    await _expectScreen('editor_film');
-  });
-
-  testWidgets('add filter sheet', skip: _skip, (tester) async {
-    await openEditor(tester);
-    await tester.tap(find.text('Presets'));
-    await tester.pumpAndSettle();
-    await _expectScreen('add_filter_sheet');
-  });
 }
