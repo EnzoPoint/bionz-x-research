@@ -1,6 +1,7 @@
 package com.bionz.looklab
 
 import android.content.Context
+import android.content.SharedPreferences
 import java.io.File
 
 data class SyncConfig(
@@ -27,8 +28,11 @@ data class SyncConfig(
         const val DEFAULT_PORT = 8765
         private const val PREFS_NAME = "bionz_wifisync_prefs"
 
+        fun preferences(context: Context): SharedPreferences =
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
         fun load(context: Context): SyncConfig {
-            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val prefs = preferences(context)
             return SyncConfig(
                 ssid = prefs.getString("ssid", DEFAULT_SSID) ?: DEFAULT_SSID,
                 psk = prefs.getString("psk", DEFAULT_PSK) ?: DEFAULT_PSK,
