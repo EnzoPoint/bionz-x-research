@@ -5,7 +5,8 @@ import 'package:bionz_look_lab/main.dart';
 import 'package:bionz_look_lab/models/look_models.dart';
 import 'package:bionz_look_lab/models/sync_models.dart';
 import 'package:bionz_look_lab/services/sync_bridge.dart';
-import 'package:flutter/widgets.dart' show EditableText, ValueKey;
+import 'package:flutter/widgets.dart'
+    show EditableText, FadeTransition, Hero, Offset, SlideTransition, ValueKey;
 import 'package:flutter_test/flutter_test.dart';
 
 class _FakeSyncBridge implements SyncBridge {
@@ -263,8 +264,10 @@ void main() {
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
     expect(find.text('Camera & Look Lab Settings'), findsOneWidget);
-    expect(find.text('ARW Instant Preview + Background RAW'), findsOneWidget);
-    await tester.tap(find.text('ARW Instant Preview + Background RAW'));
+    expect(find.text('Instant preview for RAW files'), findsOneWidget);
+    await tester.ensureVisible(find.text('Instant preview for RAW files'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Instant preview for RAW files'));
     await tester.pumpAndSettle();
     expect((await bridge.getConfig()).arwInstantPreview, isTrue);
     // Settings is a tab now (it was a sheet with a Close button).
@@ -300,6 +303,39 @@ void main() {
     expect(find.text('Synced Photos (2)'), findsOneWidget);
   });
 
+  testWidgets('With animations off, a photo opens at once, with no hero flight',
+      (WidgetTester tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pumpWidget(BionzLookLabApp(bridge: _FakeSyncBridge()));
+    await tester.pumpAndSettle();
+    expect(find.byType(Hero), findsNothing);
+
+    final tile = find.byKey(const ValueKey('DSC00123.ARW'));
+    await tester.ensureVisible(tile);
+    await tester.pumpAndSettle();
+    await tester.tap(tile);
+    await tester.pump();
+    await tester.pump();
+
+    // First frame of the editor: fully drawn, no fade and no slide.
+    final export = find.text('Export');
+    expect(export, findsOneWidget);
+    for (final fade in tester.widgetList<FadeTransition>(
+      find.ancestor(of: export, matching: find.byType(FadeTransition)),
+    )) {
+      expect(fade.opacity.value, 1);
+    }
+    for (final slide in tester.widgetList<SlideTransition>(
+      find.ancestor(of: export, matching: find.byType(SlideTransition)),
+    )) {
+      expect(slide.position.value, Offset.zero);
+    }
+    expect(find.byType(Hero), findsNothing);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets(
       'Tabs and sheets keep auto-apply, gallery, endpoint and preset actions reachable',
       (WidgetTester tester) async {
@@ -332,18 +368,23 @@ void main() {
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
 
-    // Settings: the endpoint sheet saves and closes, as the old sheet did.
+    // Settings: the camera connection saves with the same rules, then
+    // confirms. Save stays disabled until something changed.
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Edit'));
-    await tester.pumpAndSettle();
-    // First field of the sheet is the SSID.
+    // First field of the section is the camera Wi-Fi name.
     await tester.enterText(find.byType(EditableText).first, 'A6400-TEST');
-    await tester.tap(find.text('Save Endpoint'));
+    await tester.pump();
+    await tester.ensureVisible(find.text('Save'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     expect((await bridge.getConfig()).ssid, 'A6400-TEST');
-    expect(find.text('Save Endpoint'), findsNothing);
-    expect(find.text('A6400-TEST'), findsOneWidget);
+    expect(find.text('Camera connection saved.'), findsOneWidget);
+    expect(find.text('A6400-TEST'), findsWidgets);
+    // Let the confirmation leave before moving on.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
 
     // Editor: the central button opens Save Preset and Reset.
     await tester.tap(find.byTooltip('Gallery'));

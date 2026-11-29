@@ -7,7 +7,9 @@ import '../models/sync_models.dart';
 import '../ui/camera_art.dart';
 import '../ui/lab_icons.dart';
 import '../ui/lab_widgets.dart';
+import '../ui/motion.dart';
 import '../ui/photo_widgets.dart';
+import '../ui/sync_widgets.dart';
 import '../ui/tokens.dart';
 
 /// Home: connection state, the camera as a product card, the auto-apply
@@ -179,6 +181,8 @@ class HomeTab extends StatelessWidget {
             : null,
       ),
       const SizedBox(height: Space.sm),
+      SyncActivity(snapshot: snapshot, onStartService: onStartService),
+      const SizedBox(height: Space.sm),
       if (files.isEmpty)
         EmptyPhotosState(
           hint: 'Tap the camera card above to connect to the a6400 5 GHz hotspot.',
@@ -280,11 +284,8 @@ class _CameraCard extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          transferring
-                              ? '${snapshot.activeFile}  ${(progress * 100).round()}%  ·  ${snapshot.speedMbps.toStringAsFixed(1)} MB/s'
-                              : '${snapshot.speedMbps.toStringAsFixed(1)} MB/s',
+                          '${snapshot.speedMbps.toStringAsFixed(1)} MB/s',
                           maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                           style: LabType.code.copyWith(
                             fontSize: 11,
                             color: transferring
@@ -342,7 +343,10 @@ class _CameraCard extends StatelessWidget {
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
-                            Text('$totalCount', style: LabType.product),
+                            AnimatedValueText(
+                              '$totalCount',
+                              style: LabType.product,
+                            ),
                             const SizedBox(height: 4),
                             const Text('synced', style: LabType.caption),
                           ],
@@ -359,7 +363,11 @@ class _CameraCard extends StatelessWidget {
                 left: 0,
                 right: 0,
                 top: 0,
-                child: LinearProgressIndicator(value: progress, minHeight: 2),
+                child: EasedProgress(
+                  value: progress,
+                  builder: (_, v) =>
+                      LinearProgressIndicator(value: v, minHeight: 2),
+                ),
               ),
           ],
         ),

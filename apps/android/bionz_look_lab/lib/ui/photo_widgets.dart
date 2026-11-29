@@ -3,9 +3,13 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../models/sync_models.dart';
+import 'motion.dart';
 import 'tokens.dart';
 
 typedef ThumbLookup = Uint8List? Function(String dcfName);
+
+/// Hero tag shared by a grid photo and the editor canvas.
+String photoHeroTag(String dcfName) => 'photo:$dcfName';
 
 String fileStem(String dcfName) {
   final dot = dcfName.lastIndexOf('.');
@@ -50,6 +54,15 @@ class PhotoThumb extends StatelessWidget {
               gaplessPlayback: true,
               width: double.infinity,
               height: double.infinity,
+              // Fade in once decoded instead of popping in.
+              frameBuilder: (ctx, child, frame, sync) => sync
+                  ? child
+                  : AnimatedOpacity(
+                      opacity: frame == null ? 0 : 1,
+                      duration: Motion.of(ctx, Motion.base),
+                      curve: Motion.curve,
+                      child: child,
+                    ),
             ),
     );
     if (borderRadius == BorderRadius.zero) return ClipRect(child: content);
@@ -136,6 +149,7 @@ class PhotoTile extends StatelessWidget {
     this.aspectRatio,
     this.caption,
     this.borderRadius = BorderRadius.zero,
+    this.heroTag,
   });
 
   final SyncedFile file;
@@ -151,12 +165,17 @@ class PhotoTile extends StatelessWidget {
   final String? caption;
   final BorderRadius borderRadius;
 
+  /// Shared with the editor so the photo flies into it.
+  final String? heroTag;
+
   @override
   Widget build(BuildContext context) {
+    final thumb = PhotoThumb(bytes: bytes, borderRadius: borderRadius);
+    final tag = Motion.heroTag(context, heroTag);
     final photo = Stack(
       fit: StackFit.expand,
       children: [
-        PhotoThumb(bytes: bytes, borderRadius: borderRadius),
+        if (tag == null) thumb else Hero(tag: tag, child: thumb),
         Positioned(
           left: 5,
           bottom: 5,
@@ -164,34 +183,40 @@ class PhotoTile extends StatelessWidget {
         ),
       ],
     );
-    return Semantics(
-      button: true,
-      label: fileStem(file.dcfName),
-      child: GestureDetector(
-        onTap: onTap,
-        onLongPress: onLongPress,
-        behavior: HitTestBehavior.opaque,
-        child: caption == null && aspectRatio == null
-            ? photo
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AspectRatio(aspectRatio: aspectRatio ?? 1, child: photo),
-                  if (caption != null) ...[
-                    const SizedBox(height: 5),
-                    Text(
-                      caption!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: LabType.code.copyWith(
-                        fontSize: 10.5,
-                        color: LabColors.muted,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+    return AppearIn(
+      id: file.dcfName,
+      enabled: file.syncedAtMs > sessionStartMs,
+      child: Semantics(
+        button: true,
+        label: fileStem(file.dcfName),
+        child: Pressable(
+          child: GestureDetector(
+            onTap: onTap,
+            onLongPress: onLongPress,
+            behavior: HitTestBehavior.opaque,
+            child: caption == null && aspectRatio == null
+                ? photo
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      AspectRatio(aspectRatio: aspectRatio ?? 1, child: photo),
+                      if (caption != null) ...[
+                        const SizedBox(height: 5),
+                        Text(
+                          caption!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: LabType.code.copyWith(
+                            fontSize: 10.5,
+                            color: LabColors.muted,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+          ),
+        ),
       ),
     );
   }
@@ -288,6 +313,7 @@ class MasonryGallery extends StatelessWidget {
               height: unit * rows + _gap * (rows - 1),
               child: PhotoTile(
                 key: ValueKey(f.dcfName),
+                heroTag: photoHeroTag(f.dcfName),
                 file: f,
                 bytes: thumbFor(f.dcfName),
                 graded: gradedNames.contains(f.dcfName),

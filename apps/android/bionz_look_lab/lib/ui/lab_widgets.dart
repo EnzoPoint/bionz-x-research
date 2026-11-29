@@ -336,6 +336,12 @@ class SettingRow extends StatelessWidget {
     this.subtitleIsCode = false,
     this.trailing,
     this.onTap,
+    this.padding = const EdgeInsets.fromLTRB(
+      Space.md,
+      Space.sm + 2,
+      Space.sm,
+      Space.sm + 2,
+    ),
   });
 
   final String title;
@@ -345,18 +351,16 @@ class SettingRow extends StatelessWidget {
   final Widget? trailing;
   final VoidCallback? onTap;
 
+  /// Inside an already padded block, pass a vertical-only padding.
+  final EdgeInsets padding;
+
   @override
   Widget build(BuildContext context) {
     final subStyle = subtitleIsCode ? LabType.code : LabType.caption;
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          Space.md,
-          Space.sm + 2,
-          Space.sm,
-          Space.sm + 2,
-        ),
+        padding: padding,
         child: Row(
           children: [
             Expanded(

@@ -29,6 +29,10 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _localPreview = bool.fromEnvironment('LOCAL_PREVIEW');
+
+// 29 Nov 2025, 12:00 UTC: the same calendar day from UTC-11 to UTC+11, so
+// dates in the goldens do not depend on the machine's time zone.
+const _sampleNowMs = 1764417600000;
 final _skip = !Platform.isMacOS;
 
 class _Window {
@@ -315,7 +319,7 @@ class _SampleBridge implements SyncBridge {
           sizeBytes: name.endsWith('.JPG') ? 9123456 : 25165824,
           crc32Hex: i == 0 ? 'preview' : '9f3a61c$i',
           localPath: 'DCIM/BionzLookLab/$name',
-          syncedAtMs: 1764448927000 - i * 26000,
+          syncedAtMs: _sampleNowMs - i * 26000,
         ),
     ],
     logs: const [
@@ -506,6 +510,11 @@ final _scenes = <String, _Scene>{
   'looks': (t) => _openTab(t, 'Looks'),
   'gallery': (t) => _openTab(t, 'Gallery'),
   'settings': (t) => _openTab(t, 'Settings'),
+  'settings_advanced': (t) async {
+    await _openTab(t, 'Settings');
+    await t.tap(find.text('Advanced'));
+    await t.pumpAndSettle();
+  },
   'editor': _openEditor,
   'editor_film': (t) async {
     await _openEditor(t);
@@ -520,9 +529,16 @@ final _scenes = <String, _Scene>{
   },
 };
 
-/// Committed goldens: every screen on the phone, the main four on the
+/// Committed goldens: every screen on the phone, the main six on the
 /// foldable. The local preview renders everything everywhere.
-const _foldableScenes = {'home', 'device', 'looks', 'editor'};
+const _foldableScenes = {
+  'home',
+  'device',
+  'looks',
+  'gallery',
+  'settings',
+  'editor',
+};
 
 void main() {
   setUpAll(_loadFonts);

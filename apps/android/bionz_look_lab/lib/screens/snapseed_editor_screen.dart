@@ -12,6 +12,7 @@ import '../ui/camera_art.dart';
 import '../ui/lab_icons.dart';
 import '../ui/lab_widgets.dart';
 import '../ui/local_assets.dart';
+import '../ui/motion.dart';
 import '../ui/photo_widgets.dart';
 import '../ui/tokens.dart';
 
@@ -38,6 +39,8 @@ class SnapseedEditorScreen extends StatefulWidget {
     required this.initialCatalog,
     this.initialPreset,
     this.onCatalogChanged,
+    this.placeholder,
+    this.heroTag,
   });
 
   final SyncBridge bridge;
@@ -45,6 +48,11 @@ class SnapseedEditorScreen extends StatefulWidget {
   final LookCatalog initialCatalog;
   final LookPreset? initialPreset;
   final ValueChanged<LookCatalog>? onCatalogChanged;
+
+  /// Grid thumbnail shown while the photo loads, and the hero tag it shares
+  /// with the grid so the photo flies into the editor.
+  final Uint8List? placeholder;
+  final String? heroTag;
 
   @override
   State<SnapseedEditorScreen> createState() => _SnapseedEditorScreenState();
@@ -677,11 +685,16 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
   String get _filmTag =>
       _stockDisplayName(_preset.stockId).replaceFirst('Kodak ', '').toUpperCase();
 
+  Widget _hero(Widget child) {
+    final tag = Motion.heroTag(context, widget.heroTag);
+    return tag == null ? child : Hero(tag: tag, child: child);
+  }
+
   /// Photo with crop-corner marks and the film tag hugging its real bounds.
   Widget _framed(Widget photo) {
     return Stack(
       children: [
-        ClipRRect(borderRadius: Radii.mdAll, child: photo),
+        _hero(ClipRRect(borderRadius: Radii.mdAll, child: photo)),
         const Positioned.fill(
           child: IgnorePointer(child: CustomPaint(painter: _CropCornersPainter())),
         ),
@@ -705,7 +718,23 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          if (_loading)
+          if (_loading && widget.placeholder != null)
+            Padding(
+              padding: const EdgeInsets.all(Space.xs),
+              child: Center(
+                child: _hero(
+                  ClipRRect(
+                    borderRadius: Radii.mdAll,
+                    child: Image.memory(
+                      widget.placeholder!,
+                      fit: BoxFit.contain,
+                      gaplessPlayback: true,
+                    ),
+                  ),
+                ),
+              ),
+            )
+          else if (_loading)
             const Center(
               child: SizedBox.square(
                 dimension: 24,
@@ -1297,7 +1326,7 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
       case ToolCategory.film:
         return LabGlyph.film;
       case ToolCategory.light:
-        return LabGlyph.tone;
+        return LabGlyph.sun;
       case ToolCategory.color:
         return LabGlyph.circles;
       case ToolCategory.detail:

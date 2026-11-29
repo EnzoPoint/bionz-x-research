@@ -354,6 +354,7 @@ class _EditsGrid extends StatelessWidget {
   }
 
   Widget _tile(SyncedFile f) => PhotoTile(
+    heroTag: photoHeroTag(f.dcfName),
     file: f,
     bytes: thumbFor(f.dcfName),
     graded: true,

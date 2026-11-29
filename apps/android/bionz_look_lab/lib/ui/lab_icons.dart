@@ -6,12 +6,13 @@ import 'tokens.dart';
 
 /// Line icons drawn on a 24 x 24 grid, 1.7 stroke, round ends. Several are
 /// taken from the approved mockup's SVG paths; the rest follow the same
-/// hand (film canister, film frame, tone circle, eye).
+/// hand (film canister, film frame, gear, eye).
 enum LabGlyph {
   home,
   canister,
   gallery,
   settings,
+  sun,
   undo,
   redo,
   close,
@@ -19,7 +20,6 @@ enum LabGlyph {
   arrowUpRight,
   wifi,
   film,
-  tone,
   circles,
   sliders,
   histogram,
@@ -143,12 +143,43 @@ class _GlyphPainter extends CustomPainter {
           stroke,
         );
       case LabGlyph.settings:
-        circle(12, 12, 3);
+        // A gear: six flat-topped teeth on a solid ring, centre hole. Teeth
+        // are wide and joined to the ring so it never reads as a sun.
+        const c = Offset(12, 12);
+        const teeth = 6;
+        final gear = Path();
+        for (var i = 0; i < teeth; i++) {
+          final a0 = (i / teeth) * 2 * math.pi - math.pi / 2;
+          final step = 2 * math.pi / teeth;
+          Offset at(double a, double r) =>
+              c + Offset(math.cos(a), math.sin(a)) * r;
+          final pts = [
+            at(a0 - step * 0.30, 6.6),
+            at(a0 - step * 0.18, 9.3),
+            at(a0 + step * 0.18, 9.3),
+            at(a0 + step * 0.30, 6.6),
+          ];
+          if (i == 0) {
+            gear.moveTo(pts[0].dx, pts[0].dy);
+          } else {
+            gear.lineTo(pts[0].dx, pts[0].dy);
+          }
+          for (final p in pts.skip(1)) {
+            gear.lineTo(p.dx, p.dy);
+          }
+          final next = at(a0 + step * 0.70, 6.6);
+          gear.arcToPoint(next, radius: const Radius.circular(6.6));
+        }
+        gear.close();
+        canvas.drawPath(gear, stroke);
+        circle(12, 12, 2.6);
+      case LabGlyph.sun:
+        circle(12, 12, 4);
         for (var i = 0; i < 8; i++) {
           final a = i * math.pi / 4;
           final d = Offset(math.cos(a), math.sin(a));
-          final c = const Offset(12, 12);
-          canvas.drawLine(c + d * 6.8, c + d * 9.2, stroke);
+          const c = Offset(12, 12);
+          canvas.drawLine(c + d * 6.6, c + d * 8.8, stroke);
         }
       case LabGlyph.undo:
         canvas.drawPath(
@@ -227,15 +258,6 @@ class _GlyphPainter extends CustomPainter {
           line(6.2, y, 7.2, y);
           line(16.8, y, 17.8, y);
         }
-      case LabGlyph.tone:
-        circle(12, 12, 8);
-        canvas.drawPath(
-          Path()
-            ..moveTo(12, 4)
-            ..arcToPoint(const Offset(12, 20), radius: const Radius.circular(8))
-            ..close(),
-          fill,
-        );
       case LabGlyph.circles:
         circle(9, 9, 5);
         circle(15, 9, 5);

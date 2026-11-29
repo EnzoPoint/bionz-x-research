@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/sync_models.dart';
 import '../ui/lab_widgets.dart';
 import '../ui/photo_widgets.dart';
+import '../ui/sync_widgets.dart';
 import '../ui/tokens.dart';
 
 /// Gallery: every synced photo as a contact sheet, square frames with their
@@ -56,6 +57,11 @@ class GalleryTab extends StatelessWidget {
                         fontFeatures: LabType.tabular,
                       ),
                     ),
+                    const SizedBox(height: Space.sm),
+                    SyncActivity(
+                      snapshot: snapshot,
+                      onStartService: onStartService,
+                    ),
                   ],
                 ),
               ),
@@ -90,6 +96,7 @@ class GalleryTab extends StatelessWidget {
                       final f = files[idx];
                       return PhotoTile(
                         key: ValueKey(f.dcfName),
+                        heroTag: photoHeroTag(f.dcfName),
                         file: f,
                         bytes: thumbFor(f.dcfName),
                         graded: gradedNames.contains(f.dcfName),

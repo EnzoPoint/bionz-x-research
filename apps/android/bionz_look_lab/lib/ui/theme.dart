@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'motion.dart';
 import 'tokens.dart';
 
 /// The app theme, built only from [LabColors], [LabType], [Space] and [Radii].
@@ -35,6 +36,15 @@ ThemeData buildLabTheme() {
     colorScheme: scheme,
     fontFamily: LabType.family,
     scaffoldBackgroundColor: LabColors.background,
+    // Calm page changes: a short fade with a slight move, on every platform,
+    // and none at all when the system asks for no animations.
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: CalmPageTransitionsBuilder(),
+        TargetPlatform.iOS: CalmPageTransitionsBuilder(),
+        TargetPlatform.macOS: CalmPageTransitionsBuilder(),
+      },
+    ),
     canvasColor: LabColors.background,
     splashFactory: InkRipple.splashFactory,
     dividerColor: LabColors.line,
@@ -193,4 +203,48 @@ ThemeData buildLabTheme() {
       subtitleTextStyle: LabType.caption,
     ),
   );
+}
+
+/// [FadeForwardsPageTransitionsBuilder], except that pages appear and leave
+/// at once when MediaQuery.disableAnimations is set.
+class CalmPageTransitionsBuilder extends PageTransitionsBuilder {
+  const CalmPageTransitionsBuilder();
+
+  static const _animated = FadeForwardsPageTransitionsBuilder();
+
+  @override
+  Duration get transitionDuration => _animated.transitionDuration;
+
+  @override
+  Duration get reverseTransitionDuration => _animated.reverseTransitionDuration;
+
+  @override
+  DelegatedTransitionBuilder? get delegatedTransition =>
+      (context, animation, secondaryAnimation, allowSnapshotting, child) =>
+          Motion.still(context)
+          ? child
+          : _animated.delegatedTransition!(
+              context,
+              animation,
+              secondaryAnimation,
+              allowSnapshotting,
+              child,
+            );
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => Motion.still(context)
+      ? child
+      : _animated.buildTransitions(
+          route,
+          context,
+          animation,
+          secondaryAnimation,
+          child,
+        );
 }

@@ -8,9 +8,9 @@ import '../models/sync_models.dart';
 import '../services/sync_bridge.dart';
 import '../ui/lab_icons.dart';
 import '../ui/lab_widgets.dart';
+import '../ui/motion.dart';
 import '../ui/photo_widgets.dart';
 import '../ui/tokens.dart';
-import '../widgets/endpoint_sheet.dart';
 import 'device_screen.dart';
 import 'gallery_tab.dart';
 import 'home_tab.dart';
@@ -148,6 +148,8 @@ class _HomeScreenState extends State<HomeScreen> {
           initialCatalog: _catalog,
           initialPreset: activePreset,
           onCatalogChanged: (cat) => setState(() => _catalog = cat),
+          placeholder: _thumbFor(file.dcfName),
+          heroTag: photoHeroTag(file.dcfName),
         ),
       ),
     );
@@ -277,18 +279,6 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  void _openEndpointSheet() {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => EndpointSheet(
-        bridge: widget.bridge,
-        config: _config,
-        onConfigSaved: (cfg) => setState(() => _config = cfg),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     // Unfolded phone in landscape and other wide windows: a left rail keeps
@@ -317,7 +307,27 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  /// The current tab, cross-faded with a slight rise when it changes.
   Widget _buildTab() {
+    return AnimatedSwitcher(
+      duration: Motion.of(context, Motion.base),
+      switchInCurve: Motion.curve,
+      switchOutCurve: Curves.easeIn,
+      transitionBuilder: (child, anim) => FadeTransition(
+        opacity: anim,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, 0.015),
+            end: Offset.zero,
+          ).animate(anim),
+          child: child,
+        ),
+      ),
+      child: KeyedSubtree(key: ValueKey(_tab), child: _tabContent()),
+    );
+  }
+
+  Widget _tabContent() {
     switch (_tab) {
       case 1:
         return LooksTab(
@@ -344,9 +354,9 @@ class _HomeScreenState extends State<HomeScreen> {
           bridge: widget.bridge,
           config: _config,
           batteryExempt: _batteryExempt,
+          snapshot: _snapshot,
           onConfigSaved: (cfg) => setState(() => _config = cfg),
           onBatteryRefresh: _refreshBattery,
-          onEditEndpoint: _openEndpointSheet,
         );
       default:
         return HomeTab(
