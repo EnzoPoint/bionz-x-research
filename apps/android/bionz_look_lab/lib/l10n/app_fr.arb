@@ -326,7 +326,7 @@
   "obNotYetDetail": "Ces boîtiers figurent dans la liste du projet, mais ni WiFiSync ni les mods du Mod Manager n'existent encore pour eux.",
   "obCameraUnsupportedNote": "Le {model} ne peut pas encore envoyer ses photos à l'app. Vous pouvez quand même finir la configuration : l'étape suivante dit ce qui marche.",
   "obInstallTitle": "Installer WiFiSync sur l'appareil",
-  "obInstallBody": "Cela se fait une fois, depuis un ordinateur. L'onglet Mods du téléphone ne sait pas encore installer WiFiSync.",
+  "obInstallBody": "Depuis le téléphone\u00a0: dans l'onglet Mods, ajoutez WiFiSync dans «\u00a0Vos fichiers .mod\u00a0». Il s'efface quand vous éteignez l'appareil (un redémarrage le retire)\u00a0: ajoutez-le à nouveau la fois suivante. Ou installez-le depuis un ordinateur.",
   "obInstall1Title": "Installer le Mod Loader",
   "obInstall1Detail": "Avec le Mod Manager sur un ordinateur, l'appareil branché en USB en mode Stockage de masse.",
   "obInstall2Title": "Ajouter WiFiSync sur la carte",

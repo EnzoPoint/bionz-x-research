@@ -1985,7 +1985,7 @@ abstract class AppLocalizations {
   /// No description provided for @obInstallBody.
   ///
   /// In en, this message translates to:
-  /// **'You do this once, on a computer. The phone\'s Mods tab can\'t install WiFiSync yet.'**
+  /// **'From the phone: in the Mods tab, add WiFiSync under “Your own .mod files”. It goes away when you turn the camera off (a restart removes it), so add it again next time. Or install it from a computer.'**
   String get obInstallBody;
 
   /// No description provided for @obInstall1Title.

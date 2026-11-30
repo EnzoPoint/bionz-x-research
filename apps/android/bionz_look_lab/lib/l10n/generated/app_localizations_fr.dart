@@ -1198,7 +1198,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get obInstallBody =>
-      'Cela se fait une fois, depuis un ordinateur. L\'onglet Mods du téléphone ne sait pas encore installer WiFiSync.';
+      'Depuis le téléphone : dans l\'onglet Mods, ajoutez WiFiSync dans « Vos fichiers .mod ». Il s\'efface quand vous éteignez l\'appareil (un redémarrage le retire) : ajoutez-le à nouveau la fois suivante. Ou installez-le depuis un ordinateur.';
 
   @override
   String get obInstall1Title => 'Installer le Mod Loader';
