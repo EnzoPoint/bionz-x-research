@@ -206,15 +206,20 @@ class _Facts extends StatelessWidget {
           usb.debuggerReachable ? l.modsValueAnswers : l.modsValueNoAnswer,
         );
       if (usb.debuggerReachable) {
+        final seen = s!.loader == ModLoaderState.running;
         rows[4] = (
           l.modsFactLoader,
-          switch (usb.modLoaderStaged) {
-            true => l.modsValueInMemory,
-            false => l.modsValueNotInMemory,
-            null => l.modsUnknown,
-          },
+          seen
+              ? l.modsValueLoaderSeen
+              : (s.loader == ModLoaderState.staged
+                    ? l.modsValueInMemory
+                    : l.modsValueNoTrace),
         );
         rows.addAll([
+          if (seen && usb.modsSwitchedOn != null)
+            (l.modsFactModsOn, '${usb.modsSwitchedOn}'),
+          if (usb.stagedModFiles.isNotEmpty)
+            (l.modsFactModFiles, usb.stagedModFiles.join('\n')),
           (
             l.modsCameraProgram,
             usb.imElfPid != null

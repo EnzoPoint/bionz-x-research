@@ -374,20 +374,40 @@ class CameraScanner(
         report.log("/tmp_bt mount: ${line ?: "none"}")
     }
 
+    /**
+     * Read-only evidence of Mod Loader, strongest first: its own log in
+     * /tmp_bt (RAM, so from this boot), the known .mod files, the core file.
+     * core.bin alone is not enough: once loaded the core lives in anonymous
+     * memory, so its file says nothing either way.
+     */
     private fun readModLoader(client: DebuggerClient, report: ScanReport) {
         report.modLoaderStaged = presence(client, ReadablePaths.MOD_LOADER_CORE)
+        report.stagedModFiles = KNOWN_MOD_FILES.filter { presence(client, ReadablePaths.stagedMod(it)) }
+        report.log("Known mod files in /tmp_bt/mods: ${report.stagedModFiles.ifEmpty { listOf("none") }.joinToString()}")
         val modPath = ReadablePaths.stagedMod(POC_MOD_NAME)
-        report.pocModStaged = presence(client, modPath)
+        report.pocModStaged = POC_MOD_NAME in report.stagedModFiles
         if (report.pocModStaged == true) {
             val (bytes, longer) = client.readAll(modPath, POC_MOD_LIMIT)
             val sha = MessageDigest.getInstance("SHA-256").digest(bytes).hex()
             report.pocModMatchesRelease = !longer && sha == POC_MOD_SHA256
             report.log("$POC_MOD_NAME: ${bytes.size} bytes, sha256 $sha")
         }
-        if (presence(client, ReadablePaths.MOD_LOADER_LOG)) {
+        report.loaderLogSeen = presence(client, ReadablePaths.MOD_LOADER_LOG)
+        if (report.loaderLogSeen == true) {
             val (log, longer) = client.readAll(ReadablePaths.MOD_LOADER_LOG, LOG_LIMIT)
-            report.modLoaderLogTail = DebuggerText.tail(log.toString(Charsets.UTF_8))
+            val text = log.toString(Charsets.UTF_8)
+            val evidence = DebuggerText.parseLoaderLog(text)
+            report.loaderSeenInLog = evidence.coreLoaded
+            report.modsSwitchedOn = evidence.modsOn
+            report.loaderLogProblems = evidence.problems
+            report.modLoaderLogTail = DebuggerText.tail(text)
+            report.log(
+                "mod_loader.log: ${log.size} bytes, core loaded ${evidence.coreLoaded}, " +
+                    "mods on ${evidence.modsOn}, problems ${evidence.problems.size}",
+            )
             if (longer) report.log("mod_loader.log is longer than $LOG_LIMIT bytes; only the start was read.")
+        } else {
+            report.log("mod_loader.log: absent")
         }
     }
 
@@ -420,6 +440,16 @@ class CameraScanner(
         const val POC_MOD_NAME = "MenuTouchFull.mod"
         const val POC_MOD_SHA256 = "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
         const val POC_MOD_LIMIT = 1024 * 1024
+
+        /**
+         * The ILCE-6400 catalog's mod files (assets/mods/catalog.json), read
+         * by name: a directory cannot be READ. Hash-named builds (WiFiSync
+         * POCs) cannot be guessed and show only through the log.
+         */
+        val KNOWN_MOD_FILES = listOf(
+            "MenuTouchFull.mod", "Arrivederci.mod", "RearLcd60fps.mod",
+            "ModsTabLook.mod", "OpenGateSensor.mod", "OpenGate32.mod",
+        )
     }
 }
 
@@ -470,6 +500,11 @@ class ScanReport(private val clock: Clock) {
     var storageVolumes: List<String> = emptyList()
     var openError: String? = null
     var modelSource: String? = null
+    var stagedModFiles: List<String> = emptyList()
+    var loaderLogSeen: Boolean? = null
+    var loaderSeenInLog: Boolean? = null
+    var modsSwitchedOn: Int? = null
+    var loaderLogProblems: List<String> = emptyList()
 
     private val commands = linkedMapOf<String, Int>()
 
@@ -528,6 +563,11 @@ class ScanReport(private val clock: Clock) {
         "pocModStaged" to pocModStaged,
         "pocModMatchesRelease" to pocModMatchesRelease,
         "interfaceHeld" to interfaceHeld,
+        "stagedModFiles" to stagedModFiles,
+        "loaderLogSeen" to loaderLogSeen,
+        "loaderSeenInLog" to loaderSeenInLog,
+        "modsSwitchedOn" to modsSwitchedOn,
+        "loaderLogProblems" to loaderLogProblems,
         "storageVolumes" to storageVolumes,
         "commandsSent" to commandsSent,
         "log" to log,

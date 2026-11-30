@@ -1943,5 +1943,14 @@ class AppLocalizationsFr extends AppLocalizations {
   String get modsValueInMemory => 'En mémoire, non vérifié';
 
   @override
-  String get modsValueNotInMemory => 'Pas en mémoire';
+  String get modsValueLoaderSeen => 'En marche (vu dans son journal)';
+
+  @override
+  String get modsValueNoTrace => 'Inconnu : aucune trace';
+
+  @override
+  String get modsFactModsOn => 'Mods activés';
+
+  @override
+  String get modsFactModFiles => 'Fichiers de mods';
 }

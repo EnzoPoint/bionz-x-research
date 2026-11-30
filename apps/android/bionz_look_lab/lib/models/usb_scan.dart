@@ -34,6 +34,11 @@ class CameraScan {
     this.pocModName,
     this.pocModStaged,
     this.pocModMatchesRelease,
+    this.stagedModFiles = const [],
+    this.loaderLogSeen,
+    this.loaderSeenInLog,
+    this.modsSwitchedOn,
+    this.loaderLogProblems = const [],
     this.interfaceHeld = false,
     this.storageVolumes = const [],
     this.commandsSent = const {},
@@ -75,6 +80,21 @@ class CameraScan {
   final String? pocModName;
   final bool? pocModStaged;
   final bool? pocModMatchesRelease;
+
+  /// Catalog mod files found in /tmp_bt/mods (read by name).
+  final List<String> stagedModFiles;
+
+  /// /tmp_bt/mods/mod_loader.log exists.
+  final bool? loaderLogSeen;
+
+  /// The loader's log shows the core loaded this boot (core_load/core_init).
+  final bool? loaderSeenInLog;
+
+  /// Mods switched on according to the log (mod_on minus mod_off).
+  final int? modsSwitchedOn;
+
+  /// The log's last error lines (core_bad, tgl_err, ...).
+  final List<String> loaderLogProblems;
 
   /// The phone holds the camera's USB interface (Android's storage driver
   /// is kept off the card).
@@ -123,6 +143,11 @@ class CameraScan {
       pocModName: s('pocModName'),
       pocModStaged: b('pocModStaged'),
       pocModMatchesRelease: b('pocModMatchesRelease'),
+      stagedModFiles: l('stagedModFiles'),
+      loaderLogSeen: b('loaderLogSeen'),
+      loaderSeenInLog: b('loaderSeenInLog'),
+      modsSwitchedOn: i('modsSwitchedOn'),
+      loaderLogProblems: l('loaderLogProblems'),
       interfaceHeld: b('interfaceHeld') ?? false,
       storageVolumes: l('storageVolumes'),
       commandsSent: {

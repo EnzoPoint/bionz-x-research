@@ -3236,11 +3236,29 @@ abstract class AppLocalizations {
   /// **'In memory, not checked'**
   String get modsValueInMemory;
 
-  /// No description provided for @modsValueNotInMemory.
+  /// No description provided for @modsValueLoaderSeen.
   ///
   /// In en, this message translates to:
-  /// **'Not in memory'**
-  String get modsValueNotInMemory;
+  /// **'Running (seen in its log)'**
+  String get modsValueLoaderSeen;
+
+  /// No description provided for @modsValueNoTrace.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown: no trace found'**
+  String get modsValueNoTrace;
+
+  /// No description provided for @modsFactModsOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Mods switched on'**
+  String get modsFactModsOn;
+
+  /// No description provided for @modsFactModFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Mod files'**
+  String get modsFactModFiles;
 }
 
 class _AppLocalizationsDelegate

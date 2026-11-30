@@ -539,5 +539,8 @@
   "modsValueAnswers": "Répond",
   "modsValueNoAnswer": "Ne répond pas",
   "modsValueInMemory": "En mémoire, non vérifié",
-  "modsValueNotInMemory": "Pas en mémoire"
+  "modsValueLoaderSeen": "En marche (vu dans son journal)",
+  "modsValueNoTrace": "Inconnu : aucune trace",
+  "modsFactModsOn": "Mods activés",
+  "modsFactModFiles": "Fichiers de mods"
 }

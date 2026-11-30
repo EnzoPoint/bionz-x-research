@@ -633,5 +633,8 @@
   "modsValueAnswers": "Answers",
   "modsValueNoAnswer": "No answer",
   "modsValueInMemory": "In memory, not checked",
-  "modsValueNotInMemory": "Not in memory"
+  "modsValueLoaderSeen": "Running (seen in its log)",
+  "modsValueNoTrace": "Unknown: no trace found",
+  "modsFactModsOn": "Mods switched on",
+  "modsFactModFiles": "Mod files"
 }
