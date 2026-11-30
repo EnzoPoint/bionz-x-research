@@ -8,12 +8,18 @@ import android.net.NetworkCapabilities
 import java.net.ConnectException
 import java.net.Inet4Address
 import java.net.NoRouteToHostException
+import java.net.SocketException
 import java.net.SocketTimeoutException
 
 /**
  * "Test connection" in Settings: one GET /status on the camera through its
- * Wi-Fi network, with short timeouts, and a plain reason when it fails.
- * Stateless; [run] blocks, so callers run it off the main thread.
+ * Wi-Fi, with short timeouts, and a plain reason when it fails.
+ *
+ * The camera serves one connection at a time and a running sync holds it
+ * (a long wait for new photos, or a file transfer). So when the sync is
+ * already connected to this address, the answer comes from the sync's own
+ * state instead of a second connection that would only wait. Stateless;
+ * [run] blocks, so callers run it off the main thread.
  */
 object ConnectionCheck {
     const val TIMEOUT_MS = 3000
@@ -22,15 +28,31 @@ object ConnectionCheck {
         NOT_ON_CAMERA_WIFI("notOnCameraWifi"),
         PASSWORD_INVALID("passwordInvalid"),
         NO_ANSWER("noAnswer"),
+
+        /** Reached the camera, but no answer in time: it is serving sync. */
+        BUSY("busy"),
         WIFISYNC_OFF("wifiSyncOff"),
+
+        /** The camera answered with an error or something unreadable. */
+        CAMERA_ERROR("cameraError"),
         UNKNOWN("unknown"),
     }
 
     fun run(context: Context, host: String, port: Int): Map<String, Any> {
-        // On the camera's own Wi-Fi (its usual 192.168.122.x subnet), so a
-        // failure with another address points at the address.
-        val onCameraWifi = findCameraNetwork(context, SyncConfig.DEFAULT_HOST, subnetOnly = true) != null
-        val network = findCameraNetwork(context, host)
+        fromSyncState(WifiSyncForegroundService.getSnapshot(context), host, port)?.let { return it }
+
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        // Which network is the camera's, by identity: the one the sync holds
+        // (requested by name through CameraLink), else a Wi-Fi in the
+        // camera's subnet. Internet reachability says nothing about it.
+        val held = WifiSyncForegroundService.currentCameraNetwork
+        val inCameraSubnet = cm?.let { findWifi(it, subnetPrefix(SyncConfig.DEFAULT_HOST)) }
+        val onCameraWifi = held != null || inCameraSubnet != null
+        val network = held
+            ?: cm?.let { findWifi(it, subnetPrefix(host)) }
+            // A custom address (a test machine on the home network) may
+            // be reached through any Wi-Fi; the camera's own address never.
+            ?: if (host != SyncConfig.DEFAULT_HOST) cm?.let { findWifi(it, null) } else null
         if (network == null) {
             val cfg = SyncConfig.load(context)
             return failure(
@@ -38,13 +60,17 @@ object ConnectionCheck {
                 onCameraWifi
             )
         }
+        var client: CameraHttpClient? = null
         return try {
-            val status = CameraHttpClient(
-                host,
+            // Resolved on the camera network, not the phone's default one.
+            val address = if (isIpv4Literal(host)) host else network.getByName(host).hostAddress ?: host
+            client = CameraHttpClient(
+                address,
                 port,
                 requireBoundNetwork = true,
                 connectTimeoutMs = TIMEOUT_MS
-            ) { network }.fetchStatus(readTimeoutMs = TIMEOUT_MS)
+            ) { network }
+            val status = client.fetchStatus(readTimeoutMs = TIMEOUT_MS)
             mapOf(
                 "ok" to true,
                 "cameraId" to status.cameraId,
@@ -52,27 +78,65 @@ object ConnectionCheck {
                 "widthMhz" to status.apWidth
             )
         } catch (t: Throwable) {
-            failure(reasonFor(t), onCameraWifi)
+            failure(
+                reasonFor(t, client?.connected == true, onCameraWifi, host == SyncConfig.DEFAULT_HOST),
+                onCameraWifi
+            )
         }
     }
 
     fun failure(reason: Reason, onCameraWifi: Boolean = false): Map<String, Any> =
         mapOf("ok" to false, "reason" to reason.wire, "onCameraWifi" to onCameraWifi)
 
-    /** Why talking to the camera failed, from what the client threw. */
-    fun reasonFor(t: Throwable): Reason = when (t) {
-        // On the camera's network but nothing listens on the port: the
-        // camera's Wi-Fi is up and WiFiSync is not running.
-        is ConnectException ->
-            if ((t.message ?: "").contains("refused", ignoreCase = true)) Reason.WIFISYNC_OFF
-            else Reason.NO_ANSWER
-        is SocketTimeoutException, is NoRouteToHostException -> Reason.NO_ANSWER
-        is CameraHttpException -> when {
-            t.httpCode != 0 -> Reason.WIFISYNC_OFF
-            (t.message ?: "").contains("not bound") -> Reason.NOT_ON_CAMERA_WIFI
-            else -> Reason.NO_ANSWER
+    /**
+     * Success from the sync's own state when it is connected to [host]:[port]
+     * ([state] is WifiSyncForegroundService.getSnapshot), else null.
+     */
+    fun fromSyncState(state: Map<String, Any?>, host: String, port: Int): Map<String, Any>? {
+        if (state["serviceRunning"] != true || state["connectionState"] != "Connected") return null
+        if (state["host"] != host || (state["port"] as? Number)?.toInt() != port) return null
+        val chanspec = state["chanspec"] as? String ?: ""
+        val channel = Regex("""Ch (\d+)""").find(chanspec)?.groupValues?.get(1)?.toInt() ?: 0
+        val width = Regex("""\((\d+) MHz\)""").find(chanspec)?.groupValues?.get(1)?.toInt() ?: 0
+        return mapOf(
+            "ok" to true,
+            "syncing" to true,
+            "cameraId" to (state["cameraId"] as? String ?: ""),
+            "channel" to channel,
+            "widthMhz" to width
+        )
+    }
+
+    /**
+     * Why talking to the camera failed. [connected]: TCP got through, so the
+     * camera and its listener are there. [onCameraWifi]: the phone is on the
+     * camera's own network. [defaultHost]: the camera's usual address.
+     */
+    fun reasonFor(t: Throwable, connected: Boolean, onCameraWifi: Boolean, defaultHost: Boolean): Reason {
+        if (connected) {
+            return when {
+                t is CameraHttpException && t.httpCode != 0 -> Reason.CAMERA_ERROR
+                t is SocketTimeoutException || t is SocketException || t is CameraHttpException -> Reason.BUSY
+                else -> Reason.CAMERA_ERROR
+            }
         }
-        else -> Reason.UNKNOWN
+        val offCameraWifi = defaultHost && !onCameraWifi
+        return when (t) {
+            is CameraHttpException -> when {
+                (t.message ?: "").contains("not bound") || offCameraWifi -> Reason.NOT_ON_CAMERA_WIFI
+                else -> Reason.NO_ANSWER
+            }
+            // Nothing listens on the port: on the camera's network, that is
+            // WiFiSync switched off.
+            is ConnectException -> when {
+                (t.message ?: "").contains("refused", ignoreCase = true) && onCameraWifi -> Reason.WIFISYNC_OFF
+                offCameraWifi -> Reason.NOT_ON_CAMERA_WIFI
+                else -> Reason.NO_ANSWER
+            }
+            is SocketTimeoutException, is NoRouteToHostException, is SocketException ->
+                if (offCameraWifi) Reason.NOT_ON_CAMERA_WIFI else Reason.NO_ANSWER
+            else -> Reason.UNKNOWN
+        }
     }
 
     /** A WPA2 passphrase has 8 to 63 characters; anything else cannot join. */
@@ -84,29 +148,19 @@ object ConnectionCheck {
         return if (lastDot > 0) host.substring(0, lastDot + 1) else host
     }
 
-    /**
-     * The phone's Wi-Fi network that reaches the camera, chosen as the sync
-     * service does: one in the camera's subnet first; for the default
-     * address, also a Wi-Fi without internet; for a custom address, any
-     * Wi-Fi. With [subnetOnly], only a network in the camera's subnet.
-     */
-    @Suppress("DEPRECATION")
-    fun findCameraNetwork(context: Context, host: String, subnetOnly: Boolean = false): Network? {
-        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return null
-        val prefix = subnetPrefix(host)
-        var fallback: Network? = null
-        for (network in cm.allNetworks) {
-            val caps = cm.getNetworkCapabilities(network) ?: continue
-            if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) continue
-            if (inSubnet(cm.getLinkProperties(network), prefix)) return network
-            if (subnetOnly) continue
-            val validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-            if (fallback == null && (host != SyncConfig.DEFAULT_HOST || !validated)) {
-                fallback = network
-            }
-        }
-        return fallback
+    fun isIpv4Literal(host: String): Boolean {
+        val parts = host.split('.')
+        return parts.size == 4 && parts.all { p -> p.toIntOrNull()?.let { it in 0..255 } == true }
     }
+
+    /** A Wi-Fi network with an address starting with [prefix] (any Wi-Fi when null). */
+    @Suppress("DEPRECATION")
+    private fun findWifi(cm: ConnectivityManager, prefix: String?): Network? =
+        cm.allNetworks.firstOrNull { network ->
+            val caps = cm.getNetworkCapabilities(network)
+            caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true &&
+                (prefix == null || inSubnet(cm.getLinkProperties(network), prefix))
+        }
 
     private fun inSubnet(lp: LinkProperties?, prefix: String): Boolean =
         lp?.linkAddresses?.any {

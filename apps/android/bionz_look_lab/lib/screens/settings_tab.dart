@@ -63,18 +63,33 @@ class _SettingsTabState extends State<SettingsTab> {
   bool _testing = false;
   ConnectionTestResult? _testResult;
 
+  /// The fields a shown answer was obtained with.
+  String _testedFields = '';
+
+  String get _fieldsNow =>
+      '${_ssidCtrl.text}|${_pskCtrl.text}|${_hostCtrl.text}|${_portCtrl.text}';
+
   /// The camera always answers at its own address: 192.168.122.1, 8765.
   static const _defaults = SyncConfig();
 
   bool get _customAddress =>
       _cfg.host != _defaults.host || _cfg.port != _defaults.port;
 
-  /// A failed test on the camera's Wi-Fi with another address set: the
-  /// address is the likely culprit.
+  /// No answer at all on the camera's Wi-Fi with another address set: the
+  /// address is the likely culprit. A busy camera (reached, serving sync)
+  /// never points at the address.
   bool get _addressSuspect {
     final r = _testResult;
-    return r != null && !r.ok && r.onCameraWifi && _customAddress;
+    return r != null &&
+        r.problem == ConnectionProblem.noAnswer &&
+        r.onCameraWifi &&
+        _customAddress;
   }
+
+  CameraWifiJoining? get _joiner => switch (widget.bridge) {
+    final CameraWifiJoining joiner => joiner,
+    _ => null,
+  };
 
   /// Set when the bridge can test the connection; Settings then offers
   /// "Test connection" instead of a plain "Save".
@@ -117,8 +132,14 @@ class _SettingsTabState extends State<SettingsTab> {
   }
 
   void _onEdited() {
-    // A result is about the fields it was run with.
-    if (!_resetting && mounted) setState(() => _testResult = null);
+    if (_resetting || !mounted) return;
+    // A result is about the fields it was run with; a tap or a cursor move
+    // in a field changes nothing.
+    setState(() {
+      if (_testResult != null && _fieldsNow != _testedFields) {
+        _testResult = null;
+      }
+    });
   }
 
   void _resetFields() {
@@ -167,16 +188,35 @@ class _SettingsTabState extends State<SettingsTab> {
         .showSnackBar(SnackBar(content: Text(context.l10n.connectionSaved)));
   }
 
-  /// Puts back the camera's own address in one tap, saves it, and tests
-  /// again when the suggestion came from a failed test.
+  /// Saves what the fields show when it differs from the saved settings,
+  /// quietly: the action that follows (test, join) is the feedback.
+  Future<void> _saveIfEdited() async {
+    if (_dirty) await _saveNetworkFields(announce: false);
+  }
+
+  /// Puts back the camera's own address in one tap (host and port only;
+  /// other edits stay as typed), and tests again when the offer came from a
+  /// failed test.
   Future<void> _useDefaultAddress({bool retest = false}) async {
     if (_saving || _testing) return;
-    _resetting = true;
-    _hostCtrl.text = _defaults.host;
-    _portCtrl.text = '${_defaults.port}';
-    _resetting = false;
-    setState(() => _testResult = null);
-    await _saveNetworkFields(announce: false);
+    setState(() => _saving = true);
+    try {
+      final saved = await widget.bridge.saveConfig(
+        _cfg.copyWith(host: _defaults.host, port: _defaults.port),
+      );
+      if (!mounted) return;
+      setState(() {
+        _cfg = saved;
+        _testResult = null;
+        _resetting = true;
+        _hostCtrl.text = saved.host;
+        _portCtrl.text = '${saved.port}';
+        _resetting = false;
+      });
+      widget.onConfigSaved(saved);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
     if (!mounted) return;
     final tester = _tester;
     if (retest && tester != null) {
@@ -196,10 +236,10 @@ class _SettingsTabState extends State<SettingsTab> {
       _testing = true;
       _testResult = null;
     });
-    if (_dirty) await _saveNetworkFields(announce: false);
-    if (!mounted) return;
-    ConnectionTestResult result;
+    var result = const ConnectionTestResult.failure(ConnectionProblem.unknown);
     try {
+      await _saveIfEdited();
+      if (!mounted) return;
       result = await tester
           .testConnection(host: _cfg.host, port: _cfg.port)
           .timeout(
@@ -207,20 +247,28 @@ class _SettingsTabState extends State<SettingsTab> {
             onTimeout: () =>
                 const ConnectionTestResult.failure(ConnectionProblem.noAnswer),
           );
+      // Found while sync waits between tries: try again now.
+      if (result.ok && !result.syncing && widget.snapshot.serviceRunning) {
+        widget.bridge.syncNow();
+      }
     } catch (_) {
-      result = const ConnectionTestResult.failure(ConnectionProblem.unknown);
+      // A failed save or test still ends the test.
+    } finally {
+      if (mounted) {
+        setState(() {
+          _testing = false;
+          _saving = false;
+          _testResult = result;
+          _testedFields = _fieldsNow;
+        });
+      }
     }
-    if (!mounted) return;
-    setState(() {
-      _testing = false;
-      _testResult = result;
-    });
   }
 
   /// A name or password typed but not saved yet is saved first, so Android
   /// is asked for what the fields show.
   Future<void> _joinCameraWifi(CameraWifiJoining joiner) async {
-    if (_dirty) await _saveNetworkFields();
+    await _saveIfEdited();
     if (!mounted) return;
     await joiner.joinCameraWifi();
   }
@@ -512,7 +560,11 @@ class _SettingsTabState extends State<SettingsTab> {
           ],
           if (_customAddress && !_addressSuspect) ...[
             const SizedBox(height: Space.sm),
-            _AddressNotice(onUseDefault: () => _useDefaultAddress()),
+            _AddressNotice(
+              onUseDefault: _testing || _saving
+                  ? null
+                  : () => _useDefaultAddress(),
+            ),
           ],
           const SizedBox(height: Space.xs),
           InkWell(
@@ -603,8 +655,14 @@ class _SettingsTabState extends State<SettingsTab> {
                     child: _ConnectionTestLine(
                       testing: _testing,
                       result: _testResult,
+                      syncOff: !widget.snapshot.serviceRunning,
                       onWifiSettings: widget.bridge.openWifiSettings,
-                      onUseDefaultAddress: _addressSuspect
+                      onJoinCameraWifi: switch (_joiner) {
+                        final joiner? => () => _joinCameraWifi(joiner),
+                        null => null,
+                      },
+                      onStartSync: widget.bridge.startService,
+                      onUseDefaultAddress: _addressSuspect && !_saving
                           ? () => _useDefaultAddress(retest: true)
                           : null,
                     ),
@@ -622,39 +680,58 @@ class _ConnectionTestLine extends StatelessWidget {
   const _ConnectionTestLine({
     required this.testing,
     required this.result,
+    required this.syncOff,
     required this.onWifiSettings,
+    required this.onStartSync,
+    this.onJoinCameraWifi,
     this.onUseDefaultAddress,
   });
 
   final bool testing;
   final ConnectionTestResult? result;
+  final bool syncOff;
   final VoidCallback onWifiSettings;
+  final VoidCallback onStartSync;
+
+  /// Set when the app can join the camera Wi-Fi itself: offered instead of
+  /// Android's Wi-Fi settings, which cannot keep that network.
+  final VoidCallback? onJoinCameraWifi;
 
   /// Set when the phone is on the camera's Wi-Fi but another address is
-  /// set: offers the camera's own address.
+  /// set and nothing answered: offers the camera's own address.
   final VoidCallback? onUseDefaultAddress;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     final r = result;
-    final (CameraPhase phase, String text) = testing || r == null
-        ? (CameraPhase.searching, l.testingConnectionLong)
-        : r.ok
-        ? (
-            CameraPhase.connected,
-            r.band == null
-                ? l.testOk(r.cameraId)
-                : l.testOkBand(r.cameraId, r.band!),
-          )
-        : (CameraPhase.searching, _problem(l, r.problem!));
+    final String text;
+    if (testing || r == null) {
+      text = l.testingConnectionLong;
+    } else if (r.ok) {
+      text = r.syncing
+          ? l.testOkSyncing(r.cameraId)
+          : r.cameraId.isEmpty
+          ? l.testOkPlain
+          : r.band == null
+          ? l.testOk(r.cameraId)
+          : l.testOkBand(r.cameraId, r.band!);
+    } else {
+      text = _problem(l, r.problem!, canJoin: onJoinCameraWifi != null);
+    }
+    final ok = r?.ok ?? false;
+    final notOnWifi = r?.problem == ConnectionProblem.notOnCameraWifi;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
           padding: const EdgeInsets.only(top: 5),
-          child: testing || (r?.ok ?? false)
-              ? CameraStatusDot(phase: phase)
+          child: testing || ok
+              ? CameraStatusDot(
+                  phase: testing
+                      ? CameraPhase.searching
+                      : CameraPhase.connected,
+                )
               : const StatusDot(color: LabColors.warning),
         ),
         const SizedBox(width: Space.xs),
@@ -669,8 +746,15 @@ class _ConnectionTestLine extends StatelessWidget {
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              if (r?.problem == ConnectionProblem.notOnCameraWifi)
-                TextLink(l.wifiSettings, onTap: onWifiSettings),
+              if (!testing && ok && syncOff) ...[
+                Text(l.testOkSyncOff, style: LabType.caption),
+                TextLink(l.startSyncing, onTap: onStartSync),
+              ],
+              if (!testing && notOnWifi)
+                if (onJoinCameraWifi case final join?)
+                  TextLink(l.cameraLinkAction, onTap: join)
+                else
+                  TextLink(l.wifiSettings, onTap: onWifiSettings),
               if (onUseDefaultAddress case final useDefault?) ...[
                 const SizedBox(height: Space.xxs),
                 Text(l.testWrongAddressHint, style: LabType.caption),
@@ -683,14 +767,20 @@ class _ConnectionTestLine extends StatelessWidget {
     );
   }
 
-  static String _problem(AppLocalizations l, ConnectionProblem p) =>
-      switch (p) {
-        ConnectionProblem.notOnCameraWifi => l.testNotOnCameraWifi,
-        ConnectionProblem.passwordInvalid => l.testPasswordInvalid,
-        ConnectionProblem.noAnswer => l.testNoAnswer,
-        ConnectionProblem.wifiSyncOff => l.testWifiSyncOff,
-        ConnectionProblem.unknown => l.testUnknown,
-      };
+  static String _problem(
+    AppLocalizations l,
+    ConnectionProblem p, {
+    required bool canJoin,
+  }) => switch (p) {
+    ConnectionProblem.notOnCameraWifi =>
+      canJoin ? l.testNotOnCameraWifiJoin : l.testNotOnCameraWifi,
+    ConnectionProblem.passwordInvalid => l.testPasswordInvalid,
+    ConnectionProblem.noAnswer => l.testNoAnswer,
+    ConnectionProblem.busy => l.testBusy,
+    ConnectionProblem.wifiSyncOff => l.testWifiSyncOff,
+    ConnectionProblem.cameraError => l.testCameraError,
+    ConnectionProblem.unknown => l.testUnknown,
+  };
 }
 
 class _LanguagePicker extends StatelessWidget {
@@ -742,7 +832,8 @@ class _GroupLabel extends StatelessWidget {
 class _AddressNotice extends StatelessWidget {
   const _AddressNotice({required this.onUseDefault});
 
-  final VoidCallback onUseDefault;
+  /// Null while a test or a save runs.
+  final VoidCallback? onUseDefault;
 
   @override
   Widget build(BuildContext context) {

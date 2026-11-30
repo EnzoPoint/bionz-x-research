@@ -42,16 +42,33 @@ class CameraHttpClient(
         val bodyBytes: ByteArray
     )
 
+    /**
+     * True once a TCP connection to [host] went through: the camera and its
+     * listener are there, even if the answer then does not come in time.
+     */
+    @Volatile
+    var connected = false
+        private set
+
     private fun openBoundSocket(readTimeoutMs: Int): Socket {
         val net = networkProvider()
         if (requireBoundNetwork && net == null) {
             throw CameraHttpException("Camera Wi-Fi network not bound")
         }
         val sock = net?.socketFactory?.createSocket() ?: Socket()
-        sock.soTimeout = readTimeoutMs
-        sock.tcpNoDelay = true
-        sock.receiveBufferSize = 1024 * 1024
-        sock.connect(InetSocketAddress(host, port), connectTimeoutMs)
+        try {
+            sock.soTimeout = readTimeoutMs
+            sock.tcpNoDelay = true
+            sock.receiveBufferSize = 1024 * 1024
+            sock.connect(InetSocketAddress(host, port), connectTimeoutMs)
+        } catch (t: Throwable) {
+            try {
+                sock.close()
+            } catch (_: Throwable) {
+            }
+            throw t
+        }
+        connected = true
         return sock
     }
 

@@ -491,8 +491,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get testingConnection => 'Test en cours…';
 
   @override
-  String get testingConnectionLong =>
-      'Enregistrement, puis question à l\'appareil…';
+  String get testingConnectionLong => 'Test en cours…';
 
   @override
   String testOk(String id) {
@@ -523,6 +522,29 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get testUnknown =>
       'Le test n\'a pas pu aboutir. Réessayez dans un instant.';
+
+  @override
+  String get testOkPlain => 'L\'appareil a répondu. Tout est prêt.';
+
+  @override
+  String testOkSyncing(String id) {
+    return 'Connecté · synchro en cours avec l\'appareil $id. Les photos arrivent d\'elles-mêmes.';
+  }
+
+  @override
+  String get testOkSyncOff => 'Lancez la synchro pour recevoir les photos.';
+
+  @override
+  String get testBusy =>
+      'L\'appareil est là mais occupé à envoyer des photos. Réessayez dans un instant.';
+
+  @override
+  String get testCameraError =>
+      'L\'appareil a répondu par une erreur. Éteignez puis rallumez WiFiSync sur l\'appareil.';
+
+  @override
+  String get testNotOnCameraWifiJoin =>
+      'Votre téléphone n\'est pas encore sur le Wi-Fi de l\'appareil. Vérifiez le nom et le mot de passe du réseau, puis connectez-vous d\'ici.';
 
   @override
   String get addressCustomNotice =>
