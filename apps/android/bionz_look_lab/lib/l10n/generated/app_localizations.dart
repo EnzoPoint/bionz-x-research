@@ -1231,6 +1231,198 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Saved preset \"{name}\".'**
   String presetSaved(String name);
+
+  /// No description provided for @groupLab.
+  ///
+  /// In en, this message translates to:
+  /// **'Lab'**
+  String get groupLab;
+
+  /// Temporary Settings entry to the read-only USB camera scan.
+  ///
+  /// In en, this message translates to:
+  /// **'Mods (lab)'**
+  String get modsLabEntry;
+
+  /// No description provided for @modsLabEntryDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Test: read the camera over a USB cable. Writes nothing.'**
+  String get modsLabEntryDetail;
+
+  /// No description provided for @modsLabTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Mods (lab)'**
+  String get modsLabTitle;
+
+  /// No description provided for @modsLabIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Plug the phone into the camera\'s USB port, camera on, USB Connection set to Mass Storage. This screen only reads; it never writes to the camera.'**
+  String get modsLabIntro;
+
+  /// No description provided for @modsDetect.
+  ///
+  /// In en, this message translates to:
+  /// **'Detect camera'**
+  String get modsDetect;
+
+  /// No description provided for @modsDetecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading the camera…'**
+  String get modsDetecting;
+
+  /// No description provided for @modsNothingWritten.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was written to the camera.'**
+  String get modsNothingWritten;
+
+  /// No description provided for @modsStage.
+  ///
+  /// In en, this message translates to:
+  /// **'{stage, select, done{Camera read.} no_camera{No camera found. Check the cable and that the camera is on.} unsupported_mode{The camera is not in Mass Storage mode.} permission_denied{USB access was refused.} unplugged{The camera was unplugged.} open_failed{The phone could not open the camera\'s USB port.} not_a_camera{This USB device is not a Sony camera.} transport_error{The USB exchange failed. Unplug and replug the camera.} other{Detection is not available here.}}'**
+  String modsStage(String stage);
+
+  /// No description provided for @modsCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera'**
+  String get modsCamera;
+
+  /// No description provided for @modsDebugger.
+  ///
+  /// In en, this message translates to:
+  /// **'Mod debugger'**
+  String get modsDebugger;
+
+  /// No description provided for @modsReachable.
+  ///
+  /// In en, this message translates to:
+  /// **'Reachable: {version}'**
+  String modsReachable(String version);
+
+  /// No description provided for @modsNotReachable.
+  ///
+  /// In en, this message translates to:
+  /// **'Not reachable'**
+  String get modsNotReachable;
+
+  /// No description provided for @modsCameraProgram.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera program (im.elf)'**
+  String get modsCameraProgram;
+
+  /// No description provided for @modsRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Running, process {pid}'**
+  String modsRunning(int pid);
+
+  /// No description provided for @modsOffsets.
+  ///
+  /// In en, this message translates to:
+  /// **'Library offsets'**
+  String get modsOffsets;
+
+  /// No description provided for @modsRamFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'/tmp_bt folder'**
+  String get modsRamFolder;
+
+  /// No description provided for @modsRamYes.
+  ///
+  /// In en, this message translates to:
+  /// **'In RAM, erased at power off'**
+  String get modsRamYes;
+
+  /// No description provided for @modsRamNo.
+  ///
+  /// In en, this message translates to:
+  /// **'Not in RAM: install nothing'**
+  String get modsRamNo;
+
+  /// No description provided for @modsLoader.
+  ///
+  /// In en, this message translates to:
+  /// **'Mod Loader'**
+  String get modsLoader;
+
+  /// No description provided for @modsPresent.
+  ///
+  /// In en, this message translates to:
+  /// **'Present in camera memory'**
+  String get modsPresent;
+
+  /// No description provided for @modsAbsent.
+  ///
+  /// In en, this message translates to:
+  /// **'Not present'**
+  String get modsAbsent;
+
+  /// No description provided for @modsPocMatches.
+  ///
+  /// In en, this message translates to:
+  /// **'Present, same file as the release'**
+  String get modsPocMatches;
+
+  /// No description provided for @modsPocDiffers.
+  ///
+  /// In en, this message translates to:
+  /// **'Present, different file'**
+  String get modsPocDiffers;
+
+  /// No description provided for @modsHooks.
+  ///
+  /// In en, this message translates to:
+  /// **'Menu hooks'**
+  String get modsHooks;
+
+  /// No description provided for @modsFirmware.
+  ///
+  /// In en, this message translates to:
+  /// **'Firmware'**
+  String get modsFirmware;
+
+  /// No description provided for @modsNotRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Not read in this step'**
+  String get modsNotRead;
+
+  /// No description provided for @modsUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown'**
+  String get modsUnknown;
+
+  /// No description provided for @modsUsb.
+  ///
+  /// In en, this message translates to:
+  /// **'USB'**
+  String get modsUsb;
+
+  /// No description provided for @modsRawLog.
+  ///
+  /// In en, this message translates to:
+  /// **'Raw log'**
+  String get modsRawLog;
+
+  /// No description provided for @modsCopyLog.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy log'**
+  String get modsCopyLog;
+
+  /// No description provided for @modsLogCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Log copied'**
+  String get modsLogCopied;
 }
 
 class _AppLocalizationsDelegate

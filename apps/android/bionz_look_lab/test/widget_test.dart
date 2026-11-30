@@ -6,6 +6,7 @@ import 'package:bionz_look_lab/main.dart';
 import 'package:bionz_look_lab/models/look_models.dart';
 import 'package:bionz_look_lab/models/sync_models.dart';
 import 'package:bionz_look_lab/services/sync_bridge.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter/widgets.dart'
     show EditableText, FadeTransition, Hero, Offset, SlideTransition, ValueKey;
 import 'package:flutter_test/flutter_test.dart';
@@ -603,5 +604,40 @@ void main() {
     await tester.pumpAndSettle();
     expect(await store.load(), isNull);
     expect(find.byTooltip('Home'), findsOneWidget);
+  });
+
+  testWidgets('Settings > Mods (lab) opens the read-only USB scan screen',
+      (WidgetTester tester) async {
+    const channel = MethodChannel('com.bionz.looklab/mods');
+    final calls = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel,
+        (call) async {
+      calls.add(call.method);
+      return {
+        'stage': 'no_camera',
+        'message': 'No Sony camera on USB.',
+        'log': ['+    0 ms  Read-only scan'],
+      };
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(BionzLookLabApp(bridge: _FakeSyncBridge()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Mods (lab)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mods (lab)'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Detect camera'), findsOneWidget);
+    await tester.tap(find.text('Detect camera'));
+    await tester.pumpAndSettle();
+    expect(calls, ['scanCamera']);
+    expect(
+      find.text('No camera found. Check the cable and that the camera is on.'),
+      findsOneWidget,
+    );
+    expect(find.text('No Sony camera on USB.'), findsOneWidget);
   });
 }
