@@ -4,6 +4,7 @@ import 'package:bionz_look_lab/l10n/l10n.dart';
 import 'package:bionz_look_lab/models/mods_models.dart';
 import 'package:bionz_look_lab/screens/mods_tab.dart';
 import 'package:bionz_look_lab/services/mods_bridge.dart';
+import 'package:bionz_look_lab/ui/lab_icons.dart';
 import 'package:bionz_look_lab/ui/mods_labels.dart';
 import 'package:bionz_look_lab/ui/theme.dart';
 import 'package:flutter/material.dart';
@@ -52,6 +53,10 @@ Future<void> _openSection(WidgetTester tester, String label) async {
 
 Finder _inRow(String key, Finder matching) =>
     find.descendant(of: find.byKey(ValueKey(key)), matching: matching);
+
+/// The committed catalog, as tool/gen_mods_catalog.py wrote it.
+ModsCatalog _catalog() =>
+    ModsCatalog.fromJson(File(ModsCatalog.assetPath).readAsStringSync());
 
 const _tweakIds = ['recLimit', 'recLimit4k', 'language', 'palNtscSelector'];
 
@@ -123,68 +128,204 @@ void main() {
     expect(find.text('Undo and restore'), findsOneWidget);
   });
 
-  testWidgets(
-    'Mods & Tweaks: the touch mod first, Install off until a USB read',
-    (tester) async {
-      await _pumpMods(tester, bridge: FakeModsBridge.ready());
-      await _openSection(tester, 'Mods & Tweaks');
-      expect(find.text('First on the phone'), findsOneWidget);
-      expect(find.text('Menu Touch Full (MTF2)'), findsOneWidget);
-      expect(find.text('RECOMMENDED'), findsOneWidget);
+  testWidgets('Mods & Tweaks: three titled parts, named as on the computer', (
+    tester,
+  ) async {
+    await _pumpMods(tester, bridge: FakeModsBridge.ready());
+    await _openSection(tester, 'Mods & Tweaks');
+    final parts = [
+      'Mods that run in memory',
+      'Your own .mod files',
+      'Permanent tweaks',
+    ];
+    for (final p in parts) {
+      expect(find.text(p), findsOneWidget);
+    }
+    // In that order, down the page.
+    final ys = [for (final p in parts) tester.getTopLeft(find.text(p)).dy];
+    expect(ys, orderedEquals([...ys]..sort()));
+    // Each part says what the computer's Mod Manager calls it.
+    final ui = _catalog().ui;
+    for (final name in [
+      '${ui.label('runtime_section')} (${ui.label('runtime_pill')})',
+      ui.label('add_custom'),
+      '${ui.label('tweaks_section')} (${ui.label('tweaks_pill')})',
+    ]) {
+      expect(find.text("In the computer's Mod Manager: $name"), findsOneWidget);
+    }
+    expect(
+      find.text(
+        "In the computer's Mod Manager: Runtime Camera Mods (RAM-Only)",
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.text('For ILCE-6400 · firmware 2.00 · up to 12 on at once'),
+      findsOneWidget,
+    );
 
-      // One install for every mod, from "Install from the phone", off until a USB read.
-      final install = find.byKey(const ValueKey('installMods'));
-      await tester.ensureVisible(install);
-      expect(tester.widget<FilledButton>(install).onPressed, isNull);
+    // The recommended touch mod comes first, with the Mac's status label.
+    expect(
+      _inRow('mod-menu_touch_full', find.text('Recommended')),
+      findsOneWidget,
+    );
+    expect(
+      _inRow('mod-menu_touch_full', find.text('Verified')),
+      findsOneWidget,
+    );
+    expect(
+      _inRow('mod-open_gate_sensor', find.text('Experimental')),
+      findsOneWidget,
+    );
+
+    // One install for every ticked mod, off until a USB read.
+    final install = find.byKey(const ValueKey('installMods'));
+    await tester.ensureVisible(install);
+    expect(tester.widget<FilledButton>(install).onPressed, isNull);
+    expect(
+      find.text('Needs a camera read first: Setup, then Detect camera.'),
+      findsOneWidget,
+    );
+    expect(
+      tester.getSemantics(install),
+      matchesSemantics(
+        isButton: true,
+        hasEnabledState: true,
+        isEnabled: false,
+        label: 'Install (1)',
+        isFocusable: false,
+      ),
+    );
+  });
+
+  testWidgets('every mod shows the Mod Manager own words', (tester) async {
+    await _pumpMods(tester, bridge: FakeModsBridge.ready());
+    await _openSection(tester, 'Mods & Tweaks');
+    final target = _catalog().forModel('ILCE-6400')!;
+    for (final m in target.mods) {
+      final row = find.byKey(ValueKey('mod-${m.id}'));
+      await tester.ensureVisible(row);
+      expect(_inRow('mod-${m.id}', find.text(m.title)), findsOneWidget);
+      expect(_inRow('mod-${m.id}', find.text(m.summary)), findsOneWidget);
       expect(
-        find.text('Needs a camera read first: Setup, then Detect camera.'),
+        _inRow('mod-${m.id}', find.text('Works with ${m.targetNote}')),
         findsOneWidget,
       );
-      expect(
-        tester.getSemantics(install),
-        matchesSemantics(
-          isButton: true,
-          hasEnabledState: true,
-          isEnabled: false,
-          label: 'Install (1)',
-          isFocusable: false,
-        ),
-      );
-
-      // The other mods of the catalog, by their Mod Manager names.
-      for (final title in [
-        'Arrivederci (ARRI Classic Look)',
-        'Rear LCD 60fps (High Quality)',
-        'Mods Tab Icon (ModsTabLook)',
-        'Open Gate 3:2 (Sensor Stage)',
-      ]) {
-        expect(find.text(title), findsOneWidget);
+      if (m.warning != null) {
+        expect(_inRow('mod-${m.id}', find.text(m.warning!)), findsOneWidget);
       }
-      expect(find.text('Camera mods'), findsOneWidget);
+    }
+    for (final w in target.tweaks) {
+      await tester.ensureVisible(find.byKey(ValueKey('tweak-${w.id}')));
+      expect(_inRow('tweak-${w.id}', find.text(w.title)), findsOneWidget);
+      expect(_inRow('tweak-${w.id}', find.text(w.summary)), findsOneWidget);
+    }
+  });
+
+  testWidgets('own .mod files: a real button with an icon and what it does', (
+    tester,
+  ) async {
+    await _pumpMods(tester, bridge: FakeModsBridge.ready());
+    await _openSection(tester, 'Mods & Tweaks');
+    final add = find.byKey(const ValueKey('addCustomMod'));
+    await tester.ensureVisible(add);
+    expect(
+      find.descendant(of: add, matching: find.text('Add your own .mod file')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: add,
+        matching: find.byWidgetPredicate(
+          (w) => w is LabIcon && w.glyph == LabGlyph.filePlus,
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.widget<ButtonStyleButton>(add).onPressed, isNotNull);
+    expect(
+      find.text(
+        'Pick a .mod file from your phone; it is checked like on the '
+        'computer before anything is sent.',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester.getSemantics(add),
+      matchesSemantics(
+        isButton: true,
+        hasEnabledState: true,
+        isEnabled: true,
+        label: 'Add your own .mod file',
+        hasTapAction: true,
+        isFocusable: true,
+        hasFocusAction: true,
+      ),
+    );
+  });
+
+  testWidgets('a mod the phone cannot install says why, with the Mac reason', (
+    tester,
+  ) async {
+    await _pumpMods(tester);
+    await _openSection(tester, 'Mods & Tweaks');
+    for (final id in ['open_gate_sensor', 'open_gate_32']) {
       expect(
-        find.text('For ILCE-6400 · firmware 2.00 · up to 12 on at once'),
+        _inRow('mod-$id', find.text('Install from the phone or the computer')),
         findsOneWidget,
       );
-      // Arrivederci's power-off warning stays visible.
+    }
+    final target = _catalog().forModel('ILCE-6400')!;
+    for (final id in ['rear_lcd_60fps', 'mods_tab_look']) {
+      await tester.ensureVisible(find.byKey(ValueKey('mod-$id')));
+      expect(
+        _inRow('mod-$id', find.text('Not installable from the phone yet')),
+        findsOneWidget,
+      );
       expect(
         _inRow(
-          'mod-arrivederci',
-          find.textContaining('before you power off the camera'),
+          'mod-$id',
+          find.text(
+            "There is no file built for your camera's firmware (2.00, build "
+            '8.2.5.7) yet.',
+          ),
         ),
         findsOneWidget,
       );
+      // The computer's own words when it has no file: build_catalog()'s reason.
+      final reason = target.mods
+          .firstWhere((m) => m.id == id)
+          .unavailableReason!;
       expect(
-        _inRow('mod-open_gate_sensor', find.text('EXPERIMENTAL')),
+        _inRow(
+          'mod-$id',
+          find.text('Computer Mod Manager says: $reason', findRichText: true),
+        ),
         findsOneWidget,
       );
-      expect(
-        _inRow('mod-arrivederci', find.text('MEMORY ONLY')),
-        findsOneWidget,
-      );
-    },
-  );
+    }
+    expect(
+      _inRow(
+        'mod-rear_lcd_60fps',
+        find.textContaining('Missing RearLcd60fps.mod', findRichText: true),
+      ),
+      findsOneWidget,
+    );
+    // Arrivederci: computer only, said in plain words.
+    expect(
+      _inRow('mod-arrivederci', find.text('Computer only for now')),
+      findsOneWidget,
+    );
+    expect(
+      _inRow(
+        'mod-arrivederci',
+        find.textContaining('a phone install must be undone by a restart'),
+      ),
+      findsOneWidget,
+    );
+  });
 
-  testWidgets('Persistent tweaks are shown as computer only for now', (
+  testWidgets('Permanent tweaks: never from the phone, the computer steps', (
     tester,
   ) async {
     await _pumpMods(tester);
@@ -193,30 +334,65 @@ void main() {
     for (final id in _tweakIds) {
       final row = find.byKey(ValueKey('tweak-$id'));
       await tester.ensureVisible(row);
-      expect(_inRow('tweak-$id', find.text('PERMANENT')), findsOneWidget);
+      expect(_inRow('tweak-$id', find.text('Permanent')), findsOneWidget);
       expect(
-        _inRow('tweak-$id', find.text('Computer only for now')),
+        _inRow('tweak-$id', find.text('Computer only: see the steps above')),
         findsOneWidget,
       );
       expect(_inRow('tweak-$id', find.byType(ButtonStyleButton)), findsNothing);
       expect(_inRow('tweak-$id', find.byType(Switch)), findsNothing);
+      expect(_inRow('tweak-$id', find.byType(Checkbox)), findsNothing);
     }
-    // Runtime mods say where they install from (phone_mods.json): the phone
-    // when a file is published for build 8.2.5.7, else not yet.
-    // The four tweaks, and Arrivederci (controller ruling) in the catalog and in the phone's list.
-    expect(find.text('Computer only for now'), findsNWidgets(6));
+    final card = find.byKey(const ValueKey('tweaksHowTo'));
+    await tester.ensureVisible(card);
+    Finder inCard(Finder f) => find.descendant(of: card, matching: f);
+    expect(inCard(find.text('What “permanent” means')), findsOneWidget);
+    expect(inCard(find.text('Why not from the phone')), findsOneWidget);
+    expect(inCard(find.text('How to do it on the computer')), findsOneWidget);
+    final ui = _catalog().ui;
     expect(
-      _inRow('mod-arrivederci', find.text('Computer only for now')),
+      inCard(
+        find.text(
+          'Computer Mod Manager says: ${ui.permanentMessage}',
+          findRichText: true,
+        ),
+      ),
       findsOneWidget,
     );
-    for (final id in ['open_gate_sensor', 'open_gate_32']) {
-      expect(_inRow('mod-$id', find.text('Phone or computer')), findsOneWidget);
+    // Every page, section and button named as the Mod Manager's window shows it.
+    final steps = tester
+        .widgetList<Text>(inCard(find.byType(Text)))
+        .map((t) => t.data ?? '')
+        .join('\n');
+    for (final key in [
+      'guided_setup',
+      'connect_step',
+      'safe_title',
+      'advanced_toggle',
+      'mods_tab',
+      'tweaks_section',
+      'install_bar',
+      'confirm_title',
+      'confirm_check',
+      'confirm_button',
+      'first_time_setup',
+      'preset_recording',
+      'wizard_install',
+      'preset_recommended',
+      'undo_section',
+      'undo_last',
+      'restore_stock',
+    ]) {
+      expect(steps, contains('“${ui.label(key)}”'), reason: key);
     }
-    for (final id in ['rear_lcd_60fps', 'mods_tab_look']) {
-      expect(
-        _inRow('mod-$id', find.text('Not available for your camera yet')),
-        findsOneWidget,
-      );
+    expect(steps, contains('Show advanced options'));
+    expect(steps, contains('1-Click Install to Camera'));
+    expect(steps, contains('Restore camera to stock'));
+    // The shortcut names the one tweak Guided Setup's preset sets.
+    expect(steps, contains('Shorter, for “Unlimited Video Recording” only'));
+    // Four numbered steps.
+    for (final n in ['1', '2', '3', '4']) {
+      expect(inCard(find.text(n)), findsOneWidget);
     }
   });
 
@@ -226,16 +402,24 @@ void main() {
     final row = find.text('Unlimited Video Recording');
     await tester.ensureVisible(row);
     await tester.pumpAndSettle();
-    expect(find.text('Mod Manager description'), findsNothing);
+    expect(find.text('Details from the Mod Manager'), findsNothing);
     await tester.tap(row);
     await tester.pumpAndSettle();
-    expect(find.text('Mod Manager description'), findsOneWidget);
+    expect(find.text('Details from the Mod Manager'), findsOneWidget);
     expect(
       find.text('Can be undone from the computer: Restore camera to stock.'),
       findsOneWidget,
     );
     expect(
-      find.text('Removes the 29m50s continuous movie recording cap.'),
+      find.text(
+        'Updates Sony backup property 0x003c0373..75 via per-property PMCA '
+        'Senser access and saves to flash.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('In plain words'), findsOneWidget);
+    expect(
+      find.text('Removes the 29 min 50 s limit on video recording.'),
       findsOneWidget,
     );
   });
@@ -342,7 +526,9 @@ void main() {
     );
   });
 
-  testWidgets('French, with « vous »', (tester) async {
+  testWidgets('French, with « vous », the Mod Manager translated', (
+    tester,
+  ) async {
     await _pumpMods(tester, language: 'fr', bridge: FakeModsBridge.ready());
     expect(find.text('Mise en route'), findsOneWidget);
     await _openSection(tester, 'Mods et ajustements');
@@ -353,11 +539,48 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text("Sur ordinateur pour l'instant"), findsNWidgets(6));
+    for (final p in [
+      'Mods qui tournent en mémoire',
+      'Vos propres fichiers .mod',
+      'Ajustements permanents',
+    ]) {
+      expect(find.text(p), findsOneWidget);
+    }
+    expect(find.text('Ajouter votre propre fichier .mod'), findsOneWidget);
+    // Arrivederci only: the tweaks point to the computer steps.
+    expect(find.text("Sur ordinateur pour l'instant"), findsOneWidget);
+    // The Mac's words, translated from tool/mods_catalog_fr.json.
+    final mtf = _catalog()
+        .forModel('ILCE-6400')!
+        .mods
+        .firstWhere((m) => m.id == 'menu_touch_full');
+    expect(mtf.summaryIn('fr'), isNot(mtf.summary));
+    expect(
+      _inRow('mod-menu_touch_full', find.text(mtf.summaryIn('fr'))),
+      findsOneWidget,
+    );
+    expect(_inRow('mod-menu_touch_full', find.text('Vérifié')), findsOneWidget);
+    // Opened, a row keeps the English the computer shows.
+    final row = find.text(mtf.title);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
     expect(
       find.text(
-        "Utilisez l'écran tactile dans les menus de l'appareil : "
-        'onglets, pages, fenêtres et défilement.',
+        "Tel qu'écrit dans le Mod Manager de l'ordinateur (en anglais)",
+      ),
+      findsOneWidget,
+    );
+    expect(
+      _inRow('mod-menu_touch_full', find.text(mtf.summary)),
+      findsOneWidget,
+    );
+    // The Mac's button names stay in English, in French quotes.
+    final card = find.byKey(const ValueKey('tweaksHowTo'));
+    await tester.ensureVisible(card);
+    expect(
+      find.descendant(
+        of: card,
+        matching: find.textContaining('« Show advanced options »'),
       ),
       findsOneWidget,
     );
@@ -410,7 +633,7 @@ void main() {
       await tester.pump();
       await tester.tap(row);
       await tester.pump();
-      expect(find.text('Mod Manager description'), findsOneWidget);
+      expect(find.text('Details from the Mod Manager'), findsOneWidget);
       // Only the touch ripple may still run; the row itself does not ease.
       expect(find.byType(AnimatedSize), findsNothing);
     });

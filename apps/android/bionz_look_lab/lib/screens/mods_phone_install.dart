@@ -10,119 +10,142 @@ import '../ui/tokens.dart';
 import 'mods_tab.dart';
 import 'phone_mods_controller.dart';
 
-/// "Install from the phone": every catalog mod with a file published for
-/// this camera build, and the custom .mod files, each switched on or off;
-/// one install copies Mod Loader once, then each mod (the Mac's
-/// _sync_mlv2_and_mods()). Mods with no file for this build say why.
-class PhoneModsSection extends StatelessWidget {
-  const PhoneModsSection({
-    super.key,
-    required this.controller,
-    required this.target,
-  });
+/// "Your own .mod files": the button that adds one (Android's file picker,
+/// then the Mac's "+ Add Custom .mod" checks), what it does, and the files
+/// added, each ticked or not for the next install.
+class PhoneOwnMods extends StatelessWidget {
+  const PhoneOwnMods({super.key, required this.phone, required this.ui});
 
-  final ModsController controller;
-  final ModsTarget target;
+  final PhoneModsController phone;
+  final ModManagerUi ui;
 
   @override
   Widget build(BuildContext context) {
-    final phone = controller.phoneMods;
-    return ListenableBuilder(
-      listenable: phone,
-      builder: (ctx, _) {
-        final l = ctx.l10n;
-        final manifest = phone.manifest;
-        // Only the body and build the manifest was made for (not the 6400A).
-        if (manifest == null || manifest.model != target.model) {
-          return const SizedBox.shrink();
-        }
-        phone.applyDefaults(target.mods);
-        phone.noteCameraRead(controller.status?.usb);
-        final mods = [
-          for (final m in target.mods)
-            if (manifest.pin(m.id) != null) m,
-        ];
-        final ready = controller.canInstallMods;
-        final count = phone.orderedSelection.length;
-        // A Material, so the checkbox rows' ink shows on the white card.
-        return Material(
-          key: const ValueKey('phoneMods'),
-          color: LabColors.surface,
-          child: Padding(
-            padding: const EdgeInsets.all(Space.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  l.phoneModsTitle,
-                  style: LabType.heading.copyWith(fontSize: 18),
+    final l = context.l10n;
+    final busy = phone.importing;
+    // A Material, so the rows' ink shows on the white card.
+    return Material(
+      key: const ValueKey('ownMods'),
+      color: LabColors.surface,
+      child: Padding(
+        padding: const EdgeInsets.all(Space.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            OutlinedButton.icon(
+              key: const ValueKey('addCustomMod'),
+              onPressed: busy ? null : phone.importCustom,
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(52),
+                side: BorderSide(
+                  color: busy ? LabColors.line : LabColors.ink,
+                  width: 1.5,
                 ),
-                const SizedBox(height: Space.xxs),
-                Text(
-                  l.phoneModsFor(
-                    manifest.model,
-                    manifest.firmware,
-                    manifest.build,
-                  ),
-                  style: LabType.caption,
-                ),
-                const SizedBox(height: Space.xs),
-                Text(l.phoneModsIntro, style: LabType.body),
-                const SizedBox(height: Space.sm),
-                for (final m in mods) _CatalogChoice(mod: m, phone: phone),
-                const SizedBox(height: Space.sm),
-                Text(l.phoneModsCustomTitle, style: LabType.label),
-                const SizedBox(height: 2),
-                Text(l.phoneModsCustomNote, style: LabType.caption),
-                for (final c in phone.state.custom)
-                  _CustomChoice(entry: c, phone: phone),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton(
-                    key: const ValueKey('addCustomMod'),
-                    onPressed: phone.importing ? null : phone.importCustom,
-                    child: Text(l.phoneModsAddCustom),
-                  ),
-                ),
-                if (phone.importError != null)
-                  Text(
-                    l.phoneModsRefused(phone.importError!),
-                    key: const ValueKey('customRefused'),
-                    style: LabType.caption.copyWith(color: LabColors.danger),
-                  )
-                else if (phone.importedName != null)
-                  Text(
-                    l.phoneModsAdded(phone.importedName!),
-                    style: LabType.caption.copyWith(color: LabColors.live),
-                  ),
-                const SizedBox(height: Space.md),
-                Row(
-                  children: [
-                    FilledButton(
-                      key: const ValueKey('installMods'),
-                      onPressed: ready && count > 0
-                          ? () => startPhoneModsInstall(context, controller)
-                          : null,
-                      child: Text(l.phoneModsInstallSelected(count)),
-                    ),
-                    const SizedBox(width: Space.sm),
-                    Expanded(
-                      child: Text(
-                        _note(l, ready, count),
-                        style: LabType.label.copyWith(
-                          color: ready && count > 0
-                              ? LabColors.live
-                              : LabColors.muted,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+              ),
+              icon: LabIcon(
+                LabGlyph.filePlus,
+                size: 20,
+                color: busy ? LabColors.muted : LabColors.ink,
+              ),
+              label: Text(l.phoneModsAddCustom),
             ),
-          ),
-        );
-      },
+            const SizedBox(height: Space.xs),
+            Text(
+              l.phoneModsAddCustomHelp,
+              style: LabType.caption.copyWith(color: LabColors.ink),
+            ),
+            const SizedBox(height: Space.xxs),
+            Text(
+              l.phoneModsCustomNote,
+              style: LabType.caption.copyWith(color: LabColors.warning),
+            ),
+            if (phone.importError != null) ...[
+              const SizedBox(height: Space.xs),
+              Text(
+                l.phoneModsRefused(phone.importError!),
+                key: const ValueKey('customRefused'),
+                style: LabType.caption.copyWith(color: LabColors.danger),
+              ),
+            ] else if (phone.importedName != null) ...[
+              const SizedBox(height: Space.xs),
+              Text(
+                l.phoneModsAdded(phone.importedName!),
+                style: LabType.caption.copyWith(color: LabColors.live),
+              ),
+            ],
+            for (final c in phone.state.custom) ...[
+              const SizedBox(height: Space.xs),
+              const Divider(height: 1),
+              _CustomChoice(entry: c, phone: phone, ui: ui),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The install of everything ticked above, catalog mods and own files: one
+/// button, off until a camera read says the phone can install, and why not.
+class PhoneInstallPanel extends StatelessWidget {
+  const PhoneInstallPanel({super.key, required this.controller});
+
+  final ModsController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final phone = controller.phoneMods;
+    final manifest = phone.manifest;
+    final ready = controller.canInstallMods;
+    final count = phone.orderedSelection.length;
+    final go = ready && count > 0;
+    return Material(
+      key: const ValueKey('phoneMods'),
+      color: LabColors.surface,
+      child: Padding(
+        padding: const EdgeInsets.all(Space.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                l.phoneModsTitle,
+                style: LabType.heading.copyWith(fontSize: 18),
+              ),
+            ),
+            if (manifest != null) ...[
+              const SizedBox(height: Space.xxs),
+              Text(
+                l.phoneModsFor(
+                  manifest.model,
+                  manifest.firmware,
+                  manifest.build,
+                ),
+                style: LabType.caption,
+              ),
+            ],
+            const SizedBox(height: Space.xs),
+            Text(l.phoneModsIntro, style: LabType.body),
+            const SizedBox(height: Space.md),
+            FilledButton(
+              key: const ValueKey('installMods'),
+              onPressed: go
+                  ? () => startPhoneModsInstall(context, controller)
+                  : null,
+              child: Text(l.phoneModsInstallSelected(count)),
+            ),
+            const SizedBox(height: Space.xs),
+            Text(
+              _note(l, ready, count),
+              style: LabType.label.copyWith(
+                color: go ? LabColors.live : LabColors.muted,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -144,137 +167,102 @@ class PhoneModsSection extends StatelessWidget {
   }
 }
 
-class _CatalogChoice extends StatelessWidget {
-  const _CatalogChoice({required this.mod, required this.phone});
-
-  final CatalogMod mod;
-  final PhoneModsController phone;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l10n;
-    final ok = phone.installable(mod.id);
-    final reason = phone.unavailableReason(mod.id);
-    final pin = phone.manifest?.pin(mod.id);
-    final published = pin?.available ?? false;
-    return CheckboxListTile(
-      key: ValueKey('phoneMod-${mod.id}'),
-      contentPadding: EdgeInsets.zero,
-      controlAffinity: ListTileControlAffinity.leading,
-      value: ok && phone.selected.contains(mod.id),
-      onChanged: ok ? (v) => phone.toggle(mod.id, v ?? false) : null,
-      // The file name: the catalog below has the title and plain words.
-      title: Text(
-        mod.filename,
-        style: LabType.code.copyWith(fontSize: 13, color: LabColors.ink),
-      ),
-      subtitle: ok
-          ? Text(
-              '${mod.title} · ${pin?.version ?? ''}',
-              locale: const Locale('en'),
-              style: LabType.caption,
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  pin?.computerOnly ?? false
-                      ? l.modsComputerOnly
-                      : (published
-                            ? l.phoneModsNotInBuild
-                            : l.phoneModsNotForCamera),
-                  style: LabType.caption.copyWith(
-                    color: LabColors.warning,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                if (reason != null)
-                  Text(
-                    reason,
-                    // The catalog's reasons are in English.
-                    locale: const Locale('en'),
-                    style: LabType.caption,
-                  ),
-              ],
-            ),
-    );
-  }
-}
-
+/// One of the owner's own .mod files: its tick, name, the Mod Manager's
+/// "Custom" label, its header facts and the phone's check note.
 class _CustomChoice extends StatelessWidget {
-  const _CustomChoice({required this.entry, required this.phone});
+  const _CustomChoice({
+    required this.entry,
+    required this.phone,
+    required this.ui,
+  });
 
   final CustomModEntry entry;
   final PhoneModsController phone;
+  final ModManagerUi ui;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return CheckboxListTile(
-      key: ValueKey('phoneMod-${entry.id}'),
-      contentPadding: EdgeInsets.zero,
-      controlAffinity: ListTileControlAffinity.leading,
-      value: phone.selected.contains(entry.id),
-      onChanged: (v) => phone.toggle(entry.id, v ?? false),
-      title: Row(
-        children: [
-          Flexible(
-            child: Text(
-              entry.filename,
-              style: LabType.code.copyWith(fontSize: 13, color: LabColors.ink),
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Checkbox(
+          key: ValueKey('phoneMod-${entry.id}'),
+          value: phone.selected.contains(entry.id),
+          onChanged: (v) => phone.toggle(entry.id, v ?? false),
+          semanticLabel: entry.filename,
+        ),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(top: Space.sm),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        entry.filename,
+                        style: LabType.code.copyWith(
+                          fontSize: 13,
+                          color: LabColors.ink,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: Space.xs),
+                    LabBadge(
+                      ui.status('custom', l.localeName),
+                      background: LabColors.surface,
+                      color: LabColors.inkSoft,
+                      outlined: true,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${entry.title} · ${entry.summary}',
+                  locale: const Locale('en'),
+                  style: LabType.caption,
+                ),
+                const SizedBox(height: Space.xxs),
+                Wrap(
+                  spacing: Space.xxs,
+                  runSpacing: Space.xxs,
+                  children: [
+                    LabBadge(
+                      'SMOD v${entry.version}',
+                      background: entry.version == 1
+                          ? LabColors.warning
+                          : LabColors.surface,
+                      color: entry.version == 1
+                          ? LabColors.surface
+                          : LabColors.inkSoft,
+                      outlined: entry.version != 1,
+                    ),
+                    if (entry.autoOn)
+                      LabBadge(
+                        l.phoneModsAutoOn,
+                        background: LabColors.warning,
+                        color: LabColors.surface,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: Space.xxs),
+                Text(
+                  l.phoneModsCustomCheck,
+                  style: LabType.caption.copyWith(color: LabColors.warning),
+                ),
+              ],
             ),
           ),
-          const SizedBox(width: Space.xs),
-          LabBadge(
-            l.phoneModsCustomBadge,
-            background: LabColors.surface,
-            color: LabColors.inkSoft,
-            outlined: true,
-          ),
-        ],
-      ),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '${entry.title} · ${entry.summary}',
-            locale: const Locale('en'),
-            style: LabType.caption,
-          ),
-          Wrap(
-            spacing: Space.xxs,
-            runSpacing: Space.xxs,
-            children: [
-              LabBadge(
-                'SMOD v${entry.version}',
-                background: entry.version == 1
-                    ? LabColors.warning
-                    : LabColors.surface,
-                color: entry.version == 1
-                    ? LabColors.surface
-                    : LabColors.inkSoft,
-                outlined: entry.version != 1,
-              ),
-              if (entry.autoOn)
-                LabBadge(
-                  l.phoneModsAutoOn,
-                  background: LabColors.warning,
-                  color: LabColors.surface,
-                ),
-            ],
-          ),
-          Text(
-            l.phoneModsCustomCheck,
-            style: LabType.caption.copyWith(color: LabColors.warning),
-          ),
-        ],
-      ),
-      secondary: IconButton(
-        key: ValueKey('removeCustom-${entry.id}'),
-        tooltip: l.phoneModsRemoveCustom(entry.filename),
-        onPressed: () => phone.removeCustom(entry.id),
-        icon: const LabIcon(LabGlyph.close, size: 18, color: LabColors.muted),
-      ),
+        ),
+        IconButton(
+          key: ValueKey('removeCustom-${entry.id}'),
+          tooltip: l.phoneModsRemoveCustom(entry.filename),
+          onPressed: () => phone.removeCustom(entry.id),
+          icon: const LabIcon(LabGlyph.close, size: 18, color: LabColors.muted),
+        ),
+      ],
     );
   }
 }

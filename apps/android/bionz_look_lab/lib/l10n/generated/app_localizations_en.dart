@@ -1574,16 +1574,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get modsComputerDone => 'Already done on this camera.';
 
   @override
-  String get modsFirstOnPhone => 'First on the phone';
-
-  @override
   String get modsInstall => 'Install';
 
   @override
   String get modsComputerOnly => 'Computer only for now';
 
   @override
-  String get modsRuntimeTitle => 'Camera mods';
+  String get modsRuntimeTitle => 'Mods that run in memory';
 
   @override
   String get modsRuntimeNote =>
@@ -1595,29 +1592,113 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String modsOnComputer(String name) {
+    return 'In the computer\'s Mod Manager: $name';
+  }
+
+  @override
+  String get modsMacWords =>
+      'Names, descriptions and statuses are the computer Mod Manager\'s own words.';
+
+  @override
+  String get modsTickToInstall => 'Tick the ones to install from the phone.';
+
+  @override
+  String get modsMacSays => 'Computer Mod Manager says:';
+
+  @override
+  String get modsPlainWords => 'In plain words';
+
+  @override
+  String get modsPersistence => 'Persistence';
+
+  @override
+  String get modsPhoneFile => 'File on the phone';
+
+  @override
+  String get modsPhoneNote => 'Phone app note';
+
+  @override
+  String get modsInEnglish =>
+      'As written in the computer\'s Mod Manager (English)';
+
+  @override
   String get modsTweaksTitle => 'Permanent tweaks';
 
   @override
-  String get modsTweaksNote =>
-      'Saved in the camera until you undo them. Each one asks you first.';
+  String get modsTweaksComputerOnly => 'Computer only: see the steps above';
 
   @override
-  String get modsBadgeVerified => 'VERIFIED';
+  String get modsPermMeaningTitle => 'What “permanent” means';
 
   @override
-  String get modsBadgeUsable => 'USABLE';
+  String get modsPermMeaning =>
+      'The change is saved in the camera: it stays after you turn the camera off and on again, until you undo it.';
 
   @override
-  String get modsBadgeExperimental => 'EXPERIMENTAL';
+  String get modsPermWhyTitle => 'Why not from the phone';
 
   @override
-  String get modsBadgeRecommended => 'RECOMMENDED';
+  String get modsPermWhy =>
+      'The phone only installs mods that live in the camera\'s memory, so a restart always undoes what it did. These tweaks change the camera\'s saved settings: they are done with the Mod Manager on the computer, which keeps a list of what it changed so it can undo it.';
 
   @override
-  String get modsBadgeMemory => 'MEMORY ONLY';
+  String get modsPermHowTitle => 'How to do it on the computer';
 
   @override
-  String get modsBadgePermanent => 'PERMANENT';
+  String modsPermStepConnect(String guided, String connect) {
+    return 'Plug the camera into the computer and open the Mod Manager. It opens on “$guided”: step 1, “$connect”, says what to set on the camera and when the camera is found.';
+  }
+
+  @override
+  String modsPermStepAdvanced(String safe, String advanced, String tab) {
+    return 'In the left column, under “$safe”, tick “$advanced”. Then open “$tab”.';
+  }
+
+  @override
+  String modsPermStepSwitch(String section, String install) {
+    return 'In “$section”, switch on the tweaks you want, then click “$install” at the bottom of the window.';
+  }
+
+  @override
+  String modsPermStepConfirm(String title, String check, String button) {
+    return 'The window “$title” lists each change saved in the camera. Tick “$check”, then click “$button”.';
+  }
+
+  @override
+  String modsPermFirstTime(String setup) {
+    return 'If mods are switched on too and the one-time setup was never done on this camera, that window also lists “$setup”: the computer then asks you to restart the camera once.';
+  }
+
+  @override
+  String modsPermShortcut(
+    String tweak,
+    String guided,
+    String preset,
+    String install,
+    String recommended,
+  ) {
+    return 'Shorter, for “$tweak” only: in “$guided”, step 2, choose “$preset”, click “$install”, then confirm as in step 4. It also installs the “$recommended” mods.';
+  }
+
+  @override
+  String modsPermUndo(
+    String guided,
+    String section,
+    String undoLast,
+    String restore,
+  ) {
+    return 'To undo, camera plugged in: in “$guided”, “$section”, click “$undoLast” or “$restore”, then turn the camera off and on to finish.';
+  }
+
+  @override
+  String get modsBadgeRecommended => 'Recommended';
+
+  @override
+  String get modsBadgeMemory => 'Memory only';
+
+  @override
+  String get modsBadgePermanent => 'Permanent';
 
   @override
   String get modsAsksFirst => 'Asks you to confirm before it is installed.';
@@ -1628,8 +1709,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get modsUndoable =>
-      'Can be undone from the computer: Restore camera to stock.';
+  String modsUndoable(String restore) {
+    return 'Can be undone from the computer: $restore.';
+  }
 
   @override
   String get modsWorksWith => 'Works with';
@@ -1638,7 +1720,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get modsFile => 'File';
 
   @override
-  String get modsCatalogText => 'Mod Manager description';
+  String get modsCatalogText => 'Details from the Mod Manager';
 
   @override
   String get modsMoreDetails => 'Details';
@@ -1962,7 +2044,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get modsUptime => 'Uptime';
 
   @override
-  String get phoneModsTitle => 'Install from the phone';
+  String get phoneModsTitle => 'Install the ticked mods';
 
   @override
   String phoneModsFor(String model, String firmware, String build) {
@@ -1971,29 +2053,48 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get phoneModsIntro =>
-      'Tick the mods you want in the camera\'s memory. One install copies Mod Loader once, then each mod. A mod you untick that is in the camera\'s memory is removed from it.';
+      'One install copies Mod Loader once, then each ticked mod. A mod you untick that is in the camera\'s memory is removed from it.';
 
   @override
-  String get phoneModsOnPhone => 'Phone or computer';
+  String get phoneModsOnPhone => 'Install from the phone or the computer';
 
   @override
-  String get phoneModsNotForCamera => 'Not available for your camera yet';
+  String get phoneModsNotForCamera => 'Not installable from the phone yet';
+
+  @override
+  String phoneModsNoFileYet(String firmware, String build) {
+    return 'There is no file built for your camera\'s firmware ($firmware, build $build) yet.';
+  }
+
+  @override
+  String get phoneModsComputerOnlyWhy =>
+      'The phone leaves this mod to the computer: it can leave a change saved in the camera, and a phone install must be undone by a restart.';
 
   @override
   String get phoneModsNotInBuild => 'Not in this build of the app';
 
   @override
-  String get phoneModsCustomTitle => 'Custom .mod files';
+  String get phoneModsNotInBuildWhy =>
+      'This copy of the app was built without this mod\'s file.';
+
+  @override
+  String phoneModsOtherBody(String model, String firmware, String build) {
+    return 'The phone has mod files only for the $model, firmware $firmware, build $build.';
+  }
+
+  @override
+  String get phoneModsCustomTitle => 'Your own .mod files';
 
   @override
   String get phoneModsCustomNote =>
-      'Checked like the Mod Manager\'s + Add Custom .mod. A .mod file does not say which camera it was made for: only add files made for yours.';
+      'A .mod file does not say which camera it was made for: only add files made for yours.';
 
   @override
-  String get phoneModsCustomBadge => 'CUSTOM';
+  String get phoneModsAddCustom => 'Add your own .mod file';
 
   @override
-  String get phoneModsAddCustom => 'Add custom .mod';
+  String get phoneModsAddCustomHelp =>
+      'Pick a .mod file from your phone; it is checked like on the computer before anything is sent.';
 
   @override
   String phoneModsRemoveCustom(String name) {

@@ -1,6 +1,61 @@
 {
   "source": "src/a6400/mod_manager/catalog.py",
   "generator": "apps/android/bionz_look_lab/tool/gen_mods_catalog.py",
+  "translations_source": "apps/android/bionz_look_lab/tool/mods_catalog_fr.json",
+  "mod_manager_ui": {
+    "source": [
+      "tools/mod_manager_ui/index.html",
+      "tools/mod_manager_ui/app.js"
+    ],
+    "labels": {
+      "guided_setup": "Guided Setup",
+      "connect_step": "Connect your camera",
+      "choose_step": "Choose what to install",
+      "install_step": "Install",
+      "wizard_install": "Install on my camera",
+      "undo_section": "What changed & undo",
+      "undo_last": "Undo last install",
+      "restore_stock": "Restore camera to stock",
+      "safe_title": "Safe by default",
+      "advanced_toggle": "Show advanced options",
+      "mods_tab": "Mods & Tweaks",
+      "runtime_section": "Runtime Camera Mods",
+      "runtime_pill": "RAM-Only",
+      "add_custom": "+ Add Custom .mod",
+      "tweaks_section": "Permanent Firmware Tweaks",
+      "tweaks_pill": "PMCA Flash",
+      "install_bar": "1-Click Install to Camera",
+      "confirm_title": "Before we start",
+      "confirm_check": "I understand. Go ahead.",
+      "confirm_button": "Install",
+      "preset_recommended": "Recommended",
+      "preset_recording": "Recommended + unlimited recording",
+      "first_time_setup": "First-time camera setup"
+    },
+    "preset_recording_tweaks": [
+      "recLimit"
+    ],
+    "status_labels": {
+      "verified": "Verified",
+      "usable": "Usable",
+      "experimental": "Experimental",
+      "custom": "Custom"
+    },
+    "persistence_ram": "RAM-only (cleared on reboot)",
+    "permanent_message": "This setting stays after the camera turns off. \"Restore camera to stock\" in this app undoes it.",
+    "translations": {
+      "fr": {
+        "status_labels": {
+          "verified": "Vérifié",
+          "usable": "Utilisable",
+          "experimental": "Expérimental",
+          "custom": "Perso"
+        },
+        "persistence_ram": "Mémoire vive seulement (effacé au redémarrage)",
+        "permanent_message": "Ce réglage reste après l'extinction de l'appareil. « Restore camera to stock » dans cette app l'annule."
+      }
+    }
+  },
   "targets": [
     {
       "target_id": "ilce_6400",
@@ -20,7 +75,16 @@
           "exclusive_group": null,
           "requires_ack": false,
           "warning": null,
-          "default_enabled": true
+          "unavailable_reason": "Missing MenuTouchFull.mod",
+          "default_enabled": true,
+          "translations": {
+            "fr": {
+              "summary": "Navigation tactile complète dans les onglets du menu Sony, les points de page, les fenêtres et le changement de page par balayage.",
+              "details": "Ajoute l'appui sur les onglets, l'appui sur les points de page, le changement de page par balayage horizontal, 1er appui pour choisir une ligne / 2e appui pour ouvrir sa fenêtre, l'appui sur les options des fenêtres, le défilement par balayage vertical et la fermeture par un appui à l'extérieur.",
+              "target_note": "ILCE-6400 (FW 2.00)",
+              "unavailable_reason": "Fichier MenuTouchFull.mod manquant"
+            }
+          }
         },
         {
           "id": "arrivederci",
@@ -34,7 +98,17 @@
           "exclusive_group": null,
           "requires_ack": true,
           "warning": "Turn Arrivederci OFF in camera MENU -> Mods before power-off (color matrix persists in Backup.bin).",
-          "default_enabled": false
+          "unavailable_reason": "Missing Arrivederci.mod",
+          "default_enabled": false,
+          "translations": {
+            "fr": {
+              "summary": "Courbe de tons ARRI LogC3 Classic (enregistrement EC 31) et matrice de couleurs Q10 ajustée, pour S-Log3 / S-Gamut3.Cine.",
+              "details": "Remplace la courbe de tons S-Log3 et la matrice Movie S-Gamut3.Cine (entrée B8) quand il est activé dans l'onglet Mods de l'appareil. S'applique à la sortie du menu, sous Mod Loader v2.",
+              "target_note": "ILCE-6400 (FW 2.00) · Movie PP S-Log3",
+              "warning": "Désactivez Arrivederci dans MENU -> Mods de l'appareil avant de l'éteindre (la matrice de couleurs reste enregistrée dans Backup.bin).",
+              "unavailable_reason": "Fichier Arrivederci.mod manquant"
+            }
+          }
         },
         {
           "id": "rear_lcd_60fps",
@@ -48,7 +122,16 @@
           "exclusive_group": null,
           "requires_ack": false,
           "warning": null,
-          "default_enabled": false
+          "unavailable_reason": "Missing RearLcd60fps.mod",
+          "default_enabled": false,
+          "translations": {
+            "fr": {
+              "summary": "Débloque la visée en direct à 59,94 i/s (60 i/s) sur l'écran arrière, en gardant Display Quality = High (qualité d'affichage élevée) dans le viseur.",
+              "details": "Intercepte Backup_read (libbackup.so+0x1204) pour passer BK4 0x01071489 (NoAdapter High Rear LCD EE FrameRate) de 30 i/s (0x02) à 60 i/s (0x01) en mémoire vive, sans toucher à Backup.bin, à la haute qualité du viseur (1996x800) ni aux chemins des adaptateurs de monture LA-EA, et s'applique en direct à l'activation ou la désactivation quand l'écran arrière est actif.",
+              "target_note": "ILCE-6400 (FW 2.00) · vérifié sous Unicorn",
+              "unavailable_reason": "Fichier RearLcd60fps.mod manquant"
+            }
+          }
         },
         {
           "id": "mods_tab_look",
@@ -62,7 +145,16 @@
           "exclusive_group": null,
           "requires_ack": false,
           "warning": null,
-          "default_enabled": false
+          "unavailable_reason": "ModsTabLook.mod is not built on disk yet (build via WSL: mods/mods_tab_look/build_mtl_v2_wsl.sh).",
+          "default_enabled": false,
+          "translations": {
+            "fr": {
+              "summary": "Affiche l'icône dessinée pour l'onglet MODS au lieu de réutiliser l'étoile du 6e onglet.",
+              "details": "Module SMOD v2 relogeable avec l'indicateur AUTO_ON. S'active tout seul dès que Mod Loader v2 le liste.",
+              "target_note": "ILCE-6400 (FW 2.00)",
+              "unavailable_reason": "ModsTabLook.mod n'est pas encore compilé sur le disque (compilation via WSL : mods/mods_tab_look/build_mtl_v2_wsl.sh)."
+            }
+          }
         },
         {
           "id": "open_gate_sensor",
@@ -76,7 +168,17 @@
           "exclusive_group": "open_gate",
           "requires_ack": true,
           "warning": "Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 unbinned 3:2 in stock 16:9 container). Test this stage before Full.",
-          "default_enabled": false
+          "unavailable_reason": "Missing OpenGateSensor.mod",
+          "default_enabled": false,
+          "translations": {
+            "fr": {
+              "summary": "Fenêtre capteur 3:2 à trois niveaux (5.1K True 4K 5064x3376, 6K Reg01 6000x4000 ou Full-FOV 1996x1332) dans les formats d'origine 3840x2160 / 1920x1080.",
+              "details": "Étape capteur SMOD v2 avec sous-menu SMNU : 5.1K True 4K par défaut (Mode 16/17 sans binning 5064x3376 en 24p/25p et Mode 15 4140x2760 en 30p avec FE <= 3445), plus 6K Reg01 Full expérimental (reg 0x0001=0x40 + 6000x4000 + protection anti-plantage S-Ele) et Full-FOV 2K (Mode 10 1996x1332), en laissant DMM/VPI/DVENC/libmpr d'origine.",
+              "target_note": "ILCE-6400 (FW 2.00) · vérifié sous QEMU/Unicorn",
+              "warning": "Vérifié en émulateur (Unicorn + QEMU sony-a6400 en direct). 5.1K True 4K par défaut (5064x3376 3:2 sans binning dans le conteneur 16:9 d'origine). Testez cette étape avant Full.",
+              "unavailable_reason": "Fichier OpenGateSensor.mod manquant"
+            }
+          }
         },
         {
           "id": "open_gate_32",
@@ -90,7 +192,17 @@
           "exclusive_group": "open_gate",
           "requires_ack": true,
           "warning": "Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 -> 3240x2160 3:2). Verify Sensor Stage first.",
-          "default_enabled": false
+          "unavailable_reason": "Missing OpenGate32.mod",
+          "default_enabled": false,
+          "translations": {
+            "fr": {
+              "summary": "Enregistrement vidéo Open Gate 3:2 à trois niveaux (5.1K True 4K 5064x3376, 6K Reg01 6000x4000, Full-FOV 2K) -> 3240x2160 / 1620x1080.",
+              "details": "Mod SMOD v2 avec sous-menu SMNU de 4 lignes : 5.1K True 4K par défaut (17,1 MP 5064x3376 en 24p/25p et 11,4 MP 4140x2760 en 30p suréchantillonnés en 3240x2160 avec le FE <= 3445 d'origine), plus 6K Reg01 Full (reg 0x0001=0x40 + 6000x4000 + protection anti-plantage S-Ele) et Full-FOV 2K (Mode 10 1996x1332), synchronisés entre DMM/VPI/DVENC/libmpr.",
+              "target_note": "ILCE-6400 (FW 2.00) · vérifié sous QEMU/Unicorn",
+              "warning": "Vérifié en émulateur (Unicorn + QEMU sony-a6400 en direct). 5.1K True 4K par défaut (5064x3376 -> 3240x2160 3:2). Vérifiez d'abord l'étape capteur (Sensor Stage).",
+              "unavailable_reason": "Fichier OpenGate32.mod manquant"
+            }
+          }
         }
       ],
       "pmca_tweaks": [
@@ -100,7 +212,13 @@
           "summary": "Removes the 29m50s continuous movie recording cap.",
           "details": "Updates Sony backup property 0x003c0373..75 via per-property PMCA Senser access and saves to flash.",
           "persistence": "permanent_flash",
-          "requires_ack": true
+          "requires_ack": true,
+          "translations": {
+            "fr": {
+              "summary": "Supprime la limite de 29 min 50 s d'enregistrement vidéo continu.",
+              "details": "Modifie la propriété de sauvegarde Sony 0x003c0373..75 par l'accès PMCA Senser propriété par propriété, puis l'enregistre en mémoire flash."
+            }
+          }
         },
         {
           "id": "recLimit4k",
@@ -108,7 +226,13 @@
           "summary": "Extends the 4K movie recording time cap on legacy 5-minute-capped bodies.",
           "details": "Updates 2-byte Sony backup property 0x003c04b6 via per-property PMCA Senser access on bodies that define it.",
           "persistence": "permanent_flash",
-          "requires_ack": true
+          "requires_ack": true,
+          "translations": {
+            "fr": {
+              "summary": "Allonge la limite de durée d'enregistrement vidéo 4K sur les anciens boîtiers limités à 5 minutes.",
+              "details": "Modifie la propriété de sauvegarde Sony de 2 octets 0x003c04b6 par l'accès PMCA Senser propriété par propriété, sur les boîtiers qui la définissent."
+            }
+          }
         },
         {
           "id": "language",
@@ -116,7 +240,13 @@
           "summary": "Enables all 35 Sony menu languages on region-locked camera bodies.",
           "details": "Enables all 35 language flags (0x010d008f..b1) in Sony backup storage via per-property PMCA Senser access.",
           "persistence": "permanent_flash",
-          "requires_ack": true
+          "requires_ack": true,
+          "translations": {
+            "fr": {
+              "summary": "Active les 35 langues du menu Sony sur les boîtiers bridés par région.",
+              "details": "Active les 35 indicateurs de langue (0x010d008f..b1) dans la mémoire de sauvegarde Sony par l'accès PMCA Senser propriété par propriété."
+            }
+          }
         },
         {
           "id": "palNtscSelector",
@@ -124,7 +254,13 @@
           "summary": "Exposes the PAL / NTSC video standard selector in the Sony Setup menu.",
           "details": "Enables the PAL/NTSC selector backup property (0x01070148) via per-property PMCA Senser access.",
           "persistence": "permanent_flash",
-          "requires_ack": true
+          "requires_ack": true,
+          "translations": {
+            "fr": {
+              "summary": "Affiche le sélecteur de norme vidéo PAL / NTSC dans le menu Réglage de Sony.",
+              "details": "Active la propriété de sauvegarde du sélecteur PAL/NTSC (0x01070148) par l'accès PMCA Senser propriété par propriété."
+            }
+          }
         }
       ]
     },
@@ -146,7 +282,9 @@
           "exclusive_group": null,
           "requires_ack": false,
           "warning": null,
-          "default_enabled": true
+          "unavailable_reason": "Missing MenuTouchFull.mod",
+          "default_enabled": true,
+          "translations": {}
         },
         {
           "id": "arrivederci",
@@ -160,7 +298,9 @@
           "exclusive_group": null,
           "requires_ack": true,
           "warning": "Turn Arrivederci OFF in camera MENU -> Mods before power-off (color matrix persists in Backup.bin).",
-          "default_enabled": false
+          "unavailable_reason": "Missing Arrivederci.mod",
+          "default_enabled": false,
+          "translations": {}
         },
         {
           "id": "mods_tab_look",
@@ -174,7 +314,9 @@
           "exclusive_group": null,
           "requires_ack": false,
           "warning": null,
-          "default_enabled": false
+          "unavailable_reason": "Missing ModsTabLook.mod",
+          "default_enabled": false,
+          "translations": {}
         },
         {
           "id": "rear_lcd_60fps",
@@ -188,7 +330,9 @@
           "exclusive_group": null,
           "requires_ack": false,
           "warning": null,
-          "default_enabled": false
+          "unavailable_reason": "Missing RearLcd60fps.mod",
+          "default_enabled": false,
+          "translations": {}
         },
         {
           "id": "open_gate_sensor",
@@ -202,7 +346,9 @@
           "exclusive_group": "open_gate",
           "requires_ack": true,
           "warning": "Emulator-verified. Defaults to 5.1K True 4K (5064x3376 unbinned 3:2 in stock 16:9 container, avoiding E0728 Lost CAMOUT_V). Test first.",
-          "default_enabled": false
+          "unavailable_reason": "Missing OpenGateSensor.mod",
+          "default_enabled": false,
+          "translations": {}
         },
         {
           "id": "open_gate_32",
@@ -216,7 +362,9 @@
           "exclusive_group": "open_gate",
           "requires_ack": true,
           "warning": "Emulator-verified. Defaults to 5.1K True 4K (5064x3376 -> 3240x2160 3:2) and restores stock on OFF. Verify Sensor Stage first.",
-          "default_enabled": false
+          "unavailable_reason": "Missing OpenGate32.mod",
+          "default_enabled": false,
+          "translations": {}
         },
         {
           "id": "open_gate_5400_test",
@@ -230,7 +378,9 @@
           "exclusive_group": "open_gate",
           "requires_ack": true,
           "warning": "Diagnostic LIRO-only OpenGate test; mutually exclusive with other OpenGate stages.",
-          "default_enabled": false
+          "unavailable_reason": "Missing OpenGate_5400_Test.mod",
+          "default_enabled": false,
+          "translations": {}
         },
         {
           "id": "rcraw_enable_test",
@@ -244,7 +394,9 @@
           "exclusive_group": null,
           "requires_ack": true,
           "warning": "Diagnostic >8-bit RCRAW gate probe; logs state transitions under /tmp_bt/mods/.",
-          "default_enabled": false
+          "unavailable_reason": "Missing RCRAW_Enable_Test.mod",
+          "default_enabled": false,
+          "translations": {}
         },
         {
           "id": "rcraw_w2_probe",
@@ -258,7 +410,9 @@
           "exclusive_group": null,
           "requires_ack": false,
           "warning": null,
-          "default_enabled": false
+          "unavailable_reason": "Missing RCRAW_W2_Probe.mod",
+          "default_enabled": false,
+          "translations": {}
         },
         {
           "id": "photon_bin_6mp",
@@ -272,7 +426,9 @@
           "exclusive_group": null,
           "requires_ack": false,
           "warning": null,
-          "default_enabled": false
+          "unavailable_reason": "Missing PhotonBin6MP.mod",
+          "default_enabled": false,
+          "translations": {}
         },
         {
           "id": "usb_streaming_test",
@@ -286,7 +442,9 @@
           "exclusive_group": null,
           "requires_ack": true,
           "warning": "QEMU-only action item; refuses real-camera execution unless explicitly compiled with override.",
-          "default_enabled": false
+          "unavailable_reason": "Missing UsbStreamingTest.mod",
+          "default_enabled": false,
+          "translations": {}
         }
       ],
       "pmca_tweaks": [
@@ -296,7 +454,13 @@
           "summary": "Removes the 29m50s continuous movie recording cap.",
           "details": "Updates Sony backup property 0x003c0373..75 via per-property PMCA Senser access and saves to flash.",
           "persistence": "permanent_flash",
-          "requires_ack": true
+          "requires_ack": true,
+          "translations": {
+            "fr": {
+              "summary": "Supprime la limite de 29 min 50 s d'enregistrement vidéo continu.",
+              "details": "Modifie la propriété de sauvegarde Sony 0x003c0373..75 par l'accès PMCA Senser propriété par propriété, puis l'enregistre en mémoire flash."
+            }
+          }
         },
         {
           "id": "recLimit4k",
@@ -304,7 +468,13 @@
           "summary": "Extends the 4K movie recording time cap on legacy 5-minute-capped bodies.",
           "details": "Updates 2-byte Sony backup property 0x003c04b6 via per-property PMCA Senser access on bodies that define it.",
           "persistence": "permanent_flash",
-          "requires_ack": true
+          "requires_ack": true,
+          "translations": {
+            "fr": {
+              "summary": "Allonge la limite de durée d'enregistrement vidéo 4K sur les anciens boîtiers limités à 5 minutes.",
+              "details": "Modifie la propriété de sauvegarde Sony de 2 octets 0x003c04b6 par l'accès PMCA Senser propriété par propriété, sur les boîtiers qui la définissent."
+            }
+          }
         },
         {
           "id": "language",
@@ -312,7 +482,13 @@
           "summary": "Enables all 35 Sony menu languages on region-locked camera bodies.",
           "details": "Enables all 35 language flags (0x010d008f..b1) in Sony backup storage via per-property PMCA Senser access.",
           "persistence": "permanent_flash",
-          "requires_ack": true
+          "requires_ack": true,
+          "translations": {
+            "fr": {
+              "summary": "Active les 35 langues du menu Sony sur les boîtiers bridés par région.",
+              "details": "Active les 35 indicateurs de langue (0x010d008f..b1) dans la mémoire de sauvegarde Sony par l'accès PMCA Senser propriété par propriété."
+            }
+          }
         },
         {
           "id": "palNtscSelector",
@@ -320,7 +496,13 @@
           "summary": "Exposes the PAL / NTSC video standard selector in the Sony Setup menu.",
           "details": "Enables the PAL/NTSC selector backup property (0x01070148) via per-property PMCA Senser access.",
           "persistence": "permanent_flash",
-          "requires_ack": true
+          "requires_ack": true,
+          "translations": {
+            "fr": {
+              "summary": "Affiche le sélecteur de norme vidéo PAL / NTSC dans le menu Réglage de Sony.",
+              "details": "Active la propriété de sauvegarde du sélecteur PAL/NTSC (0x01070148) par l'accès PMCA Senser propriété par propriété."
+            }
+          }
         }
       ]
     }

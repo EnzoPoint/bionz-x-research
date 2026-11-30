@@ -131,7 +131,7 @@ class ModsController extends ChangeNotifier {
 
 /// Mods: install camera mods from the phone instead of the Mac Mod
 /// Manager. This is the shell: it reads the catalog and the camera state;
-/// installing runs from Mods & Tweaks. One column on phones, a section list and
+/// installing runs from Mods & Tweaks (mods_catalog.dart). One column on phones, a section list and
 /// the section side by side on unfolded screens.
 class ModsTab extends StatefulWidget {
   const ModsTab({super.key, required this.controller});
@@ -259,6 +259,7 @@ class _ModsTabState extends State<ModsTab> {
       ),
       ModsSection.catalog => ModsCatalogSection(
         target: _c.target,
+        ui: _c.catalog?.ui ?? const ModManagerUi(),
         controller: _c,
       ),
     };

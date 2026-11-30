@@ -1,0 +1,52 @@
+{
+  "_about": "French for the Mod Manager's English texts (src/a6400/mod_manager/catalog.py and tools/mod_manager_ui), keyed by the exact English. tool/gen_mods_catalog.py copies them into assets/mods/catalog.json; it stops when a text the phone shows for the ILCE-6400 has no French here, or when a key no longer matches any English text (the Mod Manager changed it). Faithful translations: names, numbers, addresses and setting names stay as written.",
+  "texts": {
+    "Verified": "Vérifié",
+    "Usable": "Utilisable",
+    "Experimental": "Expérimental",
+    "Custom": "Perso",
+    "RAM-only (cleared on reboot)": "Mémoire vive seulement (effacé au redémarrage)",
+    "This setting stays after the camera turns off. \"Restore camera to stock\" in this app undoes it.": "Ce réglage reste après l'extinction de l'appareil. « Restore camera to stock » dans cette app l'annule.",
+
+    "ILCE-6400 (FW 2.00)": "ILCE-6400 (FW 2.00)",
+    "ILCE-6400 (FW 2.00) · Movie PP S-Log3": "ILCE-6400 (FW 2.00) · Movie PP S-Log3",
+    "ILCE-6400 (FW 2.00) · Unicorn Verified": "ILCE-6400 (FW 2.00) · vérifié sous Unicorn",
+    "ILCE-6400 (FW 2.00) · QEMU/Unicorn Verified": "ILCE-6400 (FW 2.00) · vérifié sous QEMU/Unicorn",
+
+    "Full touch navigation across Sony's menu tabs, page dots, popups, and swipe paging.": "Navigation tactile complète dans les onglets du menu Sony, les points de page, les fenêtres et le changement de page par balayage.",
+    "Adds tab taps, page-dot taps, horizontal swipe paging, 1st-tap row select / 2nd-tap popup open, popup option taps, vertical swipe scrolling, and outside-tap close.": "Ajoute l'appui sur les onglets, l'appui sur les points de page, le changement de page par balayage horizontal, 1er appui pour choisir une ligne / 2e appui pour ouvrir sa fenêtre, l'appui sur les options des fenêtres, le défilement par balayage vertical et la fermeture par un appui à l'extérieur.",
+    "Missing MenuTouchFull.mod": "Fichier MenuTouchFull.mod manquant",
+
+    "ARRI LogC3 Classic tone curve (EC record 31) and fitted Q10 color matrix for S-Log3 / S-Gamut3.Cine.": "Courbe de tons ARRI LogC3 Classic (enregistrement EC 31) et matrice de couleurs Q10 ajustée, pour S-Log3 / S-Gamut3.Cine.",
+    "Replaces S-Log3 tone curve and Movie S-Gamut3.Cine matrix (entry B8) when toggled ON in the camera Mods tab. Applies on menu exit under Mod Loader v2.": "Remplace la courbe de tons S-Log3 et la matrice Movie S-Gamut3.Cine (entrée B8) quand il est activé dans l'onglet Mods de l'appareil. S'applique à la sortie du menu, sous Mod Loader v2.",
+    "Turn Arrivederci OFF in camera MENU -> Mods before power-off (color matrix persists in Backup.bin).": "Désactivez Arrivederci dans MENU -> Mods de l'appareil avant de l'éteindre (la matrice de couleurs reste enregistrée dans Backup.bin).",
+    "Missing Arrivederci.mod": "Fichier Arrivederci.mod manquant",
+
+    "Unlocks 59.94 fps (60 fps) Live-View on the rear LCD while keeping Display Quality = High on EVF.": "Débloque la visée en direct à 59,94 i/s (60 i/s) sur l'écran arrière, en gardant Display Quality = High (qualité d'affichage élevée) dans le viseur.",
+    "Hooks Backup_read (libbackup.so+0x1204) to override BK4 0x01071489 (NoAdapter High Rear LCD EE FrameRate) from 30 fps (0x02) to 60 fps (0x01) in RAM without touching Backup.bin, EVF High Quality (1996x800), or LA-EA mount-adapter paths, and applies live on ON/OFF when Rear LCD is active.": "Intercepte Backup_read (libbackup.so+0x1204) pour passer BK4 0x01071489 (NoAdapter High Rear LCD EE FrameRate) de 30 i/s (0x02) à 60 i/s (0x01) en mémoire vive, sans toucher à Backup.bin, à la haute qualité du viseur (1996x800) ni aux chemins des adaptateurs de monture LA-EA, et s'applique en direct à l'activation ou la désactivation quand l'écran arrière est actif.",
+    "Missing RearLcd60fps.mod": "Fichier RearLcd60fps.mod manquant",
+
+    "Renders the custom MODS tab icon artwork instead of reusing the 6th tab star icon.": "Affiche l'icône dessinée pour l'onglet MODS au lieu de réutiliser l'étoile du 6e onglet.",
+    "Relocatable SMOD v2 module with AUTO_ON flag. Automatically enables once listed by Mod Loader v2.": "Module SMOD v2 relogeable avec l'indicateur AUTO_ON. S'active tout seul dès que Mod Loader v2 le liste.",
+    "ModsTabLook.mod is not built on disk yet (build via WSL: mods/mods_tab_look/build_mtl_v2_wsl.sh).": "ModsTabLook.mod n'est pas encore compilé sur le disque (compilation via WSL : mods/mods_tab_look/build_mtl_v2_wsl.sh).",
+
+    "3-tier 3:2 sensor gate (5.1K True 4K 5064x3376, 6K Reg01 6000x4000, or Full-FOV 1996x1332) into stock 3840x2160 / 1920x1080.": "Fenêtre capteur 3:2 à trois niveaux (5.1K True 4K 5064x3376, 6K Reg01 6000x4000 ou Full-FOV 1996x1332) dans les formats d'origine 3840x2160 / 1920x1080.",
+    "SMOD v2 + SMNU submenu sensor stage: defaults to 5.1K True 4K (unbinned Mode 16/17 5064x3376 @ 24p/25p & Mode 15 4140x2760 @ 30p with FE <= 3445), plus experimental 6K Reg01 Full (reg 0x0001=0x40 + 6000x4000 + S-Ele crash guard) and Full-FOV 2K (Mode 10 1996x1332), leaving DMM/VPI/DVENC/libmpr stock.": "Étape capteur SMOD v2 avec sous-menu SMNU : 5.1K True 4K par défaut (Mode 16/17 sans binning 5064x3376 en 24p/25p et Mode 15 4140x2760 en 30p avec FE <= 3445), plus 6K Reg01 Full expérimental (reg 0x0001=0x40 + 6000x4000 + protection anti-plantage S-Ele) et Full-FOV 2K (Mode 10 1996x1332), en laissant DMM/VPI/DVENC/libmpr d'origine.",
+    "Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 unbinned 3:2 in stock 16:9 container). Test this stage before Full.": "Vérifié en émulateur (Unicorn + QEMU sony-a6400 en direct). 5.1K True 4K par défaut (5064x3376 3:2 sans binning dans le conteneur 16:9 d'origine). Testez cette étape avant Full.",
+    "Missing OpenGateSensor.mod": "Fichier OpenGateSensor.mod manquant",
+
+    "3-tier 3:2 Open Gate Movie recording (5.1K True 4K 5064x3376, 6K Reg01 6000x4000, Full-FOV 2K) -> 3240x2160 / 1620x1080.": "Enregistrement vidéo Open Gate 3:2 à trois niveaux (5.1K True 4K 5064x3376, 6K Reg01 6000x4000, Full-FOV 2K) -> 3240x2160 / 1620x1080.",
+    "SMOD v2 + 4-row SMNU submenu mod: defaults to 5.1K True 4K (17.1 MP 5064x3376 @ 24p/25p & 11.4 MP 4140x2760 @ 30p supersampled into 3240x2160 with stock FE <= 3445), plus 6K Reg01 Full (reg 0x0001=0x40 + 6000x4000 + S-Ele crash guard) and Full-FOV 2K (Mode 10 1996x1332), synchronized across DMM/VPI/DVENC/libmpr.": "Mod SMOD v2 avec sous-menu SMNU de 4 lignes : 5.1K True 4K par défaut (17,1 MP 5064x3376 en 24p/25p et 11,4 MP 4140x2760 en 30p suréchantillonnés en 3240x2160 avec le FE <= 3445 d'origine), plus 6K Reg01 Full (reg 0x0001=0x40 + 6000x4000 + protection anti-plantage S-Ele) et Full-FOV 2K (Mode 10 1996x1332), synchronisés entre DMM/VPI/DVENC/libmpr.",
+    "Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 -> 3240x2160 3:2). Verify Sensor Stage first.": "Vérifié en émulateur (Unicorn + QEMU sony-a6400 en direct). 5.1K True 4K par défaut (5064x3376 -> 3240x2160 3:2). Vérifiez d'abord l'étape capteur (Sensor Stage).",
+    "Missing OpenGate32.mod": "Fichier OpenGate32.mod manquant",
+
+    "Removes the 29m50s continuous movie recording cap.": "Supprime la limite de 29 min 50 s d'enregistrement vidéo continu.",
+    "Updates Sony backup property 0x003c0373..75 via per-property PMCA Senser access and saves to flash.": "Modifie la propriété de sauvegarde Sony 0x003c0373..75 par l'accès PMCA Senser propriété par propriété, puis l'enregistre en mémoire flash.",
+    "Extends the 4K movie recording time cap on legacy 5-minute-capped bodies.": "Allonge la limite de durée d'enregistrement vidéo 4K sur les anciens boîtiers limités à 5 minutes.",
+    "Updates 2-byte Sony backup property 0x003c04b6 via per-property PMCA Senser access on bodies that define it.": "Modifie la propriété de sauvegarde Sony de 2 octets 0x003c04b6 par l'accès PMCA Senser propriété par propriété, sur les boîtiers qui la définissent.",
+    "Enables all 35 Sony menu languages on region-locked camera bodies.": "Active les 35 langues du menu Sony sur les boîtiers bridés par région.",
+    "Enables all 35 language flags (0x010d008f..b1) in Sony backup storage via per-property PMCA Senser access.": "Active les 35 indicateurs de langue (0x010d008f..b1) dans la mémoire de sauvegarde Sony par l'accès PMCA Senser propriété par propriété.",
+    "Exposes the PAL / NTSC video standard selector in the Sony Setup menu.": "Affiche le sélecteur de norme vidéo PAL / NTSC dans le menu Réglage de Sony.",
+    "Enables the PAL/NTSC selector backup property (0x01070148) via per-property PMCA Senser access.": "Active la propriété de sauvegarde du sélecteur PAL/NTSC (0x01070148) par l'accès PMCA Senser propriété par propriété."
+  }
+}
