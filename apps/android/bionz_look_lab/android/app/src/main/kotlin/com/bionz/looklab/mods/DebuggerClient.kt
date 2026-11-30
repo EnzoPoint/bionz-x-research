@@ -133,8 +133,10 @@ class DebuggerClient(
 }
 
 /**
- * Files the phone may READ: exactly what the Mac reads with OP_READ
- * (/proc/<im.elf>/maps, each staged .mod, the read-back of each upload).
+ * Files the phone may READ: what the Mac reads with OP_READ
+ * (/proc/<im.elf>/maps, each staged .mod, the read-back of each upload),
+ * plus the two the phone's own checks read ([PhoneChecks]: /proc/mounts and
+ * Mod Loader's log).
  * Anything else, and every /dev path, is refused before a frame is built,
  * and again at the USB gate (no /dev/mem, no /dev/stream).
  */
@@ -146,9 +148,11 @@ object ReadablePaths {
 
     fun maps(pid: Int): String = "/proc/$pid/maps"
 
+    private val phoneChecks = setOf(PhoneChecks.MOUNTS, PhoneChecks.LOADER_LOG)
+
     fun isAllowed(path: String): Boolean =
         !path.startsWith("/dev/") && ".." !in path && '\u0000' !in path &&
-            (processMaps.matches(path) || stagedMod.matches(path) || UploadPath.isUploadPath(path))
+            (processMaps.matches(path) || stagedMod.matches(path) || UploadPath.isUploadPath(path) || path in phoneChecks)
 
     /** Same checks as _validate_camera_path() in camera_debugger.py, then the allowlist. */
     fun check(path: String): ByteArray {

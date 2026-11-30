@@ -213,6 +213,8 @@ class DebuggerProtocolTest {
         val allowed = listOf(
             "/proc/152/maps", "/tmp_bt/mods/MenuTouchFull.mod",
             "/tmp_bt/mlv2_guard", "/tmp_bt/mlv2.req", "/tmp_bt/mlv2/core.bin.tmp", "/tmp_bt/mods/.MenuTouchFull.mod.part",
+            // The phone's own checks (PhoneChecks).
+            "/proc/mounts", "/tmp_bt/mods/mod_loader.log",
         )
         for (ok in allowed) {
             assertTrue(ok, ReadablePaths.isAllowed(ok))
@@ -224,7 +226,7 @@ class DebuggerProtocolTest {
             "/tmp_bt/mods/x.bin", "/tmp_bt/mods/.x.bin.part", "/tmp_bt/mlv2/receipt",
             "/tmp_bt/mods/" + "a".repeat(44) + ".mod",
             // Read by the Mac with EXEC cat/test/tail, never with READ.
-            "/proc/uptime", "/proc/mounts", "/proc/152/comm", "/tmp_bt/mlv2/core.bin", "/tmp_bt/mods/mod_loader.log",
+            "/proc/uptime", "/proc/152/comm", "/tmp_bt/mlv2/core.bin",
         )
         var calls = 0
         val client = DebuggerClient({ calls++; ByteArray(0) })

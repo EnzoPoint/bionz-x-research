@@ -27,12 +27,10 @@
      "exclusive_group": null,
      "requires_ack": true,
      "warning": "Turn Arrivederci OFF in camera MENU -> Mods before power-off (color matrix persists in Backup.bin).",
-     "available": true,
-     "unavailable_reason": null,
-     "path": "mods/Arrivederci.mod",
-     "smod": {
-      "sha256": "46c41981e7b37231a6cadb0d033f514c5b05a17ecb38c85f68d909d64a0b64b7"
-     }
+     "available": false,
+     "unavailable_reason": "Computer only for now: Arrivederci can leave its colour matrix saved in the camera's settings (Backup.bin), and a phone install must be undone by a restart.",
+     "path": null,
+     "smod": null
     },
     {
      "id": "rear_lcd_60fps",
@@ -114,12 +112,10 @@
      "exclusive_group": null,
      "requires_ack": true,
      "warning": "Turn Arrivederci OFF in camera MENU -> Mods before power-off (color matrix persists in Backup.bin).",
-     "available": true,
-     "unavailable_reason": null,
-     "path": "mods/Arrivederci.mod",
-     "smod": {
-      "sha256": "46c41981e7b37231a6cadb0d033f514c5b05a17ecb38c85f68d909d64a0b64b7"
-     }
+     "available": false,
+     "unavailable_reason": "Computer only for now: Arrivederci can leave its colour matrix saved in the camera's settings (Backup.bin), and a phone install must be undone by a restart.",
+     "path": null,
+     "smod": null
     },
     {
      "id": "rear_lcd_60fps",
@@ -229,12 +225,10 @@
      "exclusive_group": null,
      "requires_ack": true,
      "warning": "Turn Arrivederci OFF in camera MENU -> Mods before power-off (color matrix persists in Backup.bin).",
-     "available": true,
-     "unavailable_reason": null,
-     "path": "mods/Arrivederci.mod",
-     "smod": {
-      "sha256": "46c41981e7b37231a6cadb0d033f514c5b05a17ecb38c85f68d909d64a0b64b7"
-     }
+     "available": false,
+     "unavailable_reason": "Computer only for now: Arrivederci can leave its colour matrix saved in the camera's settings (Backup.bin), and a phone install must be undone by a restart.",
+     "path": null,
+     "smod": null
     },
     {
      "id": "rear_lcd_60fps",
@@ -365,18 +359,14 @@
    },
    "mac_plan": {
     "has_changes": true,
-    "blocking_errors": [],
+    "blocking_errors": [
+     "Computer only for now: Arrivederci can leave its colour matrix saved in the camera's settings (Backup.bin), and a phone install must be undone by a restart."
+    ],
     "warnings": [
-     "Arrivederci (ARRI Classic Look): Turn Arrivederci OFF in camera MENU -> Mods before power-off (color matrix persists in Backup.bin).",
      "Open Gate 3:2 (Sensor Stage): Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 unbinned 3:2 in stock 16:9 container). Test this stage before Full."
     ],
     "requires_confirmation": true,
     "confirmation_items": [
-     {
-      "kind": "mod_warning",
-      "title": "Arrivederci (ARRI Classic Look)",
-      "message": "Turn Arrivederci OFF in camera MENU -> Mods before power-off (color matrix persists in Backup.bin)."
-     },
      {
       "kind": "mod_warning",
       "title": "Open Gate 3:2 (Sensor Stage)",
@@ -392,13 +382,6 @@
       "filename": "MenuTouchFull.mod",
       "path": "mods/MenuTouchFull.mod",
       "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
-     },
-     {
-      "id": "arrivederci",
-      "title": "Arrivederci (ARRI Classic Look)",
-      "filename": "Arrivederci.mod",
-      "path": "mods/Arrivederci.mod",
-      "sha256": "46c41981e7b37231a6cadb0d033f514c5b05a17ecb38c85f68d909d64a0b64b7"
      },
      {
       "id": "open_gate_sensor",
@@ -493,29 +476,15 @@
    },
    "mac_plan": {
     "has_changes": true,
-    "blocking_errors": [],
-    "warnings": [
-     "Arrivederci (ARRI Classic Look): Turn Arrivederci OFF in camera MENU -> Mods before power-off (color matrix persists in Backup.bin)."
+    "blocking_errors": [
+     "Computer only for now: Arrivederci can leave its colour matrix saved in the camera's settings (Backup.bin), and a phone install must be undone by a restart."
     ],
-    "requires_confirmation": true,
-    "confirmation_items": [
-     {
-      "kind": "mod_warning",
-      "title": "Arrivederci (ARRI Classic Look)",
-      "message": "Turn Arrivederci OFF in camera MENU -> Mods before power-off (color matrix persists in Backup.bin)."
-     }
-    ],
+    "warnings": [],
+    "requires_confirmation": false,
+    "confirmation_items": [],
     "needs_debugger_bootstrap": false,
     "needs_runtime_sync": true,
-    "mods_to_add": [
-     {
-      "id": "arrivederci",
-      "title": "Arrivederci (ARRI Classic Look)",
-      "filename": "Arrivederci.mod",
-      "path": "mods/Arrivederci.mod",
-      "sha256": "46c41981e7b37231a6cadb0d033f514c5b05a17ecb38c85f68d909d64a0b64b7"
-     }
-    ],
+    "mods_to_add": [],
     "mods_to_update": [],
     "mods_to_keep": [
      {
@@ -612,32 +581,23 @@
    },
    "mac_plan": {
     "has_changes": true,
-    "blocking_errors": [],
-    "warnings": [
-     "Arrivederci (ARRI Classic Look): Turn Arrivederci OFF in camera MENU -> Mods before power-off (color matrix persists in Backup.bin)."
+    "blocking_errors": [
+     "Computer only for now: Arrivederci can leave its colour matrix saved in the camera's settings (Backup.bin), and a phone install must be undone by a restart."
     ],
-    "requires_confirmation": true,
-    "confirmation_items": [
-     {
-      "kind": "mod_warning",
-      "title": "Arrivederci (ARRI Classic Look)",
-      "message": "Turn Arrivederci OFF in camera MENU -> Mods before power-off (color matrix persists in Backup.bin)."
-     }
-    ],
+    "warnings": [],
+    "requires_confirmation": false,
+    "confirmation_items": [],
     "needs_debugger_bootstrap": false,
     "needs_runtime_sync": true,
     "mods_to_add": [],
-    "mods_to_update": [
+    "mods_to_update": [],
+    "mods_to_keep": [],
+    "mods_to_remove": [
      {
-      "id": "arrivederci",
-      "title": "Arrivederci (ARRI Classic Look)",
       "filename": "Arrivederci.mod",
-      "path": "mods/Arrivederci.mod",
-      "sha256": "46c41981e7b37231a6cadb0d033f514c5b05a17ecb38c85f68d909d64a0b64b7"
+      "remote_path": "/tmp_bt/mods/Arrivederci.mod"
      }
     ],
-    "mods_to_keep": [],
-    "mods_to_remove": [],
     "camera_model": "ILCE-6400",
     "camera_state": "debugger_ready"
    }
@@ -677,35 +637,25 @@
    },
    "mac_plan": {
     "has_changes": true,
-    "blocking_errors": [],
-    "warnings": [
-     "Arrivederci (ARRI Classic Look): Turn Arrivederci OFF in camera MENU -> Mods before power-off (color matrix persists in Backup.bin)."
+    "blocking_errors": [
+     "Computer only for now: Arrivederci can leave its colour matrix saved in the camera's settings (Backup.bin), and a phone install must be undone by a restart."
     ],
-    "requires_confirmation": true,
-    "confirmation_items": [
-     {
-      "kind": "mod_warning",
-      "title": "Arrivederci (ARRI Classic Look)",
-      "message": "Turn Arrivederci OFF in camera MENU -> Mods before power-off (color matrix persists in Backup.bin)."
-     }
-    ],
+    "warnings": [],
+    "requires_confirmation": false,
+    "confirmation_items": [],
     "needs_debugger_bootstrap": false,
     "needs_runtime_sync": true,
     "mods_to_add": [],
     "mods_to_update": [],
-    "mods_to_keep": [
-     {
-      "id": "arrivederci",
-      "title": "Arrivederci (ARRI Classic Look)",
-      "filename": "Arrivederci.mod",
-      "path": "mods/Arrivederci.mod",
-      "sha256": "46c41981e7b37231a6cadb0d033f514c5b05a17ecb38c85f68d909d64a0b64b7"
-     }
-    ],
+    "mods_to_keep": [],
     "mods_to_remove": [
      {
       "filename": "MenuTouchFull.mod",
       "remote_path": "/tmp_bt/mods/MenuTouchFull.mod"
+     },
+     {
+      "filename": "Arrivederci.mod",
+      "remote_path": "/tmp_bt/mods/Arrivederci.mod"
      }
     ],
     "camera_model": "ILCE-6400",
@@ -1112,19 +1062,13 @@
    "mac_plan": {
     "has_changes": true,
     "blocking_errors": [
-     "Too many runtime mods enabled (3 > 2)."
+     "Computer only for now: Arrivederci can leave its colour matrix saved in the camera's settings (Backup.bin), and a phone install must be undone by a restart."
     ],
     "warnings": [
-     "Arrivederci (ARRI Classic Look): Turn Arrivederci OFF in camera MENU -> Mods before power-off (color matrix persists in Backup.bin).",
      "Open Gate 3:2 (5.1K / 6K / Full-FOV -> 3240x2160 + Submenu): Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 -> 3240x2160 3:2). Verify Sensor Stage first."
     ],
     "requires_confirmation": true,
     "confirmation_items": [
-     {
-      "kind": "mod_warning",
-      "title": "Arrivederci (ARRI Classic Look)",
-      "message": "Turn Arrivederci OFF in camera MENU -> Mods before power-off (color matrix persists in Backup.bin)."
-     },
      {
       "kind": "mod_warning",
       "title": "Open Gate 3:2 (5.1K / 6K / Full-FOV -> 3240x2160 + Submenu)",
@@ -1140,13 +1084,6 @@
       "filename": "MenuTouchFull.mod",
       "path": "mods/MenuTouchFull.mod",
       "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
-     },
-     {
-      "id": "arrivederci",
-      "title": "Arrivederci (ARRI Classic Look)",
-      "filename": "Arrivederci.mod",
-      "path": "mods/Arrivederci.mod",
-      "sha256": "46c41981e7b37231a6cadb0d033f514c5b05a17ecb38c85f68d909d64a0b64b7"
      },
      {
       "id": "open_gate_32",
@@ -1188,18 +1125,14 @@
    },
    "mac_plan": {
     "has_changes": true,
-    "blocking_errors": [],
+    "blocking_errors": [
+     "Computer only for now: Arrivederci can leave its colour matrix saved in the camera's settings (Backup.bin), and a phone install must be undone by a restart."
+    ],
     "warnings": [
-     "Arrivederci (ARRI Classic Look): Turn Arrivederci OFF in camera MENU -> Mods before power-off (color matrix persists in Backup.bin).",
      "Open Gate 3:2 (5.1K / 6K / Full-FOV -> 3240x2160 + Submenu): Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 -> 3240x2160 3:2). Verify Sensor Stage first."
     ],
     "requires_confirmation": true,
     "confirmation_items": [
-     {
-      "kind": "mod_warning",
-      "title": "Arrivederci (ARRI Classic Look)",
-      "message": "Turn Arrivederci OFF in camera MENU -> Mods before power-off (color matrix persists in Backup.bin)."
-     },
      {
       "kind": "mod_warning",
       "title": "Open Gate 3:2 (5.1K / 6K / Full-FOV -> 3240x2160 + Submenu)",
@@ -1209,13 +1142,6 @@
     "needs_debugger_bootstrap": false,
     "needs_runtime_sync": true,
     "mods_to_add": [
-     {
-      "id": "arrivederci",
-      "title": "Arrivederci (ARRI Classic Look)",
-      "filename": "Arrivederci.mod",
-      "path": "mods/Arrivederci.mod",
-      "sha256": "46c41981e7b37231a6cadb0d033f514c5b05a17ecb38c85f68d909d64a0b64b7"
-     },
      {
       "id": "open_gate_32",
       "title": "Open Gate 3:2 (5.1K / 6K / Full-FOV -> 3240x2160 + Submenu)",

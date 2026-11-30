@@ -12,6 +12,7 @@ import android.hardware.usb.UsbEndpoint
 import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
 import android.os.Build
+import android.os.PowerManager
 import android.os.storage.StorageManager
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -71,10 +72,28 @@ class AndroidUsbHost(context: Context) : UsbHost {
         return storage.storageVolumes.filter { it.isRemovable }.map { "${it.getDescription(context)}: ${it.state}" }
     }
 
+    /**
+     * A partial wake lock: the CPU and the USB host keep running when the
+     * screen turns off. The time limit only covers a lock that was never
+     * released; an install takes about a minute. WAKE_LOCK is in the manifest.
+     */
+    override fun <T> keepAwake(block: () -> T): T {
+        val power = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return block()
+        val lock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG).apply { setReferenceCounted(false) }
+        lock.acquire(KEEP_AWAKE_LIMIT_MS)
+        try {
+            return block()
+        } finally {
+            if (lock.isHeld) lock.release()
+        }
+    }
+
     private fun find(device: DeviceInfo): UsbDevice? = manager.deviceList[device.name]
 
     companion object {
         const val ACTION_USB_PERMISSION = "com.bionz.looklab.USB_PERMISSION"
+        const val WAKE_LOCK_TAG = "looklab:mods-install"
+        const val KEEP_AWAKE_LIMIT_MS = 10 * 60 * 1000L
 
         fun describe(usb: UsbDevice): DeviceInfo = DeviceInfo(
             name = usb.deviceName,

@@ -19,6 +19,12 @@ interface UsbHost {
     fun open(device: DeviceInfo, selection: Selection.Msc): UsbLink
 
     /**
+     * Runs [block] with the phone kept awake: an install is hundreds of USB
+     * round trips and must not stall when the screen turns off.
+     */
+    fun <T> keepAwake(block: () -> T): T = block()
+
+    /**
      * Removable storage volumes Android knows, as "description: state"
      * (mounted, unmountable, ...). Read only, for the log.
      */
@@ -259,6 +265,26 @@ class CameraScanner(
         current = device
         unplugged = false
         try {
+            // Awake from the first USB command to the last.
+            return host.keepAwake { installOn(device, msc, scan, shown, b, build, confirmed, selection, report, onEvent) }
+        } finally {
+            current = null
+        }
+    }
+
+    private fun installOn(
+        device: DeviceInfo,
+        msc: Selection.Msc,
+        scan: LastScan,
+        shown: Preview,
+        b: PhoneBundle,
+        build: Mlv2BuildFiles,
+        confirmed: Boolean,
+        selection: Map<String, Any?>,
+        report: ScanReport,
+        onEvent: (Map<String, Any?>) -> Unit,
+    ): Map<String, Any?> {
+        run {
             if (!host.hasPermission(device)) return failure(report, "USB access is not granted: detect the camera first.", emptyList())
             val link = claimAndHold(device, msc, report)
                 ?: return failure(report, "Could not open the camera's USB interface: ${report.openError}", emptyList())
@@ -282,6 +308,18 @@ class CameraScanner(
             if (planFiles(plan) != planFiles(shown.plan)) {
                 return failure(report, "The camera changed since it was read: detect it again. Nothing was written.", emptyList())
             }
+            // The phone's own check, before any write: never remove a mod Mod Loader may have on.
+            try {
+                PhoneChecks.requireNoModOnBeforeRemoving(
+                    DebuggerClient(scanExt::debuggerExchange, report::log, GateSession.scan(scanAllow)),
+                    (plan["mods_to_remove"] as? List<*>).orEmpty().map { (it as Map<*, *>)["filename"].toString() },
+                )
+            } catch (e: MacFailure) {
+                return failure(report, e.message ?: e.type, emptyList())
+            } catch (e: MscTransportException) {
+                synchronized(lock) { if (held?.second === link) dropHeld() }
+                return failure(report, "USB exchange failed: ${e.message}. Nothing was written.", emptyList())
+            }
             val allow = MemAllowList()
             val bot = MscBulkOnly(link, log = report::log, onCommand = report::count, session = GateSession.install(allow))
             val ext = SonyExtTransport(bot, clock)
@@ -298,6 +336,8 @@ class CameraScanner(
                     onEvent(mapOf("step" to step, "status" to status, "message" to message))
                 },
                 chunks = { path, done, total -> onEvent(mapOf("step" to "upload", "path" to path, "done" to done, "total" to total)) },
+                // The phone's own check, before the first file is copied: /tmp_bt must be RAM.
+                beforeFirstWrite = { PhoneChecks.requireTmpBtInRam(DebuggerClient(ext::debuggerExchange, report::log, GateSession.install(allow))) },
             )
             last = null
             preview = null
@@ -324,8 +364,6 @@ class CameraScanner(
                 report.log("Install stopped: $message")
                 failure(report, message, sync.logs.toList())
             }
-        } finally {
-            current = null
         }
     }
 

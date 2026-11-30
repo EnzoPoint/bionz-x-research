@@ -306,7 +306,7 @@ def camera(staged: list[dict[str, object]] = (), **over: object) -> dict[str, ob
 
 MLV2 = {"available": True, "target_id": "ilce_6400", "error": None}
 MTF_SHA = fetch_mods.PINS["menu_touch_full"]["sha256"]
-ARRI_SHA = fetch_mods.PINS["arrivederci"]["sha256"]
+ARRI_SHA = fetch_mods.ARRIVEDERCI_V5["sha256"]
 
 
 def _catalogs() -> dict[str, dict[str, object]]:

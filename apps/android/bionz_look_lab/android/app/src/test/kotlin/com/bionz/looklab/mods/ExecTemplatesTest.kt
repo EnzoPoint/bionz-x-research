@@ -92,7 +92,7 @@ class ExecTemplatesTest {
             fail("MEM outside the allow-list admitted")
         } catch (_: NotImplementedInThisStep) {
         }
-        allow.allow(152, 0x15B30654L, 16)
+        allow.target(152, FakeDaemon.MAPS)
         assertEquals("debugger_memory_read", CommandGate.admit(MscCommands.DEBUGGER, mem, 0, GateSession.scan(allow)))
         val longer = DebuggerProtocol.encodeMemory(3, 152, 0x15B30654L, 4064)
         try {
@@ -140,5 +140,44 @@ class ExecTemplatesTest {
         }
         assertEquals("scsi_inquiry", CommandGate.admit(c.inquiry(5), null, 5))
         assertEquals("scsi_inquiry", CommandGate.admit(c.inquiry(36), null, 36))
+    }
+
+    /**
+     * The MEM allow-list is set from what the session read, not by the code
+     * that asks: im.elf's pid, at most 16 bytes, inside a file-backed mapping
+     * of its maps or a mod reloaded in this session. Everything else is
+     * refused at the USB gate.
+     */
+    @Test
+    fun memReadsOutsideTheSessionsRangesAreRefusedAtTheGate() {
+        val allow = MemAllowList()
+        fun admitted(pid: Int, address: Long, size: Int): Boolean = try {
+            CommandGate.admit(MscCommands.DEBUGGER, DebuggerProtocol.encodeMemory(1, pid, address, size), 0, GateSession.scan(allow))
+            true
+        } catch (_: NotImplementedInThisStep) {
+            false
+        }
+        // Nothing before the session read im.elf's maps.
+        assertEquals(false, admitted(1234, 0x15B30654L, 16))
+        allow.target(1234, FakeDaemon.MAPS)
+        // The three hooks (view bias -0x61000) in viewUnified2.so.
+        assertEquals(true, admitted(1234, 0x15B30654L, 16))
+        assertEquals(true, admitted(1234, 0x15B30A80L, 16))
+        assertEquals(true, admitted(1234, 0x15B31044L, 12))
+        assertEquals("another pid", false, admitted(1, 0x15B30654L, 16))
+        assertEquals("larger than a hook", false, admitted(1234, 0x15B30654L, 17))
+        assertEquals("anonymous memory", false, admitted(1234, 0x05660010L, 4))
+        assertEquals("unmapped", false, admitted(1234, 0x30000000L, 4))
+        assertEquals("across the end of the mapping", false, admitted(1234, 0x15D6FFFCL, 8))
+        assertEquals("the kernel", false, admitted(1234, 0xC0008000L, 4))
+        // A mod hot-reloaded in this session: its code becomes readable, nothing more.
+        assertEquals(false, admitted(1234, 0x07F00001L, 4))
+        allow.reloaded(0x07F00001L, 0x320)
+        assertEquals(true, admitted(1234, 0x07F00001L, 4))
+        assertEquals(false, admitted(1234, 0x07F00400L, 4))
+        // A new target forgets the old ranges.
+        allow.target(1235, "")
+        assertEquals(false, admitted(1234, 0x15B30654L, 16))
+        assertEquals(false, admitted(1235, 0x15B30654L, 16))
     }
 }

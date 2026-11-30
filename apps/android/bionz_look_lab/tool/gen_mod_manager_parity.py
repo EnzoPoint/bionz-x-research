@@ -40,6 +40,7 @@ OUT = Path(__file__).resolve().parents[1] / "android" / "app" / "src" / "test" /
 
 from tools import camera_debugger as cd  # noqa: E402
 from src.a6400.mod_manager.camera_service import CameraService, REF_TESTCMD_BASE, REF_VIEW_BASE  # noqa: E402
+from src.a6400.mod_manager.catalog import _custom_entry  # noqa: E402
 from src.a6400.mod_manager.smod import SMOD_MAGIC, SMOD_V2_NO_FIXUP, fnv1a_32, parse_smod, SmodError  # noqa: E402
 from src.a6400.mod_manager.tools_bundle import validate_mlv2_build  # noqa: E402
 from tools.research.reload_mod import hook_bytes, parse_smod_v2  # noqa: E402
@@ -77,6 +78,8 @@ def maps_text() -> str:
         f"{TESTCMD_BASE:08x}-{TESTCMD_BASE + 0x3000:08x} r-xp 00000000 1f:07 640 /usr/lib/libtestcmd.so",
         f"{TESTCMD_BASE + 0x3000:08x}-{TESTCMD_BASE + 0x4000:08x} rw-p 00002000 1f:07 640 /usr/lib/libtestcmd.so",
         f"{VIEW_BASE:08x}-{VIEW_BASE + 0x8AC000:08x} r-xp 00000000 1f:07 700 /usr/lib/viewUnified2.so",
+        # The library the mods' own hooks patch (hot-reload checks read there).
+        "05d18000-07144000 r-xp 00000000 1f:07 812 /usr/lib/libObj.so",
     ]
     return "\n".join(lines) + "\n"
 
@@ -137,10 +140,16 @@ REAR_MOD = make_smod(
     on_off=0x41,
     off_off=0x41,
 )
+# Mod Loader logs (mlv2_sys.h ml_log): one mod still on, or every mod switched off again.
+LOG_ONE_ON = b"core_init 00000002\ncore_load 1a2b3c4d\nmod_on 07e1d001\n"
+LOG_ALL_OFF = LOG_ONE_ON + b"mod_off 07e1d001\n"
+PROC_MOUNTS = "rootfs / rootfs rw 0 0\n/dev/nflasha7 / ext2 ro,relatime 0 0\ntmpfs /tmp_bt tmpfs rw,relatime,size=1024k 0 0\n"
 # A staged catalog mod the selection leaves OFF (plan_install removes it), and
 # a custom one outside the catalog (never removed).
 ARRIVEDERCI_STAGED = b"SMOD staged Arrivederci build" + bytes(64)
 CUSTOM_STAGED = b"SMOD custom WiFiSync POC" + bytes(48)
+# A custom .mod imported on the Mac ("+ Add Custom .mod"): catalog.py's _custom_entry().
+CUSTOM_MOD = make_smod("Custom Probe", 520, on_off=0x21, off_off=0x21)
 
 
 # ---------------------------------------------------------------------------
@@ -407,9 +416,16 @@ def strip_catalog(catalog):
     return {**catalog, "runtime_mods": [{k: v for k, v in m.items() if k != "path"} for m in catalog["runtime_mods"]]}
 
 
-def sync_scenario(tmp: Path, name: str, identity, *, camera: FakeCamera, mods: dict[str, bytes]) -> dict[str, object]:
-    """detect_camera(), plan_install() with [mods] (id -> bytes) ON, execute_install()."""
+def sync_scenario(tmp: Path, name: str, identity, *, camera: FakeCamera, mods: dict[str, bytes],
+                  custom: dict[str, bytes] | None = None) -> dict[str, object]:
+    """detect_camera(), plan_install() with [mods] (id -> bytes) and [custom] (file -> bytes) ON, execute_install()."""
     hooks_before = camera.hooks
+    # What the phone's own checks will READ on this camera (the Mac never reads them).
+    phone_reads = {
+        "/proc/mounts": PROC_MOUNTS.encode().hex(),
+        "/tmp_bt/mods/mod_loader.log": camera.files["/tmp_bt/mods/mod_loader.log"].hex()
+        if "/tmp_bt/mods/mod_loader.log" in camera.files else None,
+    }
     build_dir = tmp / f"build-{name}"
     build_dir.mkdir()
     for fname, data in make_build().items():
@@ -422,7 +438,13 @@ def sync_scenario(tmp: Path, name: str, identity, *, camera: FakeCamera, mods: d
         mod_path.write_bytes(data)
         files[mod_id] = (mod_path, data)
     catalog = phone_catalog(files)
-    selection = {"runtime_mods": {mod_id: True for mod_id in mods}, "pmca_tweaks": {}}
+    for fname, data in (custom or {}).items():
+        path = tmp / f"custom-{name}" / fname
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(data)
+        catalog["runtime_mods"].append(_custom_entry(path, parse_smod(data, filename=fname)))
+    selection = {"runtime_mods": {**{mod_id: True for mod_id in mods},
+                                  **{f"custom:{fname}": True for fname in (custom or {})}}, "pmca_tweaks": {}}
     svc = CameraService(root=ROOT, data_dir=tmp / f"data-{name}", transport=FakeTransport(camera, identity))
     detect_frames_start = len(camera.frames)
     cam = svc.detect_camera(mlv2_status=mlv2_status)
@@ -445,6 +467,7 @@ def sync_scenario(tmp: Path, name: str, identity, *, camera: FakeCamera, mods: d
         "identity": identity,
         "mlv2_status": {k: v for k, v in mlv2_status.items() if k != "path"},
         "camera_before": {"hooks": hooks_before},
+        "phone_reads": phone_reads,
         "detect_frames": detect_frames,
         "detect": cam,
         "catalog": catalog,
@@ -582,6 +605,7 @@ class _FixedDatetime(datetime):
 
 
 def main() -> int:
+    check = "--check" in sys.argv[1:]
     OUT.mkdir(parents=True, exist_ok=True)
     ident = identity_fixture()
     identity = ident["identity"]
@@ -619,7 +643,8 @@ def main() -> int:
                 }),
                 mods={"menu_touch_full": TOUCH_MOD, "rear_lcd_60fps": REAR_MOD},
             ),
-            # Mod Loader running: one mod hot-reloaded, one kept, one removed.
+            # Mod Loader running: one mod hot-reloaded, one kept, one removed
+            # (the removed one was switched off first, as its log says).
             "sync_multi_reload.json": sync_scenario(
                 tmp, "multireload", identity,
                 camera=FakeCamera(hooks="v2", files={
@@ -627,9 +652,28 @@ def main() -> int:
                     "/tmp_bt/mods/MenuTouchFull.mod": TOUCH_MOD,
                     "/tmp_bt/mods/RearLcd60fps.mod": REAR_MOD,
                     "/tmp_bt/mods/Arrivederci.mod": ARRIVEDERCI_STAGED,
-                    "/tmp_bt/mods/mod_loader.log": b"core_init 00000002\ncore_load 1a2b3c4d\nmod_on 07e1d001\n",
+                    "/tmp_bt/mods/mod_loader.log": LOG_ALL_OFF,
                 }),
                 mods={"menu_touch_full": TOUCH_MOD_V2, "rear_lcd_60fps": REAR_MOD},
+            ),
+            # The plan removes a staged mod while Mod Loader reports one switched on:
+            # the Mac goes ahead; the phone stops before any write (controller ruling).
+            "sync_remove_on.json": sync_scenario(
+                tmp, "removeon", identity,
+                camera=FakeCamera(hooks="v2", files={
+                    "/tmp_bt/mlv2/core.bin": make_build()["core.bin"],
+                    "/tmp_bt/mods/MenuTouchFull.mod": TOUCH_MOD,
+                    "/tmp_bt/mods/Arrivederci.mod": ARRIVEDERCI_STAGED,
+                    "/tmp_bt/mods/mod_loader.log": LOG_ONE_ON,
+                }),
+                mods={"menu_touch_full": TOUCH_MOD},
+            ),
+            # A custom .mod as the Mac lists it (catalog.py's _custom_entry), with the touch mod.
+            "sync_custom.json": sync_scenario(
+                tmp, "custom", identity,
+                camera=FakeCamera(),
+                mods={"menu_touch_full": TOUCH_MOD},
+                custom={"CustomProbe.mod": CUSTOM_MOD},
             ),
             "plans.json": plan_cases(tmp),
             "smod.json": smod_cases(),
@@ -641,16 +685,30 @@ def main() -> int:
             "touch_mod": TOUCH_MOD.hex(),
             "touch_mod_v2": TOUCH_MOD_V2.hex(),
             "rear_mod": REAR_MOD.hex(),
+            "custom_mod": CUSTOM_MOD.hex(),
+            # What the phone's own checks read (never read by the Mac): tmpfs /tmp_bt.
+            "proc_mounts": PROC_MOUNTS,
             "im_pid": IM_PID,
             "view_bias": VIEW_BIAS,
             "testcmd_bias": TESTCMD_BIAS,
         }
+    stale = []
     for name, data in fixtures.items():
         text = json.dumps(data, indent=1, sort_keys=False)
         for prefix in prefixes:
             text = text.replace(prefix, SCRATCH)
+        if check:
+            current = (OUT / name).read_text(encoding="utf-8") if (OUT / name).is_file() else ""
+            if current != text + "\n":
+                stale.append(name)
+            continue
         (OUT / name).write_text(text + "\n", encoding="utf-8")
         print(f"{name}: {(OUT / name).stat().st_size} bytes")
+    if check:
+        if stale:
+            print(f"Stale parity fixtures (run without --check): {', '.join(stale)}")
+            return 1
+        print(f"All {len(fixtures)} parity fixtures are up to date.")
     return 0
 
 

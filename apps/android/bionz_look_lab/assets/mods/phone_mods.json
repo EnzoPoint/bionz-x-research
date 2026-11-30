@@ -38,20 +38,10 @@
       "exclusive_group": null,
       "requires_ack": true,
       "warning": "Turn Arrivederci OFF in camera MENU -> Mods before power-off (color matrix persists in Backup.bin).",
-      "available": true,
-      "size": 129444,
-      "sha256": "46c41981e7b37231a6cadb0d033f514c5b05a17ecb38c85f68d909d64a0b64b7",
-      "smod_version": 2,
-      "version": "v5, release mlv2-layout-build-5 (the Mac's ARRIVEDERCI_V5_ASSET)",
-      "source": {
-        "kind": "release",
-        "repository": "ivica00/bionz-x-research",
-        "tag": "mlv2-layout-build-5",
-        "asset": "Arrivederci.mod",
-        "url": "https://github.com/ivica00/bionz-x-research/releases/download/mlv2-layout-build-5/Arrivederci.mod"
-      },
-      "reason": null,
-      "catalog_reason": null
+      "available": false,
+      "computer_only": true,
+      "reason": "Computer only for now: Arrivederci can leave its colour matrix saved in the camera's settings (Backup.bin), and a phone install must be undone by a restart.",
+      "catalog_reason": "Computer only for now: Arrivederci can leave its colour matrix saved in the camera's settings (Backup.bin), and a phone install must be undone by a restart."
     },
     {
       "id": "rear_lcd_60fps",

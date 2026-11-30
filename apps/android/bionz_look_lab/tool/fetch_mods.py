@@ -8,10 +8,12 @@ tell 8.2.5.7 from the captured 8.2.6.0 build, whose fixed addresses differ. So t
 tool keeps, for each catalog mod, the one file published for 8.2.5.7, with its source,
 size and SHA-256, or the reason there is none yet:
 
-- ``MenuTouchFull.mod`` and ``Arrivederci.mod``: assets of release
-  ``mlv2-layout-build-5`` of ivica00/bionz-x-research, whose notes say "Arrivederci v5
-  and MenuTouchFull SMOD v2 for 8.2.5.7". The Mac pins the same Arrivederci v5
-  (``ARRIVEDERCI_V5_ASSET`` in ``tools_bundle.py``).
+- ``MenuTouchFull.mod``: asset of release ``mlv2-layout-build-5`` of
+  ivica00/bionz-x-research, whose notes say "Arrivederci v5 and MenuTouchFull SMOD v2
+  for 8.2.5.7".
+- ``Arrivederci.mod`` (v5, same release): computer only for now (``COMPUTER_ONLY``):
+  it can leave a colour matrix saved in Backup.bin, outside the rule that a phone
+  install is RAM-only and undone by a restart.
 - ``OpenGateSensor.mod`` and ``OpenGate32.mod``: ``mods/ilce_6400_8257/`` of the same
   repository at commit ``f958fd4e`` (its README: emulator only, no camera yet).
 - ``RearLcd60fps.mod`` and ``ModsTabLook.mod``: nothing published for 8.2.5.7.
@@ -99,13 +101,6 @@ PINS: dict[str, dict[str, object]] = {
         "version": "MTF2 for 8.2.5.7, release mlv2-layout-build-5",
         "source": _release("MenuTouchFull.mod"),
     },
-    "arrivederci": {
-        "filename": "Arrivederci.mod",
-        "size": 129_444,
-        "sha256": "46c41981e7b37231a6cadb0d033f514c5b05a17ecb38c85f68d909d64a0b64b7",
-        "version": "v5, release mlv2-layout-build-5 (the Mac's ARRIVEDERCI_V5_ASSET)",
-        "source": _release("Arrivederci.mod"),
-    },
     "open_gate_sensor": {
         "filename": "OpenGateSensor.mod",
         "size": 6_672,
@@ -131,6 +126,24 @@ NOT_FOR_THIS_BUILD: dict[str, str] = {
     "mods_tab_look": (
         "No ModsTabLook.mod is published: the repository and its releases have none, "
         "for any build."
+    ),
+}
+
+# Catalog id -> why the phone leaves it to the computer for now, though a file is
+# published (controller ruling of 30/11; the owner can reverse it). Arrivederci v5 is
+# in release mlv2-layout-build-5 (129,444 bytes, sha256 46c41981...0b64b7, the Mac's
+# ARRIVEDERCI_V5_ASSET), but it can leave its colour matrix saved in Backup.bin, while
+# a phone install must stay RAM-only and be undone by a restart.
+ARRIVEDERCI_V5 = {
+    "filename": "Arrivederci.mod",
+    "size": 129_444,
+    "sha256": "46c41981e7b37231a6cadb0d033f514c5b05a17ecb38c85f68d909d64a0b64b7",
+    "source": _release("Arrivederci.mod"),
+}
+COMPUTER_ONLY: dict[str, str] = {
+    "arrivederci": (
+        "Computer only for now: Arrivederci can leave its colour matrix saved in the "
+        "camera's settings (Backup.bin), and a phone install must be undone by a restart."
     ),
 }
 
@@ -167,8 +180,8 @@ def build_manifest() -> dict[str, object]:
     _, catalog = _load_mac_modules()
     specs = catalog.BUILTIN_RUNTIME_MODS
     ids = [s.id for s in specs]
-    unknown = (set(PINS) | set(NOT_FOR_THIS_BUILD)) - set(ids)
-    missing = set(ids) - set(PINS) - set(NOT_FOR_THIS_BUILD)
+    unknown = (set(PINS) | set(NOT_FOR_THIS_BUILD) | set(COMPUTER_ONLY)) - set(ids)
+    missing = set(ids) - set(PINS) - set(NOT_FOR_THIS_BUILD) - set(COMPUTER_ONLY)
     if unknown or missing:
         raise SystemExit(f"pins out of step with catalog.py: unknown {sorted(unknown)}, missing {sorted(missing)}")
     mods = []
@@ -195,6 +208,13 @@ def build_manifest() -> dict[str, object]:
                 source=pin["source"],
                 reason=None,
                 catalog_reason=None,
+            )
+        elif spec.id in COMPUTER_ONLY:
+            entry.update(
+                available=False,
+                computer_only=True,
+                reason=COMPUTER_ONLY[spec.id],
+                catalog_reason=COMPUTER_ONLY[spec.id],
             )
         else:
             entry.update(

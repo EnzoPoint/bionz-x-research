@@ -73,8 +73,9 @@ class PhoneModCatalog(
                 "title" to e["title"],
                 "filename" to e["filename"],
                 "exclusive_group" to e["exclusive_group"],
-                "requires_ack" to e["requires_ack"],
-                "warning" to e["warning"],
+                // Unlike the Mac (no warning on custom mods): always the risky-mod acknowledgement.
+                "requires_ack" to true,
+                "warning" to CUSTOM_WARNING,
                 "available" to e["available"],
                 "unavailable_reason" to e["unavailable_reason"],
                 "path" to e["path"],
@@ -92,6 +93,13 @@ class PhoneModCatalog(
     companion object {
         /** The Flutter asset key (the APK path is flutter_assets/ + this). */
         const val ASSET = "assets/mods/phone_mods.json"
+
+        /**
+         * The phone's warning on every custom .mod (controller ruling; the Mac
+         * has none): it makes plan_install() ask for the explicit confirmation.
+         */
+        const val CUSTOM_WARNING =
+            "Not from the release: verify this file was built for ILCE-6400 firmware 2.00, build 8.2.5.7, before switching it on."
 
         /** catalog.MAX_ACTIVE_RUNTIME_MODS. */
         const val MAX_ACTIVE_RUNTIME_MODS = 12L
