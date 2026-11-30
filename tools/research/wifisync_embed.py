@@ -3,7 +3,9 @@
 
 The .sh file is the single source of truth (checked with `sh -n`); the mod
 build regenerates the header, so the embedded fallback can never drift from
-the file a user can copy to E:\\mods\\wifisync_ap.sh.
+the file a user can copy to E:\\mods\\wifisync_ap.sh. Comment lines, blank
+lines and indentation are left out of the embedded copy (about 1.4 KB of a
+mod image that must stay under 64 KiB); every command line is kept as is.
 """
 from __future__ import annotations
 
@@ -27,6 +29,50 @@ def c_escape(text: str) -> str:
     return "".join(out)
 
 
+def _open_quote_after(line: str, quote: str) -> str:
+    """The quote still open at the end of `line` ("" when none), starting with
+    `quote` open. A '#' outside quotes ends the line (a comment)."""
+    i = 0
+    while i < len(line):
+        c = line[i]
+        if quote == "'":
+            if c == "'":
+                quote = ""
+        elif quote == '"':
+            if c == "\\":
+                i += 1
+            elif c == '"':
+                quote = ""
+        elif c == "\\":
+            i += 1
+        elif c in "'\"":
+            quote = c
+        elif c == "#" and (i == 0 or line[i - 1] in " \t;"):
+            break
+        i += 1
+    return quote
+
+
+def strip_script(text: str) -> str:
+    """The script without comment lines, blank lines and indentation (the
+    shell ignores them; the mod's image is size-limited). The shebang stays.
+    Refuses a script with a quoted string spanning lines, where indentation
+    would be data."""
+    lines = text.splitlines()
+    out = lines[:1]
+    quote = ""
+    for n, line in enumerate(lines[1:], start=2):
+        if quote:
+            raise ValueError(f"line {n}: a quoted string spans lines; cannot strip")
+        body = line.strip()
+        quote = _open_quote_after(body, "")
+        if body and not body.startswith("#"):
+            out.append(body)
+    if quote:
+        raise ValueError("the script ends inside a quoted string")
+    return "\n".join(out) + "\n"
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--in", dest="src", type=Path,
@@ -34,8 +80,12 @@ def main() -> int:
     ap.add_argument("--out", dest="dst", type=Path,
                     default=ROOT / "artifacts/tests/wifisync-build/wifisync_ap_script.h")
     ap.add_argument("--symbol", default="ws_ap_script")
+    ap.add_argument("--keep-comments", action="store_true",
+                    help="embed the file as is (comments and indentation kept)")
     a = ap.parse_args()
     text = a.src.read_text(encoding="utf-8")
+    if not a.keep_comments:
+        text = strip_script(text)
     body = c_escape(text)
     a.dst.parent.mkdir(parents=True, exist_ok=True)
     a.dst.write_text(

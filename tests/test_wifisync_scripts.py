@@ -9,11 +9,13 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 MOD = ROOT / "mods" / "wifisync"
 SCRIPT = MOD / "wifisync_ap.sh"
 CFG = MOD / "wifisync.cfg"
@@ -151,9 +153,12 @@ class WifiSyncApBehaviourTest(unittest.TestCase):
         self.root = Path(self.tmp.name)
         (self.root / "dir").mkdir()
         (self.root / "proc").mkdir()
-        text = SCRIPT.read_text(encoding="utf-8")
+        text = self.script_text()
         cut = text.index('case "${1:-status}" in')
         (self.root / "lib.sh").write_text(text[:cut], encoding="utf-8")
+
+    def script_text(self) -> str:
+        return SCRIPT.read_text(encoding="utf-8")
 
     def tearDown(self) -> None:
         self.tmp.cleanup()
@@ -268,6 +273,35 @@ up; echo "rc=$?" >> "$T/calls"
         text = SCRIPT.read_text(encoding="utf-8")
         self.assertIn('standby) wl -i "$IFACE" pm 2 2>>"$LOG" && echo', text)
         self.assertIn('active) wl -i "$IFACE" pm 0 2>>"$LOG" && echo', text)
+
+
+class WifiSyncApEmbeddedBehaviourTest(WifiSyncApBehaviourTest):
+    """The same behaviour, run on the copy the build embeds in the mod
+    (tools/research/wifisync_embed.py leaves out comments and indentation)."""
+
+    def script_text(self) -> str:
+        from tools.research.wifisync_embed import strip_script
+        return strip_script(SCRIPT.read_text(encoding="utf-8"))
+
+
+class WifiSyncEmbedTest(unittest.TestCase):
+    def test_embedded_copy_keeps_every_command_line(self) -> None:
+        from tools.research.wifisync_embed import strip_script
+        text = SCRIPT.read_text(encoding="utf-8")
+        stripped = strip_script(text)
+        kept = [l.strip() for l in text.splitlines()[1:] if l.strip() and not l.strip().startswith("#")]
+        self.assertEqual(stripped.splitlines(), ["#!/bin/sh"] + kept)
+        self.assertLess(len(stripped), len(text))
+        shell = shutil.which("sh")
+        if shell:
+            subprocess.run([shell, "-n"], input=stripped.encode(), check=True, timeout=30)
+
+    def test_strip_refuses_a_multiline_string(self) -> None:
+        from tools.research.wifisync_embed import strip_script
+        with self.assertRaises(ValueError):
+            strip_script("#!/bin/sh\necho 'a\n  b'\n")
+        self.assertEqual(strip_script("#!/bin/sh\n  # c\n\n  echo '#x' # y\n"), "#!/bin/sh\necho '#x' # y\n")
+
 
 if __name__ == "__main__":
     unittest.main()
