@@ -49,6 +49,9 @@ class DebuggerClient(
         require(size in 1..DebuggerProtocol.MAX_DATA && offset in 0..(0x7FFFFFFFL - size)) {
             "Read range outside supported file bounds"
         }
+        if (!ReadablePaths.allowsRange(path, offset, size.toLong())) {
+            throw NotImplementedInThisStep("reading $path past its first ${CameraBuild.BYTES} bytes is not on the read-only allowlist")
+        }
         return request(ReadOnlyOp.READ, encoded, offset, size.toLong()).payload
     }
 
@@ -148,11 +151,15 @@ object ReadablePaths {
 
     fun maps(pid: Int): String = "/proc/$pid/maps"
 
-    private val phoneChecks = setOf(PhoneChecks.MOUNTS, PhoneChecks.LOADER_LOG)
+    private val phoneChecks = setOf(PhoneChecks.MOUNTS, PhoneChecks.LOADER_LOG, CameraBuild.FILE)
 
     fun isAllowed(path: String): Boolean =
         !path.startsWith("/dev/") && ".." !in path && '\u0000' !in path &&
             (processMaps.matches(path) || stagedMod.matches(path) || UploadPath.isUploadPath(path) || path in phoneChecks)
+
+    /** A READ of [size] bytes at [offset] stays inside what [path] may be read for (the build file: its first 4096 bytes). */
+    fun allowsRange(path: String, offset: Long, size: Long): Boolean =
+        path != CameraBuild.FILE || (offset >= 0 && size >= 0 && offset + size <= CameraBuild.BYTES)
 
     /** Same checks as _validate_camera_path() in camera_debugger.py, then the allowlist. */
     fun check(path: String): ByteArray {

@@ -27,6 +27,7 @@ CameraScan _read({
   List<String> staged = const [],
   bool ready = true,
   String modelCode = '0032858730',
+  String? build = '8.2.5.7',
 }) => CameraScan(
   stage: 'done',
   usbVendorId: 0x054C,
@@ -46,6 +47,19 @@ CameraScan _read({
     'im_pid': 152,
   },
   installReady: ready,
+  // The phone's own read of the build (CameraBuild.kt); null: a fingerprint
+  // the table does not know.
+  camera: CameraFacts(
+    identityRead: modelCode.isNotEmpty,
+    model: 'ILCE-6400',
+    modelCode: modelCode,
+    firmware: '2.00',
+    target: 'ilce_6400',
+    hasCatalog: true,
+    build: build,
+    buildStatus: build == null ? BuildStatus.unknown : BuildStatus.known,
+    fingerprint: build == '8.2.6.0' ? 'e1c5b626' : '61e41f02',
+  ),
 );
 
 class _Camera extends ModsBridge {
@@ -223,50 +237,85 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('phone_mods.json', () {
-    test(
-      'pins the files published for build 8.2.5.7, with reasons for the rest',
-      () {
-        final m = _manifest();
-        expect(m.targetId, 'ilce_6400_8257');
-        expect(
-          (m.model, m.firmware, m.build),
-          ('ILCE-6400', '2.00', '8.2.5.7'),
-        );
-        expect(m.loaderRelease, 'mlv2-layout-build-5');
-        expect(
-          [for (final p in m.mods.where((p) => p.available)) p.filename],
-          ['MenuTouchFull.mod', 'OpenGateSensor.mod', 'OpenGate32.mod'],
-        );
-        // Controller ruling: Arrivederci stays on the computer for now.
-        final arri = m.pin('arrivederci')!;
+    test('serves every target of the Mod Manager, each build its files', () {
+      final m = _manifest();
+      expect(
+        [for (final t in m.targets) t.targetId],
+        ['ilce_6400', 'ilce_6400a'],
+      );
+      final t = m.forModel('ILCE-6400')!;
+      expect((t.model, t.firmware), ('ILCE-6400', '2.00'));
+      expect(t.builds, ['8.2.5.7', '8.2.6.0']);
+      expect(t.buildProbe, isTrue);
+      expect(t.loaderRelease, 'mlv2-layout-build-5');
+      List<String> files(String build) => [
+        for (final e in t.mods)
+          if (t.pin(e.id, build)!.available) e.filename,
+      ];
+      expect(files('8.2.5.7'), [
+        'MenuTouchFull.mod',
+        'OpenGateSensor.mod',
+        'OpenGate32.mod',
+      ]);
+      expect(files('8.2.6.0'), [
+        'MenuTouchFull.mod',
+        'RearLcd60fps.mod',
+        'OpenGateSensor.mod',
+        'OpenGate32.mod',
+      ]);
+      // An unknown build: no file made for one build (controller ruling).
+      expect(files('9.9.9.9'), isEmpty);
+      expect(t.pin('menu_touch_full', null)!.available, isFalse);
+      // Before a read, the screen shows the builds that have a file.
+      expect(t.pin('rear_lcd_60fps', null, anyBuild: true)!.available, isTrue);
+      expect(t.entry('rear_lcd_60fps')!.builds, ['8.2.6.0']);
+      // Controller ruling: Arrivederci stays on the computer, on every target.
+      for (final target in m.targets) {
+        final arri = target.pin('arrivederci', target.builds.first)!;
         expect(arri.available, isFalse);
         expect(arri.computerOnly, isTrue);
         expect(arri.reason, startsWith('Computer only for now'));
-        final mtf = m.pin('menu_touch_full')!;
-        expect(mtf.sha256, _mtfSha);
-        expect(mtf.size, 3016);
-        expect(mtf.source!.label, 'mlv2-layout-build-5 / MenuTouchFull.mod');
-        expect(
-          m.pin('open_gate_32')!.source!.label,
-          'mods/ilce_6400_8257/OpenGate32.mod @ f958fd4e',
-        );
-        for (final id in ['rear_lcd_60fps', 'mods_tab_look']) {
-          final p = m.pin(id)!;
-          expect(p.available, isFalse);
-          expect(p.reason, contains('published'));
-          expect(p.catalogReason, isNotEmpty);
-        }
-      },
-    );
+      }
+      final mtf = t.pin('menu_touch_full', '8.2.5.7')!;
+      expect(mtf.sha256, _mtfSha);
+      expect(mtf.size, 3016);
+      expect(mtf.source!.label, 'mlv2-layout-build-5 / MenuTouchFull.mod');
+      expect(
+        t.pin('open_gate_32', '8.2.5.7')!.source!.label,
+        'mods/ilce_6400_8257/OpenGate32.mod @ f958fd4e',
+      );
+      // The Mac's own SMOD v1 file for 8.2.6.0, with the phone's note.
+      final v1 = t.pin('menu_touch_full', '8.2.6.0')!;
+      expect(v1.smodVersion, 1);
+      expect(
+        v1.note,
+        contains('Not run from the phone on an 8.2.6.0 camera yet'),
+      );
+      final tabLook = t.pin('mods_tab_look', '8.2.6.0')!;
+      expect(tabLook.available, isFalse);
+      expect(tabLook.reason, contains('published'));
+    });
 
-    test('covers every mod of the ILCE-6400 catalog', () {
+    test('the ILCE-6400A has its catalog and no Mod Loader yet', () {
+      final a = _manifest().forModel('ILCE-6400A')!;
+      expect(a.firmware, '1.01');
+      expect(a.buildProbe, isFalse);
+      expect(a.loaderRelease, isNull);
+      expect(a.loaderReason, startsWith('Install from the computer for now'));
+      expect(a.pin('menu_touch_full', null)!.available, isTrue);
+    });
+
+    test('covers every mod of each catalog target', () {
       final cat = ModsCatalog.fromJson(
         File(ModsCatalog.assetPath).readAsStringSync(),
-      ).forModel('ILCE-6400')!;
-      expect(
-        [for (final p in _manifest().mods) p.id],
-        [for (final m in cat.mods) m.id],
       );
+      for (final t in _manifest().targets) {
+        expect(
+          [for (final p in t.mods) p.id],
+          [for (final m in cat.forModel(t.model)!.mods) m.id],
+          reason: t.targetId,
+        );
+      }
     });
   });
 
@@ -500,12 +549,91 @@ void main() {
       },
     );
 
-    testWidgets('nothing for another body (6400A)', (tester) async {
+    testWidgets('the 6400A: its catalog, installed from the computer for now', (
+      tester,
+    ) async {
       await _open(tester, model: 'ILCE-6400A');
-      expect(find.byKey(const ValueKey('phoneMods')), findsNothing);
-      expect(find.byKey(const ValueKey('addCustomMod')), findsNothing);
-      expect(find.text('Install from the phone or the computer'), findsNothing);
-      expect(find.byType(Checkbox), findsNothing);
+      expect(
+        find.text('For ILCE-6400A · firmware 1.01 · up to 12 on at once'),
+        findsOneWidget,
+      );
+      // Nothing can be ticked: no Mod Loader v2 is published for this body.
+      for (final c in tester.widgetList<Checkbox>(find.byType(Checkbox))) {
+        expect(c.onChanged, isNull);
+      }
+      expect(
+        _inRow(
+          'menu_touch_full',
+          find.text(
+            'Install from the computer for now: the phone cannot install '
+            'mods on the ILCE-6400A yet.',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(_enabled(tester, 'installMods'), isFalse);
+      expect(find.text('Install (0)'), findsOneWidget);
+    });
+
+    testWidgets('build 8.2.6.0 read: its own files, RearLcd60fps too', (
+      tester,
+    ) async {
+      await _open(tester, scan: _read(build: '8.2.6.0'));
+      expect(
+        find.text("Your camera's build: 8.2.6.0, read from the camera."),
+        findsOneWidget,
+      );
+      expect(
+        find.text('For ILCE-6400 · firmware 2.00 · build 8.2.6.0'),
+        findsOneWidget,
+      );
+      final rear = find.byKey(const ValueKey('phoneMod-rear_lcd_60fps'));
+      await tester.ensureVisible(rear);
+      expect(tester.widget<Checkbox>(rear).onChanged, isNotNull);
+      await _tapKey(tester, 'phoneMod-rear_lcd_60fps');
+      expect(find.text('Install (2)'), findsOneWidget);
+      // The Mac's SMOD v1 touch mod, with the phone's own note.
+      await _tapText(tester, 'Menu Touch Full (MTF2)');
+      expect(
+        _inRow(
+          'menu_touch_full',
+          find.textContaining(
+            'Not run from the phone on an 8.2.6.0 camera yet',
+          ),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('an unknown build: no file made for one build', (tester) async {
+      await _open(tester, scan: _read(build: null));
+      expect(
+        find.text(
+          "Your camera's build could not be told apart: no file made for one "
+          'build is sent.',
+        ),
+        findsOneWidget,
+      );
+      expect(_ticked(tester, 'menu_touch_full'), isFalse);
+      expect(
+        tester
+            .widget<Checkbox>(
+              find.byKey(const ValueKey('phoneMod-menu_touch_full')),
+            )
+            .onChanged,
+        isNull,
+      );
+      expect(
+        _inRow(
+          'menu_touch_full',
+          find.text(
+            "The phone could not tell your camera's build, so it sends no "
+            'file made for one build.',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(_enabled(tester, 'installMods'), isFalse);
     });
 
     testWidgets('mods already in the camera start ticked', (tester) async {
@@ -657,6 +785,44 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('phoneModsConfirm')));
       await tester.pumpAndSettle();
       expect(phone.acknowledged, isFalse);
+    });
+
+    testWidgets('the last install log stays in Setup, folded', (tester) async {
+      final (_, phone, _) = await _open(tester);
+      phone.plan = ModPlanPreview.fromMap({
+        'has_changes': true,
+        'mods_to_add': [
+          {'id': 'menu_touch_full', 'filename': 'MenuTouchFull.mod'},
+        ],
+      });
+      phone.result = const ModInstallResult(
+        success: true,
+        message: 'Installed',
+        wrote: true,
+        log: ['+    1 ms  debugger EXEC id=4 `mkdir -p /tmp_bt/mlv2`'],
+      );
+      await _tapKey(tester, 'installMods');
+      await _tapKey(tester, 'phoneModsBattery');
+      await _tapKey(tester, 'phoneModsContinue');
+      await tester.tap(find.byKey(const ValueKey('phoneModsConfirm')));
+      await tester.pumpAndSettle();
+      await _tapKey(tester, 'phoneModsClose');
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, 20000));
+      await tester.pumpAndSettle();
+      final setup = find.text('Setup');
+      await tester.ensureVisible(setup);
+      await tester.tap(setup);
+      await tester.pumpAndSettle();
+      await _tapKey(tester, 'modsRawLog');
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is SelectableText &&
+              (w.data ?? '').contains('Last install:') &&
+              (w.data ?? '').contains('mkdir -p /tmp_bt/mlv2'),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('a camera that left before the confirm ends on a result', (

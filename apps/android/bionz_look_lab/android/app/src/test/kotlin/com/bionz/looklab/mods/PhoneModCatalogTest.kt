@@ -1,6 +1,7 @@
 package com.bionz.looklab.mods
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -8,50 +9,128 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-/** assets/mods/phone_mods.json, its pins, and the catalog the planner gets from it. */
+/** assets/mods/phone_mods.json, its pins per target and build, and the catalogs the planner gets from it. */
 class PhoneModCatalogTest {
     @get:Rule
     val tmp = TemporaryFolder()
 
-    private val catalog = PhoneModCatalog.parse(ModVectors.phoneManifest())
+    private val library = PhoneModLibrary.parse(ModVectors.phoneManifest())
+    private val a6400 = library.target("ilce_6400")!!
+    private val catalog = a6400.catalog("8.2.5.7")
 
     @Test
-    fun theManifestPinsTheFilesPublishedForBuild8257() {
-        assertEquals("ilce_6400_8257", catalog.targetId)
+    fun everyTargetOfTheModManagerIsServed() {
+        assertEquals(listOf("ilce_6400", "ilce_6400a"), library.targets.map { it.targetId })
+        assertEquals(listOf("8.2.5.7", "8.2.6.0"), a6400.builds)
+        assertEquals(ReleaseBuild5.TAG, a6400.loaderRelease)
+        // The WiFiSync mod's own pins (LIBFSYS_FNV4096), generated into phone_mods.json.
+        assertEquals(mapOf(0x61E41F02L to "8.2.5.7", 0xE1C5B626L to "8.2.6.0"), a6400.probe!!.builds)
+        val a = library.target("ilce_6400a")!!
+        assertEquals("ILCE-6400A" to "1.01", a.model to a.firmware)
+        assertEquals(listOf(""), a.builds)
+        assertNull(a.probe)
+        // Controller ruling: no Mod Loader v2 is published for the ILCE-6400A and its firmware is not read.
+        assertNull(a.loaderRelease)
+        assertTrue(a.loaderReason!!.startsWith("Install from the computer for now"))
+    }
+
+    @Test
+    fun theCameraPicksItsTargetAsTheMacsPlanAcceptsIt() {
+        assertEquals("ilce_6400", library.forCamera("ILCE-6400", "2.00")!!.targetId)
+        assertEquals("ilce_6400a", library.forCamera("ILCE-6400A", "1.01")!!.targetId)
+        // The Mac reads no firmware on the 6400A: the model picks the target, the identity check refuses later.
+        assertEquals("ilce_6400a", library.forCamera("ILCE-6400A", "")!!.targetId)
+        assertNull(library.forCamera("ILCE-6400", "1.00"))
+        assertNull(library.forCamera("ZV-E10", "2.00"))
+        assertNull(library.forCamera("", "2.00"))
+    }
+
+    @Test
+    fun build8257PinsTheFilesPublishedForIt() {
         assertEquals("ilce_6400", catalog.catalogTargetId)
         assertEquals("ILCE-6400" to "8.2.5.7", catalog.model to catalog.build)
-        assertEquals(ReleaseBuild5.TAG, catalog.loaderRelease)
         assertEquals(
             listOf("menu_touch_full", "arrivederci", "rear_lcd_60fps", "mods_tab_look", "open_gate_sensor", "open_gate_32"),
             catalog.mods.map { it.id },
         )
         assertEquals(setOf("menu_touch_full", "open_gate_sensor", "open_gate_32"), catalog.mods.filter { it.available }.map { it.id }.toSet())
-        // The touch mod is the engine's own pin.
-        assertEquals(ReleaseBuild5.TOUCH_MOD, catalog.byId("menu_touch_full")!!.artifact)
+        // The touch mod is the loader release's own file.
+        val touch = catalog.byId("menu_touch_full")!!.artifact!!
+        assertEquals("ilce_6400-8.2.5.7/MenuTouchFull.mod", touch.name)
+        assertEquals(ReleaseBuild5.TOUCH_MOD.size to ReleaseBuild5.TOUCH_MOD.sha256, touch.size to touch.sha256)
         for (m in catalog.mods.filter { !it.available }) {
             assertNull(m.artifact)
             assertTrue(m.id, m.reason!!.contains("published") || m.reason!!.startsWith("Computer only for now"))
         }
         // Controller ruling: Arrivederci stays on the computer (it can leave a colour matrix in Backup.bin).
         assertTrue(catalog.byId("arrivederci")!!.reason!!.startsWith("Computer only for now"))
+        assertEquals("ILCE-6400 firmware 2.00, build 8.2.5.7", catalog.cameraWords)
+    }
+
+    @Test
+    fun build8260GetsTheFilesTheModManagerBundles() {
+        val c = a6400.catalog("8.2.6.0")
+        assertEquals("8.2.6.0", c.build)
+        assertEquals(setOf("menu_touch_full", "rear_lcd_60fps", "open_gate_sensor", "open_gate_32"), c.mods.filter { it.available }.map { it.id }.toSet())
+        assertEquals(
+            Artifact("ilce_6400-8.2.6.0/RearLcd60fps.mod", 768, "7767a887ffed98217d99fe7a6b7701a7e33bca2c299e7b2109c312700d3eb2af"),
+            c.byId("rear_lcd_60fps")!!.artifact,
+        )
+        assertFalse(c.byId("arrivederci")!!.available)
+        assertFalse(c.byId("mods_tab_look")!!.available)
+    }
+
+    @Test
+    fun anUnknownBuildGetsNoFileMadeForOneBuild() {
+        for (unknown in listOf(null, "9.9.9.9")) {
+            val c = a6400.catalog(unknown)
+            assertNull(c.build)
+            assertTrue(c.mods.none { it.available })
+            for (m in c.mods.filter { it.id != "arrivederci" }) assertEquals(PhoneModCatalog.UNKNOWN_BUILD, m.reason)
+            assertEquals("ILCE-6400 firmware 2.00 (build not read)", c.cameraWords)
+        }
+        // The 6400A has one build: its files follow the Mac, whatever is passed.
+        assertEquals("", library.target("ilce_6400a")!!.catalog(null).build)
+    }
+
+    @Test
+    fun the6400aCatalogKeepsArrivederciOnTheComputer() {
+        val c = library.target("ilce_6400a")!!.catalog()
+        assertEquals(c.mods.map { it.id }.toSet() - "arrivederci", c.mods.filter { it.available }.map { it.id }.toSet())
+        assertTrue(c.byId("arrivederci")!!.reason!!.startsWith("Computer only for now"))
+        assertEquals("ilce_6400a/MenuTouchFull.mod", c.byId("menu_touch_full")!!.artifact!!.name)
+        assertEquals("ILCE-6400A firmware 1.01", c.cameraWords)
+    }
+
+    @Test
+    fun everyPinnedPathStaysInItsFolder() {
+        for (t in library.targets) {
+            for (a in t.allArtifacts()) {
+                val parts = a.name.split('/')
+                assertEquals(a.name, 2, parts.size)
+                assertTrue(a.name, parts[0] == t.targetId || parts[0].startsWith("${t.targetId}-"))
+            }
+        }
     }
 
     @Test
     fun aFileThatDiffersFromItsPinIsRefused() {
         val good = ByteArray(300) { (it * 3).toByte() }
-        val text = """{"target_id":"t","mods":[
-            {"id":"a","filename":"A.mod","title":"A","available":true,"size":300,"sha256":"${VerifiedArtifacts.sha256(good)}"},
-            {"id":"b","filename":"B.mod","title":"B","available":true,"size":300,"sha256":"${VerifiedArtifacts.sha256(good)}"},
-            {"id":"c","filename":"C.mod","title":"C","available":true,"size":300,"sha256":"${VerifiedArtifacts.sha256(good)}"},
-            {"id":"d","filename":"D.mod","title":"D","available":false,"reason":"none yet"}]}"""
-        val small = PhoneModCatalog.parse(text)
+        val sha = VerifiedArtifacts.sha256(good)
+        fun file(name: String) = """{"build":"","available":true,"asset":"t/$name","size":300,"sha256":"$sha"}"""
+        val text = """{"targets":[{"target_id":"t","model":"M","firmware_version":"1","builds":[""],"mods":[
+            {"id":"a","filename":"A.mod","title":"A","files":[${file("A.mod")}]},
+            {"id":"b","filename":"B.mod","title":"B","files":[${file("B.mod")}]},
+            {"id":"c","filename":"C.mod","title":"C","files":[${file("C.mod")}]},
+            {"id":"d","filename":"D.mod","title":"D","files":[{"build":"","available":false,"reason":"none yet"}]}]}]}"""
+        val small = PhoneModLibrary.parse(text).targets.single().catalog()
         val changed = good.copyOf().also { it[7] = (it[7] + 1).toByte() }
-        val files = mapOf("A.mod" to good, "B.mod" to changed, "C.mod" to good.copyOf(299))
+        val files = mapOf("t/A.mod" to good, "t/B.mod" to changed, "t/C.mod" to good.copyOf(299))
         val problems = small.fileProblems { files[it] }
         assertEquals(setOf("b", "c"), problems.keys)
         assertTrue(problems["b"]!!.contains("SHA-256 differs"))
         assertTrue(problems["c"]!!.contains("299 bytes, expected 300"))
-        assertEquals("A.mod: not in this build", small.fileProblems { null }["a"])
+        assertEquals("t/A.mod: not in this build", small.fileProblems { null }["a"])
         @Suppress("UNCHECKED_CAST")
         val planned = small.plannerCatalog(emptyList(), problems)["runtime_mods"] as List<Map<String, Any?>>
         assertEquals(listOf(true, false, false, false), planned.map { it["available"] })
@@ -60,10 +139,20 @@ class PhoneModCatalogTest {
     }
 
     @Test
-    fun thePlannerCatalogIsTheOneTheMacVectorsUse() {
+    fun anAssetPathOutsideItsFolderIsRefused() {
+        val text = """{"targets":[{"target_id":"t","builds":[""],"mods":[{"id":"a","filename":"A.mod","title":"A",
+            "files":[{"build":"","available":true,"asset":"../A.mod","size":1,"sha256":"00"}]}]}]}"""
+        assertTrue(runCatching { PhoneModLibrary.parse(text) }.isFailure)
+    }
+
+    @Test
+    fun thePlannerCatalogsAreTheOnesTheMacVectorsUse() {
         @Suppress("UNCHECKED_CAST")
         val vectors = ModVectors.load("plan_vectors.json")["catalogs"] as Map<String, Any?>
         assertEquals(vectors["phone"], catalog.plannerCatalog(emptyList()))
+        assertEquals(vectors["phone_8260"], a6400.catalog("8.2.6.0").plannerCatalog(emptyList()))
+        assertEquals(vectors["phone_unknown_build"], a6400.catalog(null).plannerCatalog(emptyList()))
+        assertEquals(vectors["phone_6400a"], library.target("ilce_6400a")!!.catalog().plannerCatalog(emptyList()))
         val store = CustomModStore(tmp.newFolder())
         store.import("WiFiSyncTest.mod", ModVectors.bytes(ModVectors.case("smod_vectors.json", "good_v2")))
         store.import("LegacyV1.mod", ModVectors.bytes(ModVectors.case("smod_vectors.json", "good_v1")))
@@ -74,7 +163,7 @@ class PhoneModCatalogTest {
                 val entry = LinkedHashMap(m.asMap())
                 if (entry["id"].toString().startsWith(CustomModStore.ID_PREFIX)) {
                     entry["requires_ack"] = true
-                    entry["warning"] = PhoneModCatalog.CUSTOM_WARNING
+                    entry["warning"] = catalog.customWarning()
                 }
                 entry
             }
@@ -84,5 +173,9 @@ class PhoneModCatalogTest {
             ParityFixtures.canon(catalog.plannerCatalog(store.list().sortedBy { it.filename != "WiFiSyncTest.mod" })),
         )
         assertNotNull(catalog.byId("open_gate_32")!!.exclusiveGroup)
+        assertEquals(
+            "Not from the release: verify this file was built for ILCE-6400 firmware 2.00, build 8.2.5.7, before switching it on.",
+            catalog.customWarning(),
+        )
     }
 }

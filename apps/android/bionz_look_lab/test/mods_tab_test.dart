@@ -264,50 +264,69 @@ void main() {
     );
   });
 
-  testWidgets('a mod the phone cannot install says why, with the Mac reason', (
+  testWidgets('before a read: the builds with a file, and why not', (
     tester,
   ) async {
     await _pumpMods(tester);
     await _openSection(tester, 'Mods & Tweaks');
+    // Firmware 2.00 has two Sony builds: the phone reads the camera's.
+    expect(
+      find.text(
+        'Firmware 2.00 comes as builds 8.2.5.7, 8.2.6.0: the phone reads '
+        'which one your camera has when it detects it.',
+      ),
+      findsOneWidget,
+    );
     for (final id in ['open_gate_sensor', 'open_gate_32']) {
       expect(
         _inRow('mod-$id', find.text('Install from the phone or the computer')),
-        findsOneWidget,
-      );
-    }
-    final target = _catalog().forModel('ILCE-6400')!;
-    for (final id in ['rear_lcd_60fps', 'mods_tab_look']) {
-      await tester.ensureVisible(find.byKey(ValueKey('mod-$id')));
-      expect(
-        _inRow('mod-$id', find.text('Not installable from the phone yet')),
         findsOneWidget,
       );
       expect(
         _inRow(
           'mod-$id',
           find.text(
-            "There is no file built for your camera's firmware (2.00, build "
-            '8.2.5.7) yet.',
+            "File for build 8.2.5.7, 8.2.6.0: the phone reads your camera's "
+            'build before it sends one.',
           ),
         ),
         findsOneWidget,
       );
-      // The computer's own words when it has no file: build_catalog()'s reason.
-      final reason = target.mods
-          .firstWhere((m) => m.id == id)
-          .unavailableReason!;
-      expect(
-        _inRow(
-          'mod-$id',
-          find.text('Computer Mod Manager says: $reason', findRichText: true),
-        ),
-        findsOneWidget,
-      );
     }
+    // RearLcd60fps exists for 8.2.6.0 only.
     expect(
       _inRow(
         'mod-rear_lcd_60fps',
-        find.textContaining('Missing RearLcd60fps.mod', findRichText: true),
+        find.textContaining('File for build 8.2.6.0:'),
+      ),
+      findsOneWidget,
+    );
+    final target = _catalog().forModel('ILCE-6400')!;
+    await tester.ensureVisible(find.byKey(const ValueKey('mod-mods_tab_look')));
+    expect(
+      _inRow(
+        'mod-mods_tab_look',
+        find.text('Not installable from the phone yet'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      _inRow(
+        'mod-mods_tab_look',
+        find.text(
+          'There is no file built for the ILCE-6400, firmware 2.00, yet.',
+        ),
+      ),
+      findsOneWidget,
+    );
+    // The computer's own words when it has no file: build_catalog()'s reason.
+    final reason = target.mods
+        .firstWhere((m) => m.id == 'mods_tab_look')
+        .unavailableReason!;
+    expect(
+      _inRow(
+        'mod-mods_tab_look',
+        find.text('Computer Mod Manager says: $reason', findRichText: true),
       ),
       findsOneWidget,
     );

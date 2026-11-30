@@ -256,6 +256,14 @@ class _ModsTabState extends State<ModsTab> {
         scanning: _c.scanning,
         onCheckAgain: _c.scan,
         onExportReceipts: _c.bridge.keepsReceipts ? _c.exportReceipts : null,
+        installLog: switch (_c.phoneMods.result) {
+          final r? => [
+            ...r.logs,
+            if (r.logs.isNotEmpty) '',
+            ...r.log,
+          ].join('\n'),
+          null => null,
+        },
       ),
       ModsSection.catalog => ModsCatalogSection(
         target: _c.target,

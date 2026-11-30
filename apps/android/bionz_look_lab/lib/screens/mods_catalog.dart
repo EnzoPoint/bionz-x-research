@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
 import '../models/mods_models.dart';
-import '../models/phone_mods.dart';
 import '../ui/lab_icons.dart';
 import '../ui/lab_widgets.dart';
 import '../ui/mods_labels.dart';
@@ -61,13 +60,14 @@ class _ModsCatalogSectionState extends State<ModsCatalogSection> {
     final ui = widget.ui;
     final c = widget.controller;
     final phone = c?.phoneMods;
-    final manifest = phone?.manifest;
-    // The phone installs only on the body and build its manifest is for.
-    final onPhone = c != null && manifest != null && manifest.model == t.model;
+    // The phone serves the bodies of its manifest (ILCE-6400, ILCE-6400A).
+    final onPhone = c != null && phone?.manifest?.forModel(t.model) != null;
     if (onPhone) {
-      phone!.applyDefaults(t.mods);
+      phone!.noteTarget(t.model);
       phone.noteCameraRead(c.status?.usb);
+      phone.applyDefaults(t.mods);
     }
+    final buildLine = onPhone ? _buildLine(l, phone!) : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -84,6 +84,14 @@ class _ModsCatalogSectionState extends State<ModsCatalogSection> {
           l.modsForTarget(t.model, t.firmware, t.maxActiveMods),
           style: LabType.caption,
         ),
+        if (buildLine != null) ...[
+          const SizedBox(height: 2),
+          Text(
+            buildLine,
+            key: const ValueKey('cameraBuild'),
+            style: LabType.caption.copyWith(color: LabColors.ink),
+          ),
+        ],
         const SizedBox(height: 2),
         Text(l.modsMacWords, style: LabType.caption),
         if (onPhone) ...[
@@ -145,29 +153,68 @@ class _ModsCatalogSectionState extends State<ModsCatalogSection> {
     );
   }
 
-  /// Where [id] installs from, for the body and build the phone's manifest
-  /// is for.
+  /// The camera's build, for a body that has several: read and known, read
+  /// and unknown, or not read yet.
+  String? _buildLine(AppLocalizations l, PhoneModsController phone) {
+    final t = phone.target;
+    if (t == null || !t.buildProbe) return null;
+    if (!phone.buildRead) {
+      return l.modsBuildNotRead(t.firmware, t.builds.join(', '));
+    }
+    final b = phone.build;
+    return b == null ? l.modsBuildUnknown : l.modsBuildRead(b);
+  }
+
+  /// Where [id] installs from, for the camera's target and build.
   _Where _where(ModsTarget t, String id) {
     final phone = widget.controller?.phoneMods;
-    final m = phone?.manifest;
-    if (phone == null || m == null) return const _Where(_WhereKind.unknown);
-    if (m.model != t.model) return _Where(_WhereKind.otherBody, manifest: m);
-    final pin = m.pin(id);
+    final target = phone?.target;
+    if (phone == null || target == null) {
+      return const _Where(_WhereKind.unknown);
+    }
+    final pin = phone.pin(id);
     if (pin == null) return const _Where(_WhereKind.unknown);
     if (pin.computerOnly) {
-      return _Where(_WhereKind.computerOnly, manifest: m, note: pin.reason);
+      return _Where(_WhereKind.computerOnly, phone: phone, note: pin.reason);
+    }
+    if (!phone.loaderPublished) {
+      return _Where(
+        _WhereKind.noLoader,
+        phone: phone,
+        note: target.loaderReason,
+      );
     }
     if (!pin.available) {
-      return _Where(_WhereKind.noFile, manifest: m, note: pin.reason);
+      if (phone.buildRead && phone.build == null) {
+        return _Where(_WhereKind.unknownBuild, phone: phone);
+      }
+      final reason =
+          pin.reason ??
+          target
+              .entry(id)
+              ?.files
+              .where((f) => f.reason != null)
+              .firstOrNull
+              ?.reason;
+      return _Where(_WhereKind.noFile, phone: phone, note: reason);
     }
     if (!phone.installable(id)) {
       return _Where(
         _WhereKind.notInBuild,
-        manifest: m,
+        phone: phone,
         note: phone.unavailableReason(id),
       );
     }
-    return _Where(_WhereKind.phone, manifest: m, file: pin.version);
+    return _Where(
+      _WhereKind.phone,
+      phone: phone,
+      file: pin.version,
+      note: pin.note,
+      // Before the build is read: the builds that have this file.
+      builds: target.buildProbe && !phone.buildRead
+          ? target.entry(id)?.builds
+          : null,
+    );
   }
 }
 
@@ -184,8 +231,11 @@ enum _WhereKind {
   /// Published, but this copy of the app was built without the file.
   notInBuild,
 
-  /// The phone's files are for another body.
-  otherBody,
+  /// The camera's build was read but is not one the phone has files for.
+  unknownBuild,
+
+  /// No Mod Loader v2 is published for this body (the ILCE-6400A).
+  noLoader,
 
   /// No phone manifest.
   unknown,
@@ -194,10 +244,13 @@ enum _WhereKind {
 /// Where a catalog mod installs from, with the phone's own facts about its
 /// file (English, from phone_mods.json or the native side).
 class _Where {
-  const _Where(this.kind, {this.manifest, this.file, this.note});
+  const _Where(this.kind, {this.phone, this.file, this.note, this.builds});
 
   final _WhereKind kind;
-  final PhoneModsManifest? manifest;
+  final PhoneModsController? phone;
+
+  /// Before the camera's build is read: the builds that have a file.
+  final List<String>? builds;
 
   /// The phone's file ("MTF2 for 8.2.5.7, release mlv2-layout-build-5").
   final String? file;
@@ -397,12 +450,31 @@ class _WhereLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final m = where.manifest;
+    final phone = where.phone;
+    final target = phone?.target;
+    final build = phone?.build;
     final (status, why) = switch (where.kind) {
-      _WhereKind.phone => (l.phoneModsOnPhone, null),
+      _WhereKind.phone => (
+        l.phoneModsOnPhone,
+        where.builds == null
+            ? null
+            : l.phoneModsBuildsBeforeRead(where.builds!.join(', ')),
+      ),
       _WhereKind.noFile => (
         l.phoneModsNotForCamera,
-        l.phoneModsNoFileYet(m?.firmware ?? '', m?.build ?? ''),
+        target == null
+            ? null
+            : (build == null || build.isEmpty
+                  ? l.phoneModsNoFileModel(target.model, target.firmware)
+                  : l.phoneModsNoFileYet(target.firmware, build)),
+      ),
+      _WhereKind.unknownBuild => (
+        l.phoneModsNotForCamera,
+        l.phoneModsUnknownBuild,
+      ),
+      _WhereKind.noLoader => (
+        l.phoneModsNotForCamera,
+        l.phoneModsNoLoader(target?.model ?? ''),
       ),
       _WhereKind.computerOnly => (
         l.modsComputerOnly,
@@ -411,10 +483,6 @@ class _WhereLine extends StatelessWidget {
       _WhereKind.notInBuild => (
         l.phoneModsNotInBuild,
         l.phoneModsNotInBuildWhy,
-      ),
-      _WhereKind.otherBody => (
-        l.modsComputerOnly,
-        m == null ? null : l.phoneModsOtherBody(m.model, m.firmware, m.build),
       ),
       _WhereKind.unknown => (l.modsComputerOnly, null),
     };

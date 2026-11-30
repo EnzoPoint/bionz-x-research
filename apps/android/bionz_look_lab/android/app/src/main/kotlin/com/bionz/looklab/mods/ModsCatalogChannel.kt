@@ -15,17 +15,17 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
 
-/** The phone's mod catalog, custom mods and planner, shared by both mod channels. */
+/** The phone's mod catalogs, custom mods and planner, shared by both mod channels. */
 object PhoneMods {
     @Volatile
-    private var instance: PhoneModSync? = null
+    private var instance: PhoneModBundles? = null
 
-    fun get(context: Context): PhoneModSync =
+    fun get(context: Context): PhoneModBundles =
         instance ?: synchronized(this) { instance ?: create(context.applicationContext).also { instance = it } }
 
-    private fun create(ctx: Context): PhoneModSync {
-        val key = FlutterInjector.instance().flutterLoader().getLookupKeyForAsset(PhoneModCatalog.ASSET)
-        val catalog = PhoneModCatalog.parse(ctx.assets.open(key).use { it.readBytes().toString(Charsets.UTF_8) })
+    private fun create(ctx: Context): PhoneModBundles {
+        val key = FlutterInjector.instance().flutterLoader().getLookupKeyForAsset(PhoneModLibrary.ASSET)
+        val library = PhoneModLibrary.parse(ctx.assets.open(key).use { it.readBytes().toString(Charsets.UTF_8) })
         fun assets(dir: String) = ArtifactSource { name ->
             try {
                 ctx.assets.open("$dir/$name").use { it.readBytes() }
@@ -33,11 +33,12 @@ object PhoneMods {
                 null
             }
         }
-        return PhoneModSync(
-            catalog,
+        return PhoneModBundles(
+            library,
             CustomModStore(File(ctx.filesDir, CustomModStore.DIR_NAME)),
-            assets(catalog.assetDir),
-            Mlv2Release(assets("mlv2")),
+            assets(library.targets.first().assetDir),
+            // Mod Loader v2 is published for the targets whose catalog names a release (ILCE-6400).
+            library.targets.filter { it.loaderRelease == ReleaseBuild5.TAG }.associate { it.targetId to Mlv2Release(assets("mlv2")) },
             File(File(ctx.filesDir, DATA_DIR), "receipts"),
         )
     }
@@ -51,8 +52,9 @@ object PhoneMods {
  * camera.
  *
  * - catalogState() -> Map: catalog files this build lacks ("missingFiles",
- *   id -> problem), Mod Loader files that do not match ("loaderProblems"),
- *   the custom mods ("custom", the Mac's catalog entries).
+ *   target -> build -> id -> problem), why a target has no usable Mod Loader
+ *   ("loaderProblems", target -> reason), the custom mods ("custom", the
+ *   Mac's catalog entries).
  * - importCustomMod() -> Map: Android's file picker, then the Mac's "+ Add
  *   Custom .mod" checks; {"added": entry}, {"error": the Mac's text} or
  *   {"cancelled": true}, each with the new state.
@@ -68,7 +70,7 @@ class ModsCatalogChannel(private val activity: Activity, messenger: BinaryMessen
     private val main = Handler(Looper.getMainLooper())
     private var pendingPick: MethodChannel.Result? = null
 
-    private val mods: PhoneModSync get() = PhoneMods.get(activity)
+    private val mods: PhoneModBundles get() = PhoneMods.get(activity)
 
     init {
         channel.setMethodCallHandler { call, result ->
@@ -86,7 +88,7 @@ class ModsCatalogChannel(private val activity: Activity, messenger: BinaryMessen
 
     private fun state(): Map<String, Any?> = mapOf(
         "missingFiles" to mods.missingFiles(),
-        "loaderProblems" to mods.mlv2Status()["error"]?.let { listOf(it) }.orEmpty(),
+        "loaderProblems" to mods.loaderProblems(),
         "custom" to mods.store.list().map { it.toMap() - "path" },
         // An import that finished while no Dart call was waiting (the activity was recreated
         // while the file picker was open): given once, with the next state.

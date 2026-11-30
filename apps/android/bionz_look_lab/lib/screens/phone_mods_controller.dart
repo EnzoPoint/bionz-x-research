@@ -21,6 +21,12 @@ class PhoneModsController extends ChangeNotifier {
   PhoneModsManifest? manifest;
   PhoneModsState state = const PhoneModsState();
 
+  /// The manifest's target for the catalog on screen ([noteTarget]).
+  PhoneModsTarget? target;
+
+  /// The camera the last read found ([noteCameraRead]): its build.
+  CameraFacts? camera;
+
   /// The mods switched on (catalog ids and `custom:<file>`).
   final Set<String> selected = {};
 
@@ -80,17 +86,69 @@ class PhoneModsController extends ChangeNotifier {
     _notify();
   }
 
-  /// A catalog mod has a file published for this camera build, in this app build.
-  bool installable(String id) =>
-      (manifest?.pin(id)?.available ?? false) &&
-      !state.missingFiles.containsKey(id);
+  /// The catalog on screen is for [model]: the manifest's target for it.
+  /// Called while building, before anything is read: it does not notify.
+  void noteTarget(String model) {
+    final t = manifest?.forModel(model);
+    if (t?.targetId == target?.targetId) return;
+    target = t;
+    _defaultsApplied = false;
+    selected.clear();
+    _lastStaged = null;
+  }
 
-  /// Why [id] cannot be installed from the phone, or null.
+  /// The build the phone may send files for: the target's one build, or the
+  /// one the last read found on this camera; null before a read or when the
+  /// build is unknown (never guessed).
+  String? get build {
+    final t = target;
+    if (t == null) return null;
+    final c = camera;
+    return t.resolve(c != null && c.target == t.targetId ? c.build : null);
+  }
+
+  /// The camera was read for this target, whatever its build turned out.
+  bool get buildRead {
+    final t = target;
+    final c = camera;
+    if (t == null || !t.buildProbe) return true;
+    return c != null &&
+        c.target == t.targetId &&
+        (c.buildStatus == BuildStatus.known ||
+            c.buildStatus == BuildStatus.unknown);
+  }
+
+  /// [id]'s file as the phone would send it: for the build that was read,
+  /// or before a read the first build that has one (to show and tick).
+  PhoneModPin? pin(String id) => target?.pin(id, build, anyBuild: !buildRead);
+
+  /// A Mod Loader v2 is published for this target.
+  bool get loaderPublished => target?.loaderRelease != null;
+
+  /// A catalog mod has a file the phone may send to this camera, in this
+  /// app build.
+  bool installable(String id) {
+    final t = target;
+    final p = pin(id);
+    if (t == null || p == null || !p.available || !loaderPublished) {
+      return false;
+    }
+    return state.missingFile(t.targetId, _fileBuild(t, id), id) == null;
+  }
+
+  /// The build whose file of [id] the screen shows (see [pin]).
+  String _fileBuild(PhoneModsTarget t, String id) =>
+      build ?? t.entry(id)?.builds.firstOrNull ?? '';
+
+  /// Why [id] cannot be installed from the phone, in the phone tools' words
+  /// (English), or null.
   String? unavailableReason(String id) {
-    final pin = manifest?.pin(id);
-    if (pin == null) return null;
-    if (!pin.available) return pin.reason;
-    return state.missingFiles[id];
+    final t = target;
+    final p = pin(id);
+    if (t == null || p == null) return null;
+    if (!p.available) return p.reason;
+    if (!loaderPublished) return t.loaderReason;
+    return state.missingFile(t.targetId, _fileBuild(t, id), id);
   }
 
   /// The Mac's initial selection: default_enabled and available. Called
@@ -109,6 +167,7 @@ class PhoneModsController extends ChangeNotifier {
   /// while building, before [selected] is read: it does not notify.
   void noteCameraRead(CameraScan? scan) {
     if (scan == null || !scan.done || manifest == null) return;
+    camera = scan.camera;
     final key = scan.stagedMods.join('|');
     if (key == _lastStaged) return;
     _lastStaged = key;
@@ -120,7 +179,7 @@ class PhoneModsController extends ChangeNotifier {
 
   String? _idFor(String filename) {
     final lower = filename.toLowerCase();
-    for (final p in manifest?.mods ?? const <PhoneModPin>[]) {
+    for (final p in target?.mods ?? const <PhoneModEntry>[]) {
       if (p.filename.toLowerCase() == lower && installable(p.id)) return p.id;
     }
     for (final c in state.custom) {
@@ -141,7 +200,7 @@ class PhoneModsController extends ChangeNotifier {
   /// The ids switched on, in the catalog's order, then the custom mods.
   /// A catalog mod this build cannot install does not count, even ticked.
   List<String> get orderedSelection => [
-    for (final p in manifest?.mods ?? const <PhoneModPin>[])
+    for (final p in target?.mods ?? const <PhoneModEntry>[])
       if (selected.contains(p.id) && installable(p.id)) p.id,
     for (final c in state.custom)
       if (selected.contains(c.id)) c.id,

@@ -43,9 +43,9 @@ class ModSource {
   );
 }
 
-/// One catalog mod as assets/mods/phone_mods.json pins it for the owner's
-/// camera build: the published file (size, SHA-256, source), or why there is
-/// none yet.
+/// One catalog mod as assets/mods/phone_mods.json pins it for one camera
+/// target and build: the published file (size, SHA-256, source), or why
+/// there is none.
 class PhoneModPin {
   const PhoneModPin({
     required this.id,
@@ -54,16 +54,17 @@ class PhoneModPin {
     this.size,
     this.sha256,
     this.version,
+    this.smodVersion,
+    this.note,
     this.source,
     this.reason,
-    this.catalogReason,
     this.computerOnly = false,
   });
 
   final String id;
   final String filename;
 
-  /// A file is published for this camera build.
+  /// A file is published for this target and build.
   final bool available;
 
   /// Published, but left to the computer for now (the reason says why).
@@ -71,66 +72,203 @@ class PhoneModPin {
   final int? size;
   final String? sha256;
   final String? version;
+  final int? smodVersion;
+
+  /// A phone-only fact about the file ("Not run from the phone on ... yet").
+  final String? note;
   final ModSource? source;
 
   /// Why not, when not [available].
   final String? reason;
+}
 
-  /// What the Mod Manager's build_catalog() says when the file is missing.
-  final String? catalogReason;
+/// One build's file of a catalog mod, or why there is none.
+class PhoneModFile {
+  const PhoneModFile({
+    required this.build,
+    required this.available,
+    this.size,
+    this.sha256,
+    this.version,
+    this.smodVersion,
+    this.note,
+    this.source,
+    this.reason,
+  });
 
-  factory PhoneModPin.fromMap(Map<String, dynamic> m) => PhoneModPin(
-    id: m['id'] as String,
-    filename: m['filename'] as String? ?? '',
+  final String build;
+  final bool available;
+  final int? size;
+  final String? sha256;
+  final String? version;
+  final int? smodVersion;
+  final String? note;
+  final ModSource? source;
+  final String? reason;
+
+  factory PhoneModFile.fromMap(Map<String, dynamic> m) => PhoneModFile(
+    build: m['build'] as String? ?? '',
     available: m['available'] == true,
     size: (m['size'] as num?)?.toInt(),
     sha256: m['sha256'] as String?,
     version: m['version'] as String?,
+    smodVersion: (m['smod_version'] as num?)?.toInt(),
+    note: m['note'] as String?,
     source: m['source'] is Map
         ? ModSource.fromMap((m['source'] as Map).cast<String, dynamic>())
         : null,
     reason: m['reason'] as String?,
-    catalogReason: m['catalog_reason'] as String?,
-    computerOnly: m['computer_only'] == true,
   );
 }
 
-/// assets/mods/phone_mods.json: what the phone can install on the owner's
-/// camera (ILCE-6400, FW 2.00, build 8.2.5.7), written by tool/fetch_mods.py.
-class PhoneModsManifest {
-  const PhoneModsManifest({
+/// A catalog mod of one target, with its file per build.
+class PhoneModEntry {
+  const PhoneModEntry({
+    required this.id,
+    required this.filename,
+    this.computerOnly = false,
+    this.reason,
+    this.files = const [],
+  });
+
+  final String id;
+  final String filename;
+  final bool computerOnly;
+
+  /// Why it stays on the computer, when [computerOnly].
+  final String? reason;
+  final List<PhoneModFile> files;
+
+  PhoneModFile? file(String build) =>
+      files.where((f) => f.build == build).firstOrNull;
+
+  /// The builds with a published file, in the manifest's order.
+  List<String> get builds => [
+    for (final f in files)
+      if (f.available) f.build,
+  ];
+
+  factory PhoneModEntry.fromMap(Map<String, dynamic> m) => PhoneModEntry(
+    id: m['id'] as String,
+    filename: m['filename'] as String? ?? '',
+    computerOnly: m['computer_only'] == true,
+    reason: m['reason'] as String?,
+    files: [
+      for (final f in (m['files'] as List? ?? const []))
+        PhoneModFile.fromMap((f as Map).cast<String, dynamic>()),
+    ],
+  );
+}
+
+/// One of the Mod Manager's targets the phone serves (ILCE-6400 2.00,
+/// ILCE-6400A 1.01): its builds, whether the phone reads which one the
+/// camera has, its Mod Loader v2 release, its mods.
+class PhoneModsTarget {
+  const PhoneModsTarget({
     required this.targetId,
     required this.model,
     required this.firmware,
-    required this.build,
-    required this.loaderRelease,
+    required this.builds,
     required this.mods,
+    this.buildProbe = false,
+    this.loaderRelease,
+    this.loaderReason,
   });
-
-  static const String assetPath = 'assets/mods/phone_mods.json';
 
   final String targetId;
   final String model;
   final String firmware;
-  final String build;
-  final String loaderRelease;
-  final List<PhoneModPin> mods;
+  final List<String> builds;
 
-  PhoneModPin? pin(String id) => mods.where((m) => m.id == id).firstOrNull;
+  /// The phone reads the camera's build (libInfraFsys.so's fingerprint):
+  /// the target has several, and a file made for one is sent only to it.
+  final bool buildProbe;
 
-  factory PhoneModsManifest.fromJson(String text) {
-    final m = (json.decode(text) as Map).cast<String, dynamic>();
-    return PhoneModsManifest(
+  /// Null when no Mod Loader v2 is published for this target ([loaderReason]).
+  final String? loaderRelease;
+  final String? loaderReason;
+  final List<PhoneModEntry> mods;
+
+  PhoneModEntry? entry(String id) => mods.where((m) => m.id == id).firstOrNull;
+
+  /// The build whose files the phone may send: the target's one build, or
+  /// the camera's when it was read and is known; null otherwise (never
+  /// guessed).
+  String? resolve(String? build) {
+    if (!buildProbe) return builds.first;
+    return build != null && builds.contains(build) ? build : null;
+  }
+
+  /// [id] for [build] (see [resolve]); with [anyBuild] and no build read,
+  /// the first build that has a file, to show and tick before a scan.
+  PhoneModPin? pin(String id, String? build, {bool anyBuild = false}) {
+    final e = entry(id);
+    if (e == null) return null;
+    if (e.computerOnly) {
+      return PhoneModPin(
+        id: id,
+        filename: e.filename,
+        available: false,
+        computerOnly: true,
+        reason: e.reason,
+      );
+    }
+    final b = resolve(build) ?? (anyBuild ? e.builds.firstOrNull : null);
+    final f = b == null ? null : e.file(b);
+    return PhoneModPin(
+      id: id,
+      filename: e.filename,
+      available: f?.available ?? false,
+      size: f?.size,
+      sha256: f?.sha256,
+      version: f?.version,
+      smodVersion: f?.smodVersion,
+      note: f?.note,
+      source: f?.source,
+      reason: f?.reason,
+    );
+  }
+
+  factory PhoneModsTarget.fromMap(Map<String, dynamic> m) {
+    final builds = [for (final b in (m['builds'] as List? ?? const [])) '$b'];
+    return PhoneModsTarget(
       targetId: m['target_id'] as String? ?? '',
       model: m['model'] as String? ?? '',
       firmware: m['firmware_version'] as String? ?? '',
-      build: m['build'] as String? ?? '',
-      loaderRelease: m['loader_release'] as String? ?? '',
+      builds: builds.isEmpty ? const [''] : builds,
+      buildProbe: m['build_probe'] is Map,
+      loaderRelease: m['loader_release'] as String?,
+      loaderReason: m['loader_reason'] as String?,
       mods: [
         for (final e in (m['mods'] as List? ?? const []))
-          PhoneModPin.fromMap((e as Map).cast<String, dynamic>()),
+          PhoneModEntry.fromMap((e as Map).cast<String, dynamic>()),
       ],
     );
+  }
+}
+
+/// assets/mods/phone_mods.json: the Mod Manager's targets the phone serves,
+/// with every published file per build, written by tool/fetch_mods.py.
+class PhoneModsManifest {
+  const PhoneModsManifest(this.targets);
+
+  static const String assetPath = 'assets/mods/phone_mods.json';
+
+  final List<PhoneModsTarget> targets;
+
+  /// The target for [model] (the camera's or the catalog's), or null.
+  PhoneModsTarget? forModel(String? model) =>
+      targets.where((t) => t.model == model).firstOrNull;
+
+  PhoneModsTarget? target(String targetId) =>
+      targets.where((t) => t.targetId == targetId).firstOrNull;
+
+  factory PhoneModsManifest.fromJson(String text) {
+    final m = (json.decode(text) as Map).cast<String, dynamic>();
+    return PhoneModsManifest([
+      for (final t in (m['targets'] as List? ?? const []))
+        PhoneModsTarget.fromMap((t as Map).cast<String, dynamic>()),
+    ]);
   }
 
   static Future<PhoneModsManifest> load([AssetBundle? bundle]) async {
@@ -183,15 +321,22 @@ class CustomModEntry {
 class PhoneModsState {
   const PhoneModsState({
     this.missingFiles = const {},
-    this.loaderProblems = const [],
+    this.loaderProblems = const {},
     this.custom = const [],
     this.importedLate,
     this.importErrorLate,
   });
 
-  /// Catalog id -> why its file cannot be used from this build.
-  final Map<String, String> missingFiles;
-  final List<String> loaderProblems;
+  /// Target -> build -> catalog id -> why its file cannot be used from this
+  /// app build.
+  final Map<String, Map<String, Map<String, String>>> missingFiles;
+
+  /// Target -> why it has no usable Mod Loader v2.
+  final Map<String, String> loaderProblems;
+
+  /// Why [id]'s file for [targetId] and [build] is not usable here, or null.
+  String? missingFile(String targetId, String build, String id) =>
+      missingFiles[targetId]?[build]?[id];
   final List<CustomModEntry> custom;
 
   /// An import that finished while the app was being recreated: the file
@@ -201,12 +346,21 @@ class PhoneModsState {
 
   factory PhoneModsState.fromMap(Map<dynamic, dynamic> m) => PhoneModsState(
     missingFiles: {
-      for (final e in ((m['missingFiles'] as Map?) ?? const {}).entries)
+      for (final t in ((m['missingFiles'] as Map?) ?? const {}).entries)
+        if (t.value is Map)
+          '${t.key}': {
+            for (final b in (t.value as Map).entries)
+              if (b.value is Map)
+                '${b.key}': {
+                  for (final e in (b.value as Map).entries)
+                    '${e.key}': '${e.value}',
+                },
+          },
+    },
+    loaderProblems: {
+      for (final e in ((m['loaderProblems'] as Map?) ?? const {}).entries)
         '${e.key}': '${e.value}',
     },
-    loaderProblems: [
-      for (final p in (m['loaderProblems'] as List? ?? const [])) '$p',
-    ],
     custom: [
       for (final c in (m['custom'] as List? ?? const []))
         CustomModEntry.fromMap(c as Map),

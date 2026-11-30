@@ -1,113 +1,565 @@
 {
   "generator": "apps/android/bionz_look_lab/tool/fetch_mods.py",
   "catalog_source": "src/a6400/mod_manager/catalog.py",
-  "target_id": "ilce_6400_8257",
-  "catalog_target_id": "ilce_6400",
-  "model": "ILCE-6400",
-  "firmware_version": "2.00",
-  "build": "8.2.5.7",
-  "loader_release": "mlv2-layout-build-5",
   "asset_dir": "mods",
-  "mods": [
+  "targets": [
     {
-      "id": "menu_touch_full",
-      "filename": "MenuTouchFull.mod",
-      "title": "Menu Touch Full (MTF2)",
-      "exclusive_group": null,
-      "requires_ack": false,
-      "warning": null,
-      "available": true,
-      "size": 3016,
-      "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5",
-      "smod_version": 2,
-      "version": "MTF2 for 8.2.5.7, release mlv2-layout-build-5",
-      "source": {
-        "kind": "release",
-        "repository": "ivica00/bionz-x-research",
-        "tag": "mlv2-layout-build-5",
-        "asset": "MenuTouchFull.mod",
-        "url": "https://github.com/ivica00/bionz-x-research/releases/download/mlv2-layout-build-5/MenuTouchFull.mod"
+      "target_id": "ilce_6400",
+      "model": "ILCE-6400",
+      "firmware_version": "2.00",
+      "builds": [
+        "8.2.5.7",
+        "8.2.6.0"
+      ],
+      "build_probe": {
+        "path": "/usr/lib/libInfraFsys.so",
+        "bytes": 4096,
+        "fnv1a32": {
+          "61e41f02": "8.2.5.7",
+          "e1c5b626": "8.2.6.0"
+        },
+        "source": "mods/wifisync/wifisync_mod.c LIBFSYS_FNV4096 at 8dfd4f27"
       },
-      "reason": null,
-      "catalog_reason": null
+      "loader_release": "mlv2-layout-build-5",
+      "loader_reason": null,
+      "mods": [
+        {
+          "id": "menu_touch_full",
+          "filename": "MenuTouchFull.mod",
+          "title": "Menu Touch Full (MTF2)",
+          "exclusive_group": null,
+          "requires_ack": false,
+          "warning": null,
+          "computer_only": false,
+          "reason": null,
+          "files": [
+            {
+              "build": "8.2.5.7",
+              "available": true,
+              "asset": "ilce_6400-8.2.5.7/MenuTouchFull.mod",
+              "size": 3016,
+              "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5",
+              "smod_version": 2,
+              "version": "MTF2 for 8.2.5.7, release mlv2-layout-build-5",
+              "source": {
+                "kind": "release",
+                "repository": "ivica00/bionz-x-research",
+                "tag": "mlv2-layout-build-5",
+                "asset": "MenuTouchFull.mod",
+                "url": "https://github.com/ivica00/bionz-x-research/releases/download/mlv2-layout-build-5/MenuTouchFull.mod"
+              },
+              "note": null,
+              "reason": null
+            },
+            {
+              "build": "8.2.6.0",
+              "available": true,
+              "asset": "ilce_6400-8.2.6.0/MenuTouchFull.mod",
+              "size": 2940,
+              "sha256": "334a3dd491d04a87e5318694ac652fca65dfe7cd2575e7e6886620bc282b1b80",
+              "smod_version": 1,
+              "version": "captured 2.00 build 8.2.6.0, repository f958fd4e (the file the Mod Manager bundles)",
+              "source": {
+                "kind": "repository",
+                "repository": "ivica00/bionz-x-research",
+                "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
+                "path": "mods/menu_touch_full/MenuTouchFull.mod",
+                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/menu_touch_full/MenuTouchFull.mod"
+              },
+              "note": "SMOD v1, as the Mod Manager bundles it. Not run from the phone on an 8.2.6.0 camera yet.",
+              "reason": null
+            }
+          ]
+        },
+        {
+          "id": "arrivederci",
+          "filename": "Arrivederci.mod",
+          "title": "Arrivederci (ARRI Classic Look)",
+          "exclusive_group": null,
+          "requires_ack": true,
+          "warning": "Turn Arrivederci OFF in camera MENU -> Mods before power-off (color matrix persists in Backup.bin).",
+          "computer_only": true,
+          "reason": "Computer only for now: Arrivederci can leave its colour matrix saved in the camera's settings (Backup.bin), and a phone install must be undone by a restart.",
+          "files": []
+        },
+        {
+          "id": "rear_lcd_60fps",
+          "filename": "RearLcd60fps.mod",
+          "title": "Rear LCD 60fps (High Quality)",
+          "exclusive_group": null,
+          "requires_ack": false,
+          "warning": null,
+          "computer_only": false,
+          "reason": null,
+          "files": [
+            {
+              "build": "8.2.5.7",
+              "available": false,
+              "reason": "No RearLcd60fps.mod is published for build 8.2.5.7: the repository's mods/rear_lcd_60fps/RearLcd60fps.mod is the captured 8.2.6.0 build."
+            },
+            {
+              "build": "8.2.6.0",
+              "available": true,
+              "asset": "ilce_6400-8.2.6.0/RearLcd60fps.mod",
+              "size": 768,
+              "sha256": "7767a887ffed98217d99fe7a6b7701a7e33bca2c299e7b2109c312700d3eb2af",
+              "smod_version": 2,
+              "version": "captured 2.00 build 8.2.6.0, repository f958fd4e (the file the Mod Manager bundles)",
+              "source": {
+                "kind": "repository",
+                "repository": "ivica00/bionz-x-research",
+                "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
+                "path": "mods/rear_lcd_60fps/RearLcd60fps.mod",
+                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/rear_lcd_60fps/RearLcd60fps.mod"
+              },
+              "note": "Not run from the phone on an 8.2.6.0 camera yet.",
+              "reason": null
+            }
+          ]
+        },
+        {
+          "id": "mods_tab_look",
+          "filename": "ModsTabLook.mod",
+          "title": "Mods Tab Icon (ModsTabLook)",
+          "exclusive_group": null,
+          "requires_ack": false,
+          "warning": null,
+          "computer_only": false,
+          "reason": null,
+          "files": [
+            {
+              "build": "8.2.5.7",
+              "available": false,
+              "reason": "No ModsTabLook.mod is published for the ILCE-6400: the repository and its releases have none."
+            },
+            {
+              "build": "8.2.6.0",
+              "available": false,
+              "reason": "No ModsTabLook.mod is published for the ILCE-6400: the repository and its releases have none."
+            }
+          ]
+        },
+        {
+          "id": "open_gate_sensor",
+          "filename": "OpenGateSensor.mod",
+          "title": "Open Gate 3:2 (Sensor Stage)",
+          "exclusive_group": "open_gate",
+          "requires_ack": true,
+          "warning": "Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 unbinned 3:2 in stock 16:9 container). Test this stage before Full.",
+          "computer_only": false,
+          "reason": null,
+          "files": [
+            {
+              "build": "8.2.5.7",
+              "available": true,
+              "asset": "ilce_6400-8.2.5.7/OpenGateSensor.mod",
+              "size": 6672,
+              "sha256": "ae4d498b4f628db50e9a1478136d8a1d97393ca4a2f25f8928391509fbd57ee6",
+              "smod_version": 2,
+              "version": "8.2.5.7 port, emulator only, repository f958fd4e",
+              "source": {
+                "kind": "repository",
+                "repository": "ivica00/bionz-x-research",
+                "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
+                "path": "mods/ilce_6400_8257/OpenGateSensor.mod",
+                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400_8257/OpenGateSensor.mod"
+              },
+              "note": null,
+              "reason": null
+            },
+            {
+              "build": "8.2.6.0",
+              "available": true,
+              "asset": "ilce_6400-8.2.6.0/OpenGateSensor.mod",
+              "size": 6672,
+              "sha256": "f6cfed5215cfa69b160b9a2ca9fafecb2f97edd4f60ff9210a7ced492170839f",
+              "smod_version": 2,
+              "version": "captured 2.00 build 8.2.6.0, repository f958fd4e (the file the Mod Manager bundles)",
+              "source": {
+                "kind": "repository",
+                "repository": "ivica00/bionz-x-research",
+                "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
+                "path": "mods/open_gate/OpenGateSensor.mod",
+                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/open_gate/OpenGateSensor.mod"
+              },
+              "note": "Not run from the phone on an 8.2.6.0 camera yet.",
+              "reason": null
+            }
+          ]
+        },
+        {
+          "id": "open_gate_32",
+          "filename": "OpenGate32.mod",
+          "title": "Open Gate 3:2 (5.1K / 6K / Full-FOV -> 3240x2160 + Submenu)",
+          "exclusive_group": "open_gate",
+          "requires_ack": true,
+          "warning": "Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 -> 3240x2160 3:2). Verify Sensor Stage first.",
+          "computer_only": false,
+          "reason": null,
+          "files": [
+            {
+              "build": "8.2.5.7",
+              "available": true,
+              "asset": "ilce_6400-8.2.5.7/OpenGate32.mod",
+              "size": 9780,
+              "sha256": "dd06fa2671da5d7b1c4693f9d18e4b12a659aeee40b514f54a26f33b46af2de4",
+              "smod_version": 2,
+              "version": "8.2.5.7 port, emulator only, repository f958fd4e",
+              "source": {
+                "kind": "repository",
+                "repository": "ivica00/bionz-x-research",
+                "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
+                "path": "mods/ilce_6400_8257/OpenGate32.mod",
+                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400_8257/OpenGate32.mod"
+              },
+              "note": null,
+              "reason": null
+            },
+            {
+              "build": "8.2.6.0",
+              "available": true,
+              "asset": "ilce_6400-8.2.6.0/OpenGate32.mod",
+              "size": 9788,
+              "sha256": "cf782455097396083362a4b1a6dc876bd44af4633b167ea2376ed924e6384c1d",
+              "smod_version": 2,
+              "version": "captured 2.00 build 8.2.6.0, repository f958fd4e (the file the Mod Manager bundles)",
+              "source": {
+                "kind": "repository",
+                "repository": "ivica00/bionz-x-research",
+                "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
+                "path": "mods/open_gate/OpenGate32.mod",
+                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/open_gate/OpenGate32.mod"
+              },
+              "note": "Not run from the phone on an 8.2.6.0 camera yet.",
+              "reason": null
+            }
+          ]
+        }
+      ]
     },
     {
-      "id": "arrivederci",
-      "filename": "Arrivederci.mod",
-      "title": "Arrivederci (ARRI Classic Look)",
-      "exclusive_group": null,
-      "requires_ack": true,
-      "warning": "Turn Arrivederci OFF in camera MENU -> Mods before power-off (color matrix persists in Backup.bin).",
-      "available": false,
-      "computer_only": true,
-      "reason": "Computer only for now: Arrivederci can leave its colour matrix saved in the camera's settings (Backup.bin), and a phone install must be undone by a restart.",
-      "catalog_reason": "Computer only for now: Arrivederci can leave its colour matrix saved in the camera's settings (Backup.bin), and a phone install must be undone by a restart."
-    },
-    {
-      "id": "rear_lcd_60fps",
-      "filename": "RearLcd60fps.mod",
-      "title": "Rear LCD 60fps (High Quality)",
-      "exclusive_group": null,
-      "requires_ack": false,
-      "warning": null,
-      "available": false,
-      "reason": "No RearLcd60fps.mod is published for build 8.2.5.7: the repository's mods/rear_lcd_60fps/RearLcd60fps.mod is the captured 8.2.6.0 build.",
-      "catalog_reason": "Missing RearLcd60fps.mod"
-    },
-    {
-      "id": "mods_tab_look",
-      "filename": "ModsTabLook.mod",
-      "title": "Mods Tab Icon (ModsTabLook)",
-      "exclusive_group": null,
-      "requires_ack": false,
-      "warning": null,
-      "available": false,
-      "reason": "No ModsTabLook.mod is published: the repository and its releases have none, for any build.",
-      "catalog_reason": "ModsTabLook.mod is not built on disk yet (build via WSL: mods/mods_tab_look/build_mtl_v2_wsl.sh)."
-    },
-    {
-      "id": "open_gate_sensor",
-      "filename": "OpenGateSensor.mod",
-      "title": "Open Gate 3:2 (Sensor Stage)",
-      "exclusive_group": "open_gate",
-      "requires_ack": true,
-      "warning": "Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 unbinned 3:2 in stock 16:9 container). Test this stage before Full.",
-      "available": true,
-      "size": 6672,
-      "sha256": "ae4d498b4f628db50e9a1478136d8a1d97393ca4a2f25f8928391509fbd57ee6",
-      "smod_version": 2,
-      "version": "8.2.5.7 port, emulator only, repository f958fd4e",
-      "source": {
-        "kind": "repository",
-        "repository": "ivica00/bionz-x-research",
-        "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
-        "path": "mods/ilce_6400_8257/OpenGateSensor.mod",
-        "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400_8257/OpenGateSensor.mod"
-      },
-      "reason": null,
-      "catalog_reason": null
-    },
-    {
-      "id": "open_gate_32",
-      "filename": "OpenGate32.mod",
-      "title": "Open Gate 3:2 (5.1K / 6K / Full-FOV -> 3240x2160 + Submenu)",
-      "exclusive_group": "open_gate",
-      "requires_ack": true,
-      "warning": "Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 -> 3240x2160 3:2). Verify Sensor Stage first.",
-      "available": true,
-      "size": 9780,
-      "sha256": "dd06fa2671da5d7b1c4693f9d18e4b12a659aeee40b514f54a26f33b46af2de4",
-      "smod_version": 2,
-      "version": "8.2.5.7 port, emulator only, repository f958fd4e",
-      "source": {
-        "kind": "repository",
-        "repository": "ivica00/bionz-x-research",
-        "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
-        "path": "mods/ilce_6400_8257/OpenGate32.mod",
-        "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400_8257/OpenGate32.mod"
-      },
-      "reason": null,
-      "catalog_reason": null
+      "target_id": "ilce_6400a",
+      "model": "ILCE-6400A",
+      "firmware_version": "1.01",
+      "builds": [
+        ""
+      ],
+      "build_probe": null,
+      "loader_release": null,
+      "loader_reason": "Install from the computer for now: no Mod Loader v2 build is published for the ILCE-6400A (the Mod Manager needs one built locally, --target ilce_6400a), and its firmware is not read over USB, so the phone cannot confirm it.",
+      "mods": [
+        {
+          "id": "menu_touch_full",
+          "filename": "MenuTouchFull.mod",
+          "title": "Menu Touch Full (MTF2)",
+          "exclusive_group": null,
+          "requires_ack": false,
+          "warning": null,
+          "computer_only": false,
+          "reason": null,
+          "files": [
+            {
+              "build": "",
+              "available": true,
+              "asset": "ilce_6400a/MenuTouchFull.mod",
+              "size": 3032,
+              "sha256": "b4e30572bf3282f860b9c21564b054e31302a98a3f4c811d54b96cd3beb9f35c",
+              "smod_version": 2,
+              "version": "ILCE-6400A 1.01, repository f958fd4e (the file the Mod Manager bundles)",
+              "source": {
+                "kind": "repository",
+                "repository": "ivica00/bionz-x-research",
+                "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
+                "path": "mods/ilce_6400a/MenuTouchFull.mod",
+                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400a/MenuTouchFull.mod"
+              },
+              "note": null,
+              "reason": null
+            }
+          ]
+        },
+        {
+          "id": "arrivederci",
+          "filename": "Arrivederci.mod",
+          "title": "Arrivederci v5 (ARRI Classic Look)",
+          "exclusive_group": null,
+          "requires_ack": true,
+          "warning": "Turn Arrivederci OFF in camera MENU -> Mods before power-off (color matrix persists in Backup.bin).",
+          "computer_only": true,
+          "reason": "Computer only for now: Arrivederci can leave its colour matrix saved in the camera's settings (Backup.bin), and a phone install must be undone by a restart.",
+          "files": []
+        },
+        {
+          "id": "mods_tab_look",
+          "filename": "ModsTabLook.mod",
+          "title": "Mods Tab Icon (ModsTabLook)",
+          "exclusive_group": null,
+          "requires_ack": false,
+          "warning": null,
+          "computer_only": false,
+          "reason": null,
+          "files": [
+            {
+              "build": "",
+              "available": true,
+              "asset": "ilce_6400a/ModsTabLook.mod",
+              "size": 2000,
+              "sha256": "e8d526bcb54e2561cfe5d489365808f69a4fbdb0078186859e04ff432afaf9eb",
+              "smod_version": 2,
+              "version": "ILCE-6400A 1.01, repository f958fd4e (the file the Mod Manager bundles)",
+              "source": {
+                "kind": "repository",
+                "repository": "ivica00/bionz-x-research",
+                "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
+                "path": "mods/ilce_6400a/ModsTabLook.mod",
+                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400a/ModsTabLook.mod"
+              },
+              "note": null,
+              "reason": null
+            }
+          ]
+        },
+        {
+          "id": "rear_lcd_60fps",
+          "filename": "RearLcd60fps.mod",
+          "title": "Rear LCD 60fps (High Quality)",
+          "exclusive_group": null,
+          "requires_ack": false,
+          "warning": null,
+          "computer_only": false,
+          "reason": null,
+          "files": [
+            {
+              "build": "",
+              "available": true,
+              "asset": "ilce_6400a/RearLcd60fps.mod",
+              "size": 768,
+              "sha256": "4412826ec817b7745c31be0fffa0716bbf242443bf60e3980486781727f85719",
+              "smod_version": 2,
+              "version": "ILCE-6400A 1.01, repository f958fd4e (the file the Mod Manager bundles)",
+              "source": {
+                "kind": "repository",
+                "repository": "ivica00/bionz-x-research",
+                "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
+                "path": "mods/ilce_6400a/RearLcd60fps.mod",
+                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400a/RearLcd60fps.mod"
+              },
+              "note": null,
+              "reason": null
+            }
+          ]
+        },
+        {
+          "id": "open_gate_sensor",
+          "filename": "OpenGateSensor.mod",
+          "title": "Open Gate 3:2 (Sensor Stage)",
+          "exclusive_group": "open_gate",
+          "requires_ack": true,
+          "warning": "Emulator-verified. Defaults to 5.1K True 4K (5064x3376 unbinned 3:2 in stock 16:9 container, avoiding E0728 Lost CAMOUT_V). Test first.",
+          "computer_only": false,
+          "reason": null,
+          "files": [
+            {
+              "build": "",
+              "available": true,
+              "asset": "ilce_6400a/OpenGateSensor.mod",
+              "size": 6672,
+              "sha256": "4237297ff3aa32463ef2c0d042ae66551755a92e45290625b29db4bb93807dd9",
+              "smod_version": 2,
+              "version": "ILCE-6400A 1.01, repository f958fd4e (the file the Mod Manager bundles)",
+              "source": {
+                "kind": "repository",
+                "repository": "ivica00/bionz-x-research",
+                "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
+                "path": "mods/ilce_6400a/OpenGateSensor.mod",
+                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400a/OpenGateSensor.mod"
+              },
+              "note": null,
+              "reason": null
+            }
+          ]
+        },
+        {
+          "id": "open_gate_32",
+          "filename": "OpenGate32.mod",
+          "title": "Open Gate 3:2 (5.1K / 6K / Full-FOV -> 3240x2160 + Submenu)",
+          "exclusive_group": "open_gate",
+          "requires_ack": true,
+          "warning": "Emulator-verified. Defaults to 5.1K True 4K (5064x3376 -> 3240x2160 3:2) and restores stock on OFF. Verify Sensor Stage first.",
+          "computer_only": false,
+          "reason": null,
+          "files": [
+            {
+              "build": "",
+              "available": true,
+              "asset": "ilce_6400a/OpenGate32.mod",
+              "size": 9788,
+              "sha256": "bfc03026fec4f1cac951017d5f909721bdf81c8f0b31f788b244fc18ee7414dd",
+              "smod_version": 2,
+              "version": "ILCE-6400A 1.01, repository f958fd4e (the file the Mod Manager bundles)",
+              "source": {
+                "kind": "repository",
+                "repository": "ivica00/bionz-x-research",
+                "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
+                "path": "mods/ilce_6400a/OpenGate32.mod",
+                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400a/OpenGate32.mod"
+              },
+              "note": null,
+              "reason": null
+            }
+          ]
+        },
+        {
+          "id": "open_gate_5400_test",
+          "filename": "OpenGate_5400_Test.mod",
+          "title": "Open Gate 5400 Test (LIRO Only)",
+          "exclusive_group": "open_gate",
+          "requires_ack": true,
+          "warning": "Diagnostic LIRO-only OpenGate test; mutually exclusive with other OpenGate stages.",
+          "computer_only": false,
+          "reason": null,
+          "files": [
+            {
+              "build": "",
+              "available": true,
+              "asset": "ilce_6400a/OpenGate_5400_Test.mod",
+              "size": 1388,
+              "sha256": "11524dbf4abd8b9aa1ad375450dc76e6ef9ac7860335f84adef5aa44f46d515f",
+              "smod_version": 2,
+              "version": "ILCE-6400A 1.01, repository f958fd4e (the file the Mod Manager bundles)",
+              "source": {
+                "kind": "repository",
+                "repository": "ivica00/bionz-x-research",
+                "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
+                "path": "mods/ilce_6400a/OpenGate_5400_Test.mod",
+                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400a/OpenGate_5400_Test.mod"
+              },
+              "note": null,
+              "reason": null
+            }
+          ]
+        },
+        {
+          "id": "rcraw_enable_test",
+          "filename": "RCRAW_Enable_Test.mod",
+          "title": "RCRAW Enable Test",
+          "exclusive_group": null,
+          "requires_ack": true,
+          "warning": "Diagnostic >8-bit RCRAW gate probe; logs state transitions under /tmp_bt/mods/.",
+          "computer_only": false,
+          "reason": null,
+          "files": [
+            {
+              "build": "",
+              "available": true,
+              "asset": "ilce_6400a/RCRAW_Enable_Test.mod",
+              "size": 1184,
+              "sha256": "43953573166bd8be5410122626615b1d3ffb9c58a23cae5ec83320ee103ce487",
+              "smod_version": 2,
+              "version": "ILCE-6400A 1.01, repository f958fd4e (the file the Mod Manager bundles)",
+              "source": {
+                "kind": "repository",
+                "repository": "ivica00/bionz-x-research",
+                "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
+                "path": "mods/ilce_6400a/RCRAW_Enable_Test.mod",
+                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400a/RCRAW_Enable_Test.mod"
+              },
+              "note": null,
+              "reason": null
+            }
+          ]
+        },
+        {
+          "id": "rcraw_w2_probe",
+          "filename": "RCRAW_W2_Probe.mod",
+          "title": "RCRAW W2 Read-Only Probe",
+          "exclusive_group": null,
+          "requires_ack": false,
+          "warning": null,
+          "computer_only": false,
+          "reason": null,
+          "files": [
+            {
+              "build": "",
+              "available": true,
+              "asset": "ilce_6400a/RCRAW_W2_Probe.mod",
+              "size": 780,
+              "sha256": "213983f17e7e08d5ad0e7e7c97fc452f10333c260b0ff8db4314459df0083a0d",
+              "smod_version": 2,
+              "version": "ILCE-6400A 1.01, repository f958fd4e (the file the Mod Manager bundles)",
+              "source": {
+                "kind": "repository",
+                "repository": "ivica00/bionz-x-research",
+                "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
+                "path": "mods/ilce_6400a/RCRAW_W2_Probe.mod",
+                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400a/RCRAW_W2_Probe.mod"
+              },
+              "note": null,
+              "reason": null
+            }
+          ]
+        },
+        {
+          "id": "photon_bin_6mp",
+          "filename": "PhotonBin6MP.mod",
+          "title": "PhotonBin 6MP (Low-Light RAW Convergence)",
+          "exclusive_group": null,
+          "requires_ack": false,
+          "warning": null,
+          "computer_only": false,
+          "reason": null,
+          "files": [
+            {
+              "build": "",
+              "available": true,
+              "asset": "ilce_6400a/PhotonBin6MP.mod",
+              "size": 6188,
+              "sha256": "ef5af925becb321b29da55440d1c8e6ace650b099690cda1b3193747a219017f",
+              "smod_version": 2,
+              "version": "ILCE-6400A 1.01, repository f958fd4e (the file the Mod Manager bundles)",
+              "source": {
+                "kind": "repository",
+                "repository": "ivica00/bionz-x-research",
+                "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
+                "path": "mods/ilce_6400a/PhotonBin6MP.mod",
+                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400a/PhotonBin6MP.mod"
+              },
+              "note": null,
+              "reason": null
+            }
+          ]
+        },
+        {
+          "id": "usb_streaming_test",
+          "filename": "UsbStreamingTest.mod",
+          "title": "USB Streaming Test (QEMU Action)",
+          "exclusive_group": null,
+          "requires_ack": true,
+          "warning": "QEMU-only action item; refuses real-camera execution unless explicitly compiled with override.",
+          "computer_only": false,
+          "reason": null,
+          "files": [
+            {
+              "build": "",
+              "available": true,
+              "asset": "ilce_6400a/UsbStreamingTest.mod",
+              "size": 2784,
+              "sha256": "431482047d39bb9cf23a7c042b20d93cf4189e8046344c34a48634c39ecad289",
+              "smod_version": 2,
+              "version": "ILCE-6400A 1.01, repository f958fd4e (the file the Mod Manager bundles)",
+              "source": {
+                "kind": "repository",
+                "repository": "ivica00/bionz-x-research",
+                "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
+                "path": "mods/ilce_6400a/UsbStreamingTest.mod",
+                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400a/UsbStreamingTest.mod"
+              },
+              "note": null,
+              "reason": null
+            }
+          ]
+        }
+      ]
     }
   ]
 }

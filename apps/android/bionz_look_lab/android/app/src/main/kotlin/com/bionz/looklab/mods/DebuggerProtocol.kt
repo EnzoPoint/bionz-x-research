@@ -119,9 +119,9 @@ object DebuggerProtocol {
             return false
         }
         if (header.op != ReadOnlyOp.READ.code) return true
-        // A READ names its file: only the allow-listed ones pass the gate.
+        // A READ names its file: only the allow-listed ones pass the gate, each within its range.
         val path = frame.copyOfRange(HEADER_SIZE, HEADER_SIZE + header.length.toInt()).toString(Charsets.UTF_8)
-        return ReadablePaths.isAllowed(path)
+        return ReadablePaths.isAllowed(path) && ReadablePaths.allowsRange(path, header.arg0, header.arg1)
     }
 
     /**

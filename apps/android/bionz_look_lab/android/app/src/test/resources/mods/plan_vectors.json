@@ -15,7 +15,7 @@
      "warning": null,
      "available": true,
      "unavailable_reason": null,
-     "path": "mods/MenuTouchFull.mod",
+     "path": "mods/ilce_6400-8.2.5.7/MenuTouchFull.mod",
      "smod": {
       "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
      }
@@ -52,7 +52,7 @@
      "requires_ack": false,
      "warning": null,
      "available": false,
-     "unavailable_reason": "No ModsTabLook.mod is published: the repository and its releases have none, for any build.",
+     "unavailable_reason": "No ModsTabLook.mod is published for the ILCE-6400: the repository and its releases have none.",
      "path": null,
      "smod": null
     },
@@ -65,7 +65,7 @@
      "warning": "Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 unbinned 3:2 in stock 16:9 container). Test this stage before Full.",
      "available": true,
      "unavailable_reason": null,
-     "path": "mods/OpenGateSensor.mod",
+     "path": "mods/ilce_6400-8.2.5.7/OpenGateSensor.mod",
      "smod": {
       "sha256": "ae4d498b4f628db50e9a1478136d8a1d97393ca4a2f25f8928391509fbd57ee6"
      }
@@ -79,7 +79,7 @@
      "warning": "Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 -> 3240x2160 3:2). Verify Sensor Stage first.",
      "available": true,
      "unavailable_reason": null,
-     "path": "mods/OpenGate32.mod",
+     "path": "mods/ilce_6400-8.2.5.7/OpenGate32.mod",
      "smod": {
       "sha256": "dd06fa2671da5d7b1c4693f9d18e4b12a659aeee40b514f54a26f33b46af2de4"
      }
@@ -100,7 +100,7 @@
      "warning": null,
      "available": true,
      "unavailable_reason": null,
-     "path": "mods/MenuTouchFull.mod",
+     "path": "mods/ilce_6400-8.2.5.7/MenuTouchFull.mod",
      "smod": {
       "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
      }
@@ -137,7 +137,7 @@
      "requires_ack": false,
      "warning": null,
      "available": false,
-     "unavailable_reason": "No ModsTabLook.mod is published: the repository and its releases have none, for any build.",
+     "unavailable_reason": "No ModsTabLook.mod is published for the ILCE-6400: the repository and its releases have none.",
      "path": null,
      "smod": null
     },
@@ -150,7 +150,7 @@
      "warning": "Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 unbinned 3:2 in stock 16:9 container). Test this stage before Full.",
      "available": true,
      "unavailable_reason": null,
-     "path": "mods/OpenGateSensor.mod",
+     "path": "mods/ilce_6400-8.2.5.7/OpenGateSensor.mod",
      "smod": {
       "sha256": "ae4d498b4f628db50e9a1478136d8a1d97393ca4a2f25f8928391509fbd57ee6"
      }
@@ -164,7 +164,7 @@
      "warning": "Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 -> 3240x2160 3:2). Verify Sensor Stage first.",
      "available": true,
      "unavailable_reason": null,
-     "path": "mods/OpenGate32.mod",
+     "path": "mods/ilce_6400-8.2.5.7/OpenGate32.mod",
      "smod": {
       "sha256": "dd06fa2671da5d7b1c4693f9d18e4b12a659aeee40b514f54a26f33b46af2de4"
      }
@@ -213,7 +213,7 @@
      "warning": null,
      "available": true,
      "unavailable_reason": null,
-     "path": "mods/MenuTouchFull.mod",
+     "path": "mods/ilce_6400-8.2.5.7/MenuTouchFull.mod",
      "smod": {
       "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
      }
@@ -250,7 +250,7 @@
      "requires_ack": false,
      "warning": null,
      "available": false,
-     "unavailable_reason": "No ModsTabLook.mod is published: the repository and its releases have none, for any build.",
+     "unavailable_reason": "No ModsTabLook.mod is published for the ILCE-6400: the repository and its releases have none.",
      "path": null,
      "smod": null
     },
@@ -263,7 +263,7 @@
      "warning": "Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 unbinned 3:2 in stock 16:9 container). Test this stage before Full.",
      "available": true,
      "unavailable_reason": null,
-     "path": "mods/OpenGateSensor.mod",
+     "path": "mods/ilce_6400-8.2.5.7/OpenGateSensor.mod",
      "smod": {
       "sha256": "ae4d498b4f628db50e9a1478136d8a1d97393ca4a2f25f8928391509fbd57ee6"
      }
@@ -277,9 +277,334 @@
      "warning": "Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 -> 3240x2160 3:2). Verify Sensor Stage first.",
      "available": true,
      "unavailable_reason": null,
-     "path": "mods/OpenGate32.mod",
+     "path": "mods/ilce_6400-8.2.5.7/OpenGate32.mod",
      "smod": {
       "sha256": "dd06fa2671da5d7b1c4693f9d18e4b12a659aeee40b514f54a26f33b46af2de4"
+     }
+    }
+   ],
+   "pmca_tweaks": []
+  },
+  "phone_8260": {
+   "target_id": "ilce_6400",
+   "max_active_runtime_mods": 12,
+   "runtime_mods": [
+    {
+     "id": "menu_touch_full",
+     "title": "Menu Touch Full (MTF2)",
+     "filename": "MenuTouchFull.mod",
+     "exclusive_group": null,
+     "requires_ack": false,
+     "warning": null,
+     "available": true,
+     "unavailable_reason": null,
+     "path": "mods/ilce_6400-8.2.6.0/MenuTouchFull.mod",
+     "smod": {
+      "sha256": "334a3dd491d04a87e5318694ac652fca65dfe7cd2575e7e6886620bc282b1b80"
+     }
+    },
+    {
+     "id": "arrivederci",
+     "title": "Arrivederci (ARRI Classic Look)",
+     "filename": "Arrivederci.mod",
+     "exclusive_group": null,
+     "requires_ack": true,
+     "warning": "Turn Arrivederci OFF in camera MENU -> Mods before power-off (color matrix persists in Backup.bin).",
+     "available": false,
+     "unavailable_reason": "Computer only for now: Arrivederci can leave its colour matrix saved in the camera's settings (Backup.bin), and a phone install must be undone by a restart.",
+     "path": null,
+     "smod": null
+    },
+    {
+     "id": "rear_lcd_60fps",
+     "title": "Rear LCD 60fps (High Quality)",
+     "filename": "RearLcd60fps.mod",
+     "exclusive_group": null,
+     "requires_ack": false,
+     "warning": null,
+     "available": true,
+     "unavailable_reason": null,
+     "path": "mods/ilce_6400-8.2.6.0/RearLcd60fps.mod",
+     "smod": {
+      "sha256": "7767a887ffed98217d99fe7a6b7701a7e33bca2c299e7b2109c312700d3eb2af"
+     }
+    },
+    {
+     "id": "mods_tab_look",
+     "title": "Mods Tab Icon (ModsTabLook)",
+     "filename": "ModsTabLook.mod",
+     "exclusive_group": null,
+     "requires_ack": false,
+     "warning": null,
+     "available": false,
+     "unavailable_reason": "No ModsTabLook.mod is published for the ILCE-6400: the repository and its releases have none.",
+     "path": null,
+     "smod": null
+    },
+    {
+     "id": "open_gate_sensor",
+     "title": "Open Gate 3:2 (Sensor Stage)",
+     "filename": "OpenGateSensor.mod",
+     "exclusive_group": "open_gate",
+     "requires_ack": true,
+     "warning": "Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 unbinned 3:2 in stock 16:9 container). Test this stage before Full.",
+     "available": true,
+     "unavailable_reason": null,
+     "path": "mods/ilce_6400-8.2.6.0/OpenGateSensor.mod",
+     "smod": {
+      "sha256": "f6cfed5215cfa69b160b9a2ca9fafecb2f97edd4f60ff9210a7ced492170839f"
+     }
+    },
+    {
+     "id": "open_gate_32",
+     "title": "Open Gate 3:2 (5.1K / 6K / Full-FOV -> 3240x2160 + Submenu)",
+     "filename": "OpenGate32.mod",
+     "exclusive_group": "open_gate",
+     "requires_ack": true,
+     "warning": "Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 -> 3240x2160 3:2). Verify Sensor Stage first.",
+     "available": true,
+     "unavailable_reason": null,
+     "path": "mods/ilce_6400-8.2.6.0/OpenGate32.mod",
+     "smod": {
+      "sha256": "cf782455097396083362a4b1a6dc876bd44af4633b167ea2376ed924e6384c1d"
+     }
+    }
+   ],
+   "pmca_tweaks": []
+  },
+  "phone_unknown_build": {
+   "target_id": "ilce_6400",
+   "max_active_runtime_mods": 12,
+   "runtime_mods": [
+    {
+     "id": "menu_touch_full",
+     "title": "Menu Touch Full (MTF2)",
+     "filename": "MenuTouchFull.mod",
+     "exclusive_group": null,
+     "requires_ack": false,
+     "warning": null,
+     "available": false,
+     "unavailable_reason": "The camera's build was not read, or its fingerprint is not one of the builds the phone has files for: no file made for one build is sent (the phone never guesses).",
+     "path": null,
+     "smod": null
+    },
+    {
+     "id": "arrivederci",
+     "title": "Arrivederci (ARRI Classic Look)",
+     "filename": "Arrivederci.mod",
+     "exclusive_group": null,
+     "requires_ack": true,
+     "warning": "Turn Arrivederci OFF in camera MENU -> Mods before power-off (color matrix persists in Backup.bin).",
+     "available": false,
+     "unavailable_reason": "Computer only for now: Arrivederci can leave its colour matrix saved in the camera's settings (Backup.bin), and a phone install must be undone by a restart.",
+     "path": null,
+     "smod": null
+    },
+    {
+     "id": "rear_lcd_60fps",
+     "title": "Rear LCD 60fps (High Quality)",
+     "filename": "RearLcd60fps.mod",
+     "exclusive_group": null,
+     "requires_ack": false,
+     "warning": null,
+     "available": false,
+     "unavailable_reason": "The camera's build was not read, or its fingerprint is not one of the builds the phone has files for: no file made for one build is sent (the phone never guesses).",
+     "path": null,
+     "smod": null
+    },
+    {
+     "id": "mods_tab_look",
+     "title": "Mods Tab Icon (ModsTabLook)",
+     "filename": "ModsTabLook.mod",
+     "exclusive_group": null,
+     "requires_ack": false,
+     "warning": null,
+     "available": false,
+     "unavailable_reason": "The camera's build was not read, or its fingerprint is not one of the builds the phone has files for: no file made for one build is sent (the phone never guesses).",
+     "path": null,
+     "smod": null
+    },
+    {
+     "id": "open_gate_sensor",
+     "title": "Open Gate 3:2 (Sensor Stage)",
+     "filename": "OpenGateSensor.mod",
+     "exclusive_group": "open_gate",
+     "requires_ack": true,
+     "warning": "Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 unbinned 3:2 in stock 16:9 container). Test this stage before Full.",
+     "available": false,
+     "unavailable_reason": "The camera's build was not read, or its fingerprint is not one of the builds the phone has files for: no file made for one build is sent (the phone never guesses).",
+     "path": null,
+     "smod": null
+    },
+    {
+     "id": "open_gate_32",
+     "title": "Open Gate 3:2 (5.1K / 6K / Full-FOV -> 3240x2160 + Submenu)",
+     "filename": "OpenGate32.mod",
+     "exclusive_group": "open_gate",
+     "requires_ack": true,
+     "warning": "Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 -> 3240x2160 3:2). Verify Sensor Stage first.",
+     "available": false,
+     "unavailable_reason": "The camera's build was not read, or its fingerprint is not one of the builds the phone has files for: no file made for one build is sent (the phone never guesses).",
+     "path": null,
+     "smod": null
+    }
+   ],
+   "pmca_tweaks": []
+  },
+  "phone_6400a": {
+   "target_id": "ilce_6400a",
+   "max_active_runtime_mods": 12,
+   "runtime_mods": [
+    {
+     "id": "menu_touch_full",
+     "title": "Menu Touch Full (MTF2)",
+     "filename": "MenuTouchFull.mod",
+     "exclusive_group": null,
+     "requires_ack": false,
+     "warning": null,
+     "available": true,
+     "unavailable_reason": null,
+     "path": "mods/ilce_6400a/MenuTouchFull.mod",
+     "smod": {
+      "sha256": "b4e30572bf3282f860b9c21564b054e31302a98a3f4c811d54b96cd3beb9f35c"
+     }
+    },
+    {
+     "id": "arrivederci",
+     "title": "Arrivederci v5 (ARRI Classic Look)",
+     "filename": "Arrivederci.mod",
+     "exclusive_group": null,
+     "requires_ack": true,
+     "warning": "Turn Arrivederci OFF in camera MENU -> Mods before power-off (color matrix persists in Backup.bin).",
+     "available": false,
+     "unavailable_reason": "Computer only for now: Arrivederci can leave its colour matrix saved in the camera's settings (Backup.bin), and a phone install must be undone by a restart.",
+     "path": null,
+     "smod": null
+    },
+    {
+     "id": "mods_tab_look",
+     "title": "Mods Tab Icon (ModsTabLook)",
+     "filename": "ModsTabLook.mod",
+     "exclusive_group": null,
+     "requires_ack": false,
+     "warning": null,
+     "available": true,
+     "unavailable_reason": null,
+     "path": "mods/ilce_6400a/ModsTabLook.mod",
+     "smod": {
+      "sha256": "e8d526bcb54e2561cfe5d489365808f69a4fbdb0078186859e04ff432afaf9eb"
+     }
+    },
+    {
+     "id": "rear_lcd_60fps",
+     "title": "Rear LCD 60fps (High Quality)",
+     "filename": "RearLcd60fps.mod",
+     "exclusive_group": null,
+     "requires_ack": false,
+     "warning": null,
+     "available": true,
+     "unavailable_reason": null,
+     "path": "mods/ilce_6400a/RearLcd60fps.mod",
+     "smod": {
+      "sha256": "4412826ec817b7745c31be0fffa0716bbf242443bf60e3980486781727f85719"
+     }
+    },
+    {
+     "id": "open_gate_sensor",
+     "title": "Open Gate 3:2 (Sensor Stage)",
+     "filename": "OpenGateSensor.mod",
+     "exclusive_group": "open_gate",
+     "requires_ack": true,
+     "warning": "Emulator-verified. Defaults to 5.1K True 4K (5064x3376 unbinned 3:2 in stock 16:9 container, avoiding E0728 Lost CAMOUT_V). Test first.",
+     "available": true,
+     "unavailable_reason": null,
+     "path": "mods/ilce_6400a/OpenGateSensor.mod",
+     "smod": {
+      "sha256": "4237297ff3aa32463ef2c0d042ae66551755a92e45290625b29db4bb93807dd9"
+     }
+    },
+    {
+     "id": "open_gate_32",
+     "title": "Open Gate 3:2 (5.1K / 6K / Full-FOV -> 3240x2160 + Submenu)",
+     "filename": "OpenGate32.mod",
+     "exclusive_group": "open_gate",
+     "requires_ack": true,
+     "warning": "Emulator-verified. Defaults to 5.1K True 4K (5064x3376 -> 3240x2160 3:2) and restores stock on OFF. Verify Sensor Stage first.",
+     "available": true,
+     "unavailable_reason": null,
+     "path": "mods/ilce_6400a/OpenGate32.mod",
+     "smod": {
+      "sha256": "bfc03026fec4f1cac951017d5f909721bdf81c8f0b31f788b244fc18ee7414dd"
+     }
+    },
+    {
+     "id": "open_gate_5400_test",
+     "title": "Open Gate 5400 Test (LIRO Only)",
+     "filename": "OpenGate_5400_Test.mod",
+     "exclusive_group": "open_gate",
+     "requires_ack": true,
+     "warning": "Diagnostic LIRO-only OpenGate test; mutually exclusive with other OpenGate stages.",
+     "available": true,
+     "unavailable_reason": null,
+     "path": "mods/ilce_6400a/OpenGate_5400_Test.mod",
+     "smod": {
+      "sha256": "11524dbf4abd8b9aa1ad375450dc76e6ef9ac7860335f84adef5aa44f46d515f"
+     }
+    },
+    {
+     "id": "rcraw_enable_test",
+     "title": "RCRAW Enable Test",
+     "filename": "RCRAW_Enable_Test.mod",
+     "exclusive_group": null,
+     "requires_ack": true,
+     "warning": "Diagnostic >8-bit RCRAW gate probe; logs state transitions under /tmp_bt/mods/.",
+     "available": true,
+     "unavailable_reason": null,
+     "path": "mods/ilce_6400a/RCRAW_Enable_Test.mod",
+     "smod": {
+      "sha256": "43953573166bd8be5410122626615b1d3ffb9c58a23cae5ec83320ee103ce487"
+     }
+    },
+    {
+     "id": "rcraw_w2_probe",
+     "title": "RCRAW W2 Read-Only Probe",
+     "filename": "RCRAW_W2_Probe.mod",
+     "exclusive_group": null,
+     "requires_ack": false,
+     "warning": null,
+     "available": true,
+     "unavailable_reason": null,
+     "path": "mods/ilce_6400a/RCRAW_W2_Probe.mod",
+     "smod": {
+      "sha256": "213983f17e7e08d5ad0e7e7c97fc452f10333c260b0ff8db4314459df0083a0d"
+     }
+    },
+    {
+     "id": "photon_bin_6mp",
+     "title": "PhotonBin 6MP (Low-Light RAW Convergence)",
+     "filename": "PhotonBin6MP.mod",
+     "exclusive_group": null,
+     "requires_ack": false,
+     "warning": null,
+     "available": true,
+     "unavailable_reason": null,
+     "path": "mods/ilce_6400a/PhotonBin6MP.mod",
+     "smod": {
+      "sha256": "ef5af925becb321b29da55440d1c8e6ace650b099690cda1b3193747a219017f"
+     }
+    },
+    {
+     "id": "usb_streaming_test",
+     "title": "USB Streaming Test (QEMU Action)",
+     "filename": "UsbStreamingTest.mod",
+     "exclusive_group": null,
+     "requires_ack": true,
+     "warning": "QEMU-only action item; refuses real-camera execution unless explicitly compiled with override.",
+     "available": true,
+     "unavailable_reason": null,
+     "path": "mods/ilce_6400a/UsbStreamingTest.mod",
+     "smod": {
+      "sha256": "431482047d39bb9cf23a7c042b20d93cf4189e8046344c34a48634c39ecad289"
      }
     }
    ],
@@ -322,7 +647,7 @@
       "id": "menu_touch_full",
       "title": "Menu Touch Full (MTF2)",
       "filename": "MenuTouchFull.mod",
-      "path": "mods/MenuTouchFull.mod",
+      "path": "mods/ilce_6400-8.2.5.7/MenuTouchFull.mod",
       "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
      }
     ],
@@ -380,14 +705,14 @@
       "id": "menu_touch_full",
       "title": "Menu Touch Full (MTF2)",
       "filename": "MenuTouchFull.mod",
-      "path": "mods/MenuTouchFull.mod",
+      "path": "mods/ilce_6400-8.2.5.7/MenuTouchFull.mod",
       "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
      },
      {
       "id": "open_gate_sensor",
       "title": "Open Gate 3:2 (Sensor Stage)",
       "filename": "OpenGateSensor.mod",
-      "path": "mods/OpenGateSensor.mod",
+      "path": "mods/ilce_6400-8.2.5.7/OpenGateSensor.mod",
       "sha256": "ae4d498b4f628db50e9a1478136d8a1d97393ca4a2f25f8928391509fbd57ee6"
      }
     ],
@@ -434,7 +759,7 @@
       "id": "menu_touch_full",
       "title": "Menu Touch Full (MTF2)",
       "filename": "MenuTouchFull.mod",
-      "path": "mods/MenuTouchFull.mod",
+      "path": "mods/ilce_6400-8.2.5.7/MenuTouchFull.mod",
       "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
      }
     ],
@@ -491,7 +816,7 @@
       "id": "menu_touch_full",
       "title": "Menu Touch Full (MTF2)",
       "filename": "MenuTouchFull.mod",
-      "path": "mods/MenuTouchFull.mod",
+      "path": "mods/ilce_6400-8.2.5.7/MenuTouchFull.mod",
       "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
      }
     ],
@@ -542,7 +867,7 @@
       "id": "menu_touch_full",
       "title": "Menu Touch Full (MTF2)",
       "filename": "MenuTouchFull.mod",
-      "path": "mods/MenuTouchFull.mod",
+      "path": "mods/ilce_6400-8.2.5.7/MenuTouchFull.mod",
       "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
      }
     ],
@@ -703,7 +1028,7 @@
       "id": "menu_touch_full",
       "title": "Menu Touch Full (MTF2)",
       "filename": "MenuTouchFull.mod",
-      "path": "mods/MenuTouchFull.mod",
+      "path": "mods/ilce_6400-8.2.5.7/MenuTouchFull.mod",
       "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
      }
     ],
@@ -757,7 +1082,7 @@
       "id": "menu_touch_full",
       "title": "Menu Touch Full (MTF2)",
       "filename": "MenuTouchFull.mod",
-      "path": "mods/MenuTouchFull.mod",
+      "path": "mods/ilce_6400-8.2.5.7/MenuTouchFull.mod",
       "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
      }
     ],
@@ -856,7 +1181,7 @@
       "id": "menu_touch_full",
       "title": "Menu Touch Full (MTF2)",
       "filename": "MenuTouchFull.mod",
-      "path": "mods/MenuTouchFull.mod",
+      "path": "mods/ilce_6400-8.2.5.7/MenuTouchFull.mod",
       "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
      }
     ],
@@ -917,14 +1242,14 @@
       "id": "open_gate_sensor",
       "title": "Open Gate 3:2 (Sensor Stage)",
       "filename": "OpenGateSensor.mod",
-      "path": "mods/OpenGateSensor.mod",
+      "path": "mods/ilce_6400-8.2.5.7/OpenGateSensor.mod",
       "sha256": "ae4d498b4f628db50e9a1478136d8a1d97393ca4a2f25f8928391509fbd57ee6"
      },
      {
       "id": "open_gate_32",
       "title": "Open Gate 3:2 (5.1K / 6K / Full-FOV -> 3240x2160 + Submenu)",
       "filename": "OpenGate32.mod",
-      "path": "mods/OpenGate32.mod",
+      "path": "mods/ilce_6400-8.2.5.7/OpenGate32.mod",
       "sha256": "dd06fa2671da5d7b1c4693f9d18e4b12a659aeee40b514f54a26f33b46af2de4"
      }
     ],
@@ -963,7 +1288,7 @@
     "has_changes": true,
     "blocking_errors": [
      "No RearLcd60fps.mod is published for build 8.2.5.7: the repository's mods/rear_lcd_60fps/RearLcd60fps.mod is the captured 8.2.6.0 build.",
-     "No ModsTabLook.mod is published: the repository and its releases have none, for any build."
+     "No ModsTabLook.mod is published for the ILCE-6400: the repository and its releases have none."
     ],
     "warnings": [],
     "requires_confirmation": false,
@@ -975,7 +1300,7 @@
       "id": "menu_touch_full",
       "title": "Menu Touch Full (MTF2)",
       "filename": "MenuTouchFull.mod",
-      "path": "mods/MenuTouchFull.mod",
+      "path": "mods/ilce_6400-8.2.5.7/MenuTouchFull.mod",
       "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
      }
     ],
@@ -1024,7 +1349,7 @@
       "id": "menu_touch_full",
       "title": "Menu Touch Full (MTF2)",
       "filename": "MenuTouchFull.mod",
-      "path": "mods/MenuTouchFull.mod",
+      "path": "mods/ilce_6400-8.2.5.7/MenuTouchFull.mod",
       "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
      }
     ],
@@ -1082,14 +1407,14 @@
       "id": "menu_touch_full",
       "title": "Menu Touch Full (MTF2)",
       "filename": "MenuTouchFull.mod",
-      "path": "mods/MenuTouchFull.mod",
+      "path": "mods/ilce_6400-8.2.5.7/MenuTouchFull.mod",
       "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
      },
      {
       "id": "open_gate_32",
       "title": "Open Gate 3:2 (5.1K / 6K / Full-FOV -> 3240x2160 + Submenu)",
       "filename": "OpenGate32.mod",
-      "path": "mods/OpenGate32.mod",
+      "path": "mods/ilce_6400-8.2.5.7/OpenGate32.mod",
       "sha256": "dd06fa2671da5d7b1c4693f9d18e4b12a659aeee40b514f54a26f33b46af2de4"
      }
     ],
@@ -1146,7 +1471,7 @@
       "id": "open_gate_32",
       "title": "Open Gate 3:2 (5.1K / 6K / Full-FOV -> 3240x2160 + Submenu)",
       "filename": "OpenGate32.mod",
-      "path": "mods/OpenGate32.mod",
+      "path": "mods/ilce_6400-8.2.5.7/OpenGate32.mod",
       "sha256": "dd06fa2671da5d7b1c4693f9d18e4b12a659aeee40b514f54a26f33b46af2de4"
      }
     ],
@@ -1194,7 +1519,7 @@
       "id": "menu_touch_full",
       "title": "Menu Touch Full (MTF2)",
       "filename": "MenuTouchFull.mod",
-      "path": "mods/MenuTouchFull.mod",
+      "path": "mods/ilce_6400-8.2.5.7/MenuTouchFull.mod",
       "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
      },
      {
@@ -1322,7 +1647,7 @@
       "id": "menu_touch_full",
       "title": "Menu Touch Full (MTF2)",
       "filename": "MenuTouchFull.mod",
-      "path": "mods/MenuTouchFull.mod",
+      "path": "mods/ilce_6400-8.2.5.7/MenuTouchFull.mod",
       "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
      }
     ],
@@ -1370,7 +1695,7 @@
       "id": "menu_touch_full",
       "title": "Menu Touch Full (MTF2)",
       "filename": "MenuTouchFull.mod",
-      "path": "mods/MenuTouchFull.mod",
+      "path": "mods/ilce_6400-8.2.5.7/MenuTouchFull.mod",
       "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
      }
     ],
@@ -1418,7 +1743,7 @@
       "id": "menu_touch_full",
       "title": "Menu Touch Full (MTF2)",
       "filename": "MenuTouchFull.mod",
-      "path": "mods/MenuTouchFull.mod",
+      "path": "mods/ilce_6400-8.2.5.7/MenuTouchFull.mod",
       "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
      }
     ],
@@ -1466,7 +1791,7 @@
       "id": "menu_touch_full",
       "title": "Menu Touch Full (MTF2)",
       "filename": "MenuTouchFull.mod",
-      "path": "mods/MenuTouchFull.mod",
+      "path": "mods/ilce_6400-8.2.5.7/MenuTouchFull.mod",
       "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
      }
     ],
@@ -1512,7 +1837,7 @@
       "id": "menu_touch_full",
       "title": "Menu Touch Full (MTF2)",
       "filename": "MenuTouchFull.mod",
-      "path": "mods/MenuTouchFull.mod",
+      "path": "mods/ilce_6400-8.2.5.7/MenuTouchFull.mod",
       "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
      }
     ],
@@ -1561,7 +1886,7 @@
       "id": "menu_touch_full",
       "title": "Menu Touch Full (MTF2)",
       "filename": "MenuTouchFull.mod",
-      "path": "mods/MenuTouchFull.mod",
+      "path": "mods/ilce_6400-8.2.5.7/MenuTouchFull.mod",
       "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
      }
     ],
@@ -1609,7 +1934,7 @@
       "id": "menu_touch_full",
       "title": "Menu Touch Full (MTF2)",
       "filename": "MenuTouchFull.mod",
-      "path": "mods/MenuTouchFull.mod",
+      "path": "mods/ilce_6400-8.2.5.7/MenuTouchFull.mod",
       "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
      }
     ],
@@ -1657,7 +1982,7 @@
       "id": "menu_touch_full",
       "title": "Menu Touch Full (MTF2)",
       "filename": "MenuTouchFull.mod",
-      "path": "mods/MenuTouchFull.mod",
+      "path": "mods/ilce_6400-8.2.5.7/MenuTouchFull.mod",
       "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
      }
     ],
@@ -1704,7 +2029,7 @@
       "id": "menu_touch_full",
       "title": "Menu Touch Full (MTF2)",
       "filename": "MenuTouchFull.mod",
-      "path": "mods/MenuTouchFull.mod",
+      "path": "mods/ilce_6400-8.2.5.7/MenuTouchFull.mod",
       "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
      }
     ],
@@ -1751,7 +2076,7 @@
       "id": "menu_touch_full",
       "title": "Menu Touch Full (MTF2)",
       "filename": "MenuTouchFull.mod",
-      "path": "mods/MenuTouchFull.mod",
+      "path": "mods/ilce_6400-8.2.5.7/MenuTouchFull.mod",
       "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
      }
     ],
@@ -1759,6 +2084,202 @@
     "mods_to_keep": [],
     "mods_to_remove": [],
     "camera_model": "ILCE-6400",
+    "camera_state": "debugger_ready"
+   }
+  },
+  {
+   "case": "build_8260_files",
+   "selection": {
+    "runtime_mods": {
+     "menu_touch_full": true,
+     "rear_lcd_60fps": true,
+     "open_gate_32": true
+    }
+   },
+   "catalog": "phone_8260",
+   "camera": {
+    "connected": true,
+    "state": "debugger_ready",
+    "model_name": "ILCE-6400",
+    "firmware_version": "2.00",
+    "debugger_active": true,
+    "mlv2_hook_state": "unknown",
+    "staged_mods": []
+   },
+   "mlv2_status": {
+    "available": true,
+    "target_id": "ilce_6400",
+    "error": null
+   },
+   "mac_plan": {
+    "has_changes": true,
+    "blocking_errors": [],
+    "warnings": [
+     "Open Gate 3:2 (5.1K / 6K / Full-FOV -> 3240x2160 + Submenu): Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 -> 3240x2160 3:2). Verify Sensor Stage first."
+    ],
+    "requires_confirmation": true,
+    "confirmation_items": [
+     {
+      "kind": "mod_warning",
+      "title": "Open Gate 3:2 (5.1K / 6K / Full-FOV -> 3240x2160 + Submenu)",
+      "message": "Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 -> 3240x2160 3:2). Verify Sensor Stage first."
+     }
+    ],
+    "needs_debugger_bootstrap": false,
+    "needs_runtime_sync": true,
+    "mods_to_add": [
+     {
+      "id": "menu_touch_full",
+      "title": "Menu Touch Full (MTF2)",
+      "filename": "MenuTouchFull.mod",
+      "path": "mods/ilce_6400-8.2.6.0/MenuTouchFull.mod",
+      "sha256": "334a3dd491d04a87e5318694ac652fca65dfe7cd2575e7e6886620bc282b1b80"
+     },
+     {
+      "id": "rear_lcd_60fps",
+      "title": "Rear LCD 60fps (High Quality)",
+      "filename": "RearLcd60fps.mod",
+      "path": "mods/ilce_6400-8.2.6.0/RearLcd60fps.mod",
+      "sha256": "7767a887ffed98217d99fe7a6b7701a7e33bca2c299e7b2109c312700d3eb2af"
+     },
+     {
+      "id": "open_gate_32",
+      "title": "Open Gate 3:2 (5.1K / 6K / Full-FOV -> 3240x2160 + Submenu)",
+      "filename": "OpenGate32.mod",
+      "path": "mods/ilce_6400-8.2.6.0/OpenGate32.mod",
+      "sha256": "cf782455097396083362a4b1a6dc876bd44af4633b167ea2376ed924e6384c1d"
+     }
+    ],
+    "mods_to_update": [],
+    "mods_to_keep": [],
+    "mods_to_remove": [],
+    "camera_model": "ILCE-6400",
+    "camera_state": "debugger_ready"
+   }
+  },
+  {
+   "case": "unknown_build_no_build_file",
+   "selection": {
+    "runtime_mods": {
+     "menu_touch_full": true,
+     "open_gate_32": true
+    }
+   },
+   "catalog": "phone_unknown_build",
+   "camera": {
+    "connected": true,
+    "state": "debugger_ready",
+    "model_name": "ILCE-6400",
+    "firmware_version": "2.00",
+    "debugger_active": true,
+    "mlv2_hook_state": "unknown",
+    "staged_mods": []
+   },
+   "mlv2_status": {
+    "available": true,
+    "target_id": "ilce_6400",
+    "error": null
+   },
+   "mac_plan": {
+    "has_changes": false,
+    "blocking_errors": [
+     "The camera's build was not read, or its fingerprint is not one of the builds the phone has files for: no file made for one build is sent (the phone never guesses).",
+     "The camera's build was not read, or its fingerprint is not one of the builds the phone has files for: no file made for one build is sent (the phone never guesses)."
+    ],
+    "warnings": [],
+    "requires_confirmation": false,
+    "confirmation_items": [],
+    "needs_debugger_bootstrap": false,
+    "needs_runtime_sync": false,
+    "mods_to_add": [],
+    "mods_to_update": [],
+    "mods_to_keep": [],
+    "mods_to_remove": [],
+    "camera_model": "ILCE-6400",
+    "camera_state": "debugger_ready"
+   }
+  },
+  {
+   "case": "unknown_build_nothing_selected",
+   "selection": {
+    "runtime_mods": {}
+   },
+   "catalog": "phone_unknown_build",
+   "camera": {
+    "connected": true,
+    "state": "debugger_ready",
+    "model_name": "ILCE-6400",
+    "firmware_version": "2.00",
+    "debugger_active": true,
+    "mlv2_hook_state": "unknown",
+    "staged_mods": []
+   },
+   "mlv2_status": {
+    "available": true,
+    "target_id": "ilce_6400",
+    "error": null
+   },
+   "mac_plan": {
+    "has_changes": false,
+    "blocking_errors": [],
+    "warnings": [],
+    "requires_confirmation": false,
+    "confirmation_items": [],
+    "needs_debugger_bootstrap": false,
+    "needs_runtime_sync": false,
+    "mods_to_add": [],
+    "mods_to_update": [],
+    "mods_to_keep": [],
+    "mods_to_remove": [],
+    "camera_model": "ILCE-6400",
+    "camera_state": "debugger_ready"
+   }
+  },
+  {
+   "case": "a6400a_no_loader",
+   "selection": {
+    "runtime_mods": {
+     "menu_touch_full": true
+    }
+   },
+   "catalog": "phone_6400a",
+   "camera": {
+    "connected": true,
+    "state": "debugger_ready",
+    "model_name": "ILCE-6400A",
+    "firmware_version": "",
+    "debugger_active": true,
+    "mlv2_hook_state": "unknown",
+    "staged_mods": []
+   },
+   "mlv2_status": {
+    "available": false,
+    "target_id": "ilce_6400a",
+    "error": "Install from the computer for now: no Mod Loader v2 build is published for the ILCE-6400A (the Mod Manager needs one built locally, --target ilce_6400a), and its firmware is not read over USB, so the phone cannot confirm it."
+   },
+   "mac_plan": {
+    "has_changes": true,
+    "blocking_errors": [
+     "Install from the computer for now: no Mod Loader v2 build is published for the ILCE-6400A (the Mod Manager needs one built locally, --target ilce_6400a), and its firmware is not read over USB, so the phone cannot confirm it."
+    ],
+    "warnings": [],
+    "requires_confirmation": false,
+    "confirmation_items": [],
+    "needs_debugger_bootstrap": false,
+    "needs_runtime_sync": true,
+    "mods_to_add": [
+     {
+      "id": "menu_touch_full",
+      "title": "Menu Touch Full (MTF2)",
+      "filename": "MenuTouchFull.mod",
+      "path": "mods/ilce_6400a/MenuTouchFull.mod",
+      "sha256": "b4e30572bf3282f860b9c21564b054e31302a98a3f4c811d54b96cd3beb9f35c"
+     }
+    ],
+    "mods_to_update": [],
+    "mods_to_keep": [],
+    "mods_to_remove": [],
+    "camera_model": "ILCE-6400A",
     "camera_state": "debugger_ready"
    }
   }

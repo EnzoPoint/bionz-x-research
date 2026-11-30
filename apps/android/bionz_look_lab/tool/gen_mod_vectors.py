@@ -253,11 +253,15 @@ def smod_vectors() -> dict[str, object]:
 # --- plan_install cases -------------------------------------------------------------
 
 
-def phone_catalog(custom: list[tuple[str, bytes]] = ()) -> dict[str, object]:
-    """The phone's catalog in build_catalog()'s shape: pinned mods, then custom ones."""
+def phone_catalog(
+    custom: list[tuple[str, bytes]] = (),
+    target_id: str = "ilce_6400",
+    build: str | None = fetch_mods.BUILD_8257,
+) -> dict[str, object]:
+    """The phone's catalog for one target and build in build_catalog()'s shape: pinned mods, then custom ones."""
     manifest = fetch_mods.build_manifest()
     mods = []
-    for m in manifest["mods"]:
+    for m in fetch_mods.catalog_view(manifest, target_id, build):
         mods.append(
             {
                 "id": m["id"],
@@ -268,7 +272,7 @@ def phone_catalog(custom: list[tuple[str, bytes]] = ()) -> dict[str, object]:
                 "warning": m["warning"],
                 "available": m["available"],
                 "unavailable_reason": m["reason"],
-                "path": f"mods/{m['filename']}" if m["available"] else None,
+                "path": f"mods/{m['asset']}" if m["available"] else None,
                 "smod": {"sha256": m["sha256"]} if m["available"] else None,
             }
         )
@@ -283,7 +287,7 @@ def phone_catalog(custom: list[tuple[str, bytes]] = ()) -> dict[str, object]:
                 | {"path": f"custom_mods/{filename}", "smod": {"sha256": entry["smod"]["sha256"]}}
             )
     return {
-        "target_id": manifest["catalog_target_id"],
+        "target_id": target_id,
         "max_active_runtime_mods": catalog.MAX_ACTIVE_RUNTIME_MODS,
         "runtime_mods": mods,
         "pmca_tweaks": [],
@@ -305,8 +309,10 @@ def camera(staged: list[dict[str, object]] = (), **over: object) -> dict[str, ob
 
 
 MLV2 = {"available": True, "target_id": "ilce_6400", "error": None}
-MTF_SHA = fetch_mods.PINS["menu_touch_full"]["sha256"]
+MTF_SHA = fetch_mods.PINS[("ilce_6400", fetch_mods.BUILD_8257)]["menu_touch_full"]["sha256"]
 ARRI_SHA = fetch_mods.ARRIVEDERCI_V5["sha256"]
+# The ILCE-6400A has no published Mod Loader v2: the phone's loader status says why.
+MLV2_6400A = {"available": False, "target_id": "ilce_6400a", "error": fetch_mods.TARGETS[1]["loader_reason"]}
 
 
 def _catalogs() -> dict[str, dict[str, object]]:
@@ -315,6 +321,9 @@ def _catalogs() -> dict[str, dict[str, object]]:
         "phone": cat,
         "phone_with_custom": phone_catalog([("WiFiSyncTest.mod", GOOD), ("LegacyV1.mod", v1())]),
         "phone_max_2": dict(cat, max_active_runtime_mods=2),
+        "phone_8260": phone_catalog(build=fetch_mods.BUILD_8260),
+        "phone_unknown_build": phone_catalog(build=None),
+        "phone_6400a": phone_catalog(target_id="ilce_6400a", build=""),
     }
 
 
@@ -350,6 +359,14 @@ def _plan_cases() -> list[tuple[str, dict, str, dict, dict]]:
         ("no_loader_files", sel("menu_touch_full"), cat, camera(), {"available": False, "target_id": None, "error": None}),
         ("loader_error_text", sel("menu_touch_full"), cat, camera(), {"available": False, "error": "core.bin SHA-256 does not match build.json"}),
         ("loader_other_target", sel("menu_touch_full"), cat, camera(), {"available": True, "target_id": "ilce_6400a"}),
+        # Build 8.2.6.0 read from the camera: its own files, RearLcd60fps included.
+        ("build_8260_files", sel("menu_touch_full", "rear_lcd_60fps", "open_gate_32"), "phone_8260", camera(), MLV2),
+        # An unknown build: no file made for one build (controller ruling).
+        ("unknown_build_no_build_file", sel("menu_touch_full", "open_gate_32"), "phone_unknown_build", camera(), MLV2),
+        ("unknown_build_nothing_selected", {"runtime_mods": {}}, "phone_unknown_build", camera(), MLV2),
+        # The ILCE-6400A: its catalog, no Mod Loader v2, its firmware not read.
+        ("a6400a_no_loader", sel("menu_touch_full"), "phone_6400a",
+         camera(model_name="ILCE-6400A", firmware_version=""), MLV2_6400A),
     ]
 
 

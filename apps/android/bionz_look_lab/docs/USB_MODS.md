@@ -152,7 +152,7 @@ USB-A to micro-USB cable, camera in Mass Storage:
 - Host mode works; the phone powers the camera.
 - Android adds the USB storage, then posts "Sony USB drive not supported,
   tap to set it up". Tapping it would **format the camera's card**. The
-  Mods tab and the lab screen say so in red, in English and French,
+  Mods tab says so in red, in English and French,
   before and while connecting.
 - Without the OTG adapter (plain USB-C to micro-USB) the phone stays a
   USB device and sees nothing. In the phone's USB notification,
@@ -194,12 +194,19 @@ and in its own words (`assets/mods/catalog.json`, written by
 French from `tool/mods_catalog_fr.json`, keyed by the exact English, so
 `--check` fails when the Mod Manager changes a text):
 
-- Mods that run in memory ("Runtime Camera Mods"): every catalog mod with
-  its Mod Manager title, summary, status, compatibility and warning. The
-  owner ticks the ones with a file published for build 8.2.5.7 and carried
-  by this APK. The others say why not, in plain words, then with the Mod
-  Manager's own `unavailable_reason` when it has no file either;
-  Arrivederci is computer only for now.
+- Mods that run in memory ("Runtime Camera Mods"): every catalog mod of
+  the camera's target (ILCE-6400 2.00 or ILCE-6400A 1.01) with its Mod
+  Manager title, summary, status, compatibility and warning. The owner
+  ticks the ones with a file published for the camera's Sony build and
+  carried by this APK. ILCE-6400 firmware 2.00 exists as builds 8.2.5.7
+  (Sony's public updater) and 8.2.6.0; the phone reads which one from the
+  fingerprint of `/usr/lib/libInfraFsys.so` (as the WiFiSync mod does;
+  USB_MODS_PARITY.md section 8, rows 19 to 22) and never guesses: before a
+  read the rows say which builds have a file, after an unknown fingerprint
+  no file made for one build is sent. The others say why not, in plain
+  words, then with the Mod Manager's own `unavailable_reason` when it has
+  no file either; Arrivederci is computer only for now; the ILCE-6400A is
+  installed from the computer for now (no published Mod Loader v2).
 - Your own .mod files ("+ Add Custom .mod"): a button opens Android's file
   picker; the file is checked as the Mod Manager checks it (an Arrivederci
   file is refused under any file name). Then the install of everything
@@ -295,5 +302,6 @@ sequences:
   fake v1 daemon.
 - Flutter: `lib/services/usb_mods_bridge.dart`,
   `lib/services/phone_mods_bridge.dart`, `lib/screens/mods_setup.dart`,
-  `lib/screens/mods_phone_install.dart`, `lib/screens/phone_mods_controller.dart`,
-  `lib/screens/mods_lab_screen.dart` (Settings > Mods (lab)).
+  `lib/screens/mods_phone_install.dart`, `lib/screens/phone_mods_controller.dart`.
+  The raw USB log of the last scan and of the last install is folded in
+  Setup ("Raw log"); the temporary Settings > Mods (lab) screen is gone.

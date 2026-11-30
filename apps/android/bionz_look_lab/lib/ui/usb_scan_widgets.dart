@@ -51,11 +51,13 @@ class UsbSafetyNotice extends StatelessWidget {
   }
 }
 
-/// The scan's raw log, folded, with a copy button.
+/// The scan's raw log, folded, with a copy button; the last install's
+/// after it, when there was one.
 class UsbRawLog extends StatelessWidget {
-  const UsbRawLog({super.key, required this.scan});
+  const UsbRawLog({super.key, required this.scan, this.installLog});
 
   final CameraScan scan;
+  final String? installLog;
 
   String get _text => [
     ...scan.log,
@@ -67,6 +69,11 @@ class UsbRawLog extends StatelessWidget {
     if (scan.installBlockers.isNotEmpty)
       'Install blocked: ${scan.installBlockers.join('; ')}',
     if (scan.logTail != null) 'mod_loader.log (last lines):\n${scan.logTail}',
+    if (scan.camera case final c?)
+      'Camera: ${c.model} ${c.firmware}, target ${c.target ?? '-'}, '
+          'build ${c.build ?? c.buildStatus.name}'
+          '${c.fingerprint == null ? '' : ' (fingerprint ${c.fingerprint})'}',
+    if (installLog case final log?) '\nLast install:\n$log',
   ].join('\n');
 
   @override

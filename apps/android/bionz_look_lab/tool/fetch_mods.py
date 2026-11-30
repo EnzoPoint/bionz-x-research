@@ -1,32 +1,58 @@
 #!/usr/bin/env python3
-"""Pin, fetch and list the catalog mods the phone can install on the owner's camera.
+"""Pin, fetch and list the catalog mods the phone can install, for every camera the Mod Manager covers.
 
-The phone installs RAM-only SMOD v2 mods on the ILCE-6400, firmware 2.00, Sony build
-8.2.5.7 (the public updater's build; target ``ilce_6400_8257``). The Mod Manager's
-catalog (``src/a6400/mod_manager/catalog.py``) knows one ILCE-6400 target and does not
-tell 8.2.5.7 from the captured 8.2.6.0 build, whose fixed addresses differ. So this
-tool keeps, for each catalog mod, the one file published for 8.2.5.7, with its source,
-size and SHA-256, or the reason there is none yet:
+The Mod Manager's catalog (``src/a6400/mod_manager/catalog.py``) has two targets with
+runtime mods: ``ilce_6400`` (ILCE-6400, firmware 2.00) and ``ilce_6400a`` (ILCE-6400A,
+firmware 1.01). The phone mirrors them: it picks the target from the camera's identity
+(model and firmware, read positively), as the Mac's plan refuses a target that does not
+match the camera.
 
-- ``MenuTouchFull.mod``: asset of release ``mlv2-layout-build-5`` of
-  ivica00/bionz-x-research, whose notes say "Arrivederci v5 and MenuTouchFull SMOD v2
-  for 8.2.5.7".
-- ``Arrivederci.mod`` (v5, same release): computer only for now (``COMPUTER_ONLY``):
-  it can leave a colour matrix saved in Backup.bin, outside the rule that a phone
-  install is RAM-only and undone by a restart.
-- ``OpenGateSensor.mod`` and ``OpenGate32.mod``: ``mods/ilce_6400_8257/`` of the same
-  repository at commit ``f958fd4e`` (its README: emulator only, no camera yet).
-- ``RearLcd60fps.mod`` and ``ModsTabLook.mod``: nothing published for 8.2.5.7.
+What the Mac does not do is tell the two internal builds of ILCE-6400 firmware 2.00
+apart: Sony's public updater installs build 8.2.5.7, the captured build the repository's
+``ilce_6400`` mods target is 8.2.6.0, both show "2.00", and neither the Mac nor the phone
+reads anything that separates them (the updater's QUERY_VERSION gives major and minor
+only). Their fixed addresses differ, so most mods exist once per build. The Mac ships
+the 8.2.6.0 files (``tools/mod_manager.spec``: ``mods/menu_touch_full``,
+``mods/rear_lcd_60fps``, ``mods/open_gate``) and relies on the camera to refuse a wrong
+one: Mod Loader v2 compares every hook target with the mod's original bytes before it
+switches a mod on (``tools/native_camera/mlv2/core.c`` ``toggle()``: ``tgl_err 2``, the
+mod shows ERR, nothing is patched), and Open Gate checks its own data header
+(``err=oril_hdr``, ``mods/ilce_6400_8257/README.md``).
 
-The repository is MIT licensed (LICENSE at its root). The binaries are never committed:
-``--from DIR``, the local checkout (for the ``mods/ilce_6400_8257`` files) or
-``--download`` put them in ``android/app/src/main/assets/mods/`` (git-ignored), and
-every file must match its size and SHA-256 and parse as SMOD v2 with the Mac's own
-``smod.py``. The phone checks size and SHA-256 again before anything is sent to the
-camera. Mod Loader v2 itself comes from ``tool/fetch_mlv2_release.py``.
+The phone tells the builds apart, read-only, as the WiFiSync mod does: the FNV-1a 32 of
+the first 4096 bytes of ``/usr/lib/libInfraFsys.so`` (``fnv_file_prefix()`` and
+``LIBFSYS_FNV4096`` per target in ``mods/wifisync/wifisync_mod.c``; its README: the
+default package pins the live build 8.2.6.0, ``ilce_6400_8257`` the public updater's
+8.2.5.7). This tool reads those constants from the source at a pinned upstream commit
+(``BUILD_PROBE_COMMIT``) into ``build_probe``. The phone sends a file made for one build
+only when the fingerprint names that build; an unknown fingerprint gets no such file
+(controller ruling of 30/11). Mod Loader's own checks stay behind it.
 
-``assets/mods/phone_mods.json`` (committed, text only) is written from the pins below
-and catalog.py; the app reads it to show what is available for this camera.
+For each target, build and catalog mod, this tool keeps the one published file, with its
+source, size and SHA-256, or the reason there is none:
+
+- ILCE-6400 2.00, build 8.2.5.7: ``MenuTouchFull.mod`` from release ``mlv2-layout-build-5``
+  (its notes: "MenuTouchFull SMOD v2 for 8.2.5.7"); ``OpenGateSensor.mod`` and
+  ``OpenGate32.mod`` from ``mods/ilce_6400_8257/`` (its README: emulator only).
+- ILCE-6400 2.00, build 8.2.6.0: the files the Mod Manager itself bundles,
+  ``mods/menu_touch_full/MenuTouchFull.mod`` (SMOD v1), ``mods/rear_lcd_60fps/`` and
+  ``mods/open_gate/``. None has been run from the phone on an 8.2.6.0 camera yet.
+- ILCE-6400A 1.01: ``mods/ilce_6400a/*.mod``, as the Mod Manager bundles them. No Mod
+  Loader v2 build is published for this body (the Mac needs one built locally), so the
+  phone cannot install them yet.
+- Arrivederci, on every target: computer only (``COMPUTER_ONLY``): it can leave its
+  colour matrix saved in Backup.bin, and a phone install must be undone by a restart.
+
+Repository files come from ivica00/bionz-x-research at commit ``f958fd4e`` (MIT licensed,
+LICENSE at its root). The binaries are never committed: ``--from DIR``, the local checkout
+or ``--download`` put them under ``android/app/src/main/assets/mods/<target>[-<build>]/``
+(git-ignored), and every file must match its size and SHA-256 and parse with the Mac's
+own ``smod.py`` at the pinned SMOD version. The phone checks size and SHA-256 again before
+anything is sent to the camera. Mod Loader v2 itself comes from
+``tool/fetch_mlv2_release.py``.
+
+``assets/mods/phone_mods.json`` (committed, text only) is written from the pins below and
+catalog.py; the app reads it to show what is available for each camera.
 
 Usage:
     python3 tool/fetch_mods.py --from DIR         # copy DIR/<file>, checkout for repo files
@@ -34,7 +60,7 @@ Usage:
     python3 tool/fetch_mods.py --clean            # remove the copied files
     python3 tool/fetch_mods.py --write-manifest   # write assets/mods/phone_mods.json
     python3 tool/fetch_mods.py --check-manifest   # fail if it is stale
-    python3 tool/fetch_mods.py --list             # the table: mod, available, source, hash
+    python3 tool/fetch_mods.py --list             # the table: target, build, mod, source, hash
 
 Standard library only.
 """
@@ -45,6 +71,9 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
+import re
+import shutil
+import subprocess
 import sys
 import types
 import urllib.request
@@ -58,18 +87,54 @@ MANIFEST = APP / "assets" / "mods" / "phone_mods.json"
 REPOSITORY = "ivica00/bionz-x-research"
 RELEASE_TAG = "mlv2-layout-build-5"
 RELEASE_URL = f"https://github.com/{REPOSITORY}/releases/download/{RELEASE_TAG}"
-# Commit of ivica00/bionz-x-research main that added mods/ilce_6400_8257/ (2026-11-28).
+# Commit of ivica00/bionz-x-research main that added mods/ilce_6400_8257/ (2026-11-28);
+# every other pinned repository file is the same at this commit and on main (2026-11-30).
 REPO_COMMIT = "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28"
 RAW_URL = f"https://raw.githubusercontent.com/{REPOSITORY}/{REPO_COMMIT}"
 
-TARGET = {
-    "target_id": "ilce_6400_8257",
-    # The Mod Manager's own target for this body (catalog.py has no 8.2.5.7 split).
-    "catalog_target_id": "ilce_6400",
-    "model": "ILCE-6400",
-    "firmware_version": "2.00",
-    "build": "8.2.5.7",
-}
+BUILD_8257 = "8.2.5.7"
+BUILD_8260 = "8.2.6.0"
+
+# Read-only build identification, from the WiFiSync mod's own pins (mods/wifisync/), at
+# the ivica00/bionz-x-research main commit that has both targets (2026-11-30).
+BUILD_PROBE_COMMIT = "8dfd4f2766981071b499140bb761da8be997450e"
+BUILD_PROBE_SOURCE = "mods/wifisync/wifisync_mod.c"
+BUILD_PROBE_FILE = "/usr/lib/libInfraFsys.so"
+BUILD_PROBE_BYTES = 4096
+
+# The Mod Manager's targets with runtime mods (catalog.SUPPORTED_CATALOG_TARGETS), as the
+# phone serves them. "builds": the internal builds the phone has files for, the first one
+# the default; an empty build means the target has no build split.
+TARGETS: list[dict[str, object]] = [
+    {
+        "target_id": "ilce_6400",
+        "model": "ILCE-6400",
+        "firmware_version": "2.00",
+        "specs": "BUILTIN_RUNTIME_MODS",
+        "loader_release": RELEASE_TAG,
+        "loader_reason": None,
+        "builds": [BUILD_8257, BUILD_8260],
+        "build_probe": True,
+    },
+    {
+        "target_id": "ilce_6400a",
+        "model": "ILCE-6400A",
+        "firmware_version": "1.01",
+        "specs": "BUILTIN_RUNTIME_MODS_ILCE6400A",
+        "loader_release": None,
+        # tools_bundle.resolve_mlv2_build(): no release for this target, only a bundled or
+        # local build; the Mod Manager release (mod-manager-v0.1.0) bundles none. And the Mac's
+        # detect_msc_camera() does not read the firmware of a jiritsu_ram_only body, so the
+        # phone cannot confirm it (controller ruling of 30/11: computer only for now).
+        "loader_reason": (
+            "Install from the computer for now: no Mod Loader v2 build is published for the "
+            "ILCE-6400A (the Mod Manager needs one built locally, --target ilce_6400a), and its "
+            "firmware is not read over USB, so the phone cannot confirm it."
+        ),
+        "builds": [""],
+        "build_probe": False,
+    },
+]
 
 
 def _release(asset: str) -> dict[str, str]:
@@ -92,48 +157,153 @@ def _repo(path: str) -> dict[str, str]:
     }
 
 
-# Catalog id -> the file published for build 8.2.5.7.
-PINS: dict[str, dict[str, object]] = {
-    "menu_touch_full": {
-        "filename": "MenuTouchFull.mod",
-        "size": 3_016,
-        "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5",
-        "version": "MTF2 for 8.2.5.7, release mlv2-layout-build-5",
-        "source": _release("MenuTouchFull.mod"),
+def _pin(filename: str, size: int, sha256: str, smod_version: int, version: str, source: dict[str, str]):
+    return {
+        "filename": filename,
+        "size": size,
+        "sha256": sha256,
+        "smod_version": smod_version,
+        "version": version,
+        "source": source,
+        "note": None,
+    }
+
+
+def _bundled(path: str, size: int, sha256: str, smod_version: int, layout: str, note: str | None = None):
+    pin = _pin(
+        path.rsplit("/", 1)[1], size, sha256, smod_version,
+        f"{layout}, repository {REPO_COMMIT[:8]} (the file the Mod Manager bundles)", _repo(path),
+    )
+    pin["note"] = note
+    return pin
+
+
+NOT_RUN_8260 = f"Not run from the phone on an {BUILD_8260} camera yet."
+
+
+def build_probe() -> dict[str, object]:
+    """The fingerprint table: FNV-1a 32 of libInfraFsys.so's first 4096 bytes -> build."""
+
+    def show(path: str) -> str:
+        try:
+            return subprocess.run(
+                ["git", "show", f"{BUILD_PROBE_COMMIT}:{path}"],
+                cwd=REPO_ROOT, check=True, capture_output=True, text=True,
+            ).stdout
+        except (OSError, subprocess.CalledProcessError) as exc:
+            raise SystemExit(
+                f"{path} at {BUILD_PROBE_COMMIT[:8]} is not in this clone (git fetch the upstream main): {exc}"
+            ) from exc
+
+    src = show(BUILD_PROBE_SOURCE)
+    readme = show("mods/wifisync/README.md")
+    if f'fnv_file_prefix("{BUILD_PROBE_FILE}", {BUILD_PROBE_BYTES})' not in src:
+        raise SystemExit(f"{BUILD_PROBE_SOURCE}: the {BUILD_PROBE_FILE} fingerprint is no longer {BUILD_PROBE_BYTES} bytes")
+    if f"`{BUILD_8260}`" not in readme or f"`{BUILD_8257}`" not in readme:
+        raise SystemExit("mods/wifisync/README.md no longer names both builds")
+    blocks = [
+        m for m in re.finditer(r"#ifdef TARGET_ILCE6400_8257(.*?)#else(.*?)#endif", src, re.S)
+        if "LIBFSYS_FNV4096" in m.group(1) and "LIBFSYS_FNV4096" in m.group(2)
+    ]
+    if len(blocks) != 1:
+        raise SystemExit(f"{BUILD_PROBE_SOURCE}: expected one TARGET_ILCE6400_8257 block with LIBFSYS_FNV4096")
+    block = blocks[0]
+
+    def fnv(text: str) -> str:
+        m = re.search(r"#define LIBFSYS_FNV4096\s+0x([0-9A-Fa-f]{8})u", text)
+        if m is None:
+            raise SystemExit(f"{BUILD_PROBE_SOURCE}: LIBFSYS_FNV4096 not found")
+        return m.group(1).lower()
+
+    # The 8257 branch pins the public updater's build; the default one the live 8.2.6.0.
+    table = {fnv(block.group(1)): BUILD_8257, fnv(block.group(2)): BUILD_8260}
+    if len(table) != 2:
+        raise SystemExit("both builds have the same fingerprint")
+    return {
+        "path": BUILD_PROBE_FILE,
+        "bytes": BUILD_PROBE_BYTES,
+        "fnv1a32": table,
+        "source": f"{BUILD_PROBE_SOURCE} LIBFSYS_FNV4096 at {BUILD_PROBE_COMMIT[:8]}",
+    }
+
+
+# (target, build) -> catalog id -> the published file.
+PINS: dict[tuple[str, str], dict[str, dict[str, object]]] = {
+    ("ilce_6400", BUILD_8257): {
+        "menu_touch_full": _pin(
+            "MenuTouchFull.mod", 3_016, "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5", 2,
+            f"MTF2 for {BUILD_8257}, release {RELEASE_TAG}", _release("MenuTouchFull.mod"),
+        ),
+        "open_gate_sensor": _pin(
+            "OpenGateSensor.mod", 6_672, "ae4d498b4f628db50e9a1478136d8a1d97393ca4a2f25f8928391509fbd57ee6", 2,
+            f"{BUILD_8257} port, emulator only, repository {REPO_COMMIT[:8]}",
+            _repo("mods/ilce_6400_8257/OpenGateSensor.mod"),
+        ),
+        "open_gate_32": _pin(
+            "OpenGate32.mod", 9_780, "dd06fa2671da5d7b1c4693f9d18e4b12a659aeee40b514f54a26f33b46af2de4", 2,
+            f"{BUILD_8257} port, emulator only, repository {REPO_COMMIT[:8]}",
+            _repo("mods/ilce_6400_8257/OpenGate32.mod"),
+        ),
     },
-    "open_gate_sensor": {
-        "filename": "OpenGateSensor.mod",
-        "size": 6_672,
-        "sha256": "ae4d498b4f628db50e9a1478136d8a1d97393ca4a2f25f8928391509fbd57ee6",
-        "version": "8.2.5.7 port, emulator only, repository f958fd4e",
-        "source": _repo("mods/ilce_6400_8257/OpenGateSensor.mod"),
+    ("ilce_6400", BUILD_8260): {
+        "menu_touch_full": _bundled(
+            "mods/menu_touch_full/MenuTouchFull.mod", 2_940,
+            "334a3dd491d04a87e5318694ac652fca65dfe7cd2575e7e6886620bc282b1b80", 1, f"captured 2.00 build {BUILD_8260}",
+            note=f"SMOD v1, as the Mod Manager bundles it. {NOT_RUN_8260}",
+        ),
+        "rear_lcd_60fps": _bundled(
+            "mods/rear_lcd_60fps/RearLcd60fps.mod", 768,
+            "7767a887ffed98217d99fe7a6b7701a7e33bca2c299e7b2109c312700d3eb2af", 2, f"captured 2.00 build {BUILD_8260}",
+            note=NOT_RUN_8260,
+        ),
+        "open_gate_sensor": _bundled(
+            "mods/open_gate/OpenGateSensor.mod", 6_672,
+            "f6cfed5215cfa69b160b9a2ca9fafecb2f97edd4f60ff9210a7ced492170839f", 2, f"captured 2.00 build {BUILD_8260}",
+            note=NOT_RUN_8260,
+        ),
+        "open_gate_32": _bundled(
+            "mods/open_gate/OpenGate32.mod", 9_788,
+            "cf782455097396083362a4b1a6dc876bd44af4633b167ea2376ed924e6384c1d", 2, f"captured 2.00 build {BUILD_8260}",
+            note=NOT_RUN_8260,
+        ),
     },
-    "open_gate_32": {
-        "filename": "OpenGate32.mod",
-        "size": 9_780,
-        "sha256": "dd06fa2671da5d7b1c4693f9d18e4b12a659aeee40b514f54a26f33b46af2de4",
-        "version": "8.2.5.7 port, emulator only, repository f958fd4e",
-        "source": _repo("mods/ilce_6400_8257/OpenGate32.mod"),
+    ("ilce_6400a", ""): {
+        mod_id: _bundled(f"mods/ilce_6400a/{name}", size, sha, 2, "ILCE-6400A 1.01")
+        for mod_id, name, size, sha in (
+            ("menu_touch_full", "MenuTouchFull.mod", 3_032, "b4e30572bf3282f860b9c21564b054e31302a98a3f4c811d54b96cd3beb9f35c"),
+            ("mods_tab_look", "ModsTabLook.mod", 2_000, "e8d526bcb54e2561cfe5d489365808f69a4fbdb0078186859e04ff432afaf9eb"),
+            ("rear_lcd_60fps", "RearLcd60fps.mod", 768, "4412826ec817b7745c31be0fffa0716bbf242443bf60e3980486781727f85719"),
+            ("open_gate_sensor", "OpenGateSensor.mod", 6_672, "4237297ff3aa32463ef2c0d042ae66551755a92e45290625b29db4bb93807dd9"),
+            ("open_gate_32", "OpenGate32.mod", 9_788, "bfc03026fec4f1cac951017d5f909721bdf81c8f0b31f788b244fc18ee7414dd"),
+            ("open_gate_5400_test", "OpenGate_5400_Test.mod", 1_388, "11524dbf4abd8b9aa1ad375450dc76e6ef9ac7860335f84adef5aa44f46d515f"),
+            ("rcraw_enable_test", "RCRAW_Enable_Test.mod", 1_184, "43953573166bd8be5410122626615b1d3ffb9c58a23cae5ec83320ee103ce487"),
+            ("rcraw_w2_probe", "RCRAW_W2_Probe.mod", 780, "213983f17e7e08d5ad0e7e7c97fc452f10333c260b0ff8db4314459df0083a0d"),
+            ("photon_bin_6mp", "PhotonBin6MP.mod", 6_188, "ef5af925becb321b29da55440d1c8e6ace650b099690cda1b3193747a219017f"),
+            ("usb_streaming_test", "UsbStreamingTest.mod", 2_784, "431482047d39bb9cf23a7c042b20d93cf4189e8046344c34a48634c39ecad289"),
+        )
     },
 }
 
-# Catalog id -> why there is no file for build 8.2.5.7 yet.
-NOT_FOR_THIS_BUILD: dict[str, str] = {
-    "rear_lcd_60fps": (
-        "No RearLcd60fps.mod is published for build 8.2.5.7: the repository's "
-        "mods/rear_lcd_60fps/RearLcd60fps.mod is the captured 8.2.6.0 build."
-    ),
-    "mods_tab_look": (
-        "No ModsTabLook.mod is published: the repository and its releases have none, "
-        "for any build."
-    ),
+# (target, build) -> catalog id -> why there is no file for that build.
+NOT_PUBLISHED: dict[tuple[str, str], dict[str, str]] = {
+    ("ilce_6400", BUILD_8257): {
+        "rear_lcd_60fps": (
+            f"No RearLcd60fps.mod is published for build {BUILD_8257}: the repository's "
+            f"mods/rear_lcd_60fps/RearLcd60fps.mod is the captured {BUILD_8260} build."
+        ),
+        "mods_tab_look": "No ModsTabLook.mod is published for the ILCE-6400: the repository and its releases have none.",
+    },
+    ("ilce_6400", BUILD_8260): {
+        "mods_tab_look": "No ModsTabLook.mod is published for the ILCE-6400: the repository and its releases have none.",
+    },
+    ("ilce_6400a", ""): {},
 }
 
-# Catalog id -> why the phone leaves it to the computer for now, though a file is
-# published (controller ruling of 30/11; the owner can reverse it). Arrivederci v5 is
-# in release mlv2-layout-build-5 (129,444 bytes, sha256 46c41981...0b64b7, the Mac's
-# ARRIVEDERCI_V5_ASSET), but it can leave its colour matrix saved in Backup.bin, while
-# a phone install must stay RAM-only and be undone by a restart.
+# Catalog id -> why the phone leaves it to the computer, on every target, though files
+# are published (controller ruling of 30/11; the owner can reverse it). Arrivederci (v5,
+# 129,444 bytes in release mlv2-layout-build-5 and in mods/ilce_6400a/) can leave its
+# colour matrix saved in Backup.bin, while a phone install must stay RAM-only and be undone
+# by a restart. No other mod of either catalog writes Backup.bin.
 ARRIVEDERCI_V5 = {
     "filename": "Arrivederci.mod",
     "size": 129_444,
@@ -175,89 +345,153 @@ def _load_mac_modules() -> tuple[types.ModuleType, types.ModuleType]:
     return loaded["smod"], loaded["catalog"]
 
 
+def asset_dir(target_id: str, build: str) -> str:
+    """Where a target's files sit under the APK's assets/mods/ ("ilce_6400-8.2.5.7")."""
+    return f"{target_id}-{build}" if build else target_id
+
+
+def _all_pins():
+    for (target_id, build), pins in PINS.items():
+        for mod_id, pin in pins.items():
+            yield target_id, build, mod_id, pin
+
+
 def build_manifest() -> dict[str, object]:
-    """phone_mods.json: every ILCE-6400 catalog mod, in catalog order, with its pin or reason."""
+    """phone_mods.json: every target's catalog mods, in catalog order, with a file or a reason per build."""
     _, catalog = _load_mac_modules()
-    specs = catalog.BUILTIN_RUNTIME_MODS
-    ids = [s.id for s in specs]
-    unknown = (set(PINS) | set(NOT_FOR_THIS_BUILD) | set(COMPUTER_ONLY)) - set(ids)
-    missing = set(ids) - set(PINS) - set(NOT_FOR_THIS_BUILD) - set(COMPUTER_ONLY)
-    if unknown or missing:
-        raise SystemExit(f"pins out of step with catalog.py: unknown {sorted(unknown)}, missing {sorted(missing)}")
-    mods = []
-    for spec in specs:
-        # What plan_install() reads from a catalog entry, as catalog.py sets it.
-        entry: dict[str, object] = {
-            "id": spec.id,
-            "filename": spec.filename,
-            "title": spec.title,
-            "exclusive_group": spec.exclusive_group,
-            "requires_ack": spec.requires_ack,
-            "warning": spec.warning,
-        }
-        pin = PINS.get(spec.id)
-        if pin is not None:
-            if pin["filename"] != spec.filename:
-                raise SystemExit(f"{spec.id}: pinned {pin['filename']}, catalog says {spec.filename}")
-            entry.update(
-                available=True,
-                size=pin["size"],
-                sha256=pin["sha256"],
-                smod_version=2,
-                version=pin["version"],
-                source=pin["source"],
-                reason=None,
-                catalog_reason=None,
-            )
-        elif spec.id in COMPUTER_ONLY:
-            entry.update(
-                available=False,
-                computer_only=True,
-                reason=COMPUTER_ONLY[spec.id],
-                catalog_reason=COMPUTER_ONLY[spec.id],
-            )
-        else:
-            entry.update(
-                available=False,
-                reason=NOT_FOR_THIS_BUILD[spec.id],
-                # What build_catalog() says when the file is not found.
-                catalog_reason=spec.unavailable_reason or f"Missing {spec.filename}",
-            )
-        mods.append(entry)
+    targets = []
+    for t in TARGETS:
+        target_id = str(t["target_id"])
+        specs = getattr(catalog, str(t["specs"]))
+        ids = [s.id for s in specs]
+        builds = [str(b) for b in t["builds"]]
+        for build in builds:
+            pinned = set(PINS[(target_id, build)])
+            reasons = set(NOT_PUBLISHED[(target_id, build)])
+            known = pinned | reasons | (set(COMPUTER_ONLY) & set(ids))
+            unknown, missing = known - set(ids), set(ids) - known
+            both = pinned & (reasons | set(COMPUTER_ONLY))
+            if unknown or missing or both:
+                raise SystemExit(
+                    f"{target_id} {build or '(one build)'}: pins out of step with catalog.py: "
+                    f"unknown {sorted(unknown)}, missing {sorted(missing)}, pinned and refused {sorted(both)}"
+                )
+        mods = []
+        for spec in specs:
+            # What plan_install() reads from a catalog entry, as catalog.py sets it.
+            entry: dict[str, object] = {
+                "id": spec.id,
+                "filename": spec.filename,
+                "title": spec.title,
+                "exclusive_group": spec.exclusive_group,
+                "requires_ack": spec.requires_ack,
+                "warning": spec.warning,
+                "computer_only": spec.id in COMPUTER_ONLY,
+                "reason": COMPUTER_ONLY.get(spec.id),
+            }
+            files = []
+            for build in builds:
+                pin = PINS[(target_id, build)].get(spec.id)
+                if spec.id in COMPUTER_ONLY:
+                    continue
+                if pin is not None:
+                    if pin["filename"] != spec.filename:
+                        raise SystemExit(f"{target_id} {spec.id}: pinned {pin['filename']}, catalog says {spec.filename}")
+                    files.append({
+                        "build": build,
+                        "available": True,
+                        "asset": f"{asset_dir(target_id, build)}/{spec.filename}",
+                        "size": pin["size"],
+                        "sha256": pin["sha256"],
+                        "smod_version": pin["smod_version"],
+                        "version": pin["version"],
+                        "source": pin["source"],
+                        "note": pin["note"],
+                        "reason": None,
+                    })
+                else:
+                    files.append({"build": build, "available": False, "reason": NOT_PUBLISHED[(target_id, build)][spec.id]})
+            entry["files"] = files
+            mods.append(entry)
+        targets.append({
+            "target_id": target_id,
+            "model": t["model"],
+            "firmware_version": t["firmware_version"],
+            "builds": builds,
+            "build_probe": build_probe() if t["build_probe"] else None,
+            "loader_release": t["loader_release"],
+            "loader_reason": t["loader_reason"],
+            "mods": mods,
+        })
     return {
         "generator": "apps/android/bionz_look_lab/tool/fetch_mods.py",
         "catalog_source": "src/a6400/mod_manager/catalog.py",
-        **TARGET,
-        "loader_release": RELEASE_TAG,
         "asset_dir": "mods",
-        "mods": mods,
+        "targets": targets,
     }
+
+
+# Why a mod made for one build is not sent when the camera's build is not known.
+UNKNOWN_BUILD_REASON = (
+    "The camera's build was not read, or its fingerprint is not one of the builds the phone "
+    "has files for: no file made for one build is sent (the phone never guesses)."
+)
+
+
+def catalog_view(manifest: dict[str, object], target_id: str, build: str | None) -> list[dict[str, object]]:
+    """One target and build as the planner sees it: each mod available with its file, or why not.
+
+    [build] None on a target with a build probe: the build is unknown, every file made for
+    one build is refused (CameraScanner does the same).
+    """
+    target = next(t for t in manifest["targets"] if t["target_id"] == target_id)
+    if target["build_probe"] is None:
+        build = target["builds"][0]
+    out = []
+    for m in target["mods"]:
+        f = next((f for f in m["files"] if f["build"] == build), None)
+        available = bool(f and f["available"])
+        if m["computer_only"]:
+            reason = m["reason"]
+        elif available:
+            reason = None
+        elif build is None:
+            reason = UNKNOWN_BUILD_REASON
+        else:
+            reason = f and f["reason"]
+        out.append({
+            **{k: m[k] for k in ("id", "filename", "title", "exclusive_group", "requires_ack", "warning")},
+            "available": available,
+            "reason": reason,
+            "asset": f["asset"] if available else None,
+            "sha256": f["sha256"] if available else None,
+        })
+    return out
 
 
 def render_manifest() -> str:
     return json.dumps(build_manifest(), indent=2, ensure_ascii=False) + "\n"
 
 
-def check(mod_id: str, data: bytes) -> None:
-    """Size, SHA-256, then the Mac's own SMOD parser: RAM-only SMOD v2 only."""
-    pin = PINS[mod_id]
+def check(target_id: str, build: str, mod_id: str, data: bytes) -> None:
+    """Size, SHA-256, then the Mac's own SMOD parser at the pinned SMOD version."""
+    pin = PINS[(target_id, build)][mod_id]
     actual = hashlib.sha256(data).hexdigest()
     if len(data) != pin["size"] or actual != pin["sha256"]:
         raise SystemExit(
-            f"{pin['filename']}: {len(data)} bytes, sha256 {actual}; "
+            f"{pin['filename']} ({target_id} {build}): {len(data)} bytes, sha256 {actual}; "
             f"expected {pin['size']} bytes, {pin['sha256']}"
         )
     smod, _ = _load_mac_modules()
     info = smod.parse_smod(data, filename=str(pin["filename"]))
-    if info.version != 2:
-        raise SystemExit(f"{pin['filename']}: SMOD v{info.version}, the phone installs SMOD v2 only")
+    if info.version != pin["smod_version"]:
+        raise SystemExit(f"{pin['filename']} ({target_id} {build}): SMOD v{info.version}, pinned v{pin['smod_version']}")
 
 
-def _read(mod_id: str, source_dir: Path | None, download: bool) -> bytes:
-    pin = PINS[mod_id]
+def _read(pin: dict[str, object], source_dir: Path | None, download: bool) -> bytes:
     name = str(pin["filename"])
     src = pin["source"]
-    if source_dir is not None and (source_dir / name).is_file():
+    if source_dir is not None and (source_dir / name).is_file() and src["kind"] == "release":
         return (source_dir / name).read_bytes()
     if src["kind"] == "repository" and (REPO_ROOT / src["path"]).is_file():
         return (REPO_ROOT / src["path"]).read_bytes()
@@ -269,20 +503,31 @@ def _read(mod_id: str, source_dir: Path | None, download: bool) -> bytes:
 
 def print_table() -> None:
     manifest = build_manifest()
-    print(f"Target {manifest['target_id']}: {manifest['model']} FW {manifest['firmware_version']} build {manifest['build']}")
-    for m in manifest["mods"]:
-        if m["available"]:
-            src = m["source"]
-            where = f"{src['tag']}/{src['asset']}" if src["kind"] == "release" else f"{src['path']}@{src['commit'][:8]}"
-            print(f"{m['filename']:20} yes  {m['size']:>7} B  {where}  {m['sha256']}")
-        else:
-            print(f"{m['filename']:20} no   {m['reason']}")
+    for t in manifest["targets"]:
+        print(f"Target {t['target_id']}: {t['model']} FW {t['firmware_version']}, loader "
+              f"{t['loader_release'] or 'none: ' + str(t['loader_reason'])}")
+        if t["build_probe"]:
+            p = t["build_probe"]
+            print(f"  build from FNV-1a of {p['path']} [0:{p['bytes']}]: "
+                  + ", ".join(f"{k} = {v}" for k, v in p["fnv1a32"].items()))
+        for m in t["mods"]:
+            if m["computer_only"]:
+                print(f"  {m['filename']:24} computer only")
+                continue
+            for f in m["files"]:
+                label = f["build"] or "-"
+                if f["available"]:
+                    src = f["source"]
+                    where = f"{src['tag']}/{src['asset']}" if src["kind"] == "release" else f"{src['path']}@{src['commit'][:8]}"
+                    print(f"  {m['filename']:24} {label:8} yes {f['size']:>7} B  SMOD v{f['smod_version']}  {where}  {f['sha256']}")
+                else:
+                    print(f"  {m['filename']:24} {label:8} no  {f['reason']}")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     group = parser.add_mutually_exclusive_group(required=True)
-    group.add_argument("--from", dest="source", type=Path, help="folder holding the mod files")
+    group.add_argument("--from", dest="source", type=Path, help="folder holding the release files")
     group.add_argument("--download", action="store_true", help="download them (release and pinned commit)")
     group.add_argument("--clean", action="store_true", help="remove the copied files")
     group.add_argument("--write-manifest", action="store_true", help="write assets/mods/phone_mods.json")
@@ -291,9 +536,8 @@ def main() -> int:
     args = parser.parse_args()
 
     if args.clean:
-        for mod_id in PINS:
-            (DEST / str(PINS[mod_id]["filename"])).unlink(missing_ok=True)
-        print(f"removed the mod files from {DEST}")
+        shutil.rmtree(DEST, ignore_errors=True)
+        print(f"removed {DEST}")
         return 0
     if args.list:
         print_table()
@@ -313,17 +557,21 @@ def main() -> int:
         return 0
 
     files: dict[str, bytes] = {}
-    for mod_id in PINS:
-        data = _read(mod_id, args.source, args.download)
-        check(mod_id, data)
-        files[mod_id] = data
-    DEST.mkdir(parents=True, exist_ok=True)
-    for mod_id, data in files.items():
-        name = str(PINS[mod_id]["filename"])
-        tmp = DEST / f".{name}.tmp"
+    total = 0
+    for target_id, build, mod_id, pin in _all_pins():
+        data = _read(pin, args.source, args.download)
+        check(target_id, build, mod_id, data)
+        files[f"{asset_dir(target_id, build)}/{pin['filename']}"] = data
+        total += len(data)
+    shutil.rmtree(DEST, ignore_errors=True)
+    for rel, data in files.items():
+        dest = DEST / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        tmp = dest.parent / f".{dest.name}.tmp"
         tmp.write_bytes(data)
-        tmp.replace(DEST / name)
-        print(f"{name}: {len(data)} bytes, sha256 ok, SMOD v2")
+        tmp.replace(dest)
+        print(f"{rel}: {len(data)} bytes, sha256 ok")
+    print(f"{len(files)} files, {total} bytes in {DEST.relative_to(APP)}")
     return 0
 
 

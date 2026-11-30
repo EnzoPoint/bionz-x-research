@@ -29,17 +29,24 @@ class PhoneModSyncTest {
     private val v1 = ModVectors.bytes(ModVectors.case("smod_vectors.json", "good_v1"))
     private val sensor = ModVectors.bytes(ModVectors.case("smod_vectors.json", "good_v2_reloc_submenu"))
 
-    private fun pin(b: ByteArray) = """"size":${b.size},"sha256":"${VerifiedArtifacts.sha256(b)}""""
-    private val manifest = """{"target_id":"ilce_6400_8257","catalog_target_id":"ilce_6400","model":"ILCE-6400",
-        "firmware_version":"2.00","build":"8.2.5.7","loader_release":"test","asset_dir":"mods","mods":[
-        {"id":"menu_touch_full","filename":"MenuTouchFull.mod","title":"Menu Touch Full (MTF2)","available":true,${pin(touch)}},
-        {"id":"arrivederci","filename":"Arrivederci.mod","title":"Arrivederci","available":false,"reason":"Computer only for now."},
+    private fun pin(name: String, b: ByteArray) =
+        """"files":[{"build":"8.2.5.7","available":true,"asset":"ilce_6400-8.2.5.7/$name","size":${b.size},"sha256":"${VerifiedArtifacts.sha256(b)}"}]"""
+    private fun none(reason: String) = """"files":[{"build":"8.2.5.7","available":false,"reason":"$reason"}]"""
+    private val manifest = """{"asset_dir":"mods","targets":[{"target_id":"ilce_6400","model":"ILCE-6400",
+        "firmware_version":"2.00","builds":["8.2.5.7"],"loader_release":"test","mods":[
+        {"id":"menu_touch_full","filename":"MenuTouchFull.mod","title":"Menu Touch Full (MTF2)",${pin("MenuTouchFull.mod", touch)}},
+        {"id":"arrivederci","filename":"Arrivederci.mod","title":"Arrivederci","computer_only":true,"reason":"Computer only for now.","files":[]},
         {"id":"open_gate_32","filename":"OpenGate32.mod","title":"Open Gate 3:2","exclusive_group":"open_gate","requires_ack":true,
-         "warning":"Emulator only.","available":true,${pin(gate)}},
+         "warning":"Emulator only.",${pin("OpenGate32.mod", gate)}},
         {"id":"open_gate_sensor","filename":"OpenGateSensor.mod","title":"Open Gate Sensor","exclusive_group":"open_gate",
-         "requires_ack":true,"warning":"Emulator only.","available":true,${pin(sensor)}},
-        {"id":"rear_lcd_60fps","filename":"RearLcd60fps.mod","title":"Rear LCD 60fps","available":false,"reason":"Not published for 8.2.5.7."}]}"""
-    private val modFiles = mutableMapOf("MenuTouchFull.mod" to touch, "OpenGate32.mod" to gate, "OpenGateSensor.mod" to sensor)
+         "requires_ack":true,"warning":"Emulator only.",${pin("OpenGateSensor.mod", sensor)}},
+        {"id":"rear_lcd_60fps","filename":"RearLcd60fps.mod","title":"Rear LCD 60fps",${none("Not published for 8.2.5.7.")}}]}]}"""
+    private val modFiles = mutableMapOf(
+        "ilce_6400-8.2.5.7/MenuTouchFull.mod" to touch,
+        "ilce_6400-8.2.5.7/OpenGate32.mod" to gate,
+        "ilce_6400-8.2.5.7/OpenGateSensor.mod" to sensor,
+    )
+    private val catalog by lazy { PhoneModLibrary.parse(manifest).targets.single().catalog() }
 
     /** The synthetic Mod Loader build of the parity fixtures, pinned like a release. */
     private val buildFiles = ParityFixtures.build()
@@ -56,7 +63,7 @@ class PhoneModSyncTest {
     private val store by lazy { CustomModStore(storeDir) }
     private val receipts by lazy { tmp.newFolder("receipts") }
     private val bundle by lazy {
-        PhoneModSync(PhoneModCatalog.parse(manifest), store, { modFiles[it] }, Mlv2Release({ loaderFiles[it] }, release), receipts)
+        PhoneModSync(catalog, store, { modFiles[it] }, Mlv2Release({ loaderFiles[it] }, release), receipts)
     }
 
     private class Host(val camera: FakeSonyCamera, val device: DeviceInfo) : UsbHost {
@@ -96,7 +103,7 @@ class PhoneModSyncTest {
     fun modFilesAreReadAgainAtInstallTime() {
         val catalog = bundle.catalog()["runtime_mods"].asList().map { it.asMap() }
         assertArrayEquals(touch, bundle.modBytes(catalog[0]))
-        modFiles["MenuTouchFull.mod"] = touch.copyOf().also { it[70] = (it[70] + 1).toByte() }
+        modFiles["ilce_6400-8.2.5.7/MenuTouchFull.mod"] = touch.copyOf().also { it[70] = (it[70] + 1).toByte() }
         try {
             bundle.modBytes(catalog[0])
             fail("a changed catalog file was used")
@@ -180,7 +187,7 @@ class PhoneModSyncTest {
 
     @Test
     fun withoutModLoaderFilesNothingCanBeInstalled() {
-        val noLoader = PhoneModSync(PhoneModCatalog.parse(manifest), store, { modFiles[it] }, Mlv2Release({ null }, release), receipts)
+        val noLoader = PhoneModSync(catalog, store, { modFiles[it] }, Mlv2Release({ null }, release), receipts)
         assertEquals(false, noLoader.mlv2Status()["available"])
         val scanner = CameraScanner(Host(fakeCamera(), a6400), FakeClock(), bundle = noLoader)
         val blockers = scanner.scan().toMap()["installBlockers"].asList()
@@ -493,6 +500,9 @@ class PhoneModSyncTest {
         val changing = object : PhoneBundle by bundle {
             // The verify step gets the pinned file; the upload would get another valid SMOD.
             override fun modBytes(item: Map<String, Any?>): ByteArray = if (reads++ == 0) bundle.modBytes(item) else gate
+
+            // The camera's catalog is this wrapper, not the bundle it wraps.
+            override fun forCamera(model: String, firmware: String, build: String?): PhoneBundle = this
         }
         val scanner = CameraScanner(Host(camera, a6400), FakeClock(), bundle = changing)
         scanner.scan()

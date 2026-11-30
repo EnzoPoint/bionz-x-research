@@ -10,6 +10,92 @@ Map<String, dynamic>? _map(Object? v) =>
 List<String> _strings(Object? v) =>
     (v as List?)?.map((e) => '$e').toList() ?? const [];
 
+/// How the scan knows the camera's Sony build (CameraBuild.kt).
+enum BuildStatus {
+  /// The camera's target has one build (the ILCE-6400A).
+  single,
+
+  /// Not read: no USB debugger, the identity not read, or no catalog.
+  notRead,
+
+  /// Read, but the fingerprint is not in the table (or the file was not
+  /// read whole): no file made for one build is sent.
+  unknown,
+
+  /// Read and known (8.2.5.7 or 8.2.6.0).
+  known;
+
+  static BuildStatus parse(Object? raw) => switch (raw) {
+    'single' => single,
+    'unknown' => unknown,
+    'known' => known,
+    _ => notRead,
+  };
+}
+
+/// What a scan knows of the camera (ScanReport "camera"): the identity as
+/// read, empty when it was not read (no fallback, unlike detect_camera()'s
+/// model); the Mod Manager target; the Sony build and the fingerprint it
+/// comes from (FNV-1a 32 of the first 4096 bytes of libInfraFsys.so).
+class CameraFacts {
+  const CameraFacts({
+    this.identityRead = false,
+    this.model = '',
+    this.modelCode = '',
+    this.firmware = '',
+    this.target,
+    this.hasCatalog = false,
+    this.build,
+    this.buildStatus = BuildStatus.notRead,
+    this.fingerprint,
+    this.fingerprintSource,
+    this.buildProblem,
+  });
+
+  final bool identityRead;
+  final String model;
+  final String modelCode;
+  final String firmware;
+
+  /// The Mod Manager target ("ilce_6400"), null for an unknown body.
+  final String? target;
+
+  /// The phone has a mods catalog for this camera.
+  final bool hasCatalog;
+
+  /// "8.2.5.7" or "8.2.6.0" when [buildStatus] is known.
+  final String? build;
+  final BuildStatus buildStatus;
+
+  /// The fingerprint read, 8 hex digits.
+  final String? fingerprint;
+  final String? fingerprintSource;
+
+  /// Why no build: the file could not be read, or an unknown fingerprint.
+  final String? buildProblem;
+
+  factory CameraFacts.fromMap(Map<String, dynamic> m) {
+    String? t(String k) {
+      final v = m[k];
+      return v is String && v.isNotEmpty ? v : null;
+    }
+
+    return CameraFacts(
+      identityRead: m['identity_read'] == true,
+      model: t('model') ?? '',
+      modelCode: t('model_code') ?? '',
+      firmware: t('firmware') ?? '',
+      target: t('target'),
+      hasCatalog: m['catalog'] == true,
+      build: t('build'),
+      buildStatus: BuildStatus.parse(m['build_status']),
+      fingerprint: t('fingerprint'),
+      fingerprintSource: t('fingerprint_source'),
+      buildProblem: t('build_problem'),
+    );
+  }
+}
+
 class CameraScan {
   const CameraScan({
     required this.stage,
@@ -24,6 +110,7 @@ class CameraScan {
     this.plan,
     this.installReady = false,
     this.installBlockers = const [],
+    this.camera,
     this.commandsSent = const {},
     this.log = const [],
   });
@@ -59,6 +146,9 @@ class CameraScan {
   /// Why not: the plan's blocking errors, Senser-only steps, nothing to do.
   final List<String> installBlockers;
 
+  /// The camera's identity, target and Sony build, after a read.
+  final CameraFacts? camera;
+
   /// USB commands sent, by kind (scsi_inquiry, debugger_request, ...).
   final Map<String, int> commandsSent;
   final List<String> log;
@@ -78,6 +168,10 @@ class CameraScan {
       plan: _map(m['plan']),
       installReady: m['installReady'] == true,
       installBlockers: _strings(m['installBlockers']),
+      camera: switch (_map(m['camera'])) {
+        final c? => CameraFacts.fromMap(c),
+        null => null,
+      },
       commandsSent: {
         for (final e in ((m['commandsSent'] as Map?) ?? const {}).entries)
           '${e.key}': (e.value as num).toInt(),

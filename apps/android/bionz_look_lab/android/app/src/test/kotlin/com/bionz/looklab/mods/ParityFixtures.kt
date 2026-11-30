@@ -213,17 +213,29 @@ object ParityFixtures {
         private val mods: List<ByteArray>,
         private val receipts: File?,
         private val selection: Map<String, Any?> = CameraScanner.TOUCH_MOD_SELECTION,
+        /** The fixture's "phone_build": how the phone reads its build ([CameraBuild]). */
+        private val probe: CameraBuild.Probe? = null,
+        /** A target without Mod Loader v2 (the 6400A): its status instead of the synthetic build. */
+        private val loader: Map<String, Any?>? = null,
+        private val identity: Pair<String, String> = "ILCE-6400" to "2.00",
     ) : PhoneBundle {
         override fun catalog() = catalog
         override fun selection() = selection
-        override fun mlv2Status() = build().status()
-        override fun build() = ParityFixtures.build()
+        override fun mlv2Status() = loader ?: ParityFixtures.build().status()
+        override fun build() = if (loader == null) ParityFixtures.build() else null
         override fun modBytes(item: Map<String, Any?>): ByteArray =
             mods.first { VerifiedArtifacts.sha256(it) == item["sha256"] }
         override fun receiptsDir() = receipts
 
         /** The identity check runs in the parity tests too: the fixtures' camera is ILCE-6400 2.00. */
-        override fun expectedIdentity() = "ILCE-6400" to "2.00"
+        override fun expectedIdentity() = identity
+        override fun buildProbe() = probe
+        override fun targetId() = catalog["target_id"] as String?
+    }
+
+    /** The probe a fixture's "phone_build" describes: its fingerprint is that build. */
+    fun probe(f: Map<String, Any?>): CameraBuild.Probe? = (f["phone_build"] as? Map<*, *>)?.let { b ->
+        CameraBuild.Probe(mapOf(b["fingerprint"].toString().toLong(16) to b["build"].toString()))
     }
 
     fun mods(): List<ByteArray> = listOf("touch_mod", "touch_mod_v2", "rear_mod", "custom_mod", "sensor_mod").map { (inputs[it] as String).unhex() }

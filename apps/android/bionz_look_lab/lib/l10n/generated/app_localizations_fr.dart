@@ -1608,6 +1608,20 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String modsBuildRead(String build) {
+    return 'Build de votre appareil : $build, lu sur l\'appareil.';
+  }
+
+  @override
+  String get modsBuildUnknown =>
+      'Le build de votre appareil n\'a pas pu être reconnu : aucun fichier fait pour un seul build n\'est envoyé.';
+
+  @override
+  String modsBuildNotRead(String firmware, String builds) {
+    return 'Le firmware $firmware existe en builds $builds : le téléphone lit celui de votre appareil quand il le détecte.';
+  }
+
+  @override
   String modsOnComputer(String name) {
     return 'Dans le Mod Manager de l\'ordinateur : $name';
   }
@@ -1850,23 +1864,6 @@ class AppLocalizationsFr extends AppLocalizations {
       'Dans le Mod Manager, la partie What changed & undo liste chaque changement enregistré sur votre appareil.\nUndo last install annule la dernière installation.\nRestore camera to stock annule tout : les ajustements reprennent leur valeur d\'avant et le débogueur USB est retiré.\nLes mods en mémoire n\'ont besoin de rien : éteindre l\'appareil les efface.\nUne couleur enregistrée par Arrivederci (appareil éteint avec le mod actif) ne peut pas encore être annulée automatiquement.';
 
   @override
-  String get groupLab => 'Labo';
-
-  @override
-  String get modsLabEntry => 'Mods (lab)';
-
-  @override
-  String get modsLabEntryDetail =>
-      'Essai : lire l\'appareil par câble USB. N\'écrit rien.';
-
-  @override
-  String get modsLabTitle => 'Mods (lab)';
-
-  @override
-  String get modsLabIntro =>
-      'Branchez le téléphone sur le port USB de l\'appareil, appareil allumé, Connexion USB réglée sur Stockage de masse. Cet écran ne fait que lire ; il n\'écrit jamais sur l\'appareil.';
-
-  @override
   String get modsDetect => 'Détecter l\'appareil';
 
   @override
@@ -2100,8 +2097,27 @@ class AppLocalizationsFr extends AppLocalizations {
       'Cette copie de l\'app a été construite sans le fichier de ce mod.';
 
   @override
-  String phoneModsOtherBody(String model, String firmware, String build) {
-    return 'Le téléphone n\'a de fichiers de mods que pour l\'$model, firmware $firmware, build $build.';
+  String phoneModsBuildsBeforeRead(String builds) {
+    return 'Fichier pour le build $builds : le téléphone lit le build de votre appareil avant d\'en envoyer un.';
+  }
+
+  @override
+  String get phoneModsUnknownBuild =>
+      'Le téléphone n\'a pas pu reconnaître le build de votre appareil : il n\'envoie aucun fichier fait pour un seul build.';
+
+  @override
+  String phoneModsNoLoader(String model) {
+    return 'Installez depuis l\'ordinateur pour l\'instant : le téléphone ne peut pas encore installer de mods sur l\'$model.';
+  }
+
+  @override
+  String phoneModsNoFileModel(String model, String firmware) {
+    return 'Il n\'existe pas encore de fichier compilé pour l\'$model, firmware $firmware.';
+  }
+
+  @override
+  String phoneModsForModel(String model, String firmware) {
+    return 'Pour $model · firmware $firmware';
   }
 
   @override
@@ -2214,8 +2230,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get phoneModsAutoOn => 'S\'active tout seul';
 
   @override
-  String get phoneModsCustomCheck =>
-      'Ne vient pas de la version publiée : vérifiez qu\'il a été fait pour l\'ILCE-6400, firmware 2.00, build 8.2.5.7.';
+  String phoneModsCustomCheck(String camera) {
+    return 'Ne vient pas de la version publiée : vérifiez qu\'il a été fait pour $camera.';
+  }
 
   @override
   String phoneModsRemoveTitle(int count) {
@@ -2244,8 +2261,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get installFailedNothing => 'Rien n\'a été écrit sur l\'appareil.';
 
   @override
-  String get phoneModsIdentityUnconfirmed =>
-      'Impossible de confirmer le modèle et le firmware de l\'appareil : le téléphone n\'écrit rien tant qu\'il ne lit pas ILCE-6400, firmware 2.00. Débranchez l\'appareil, rebranchez-le, puis détectez-le à nouveau.';
+  String phoneModsIdentityUnconfirmed(String model, String firmware) {
+    return 'Impossible de confirmer le modèle et le firmware de l\'appareil : le téléphone n\'écrit rien tant qu\'il ne lit pas $model, firmware $firmware. Débranchez l\'appareil, rebranchez-le, puis détectez-le à nouveau.';
+  }
 
   @override
   String get phoneModsKeptTitle =>

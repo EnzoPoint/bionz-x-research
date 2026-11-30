@@ -92,11 +92,31 @@ interface PhoneBundle {
     fun selection(): Map<String, Any?> = CameraScanner.TOUCH_MOD_SELECTION
 
     /**
-     * The model and firmware the phone's files are for ("ILCE-6400", "2.00"):
-     * nothing is written unless the camera's identity was read and matches
-     * (controller ruling, USB_MODS_PARITY.md section 8). Null: no check.
+     * The model and firmware this catalog is for ("ILCE-6400", "2.00"):
+     * nothing is written unless the camera's identity was read positively
+     * and matches (USB_MODS_PARITY.md section 8). Null: no check.
      */
     fun expectedIdentity(): Pair<String, String>? = null
+
+    /**
+     * The bundle for the camera whose identity was just read: the Mod
+     * Manager's target for this model (and firmware, when it was read), with
+     * [build] when the target has several (null: the owner's choice). Null
+     * when there is no catalog for this camera. Default: this one.
+     */
+    fun forCamera(model: String, firmware: String, build: String? = null): PhoneBundle? = this
+
+    /** The cameras the phone has a catalog for, (model, firmware): for the refusal text. */
+    fun cameras(): List<Pair<String, String>> = listOfNotNull(expectedIdentity())
+
+    /**
+     * How to read which internal build this camera has ([CameraBuild]); null
+     * when its target has one build.
+     */
+    fun buildProbe(): CameraBuild.Probe? = null
+
+    /** The Mod Manager target this catalog is for ("ilce_6400"), when known. */
+    fun targetId(): String? = null
 
     /** validate_mlv2_build() of the carried build, or {"available": false, "error": ...}. */
     fun mlv2Status(): Map<String, Any?>
@@ -138,11 +158,28 @@ class CameraScanner(
     @Volatile
     private var unplugged = false
 
-    /** detect_camera() of the last scan, for [plan] and [install]. */
-    private class LastScan(val device: String, val detect: Map<String, Any?>, val mlv2: Map<String, Any?>)
+    /**
+     * detect_camera() of the last scan, for [plan] and [install], with the
+     * identity read before it and the catalog chosen for it ([bundle], null
+     * when the phone has none for this camera).
+     */
+    private class LastScan(
+        val device: String,
+        val detect: Map<String, Any?>,
+        val mlv2: Map<String, Any?>,
+        val identity: Map<String, String>?,
+        val bundle: PhoneBundle?,
+        /** The build read with [CameraBuild], when the target has several. */
+        val build: CameraBuild.Reading?,
+    )
 
-    /** The plan the owner was shown for a selection ([plan]): the only one [install] runs. */
-    private class Preview(val device: String, val selection: Map<String, Any?>, val plan: Map<String, Any?>)
+    /** The plan the owner was shown for a selection ([plan]): the only one [install] runs, with its catalog. */
+    private class Preview(
+        val device: String,
+        val selection: Map<String, Any?>,
+        val plan: Map<String, Any?>,
+        val bundle: PhoneBundle,
+    )
 
     @Volatile
     private var last: LastScan? = null
@@ -209,7 +246,7 @@ class CameraScanner(
         if (device.productId !in UsbSelection.KNOWN_PIDS) {
             return report.finish(
                 Stage.UNKNOWN_DEVICE,
-                "Sony USB device ${"%04x".format(device.productId)} is not a known ILCE-6400 Mass Storage mode: not opened.",
+                "Sony USB device ${"%04x".format(device.productId)} is not a known camera Mass Storage mode (ILCE-6400, ILCE-6400A): not opened.",
             )
         }
         // A card Android mounted from the camera: taking the interface would pull it from under Android.
@@ -228,23 +265,53 @@ class CameraScanner(
                 val bot = MscBulkOnly(link, log = report::log, onCommand = report::count, session = GateSession.scan(allow))
                 val ext = SonyExtTransport(bot, clock)
                 val pmca = PmcaIdentity(bot, ext)
-                val mlv2 = bundle?.mlv2Status() ?: linkedMapOf("available" to false, "error" to "No Mod Loader v2 build in this app")
-                val detect = MacDetect({ pmca.detectMscCamera() }) {
+                // detect_camera() reads the identity first: read it once here, pick the Mod Manager's
+                // target for this camera (the Mac's user picks it), then give detect_camera() the same
+                // answer, so the commands are the Mac's, in its order.
+                val identity: Result<Map<String, String>> = try {
+                    Result.success(pmca.detectMscCamera())
+                } catch (e: MscTransportException) {
+                    throw e
+                } catch (e: Exception) {
+                    Result.failure(e)
+                }
+                val read = identity.getOrNull()
+                val model = read?.get("model_name").orEmpty()
+                val firmware = read?.get("firmware_version").orEmpty()
+                val target = bundle?.let { base -> if (read == null) base else base.forCamera(model, firmware) }
+                val mlv2 = (target ?: bundle)?.mlv2Status()
+                    ?: linkedMapOf("available" to false, "error" to "No Mod Loader v2 build in this app")
+                val detect = MacDetect({ identity.getOrThrow() }) {
                     session(pmca, ext, report, GateSession.scan(allow), allow)
                 }.detectCamera(mlv2)
                 report.detect = detect
                 report.mlv2Status = mlv2
+                // The Sony build, when the target has several: the phone's own READ, after the Mac's frames.
+                val probe = target?.buildProbe()
+                val build = if (probe != null && read != null && detect["debugger_active"] == true) {
+                    CameraBuild.read(DebuggerClient(ext::debuggerExchange, report::log, GateSession.scan(allow)), probe)
+                } else {
+                    null
+                }
+                build?.let { report.log("Camera build: ${it.build ?: "unknown"} (${it.problem ?: "fingerprint ${it.hex}"})") }
+                val chosen = if (build != null) bundle?.forCamera(model, firmware, build.build) else target
+                report.camera = cameraFacts(detect, read, chosen, probe, build)
                 if (detect["connected"] != true) {
                     // Not a camera PMCA would take (the Mac's detection): give the device back to Android.
                     synchronized(lock) { if (held?.first?.name == device.name) dropHeld() }
                     report.log("Not a Sony camera in Mass Storage mode: the interface is released.")
                 }
                 report.log("detect_camera(): state ${detect["state"]}, model ${detect["model_name"]}, firmware ${detect["firmware_version"]}, hooks ${detect["mlv2_hook_state"]}")
-                bundle?.let { b ->
-                    val catalog = b.catalog()
-                    report.plan = MacPlan.plan(b.selection(), catalog, detect, mlv2)
-                    report.installBlockers = cameraBlockers(catalog, detect, mlv2)
-                    last = LastScan(device.name, detect, mlv2)
+                bundle?.let { base ->
+                    if (chosen != null) {
+                        val catalog = chosen.catalog()
+                        report.plan = MacPlan.plan(chosen.selection(), catalog, detect, mlv2)
+                        report.installBlockers = cameraBlockers(catalog, detect, mlv2, chosen)
+                        report.log("Catalog: ${catalog["target_id"]} (${chosen.expectedIdentity()?.let { "${it.first} firmware ${it.second}" }})")
+                    } else {
+                        report.installBlockers = listOf(unsupportedCamera(read, base))
+                    }
+                    last = LastScan(device.name, detect, mlv2, read, chosen, build)
                     report.log("Install from the phone: ${if (report.installBlockers.isEmpty()) "possible" else report.installBlockers.joinToString("; ")}")
                 }
             } catch (e: MscTransportException) {
@@ -265,10 +332,13 @@ class CameraScanner(
      */
     fun plan(selection: Map<String, Any?>): Map<String, Any?> {
         val scan = last ?: return linkedMapOf("has_changes" to false, "blocking_errors" to listOf("Detect the camera first."))
-        val b = bundle ?: return linkedMapOf("has_changes" to false, "blocking_errors" to listOf("No Mod Loader v2 build in this app."))
+        val base = bundle ?: return linkedMapOf("has_changes" to false, "blocking_errors" to listOf("No Mod Loader v2 build in this app."))
+        // The catalog of the camera that was read, for the build that was read.
+        val b = scan.bundle
+            ?: return linkedMapOf("has_changes" to false, "blocking_errors" to listOf(unsupportedCamera(scan.identity, base)))
         val catalog = b.catalog()
         val plan = PhonePlan.keepWhatThePhoneCannotInstall(MacPlan.plan(selection, catalog, scan.detect, scan.mlv2), catalog, selection, scan.detect)
-        preview = Preview(scan.device, selection, plan)
+        preview = Preview(scan.device, selection, plan, b)
         return LinkedHashMap(plan).apply { put("phone_blockers", phoneBlockers(plan, scan.detect, b)) }
     }
 
@@ -288,10 +358,12 @@ class CameraScanner(
     ): Map<String, Any?> {
         val report = ScanReport(clock)
         val scan = last ?: return failure(report, "Detect the camera first.", emptyList())
-        val b = bundle ?: return failure(report, "No Mod Loader v2 build in this app.", emptyList())
-        val build = b.build() ?: return failure(report, (scan.mlv2["error"] as? String) ?: "No Mod Loader v2 build in this app.", emptyList())
+        if (bundle == null) return failure(report, "No Mod Loader v2 build in this app.", emptyList())
+        // The plan shown for this selection, with the catalog it was made from.
         val shown = preview?.takeIf { it.device == scan.device && it.selection == selection }
             ?: return failure(report, "The install plan for these mods was not shown: nothing was written.", emptyList())
+        val b = shown.bundle
+        val build = b.build() ?: return failure(report, (scan.mlv2["error"] as? String) ?: "No Mod Loader v2 build in this app.", emptyList())
         val blockers = phoneBlockers(shown.plan, scan.detect, b) + nothingToDo(shown.plan)
         if (blockers.isNotEmpty()) return failure(report, blockers.joinToString("; "), emptyList())
         val (device, msc) = selectCamera(report) ?: return failure(report, report.message ?: "No camera", emptyList())
@@ -344,6 +416,24 @@ class CameraScanner(
             if (again.isNotEmpty()) return failure(report, again.joinToString("; "), emptyList())
             if (planFiles(plan) != planFiles(shown.plan)) {
                 return failure(report, "The camera changed since it was read: detect it again. Nothing was written.", emptyList())
+            }
+            // The build again, before any write: the files were chosen for the build the scan read.
+            val probe = b.buildProbe()
+            if (probe != null && copiesFiles(plan)) {
+                val now = try {
+                    CameraBuild.read(DebuggerClient(scanExt::debuggerExchange, report::log, GateSession.scan(scanAllow)), probe)
+                } catch (e: MscTransportException) {
+                    synchronized(lock) { if (held?.second === link) dropHeld() }
+                    return failure(report, "USB exchange failed: ${e.message}. Nothing was written.", emptyList())
+                }
+                if (now.build == null || now.build != scan.build?.build) {
+                    return failure(
+                        report,
+                        "The camera's build reads as ${now.build ?: "unknown"} now, not ${scan.build?.build ?: "unknown"}: " +
+                            "detect it again. Nothing was written.",
+                        emptyList(),
+                    )
+                }
             }
             // The phone's own check, before any write: never remove a mod Mod Loader may have on.
             try {
@@ -433,6 +523,47 @@ class CameraScanner(
         return DebuggerClient(ext::debuggerExchange, report::log, gateSession) to allow
     }
 
+    private fun copiesFiles(plan: Map<String, Any?>): Boolean =
+        listOf("mods_to_add", "mods_to_update").any { (plan[it] as? List<*>).orEmpty().isNotEmpty() }
+
+    /**
+     * What the scan knows of the camera, for the app's screens: the identity
+     * as read (empty when it was not read: no fallback), the Mod Manager's
+     * target for it, and the Sony build with the fingerprint it comes from.
+     * "build_status": "single" (the target has one build), "not_read" (no
+     * debugger, or the identity was not read), "unknown" (a fingerprint the
+     * table does not know, or no fingerprint), "known".
+     */
+    private fun cameraFacts(
+        detect: Map<String, Any?>,
+        read: Map<String, String>?,
+        chosen: PhoneBundle?,
+        probe: CameraBuild.Probe?,
+        build: CameraBuild.Reading?,
+    ): Map<String, Any?> {
+        val model = read?.get("model_name").orEmpty()
+        val firmware = read?.get("firmware_version").orEmpty()
+        return linkedMapOf(
+            "identity_read" to (read != null && model.isNotEmpty() && read["model_code"].orEmpty().isNotEmpty()),
+            "model" to model,
+            "model_code" to read?.get("model_code").orEmpty(),
+            "firmware" to firmware,
+            "target" to (chosen?.targetId() ?: DebuggerTargets.find(model, firmware.ifEmpty { null })?.targetId),
+            "catalog" to (chosen != null),
+            "build" to build?.build,
+            "build_status" to when {
+                probe == null && chosen != null -> "single"
+                build == null -> "not_read"
+                build.build == null -> "unknown"
+                else -> "known"
+            },
+            "fingerprint" to build?.hex,
+            "fingerprint_source" to probe?.let { "FNV-1a 32 of the first ${CameraBuild.BYTES} bytes of ${CameraBuild.FILE}" },
+            "build_problem" to build?.problem,
+            "connected" to (detect["connected"] == true),
+        )
+    }
+
     /** The files a plan adds, updates and removes, with their SHA-256: what the user confirmed. */
     private fun planFiles(plan: Map<String, Any?>): List<Any?> =
         listOf("mods_to_add", "mods_to_update", "mods_to_remove").map { key ->
@@ -455,10 +586,11 @@ class CameraScanner(
     }.distinct()
 
     /**
-     * Controller ruling: before any write, the camera's identity read
-     * positively (the Mac falls back to "ILCE-6400" when the read fails): a
-     * product code, the model and the firmware from the updater's
-     * QUERY_VERSION, equal to what the phone's files are for.
+     * Before any write, the camera's identity read positively (the Mac falls
+     * back to "ILCE-6400" when the read fails, and does not read the firmware
+     * of a body it does not set up through Senser): a product code, the model
+     * and the firmware from the updater's QUERY_VERSION, none empty, equal to
+     * the target of the catalog the plan was made from.
      */
     private fun identityBlocker(detect: Map<String, Any?>, b: PhoneBundle): String? {
         val (model, firmware) = b.expectedIdentity() ?: return null
@@ -466,10 +598,30 @@ class CameraScanner(
         val readModel = (detect["model_name"] as? String).orEmpty()
         val code = (detect["model_code"] as? String).orEmpty()
         val readFirmware = (detect["firmware_version"] as? String).orEmpty()
-        if (code.isNotEmpty() && readModel == model && readFirmware == firmware) return null
-        return "Could not confirm the camera model and firmware (read: model ${readModel.ifEmpty { "none" }}, " +
-            "product code ${code.ifEmpty { "none" }}, firmware ${readFirmware.ifEmpty { "none" }}; the phone's files are for " +
-            "$model firmware $firmware). Nothing was written. Unplug the camera, plug it back, and detect it again."
+        if (code.isEmpty() || readModel.isEmpty() || readFirmware.isEmpty()) {
+            val read = "read: model ${readModel.ifEmpty { "none" }}, product code ${code.ifEmpty { "none" }}, " +
+                "firmware ${readFirmware.ifEmpty { "none" }}"
+            if (code.isNotEmpty() && readModel.isNotEmpty()) {
+                return "Could not confirm the camera model and firmware ($read): the Mod Manager reads the firmware only " +
+                    "of bodies it sets up through Senser, not of the $readModel, so the phone cannot confirm it. Nothing was written."
+            }
+            return "Could not confirm the camera model and firmware ($read; the catalog is for $model firmware $firmware). " +
+                "Nothing was written. Unplug the camera, plug it back, and detect it again."
+        }
+        if (!readModel.equals(model, ignoreCase = true) || readFirmware != firmware) {
+            return "This camera reads as $readModel firmware $readFirmware, not the $model firmware $firmware this plan is " +
+                "for. Nothing was written. Detect the camera again."
+        }
+        return null
+    }
+
+    /** No catalog for this camera: what the Mod Manager covers, and that nothing is written. */
+    private fun unsupportedCamera(identity: Map<String, String>?, base: PhoneBundle): String {
+        val model = identity?.get("model_name").orEmpty().ifEmpty { "this camera" }
+        val firmware = identity?.get("firmware_version").orEmpty()
+        val covered = base.cameras().joinToString(" and ") { "${it.first} firmware ${it.second}" }
+        return "The Mod Manager has no mods for $model${if (firmware.isEmpty()) "" else " firmware $firmware"} " +
+            "(its catalog covers $covered). Nothing was written."
     }
 
     /** Removable volumes Android has mounted that look like the camera's card ("Sony USB drive: mounted"). */
@@ -493,11 +645,16 @@ class CameraScanner(
      * the owner switches on: plan_install()'s camera checks (an empty
      * selection), the one-time debugger setup, the Mod Loader v2 build.
      */
-    private fun cameraBlockers(catalog: Map<String, Any?>, detect: Map<String, Any?>, mlv2: Map<String, Any?>): List<String> = buildList {
+    private fun cameraBlockers(
+        catalog: Map<String, Any?>,
+        detect: Map<String, Any?>,
+        mlv2: Map<String, Any?>,
+        b: PhoneBundle,
+    ): List<String> = buildList {
         val empty = MacPlan.plan(PhoneModSync.selectionOf(emptyList()), catalog, detect, mlv2)
         (empty["blocking_errors"] as? List<*>).orEmpty().forEach { add(it.toString()) }
         if (detect["connected"] == true && detect["debugger_active"] != true) add(NEEDS_COMPUTER)
-        bundle?.let { b -> identityBlocker(detect, b)?.let(::add) }
+        identityBlocker(detect, b)?.let(::add)
         if (mlv2["available"] != true) add((mlv2["error"] as? String) ?: "No Mod Loader v2 build in this app.")
     }.distinct()
 
@@ -653,6 +810,9 @@ class ScanReport(private val clock: Clock) {
     var plan: Map<String, Any?>? = null
     var installBlockers: List<String> = listOf("The camera was not read")
 
+    /** The camera's identity, Mod Manager target and Sony build ([CameraScanner] cameraFacts). */
+    var camera: Map<String, Any?>? = null
+
     val log: List<String> get() = lines.toList()
     val commandsSent: Map<String, Int> get() = commands.toMap()
 
@@ -689,6 +849,7 @@ class ScanReport(private val clock: Clock) {
         "plan" to plan,
         "installReady" to (stage == Stage.DONE && detect?.get("connected") == true && plan != null && installBlockers.isEmpty()),
         "installBlockers" to installBlockers,
+        "camera" to camera,
         "commandsSent" to commandsSent,
         "log" to log,
     )
