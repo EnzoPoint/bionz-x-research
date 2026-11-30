@@ -1,0 +1,1233 @@
+#!/usr/bin/env python3
+"""WiFiSync suspend-hook profile: find, in one im.elf, the code the hook depends on.
+
+WiFiSync stops its Wi-Fi before the camera sleeps by redirecting two of im.elf's GOT
+words (``open`` and ``close``) to its own functions. That is only safe on an im.elf
+where one function opens "/sys/power/state", writes to it and closes it, through the
+PLT stubs of those two words. This tool proves that on a given im.elf and writes a
+*hook profile*: addresses, lengths and an FNV-1a hash of every byte range the mod
+checks before it touches the GOT. A profile carries no firmware bytes, so it can be
+published; the im.elf it comes from must not be.
+
+Read-only. Standard library only (plus ``tools/research/elf32_lite.py``). The im.elf is
+parsed as data and never executed.
+
+Usage (from the repository root):
+
+    # step 1: does an existing profile already fit this im.elf? (writes nothing)
+    python tools/wifisync_hook_profile.py check IM_ELF        (or: check --from-dump nflasha15.bin)
+
+    # an im.elf you already have (from a dump, an updater, or read from the camera)
+    python tools/wifisync_hook_profile.py analyze IM_ELF --id ID --label "TEXT" \\
+        [--target ilce_6400] [--out mods/wifisync/hook_profiles/ID.json]
+
+    # straight from a read-only nflasha15 partition dump (ext2, needs debugfs)
+    python tools/wifisync_hook_profile.py analyze --from-dump nflasha15.bin --id ID --label "TEXT"
+
+    # check a profile against an im.elf (exit 1 on any difference)
+    python tools/wifisync_hook_profile.py verify mods/wifisync/hook_profiles/ID.json IM_ELF
+
+    # fingerprint the libraries a new body also needs (part 2 of the porting guide)
+    python tools/wifisync_hook_profile.py libs DIR_WITH_libmpr.so_AND_libInfraFsys.so
+
+See docs/WIFISYNC_PORTING.md.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from tools.research.elf32_lite import Elf32Image, is_thumb32, thumb_bl_target  # noqa: E402
+
+TOOL_VERSION = 1
+SCHEMA = "wifisync-hook-profile/1"
+PATH_TEXT = b"/sys/power/state"
+UPM_SUSPEND_MESSAGE = 0x0092014F          # upm "suspend allowed" (README, E0799)
+R_ARM_JUMP_SLOT = 22
+PT_LOAD, PT_GNU_RELRO = 1, 0x6474E552
+PF_W = 2
+ET_EXEC, EM_ARM = 2, 40
+ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,47}$")
+TARGET_RE = re.compile(r"^[a-z0-9_]{1,32}$")
+
+METHOD = (
+    "Every occurrence of the bytes 'power/state' in the file is listed; the candidates are "
+    "the NUL-terminated '/sys/power/state' strings inside a loaded segment.",
+    "References to a candidate address S are searched exhaustively in all loaded bytes and "
+    "all executable sections: (1) every 32-bit little-endian word equal to S at any byte "
+    "offset of a loaded segment; (2) a Thumb decode at every 2-byte offset (superset "
+    "disassembly): LDR/LDRD literal whose word is S, ADR (16- and 32-bit), MOVW (+MOVT), "
+    "MOV.W/MVN immediates, and ADD Rd, PC; (3) an ARM decode at every 4-byte offset: LDR/LDRD "
+    "literal, ADR (ADD/SUB Rd, PC, #imm), MOVW (+MOVT), MOV/MVN immediates, and ADD Rd, PC, Rm.",
+    "An ADD Rd, PC is resolved from the LDR literal or MOVW/MOVT that sets Rd in the 12 "
+    "instructions before it; when none is found, the constant it would need (S - PC) is "
+    "searched as a word at every byte offset and as a MOVW immediate: absent means the add "
+    "cannot reach S.",
+    "Every hit must sit in one function, the suspend function, whose bounds come from "
+    ".ARM.exidx (start of its entry to the start of the next). A hit elsewhere that is not "
+    "on an instruction boundary of a linear sweep of its function is listed as a superset "
+    "artefact; any other hit means the function is not the only one and no profile is "
+    "written.",
+    "The suspend function is swept linearly (literal-pool words referenced by its own PC "
+    "loads are skipped). S must be loaded into r0 and open@plt called next, with no branch, "
+    "call or other write to r0 in between; write@plt and close@plt must follow.",
+    "PLT stubs are decoded (add ip, pc, #a; add ip, ip, #b; ldr pc, [ip, #c]!, optional "
+    "Thumb veneer bx pc; nop): the GOT word they jump through must be the R_ARM_JUMP_SLOT "
+    "of the same symbol in .rel.plt.",
+    "Callers of the suspend function: Thumb BL and ARM BLX at every offset, words equal to "
+    "its address with the Thumb bit. The upm message of each direct call is the literal "
+    "compared (LDR rA, =M; CMP rB, rA) closest before it.",
+    "Each range the mod checks is hashed with 32-bit FNV-1a, the hash the mod computes at ON. "
+    "The profile holds addresses, lengths and hashes only, never firmware bytes.",
+)
+
+
+class AnalysisError(Exception):
+    """The im.elf does not fit the hook; the message says why."""
+
+
+def fnv1a32(data: bytes) -> int:
+    h = 0x811C9DC5
+    for b in data:
+        h = ((h ^ b) * 0x01000193) & 0xFFFFFFFF
+    return h
+
+
+def hx(v: int) -> str:
+    return f"0x{v:08x}"
+
+
+def _ror(v: int, r: int) -> int:
+    r &= 31
+    return ((v >> r) | (v << (32 - r))) & 0xFFFFFFFF if r else v
+
+
+def thumb_expand_imm(imm12: int) -> int | None:
+    if (imm12 >> 10) == 0:
+        b = imm12 & 0xFF
+        kind = (imm12 >> 8) & 3
+        if kind == 0:
+            return b
+        if b == 0:
+            return None
+        return (b << 16 | b, b << 24 | b << 8, b << 24 | b << 16 | b << 8 | b)[kind - 1]
+    return _ror(0x80 | (imm12 & 0x7F), imm12 >> 7)
+
+
+def arm_expand_imm(imm12: int) -> int:
+    return _ror(imm12 & 0xFF, 2 * (imm12 >> 8))
+
+
+# ----------------------------------------------------------------- the image
+
+class Image:
+    """A loaded view of one ARM ELF32 executable: file-backed bytes by virtual address."""
+
+    def __init__(self, data: bytes, path: Path | None = None):
+        self.data = data
+        self.path = path
+        self.elf = Elf32Image(data, path)
+        if self.elf.e_machine != EM_ARM:
+            raise AnalysisError(f"not an ARM ELF (e_machine {self.elf.e_machine})")
+        self.loads = [s for s in self.elf.segments if s.p_type == PT_LOAD]
+        if not self.loads:
+            raise AnalysisError("no PT_LOAD segment")
+        self.exec_ranges = [
+            (s.sh_addr, s.sh_addr + s.sh_size, s.name)
+            for s in self.elf.sections
+            if (s.sh_flags & 0x6) == 0x6 and s.sh_type != 8 and s.sh_size
+        ]
+
+    @classmethod
+    def from_file(cls, path: Path) -> "Image":
+        return cls(Path(path).read_bytes(), Path(path))
+
+    def off(self, va: int, n: int = 1) -> int | None:
+        for s in self.loads:
+            if s.p_vaddr <= va and va + n <= s.p_vaddr + s.p_filesz:
+                return s.p_offset + va - s.p_vaddr
+        return None
+
+    def read(self, va: int, n: int) -> bytes | None:
+        o = self.off(va, n)
+        return None if o is None else self.data[o:o + n]
+
+    def u16(self, va: int) -> int | None:
+        b = self.read(va, 2)
+        return None if b is None else struct.unpack("<H", b)[0]
+
+    def u32(self, va: int) -> int | None:
+        b = self.read(va, 4)
+        return None if b is None else struct.unpack("<I", b)[0]
+
+    def cstr(self, va: int, limit: int = 64) -> bytes | None:
+        o = self.off(va)
+        if o is None:
+            return None
+        end = self.data.find(b"\0", o, o + limit)
+        return None if end < 0 else self.data[o:end]
+
+    def section_at(self, va: int) -> str:
+        for s in self.elf.sections:
+            if s.sh_addr and s.sh_addr <= va < s.sh_addr + s.sh_size:
+                return s.name
+        return "?"
+
+    def loaded_bytes(self):
+        """(vaddr, bytes) of the file-backed part of every PT_LOAD."""
+        for s in self.loads:
+            yield s.p_vaddr, self.data[s.p_offset:s.p_offset + s.p_filesz]
+
+    def word_hits(self, value: int) -> list[int]:
+        """Addresses of every 4-byte little-endian ``value`` in loaded bytes, any alignment."""
+        pat = struct.pack("<I", value & 0xFFFFFFFF)
+        hits = []
+        for base, blob in self.loaded_bytes():
+            i = blob.find(pat)
+            while i >= 0:
+                hits.append(base + i)
+                i = blob.find(pat, i + 1)
+        return hits
+
+    def is_writable(self, va: int, n: int = 4) -> bool:
+        return any(s.p_vaddr <= va and va + n <= s.p_vaddr + s.p_memsz and s.p_flags & PF_W
+                   for s in self.loads)
+
+    def relro_covers(self, va: int) -> bool:
+        return any(s.p_type == PT_GNU_RELRO and s.p_vaddr <= va < s.p_vaddr + s.p_memsz
+                   for s in self.elf.segments)
+
+    def exidx_starts(self) -> list[int]:
+        sec = self.elf.section(".ARM.exidx")
+        if sec is None or not sec.sh_size:
+            return []
+        blob = self.elf.section_bytes(sec)
+        out = set()
+        for i in range(0, len(blob) - 7, 8):
+            w0 = struct.unpack_from("<I", blob, i)[0] & 0x7FFFFFFF
+            if w0 & 0x40000000:
+                w0 -= 0x80000000
+            out.add((sec.sh_addr + i + w0) & 0xFFFFFFFF)
+        return sorted(out)
+
+    def function_bounds(self, va: int) -> tuple[int, int, str] | None:
+        starts = self.exidx_starts()
+        text_end = max((hi for lo, hi, _ in self.exec_ranges if lo <= va < hi), default=None)
+        if not starts or text_end is None:
+            return None
+        prev = [s for s in starts if s <= va]
+        if not prev:
+            return None
+        nxt = [s for s in starts if s > va]
+        return prev[-1], min(nxt[0] if nxt else text_end, text_end), ".ARM.exidx"
+
+    def dynsym_names(self) -> set[str]:
+        return {s.name for s in self.elf._read_symtab_entries(".dynsym", "dynsym") if s.name}
+
+
+# --------------------------------------------------------- Thumb decoding
+
+@dataclass
+class Insn:
+    va: int
+    size: int
+    hw1: int
+    hw2: int = 0
+    kind: str = "other"          # ldr_lit, ldrd_lit, adr, movw, movt, mov_imm, add_pc, bl, blx,
+    rd: int | None = None        # branch, cmp_reg, cmp_imm, return, other
+    rn: int | None = None
+    value: int | None = None     # loaded/computed constant, call target
+    lit: int | None = None       # literal word address of a PC load
+    writes: frozenset | None = None   # registers written, None = unknown
+
+
+def decode_thumb(img: Image, va: int) -> Insn | None:
+    hw1 = img.u16(va)
+    if hw1 is None:
+        return None
+    if is_thumb32(hw1):
+        hw2 = img.u16(va + 2)
+        if hw2 is None:
+            return None
+        return _thumb32(img, va, hw1, hw2)
+    return _thumb16(img, va, hw1)
+
+
+def _thumb16(img: Image, va: int, hw: int) -> Insn:
+    i = Insn(va, 2, hw)
+    pc4 = (va + 4) & ~3
+    top5 = hw >> 11
+    if top5 == 0b01001:                                    # LDR Rt, [pc, #imm8*4]
+        i.kind, i.rd, i.lit = "ldr_lit", (hw >> 8) & 7, pc4 + (hw & 0xFF) * 4
+        i.value = img.u32(i.lit)
+        i.writes = frozenset({i.rd})
+    elif top5 == 0b10100:                                  # ADR Rd, label
+        i.kind, i.rd, i.value = "adr", (hw >> 8) & 7, pc4 + (hw & 0xFF) * 4
+        i.writes = frozenset({i.rd})
+    elif (hw & 0xFF78) == 0x4478:                          # ADD Rdn, PC
+        i.kind, i.rd = "add_pc", ((hw >> 4) & 8) | (hw & 7)
+        i.writes = frozenset({i.rd})
+    elif (hw & 0xFFC0) == 0x4280:                          # CMP Rn, Rm (low)
+        i.kind, i.rn, i.rd = "cmp_reg", hw & 7, (hw >> 3) & 7
+        i.writes = frozenset()
+    elif (hw & 0xFF00) == 0x4500:                          # CMP Rn, Rm (high)
+        i.kind, i.rn, i.rd = "cmp_reg", ((hw >> 4) & 8) | (hw & 7), (hw >> 3) & 0xF
+        i.writes = frozenset()
+    elif top5 == 0b00101:                                  # CMP Rn, #imm8
+        i.kind, i.rn, i.value = "cmp_imm", (hw >> 8) & 7, hw & 0xFF
+        i.writes = frozenset()
+    elif (hw & 0xFF87) == 0x4700:                          # BX Rm / BLX Rm
+        if hw & 0x80:
+            i.kind, i.writes = "blx_reg", frozenset({14})
+        else:
+            i.kind, i.writes = ("return" if ((hw >> 3) & 0xF) == 14 else "branch"), frozenset()
+    elif (hw & 0xFF00) == 0xBD00:                          # POP {..., pc}
+        i.kind, i.writes = "return", frozenset(r for r in range(8) if hw >> r & 1)
+    elif (hw & 0xF000) == 0xD000 and (hw >> 8) & 0xF < 0xE:  # B<cond>
+        off = (hw & 0xFF) - (0x100 if hw & 0x80 else 0)
+        i.kind, i.value, i.writes = "branch", va + 4 + off * 2, frozenset()
+    elif top5 == 0b11100:                                  # B
+        off = (hw & 0x7FF) - (0x800 if hw & 0x400 else 0)
+        i.kind, i.value, i.writes = "branch", va + 4 + off * 2, frozenset()
+    elif (hw & 0xF500) == 0xB100:                          # CBZ/CBNZ
+        i.kind, i.value = "branch", va + 4 + ((((hw >> 9) & 1) << 6) | (((hw >> 3) & 0x1F) << 1))
+        i.writes = frozenset()
+    else:
+        i.writes = _thumb16_writes(hw)
+    return i
+
+
+def _thumb16_writes(hw: int) -> frozenset | None:
+    """Registers a 16-bit Thumb instruction writes; None when not modelled."""
+    top = hw >> 10
+    if (hw >> 13) == 0b000:                                # LSL/LSR/ASR imm, ADD/SUB reg/imm3
+        return frozenset({hw & 7})
+    if (hw >> 13) == 0b001:                                # MOV/ADD/SUB imm8 (CMP decoded before)
+        return frozenset({(hw >> 8) & 7})
+    if top == 0b010000:                                    # data processing
+        op = (hw >> 6) & 0xF
+        return frozenset() if op in (8, 10, 11) else frozenset({hw & 7})   # TST, CMP, CMN
+    if top == 0b010001:                                    # special data (not CMP, BX)
+        op = (hw >> 8) & 3
+        if op in (0, 2):
+            return frozenset({((hw >> 4) & 8) | (hw & 7)})
+    if (hw >> 12) in (0b0101, 0b0110, 0b0111, 0b1000):     # load/store reg/imm
+        load = (hw >> 11) & 1 if (hw >> 12) != 0b0101 else ((hw >> 9) & 7) >= 3
+        return frozenset({hw & 7}) if load else frozenset()
+    if (hw >> 12) == 0b1001:                               # LDR/STR sp-relative
+        return frozenset({(hw >> 8) & 7}) if (hw >> 11) & 1 else frozenset()
+    if (hw >> 11) == 0b10101:                              # ADD Rd, sp, #imm
+        return frozenset({(hw >> 8) & 7})
+    if (hw & 0xFF00) == 0xB000:                            # ADD/SUB sp, #imm
+        return frozenset({13})
+    if (hw & 0xFF0F) == 0xBF00:                            # NOP and other hints (IT stays unknown)
+        return frozenset()
+    if (hw & 0xFE00) == 0xB400:                            # PUSH
+        return frozenset({13})
+    if (hw & 0xFE00) == 0xBC00:                            # POP without pc
+        return frozenset({13} | {r for r in range(8) if hw >> r & 1})
+    if (hw & 0xFF00) == 0xB200 or (hw & 0xFFC0) in (0xBA00, 0xBA40, 0xBAC0):  # extend, REV
+        return frozenset({hw & 7})
+    if (hw >> 11) == 0b11000:                              # STM
+        return frozenset({(hw >> 8) & 7})
+    if (hw >> 11) == 0b11001:                              # LDM
+        return frozenset({(hw >> 8) & 7} | {r for r in range(8) if hw >> r & 1})
+    return None
+
+
+def _thumb32(img: Image, va: int, hw1: int, hw2: int) -> Insn:
+    i = Insn(va, 4, hw1, hw2)
+    pc4 = (va + 4) & ~3
+    if (hw1 & 0xF800) == 0xF000 and (hw2 & 0xC000) == 0xC000:   # BL / BLX imm
+        t = thumb_bl_target(struct.pack("<HH", hw1, hw2), 0, va)
+        if t is not None:
+            i.kind, i.value = ("bl" if hw2 & 0x1000 else "blx"), t & ~1
+            i.writes = frozenset({0, 1, 2, 3, 12, 14})
+            return i
+    if (hw1 & 0xF800) == 0xF000 and (hw2 & 0xD000) in (0x8000, 0x9000):  # B<c>.W / B.W
+        i.kind, i.writes = "branch", frozenset()
+        return i
+    if (hw1 & 0xFF7F) == 0xF85F:                           # LDR.W Rt, [pc, #+-imm12]
+        i.kind, i.rd = "ldr_lit", hw2 >> 12
+        i.lit = pc4 + (hw2 & 0xFFF) if hw1 & 0x80 else pc4 - (hw2 & 0xFFF)
+        i.value = img.u32(i.lit)
+        i.writes = frozenset({i.rd})
+        return i
+    if (hw1 & 0xFF7F) == 0xE95F:                           # LDRD Rt, Rt2, [pc, #+-imm8*4]
+        i.kind, i.rd, i.rn = "ldrd_lit", hw2 >> 12, (hw2 >> 8) & 0xF
+        i.lit = pc4 + (hw2 & 0xFF) * 4 if hw1 & 0x80 else pc4 - (hw2 & 0xFF) * 4
+        i.writes = frozenset({i.rd, i.rn})
+        return i
+    imm12 = ((hw1 >> 10) & 1) << 11 | ((hw2 >> 12) & 7) << 8 | (hw2 & 0xFF)
+    rd = (hw2 >> 8) & 0xF
+    if hw2 & 0x8000 == 0:
+        if (hw1 & 0xFBFF) == 0xF20F:                       # ADDW Rd, PC (ADR.W)
+            i.kind, i.rd, i.value, i.writes = "adr", rd, pc4 + imm12, frozenset({rd})
+            return i
+        if (hw1 & 0xFBFF) == 0xF2AF:                       # SUBW Rd, PC (ADR.W)
+            i.kind, i.rd, i.value, i.writes = "adr", rd, pc4 - imm12, frozenset({rd})
+            return i
+        if (hw1 & 0xFBF0) in (0xF240, 0xF2C0):             # MOVW / MOVT
+            i.kind = "movw" if (hw1 & 0xFBF0) == 0xF240 else "movt"
+            i.rd, i.value = rd, (hw1 & 0xF) << 12 | imm12
+            i.writes = frozenset({rd})
+            return i
+        if (hw1 & 0xFBEF) in (0xF04F, 0xF06F):             # MOV.W / MVN immediate
+            v = thumb_expand_imm(imm12)
+            if v is not None:
+                i.kind, i.rd = "mov_imm", rd
+                i.value = v if (hw1 & 0xFBEF) == 0xF04F else (~v & 0xFFFFFFFF)
+                i.writes = frozenset({rd})
+                return i
+        if (hw1 & 0xF800) == 0xF000:                       # data processing imm
+            op = (hw1 >> 4) & 0x1F
+            i.writes = frozenset() if rd == 15 and op & 1 else frozenset({rd})
+            return i
+    if (hw1 & 0xFE00) == 0xEA00 or (hw1 & 0xFF00) == 0xFA00:       # data processing reg
+        i.writes = frozenset() if rd == 15 else frozenset({rd})
+        return i
+    if (hw1 & 0xFE10) == 0xF810 and (hw1 & 0xF) != 0xF:            # LDR*/PLD imm/reg
+        rt = hw2 >> 12
+        i.writes = frozenset() if rt == 15 else frozenset({rt})
+        return i
+    if (hw1 & 0xFE10) == 0xF800:                                   # STR*
+        i.writes = frozenset()
+        return i
+    if (hw1 & 0xFFD0) in (0xE890, 0xE910):                         # LDM.W / LDMDB
+        regs = {r for r in range(16) if hw2 >> r & 1}
+        if 15 in regs:
+            i.kind = "return"
+        i.writes = frozenset(regs | {hw1 & 0xF})
+        return i
+    if (hw1 & 0xFE50) == 0xE840:                                   # STRD / STM family
+        i.writes = frozenset({hw1 & 0xF})
+        return i
+    return i
+
+
+def sweep(img: Image, start: int, end: int) -> list[Insn]:
+    """Linear Thumb sweep of [start, end), skipping literal words its own PC loads use."""
+    out: list[Insn] = []
+    lits: set[int] = set()
+    va = start
+    while va < end:
+        if va in lits:
+            va += 2
+            continue
+        ins = decode_thumb(img, va)
+        if ins is None:
+            break
+        if ins.lit is not None and start <= ins.lit < end:
+            n = 8 if ins.kind == "ldrd_lit" else 4
+            lits.update(range(ins.lit & ~1, ins.lit + n, 2))
+        out.append(ins)
+        va += ins.size
+    return out
+
+
+# ------------------------------------------------------- reference search
+
+@dataclass
+class Ref:
+    kind: str
+    va: int          # where the reference is (instruction or data word)
+    detail: str = ""
+    lit: int | None = None
+    rd: int | None = None
+
+
+def _add_pc_resolve(img: Image, va: int, rd: int, pc: int) -> int | None:
+    """Value of ``rd + pc`` from an LDR literal / MOVW(+MOVT) of rd in the 12
+    instructions before va (any decode chain that ends exactly at va)."""
+    for back in range(2, 26, 2):
+        chain, a = [], va - back
+        while a < va:
+            ins = decode_thumb(img, a)
+            if ins is None:
+                break
+            chain.append(ins)
+            a += ins.size
+        if a != va:
+            continue
+        lo = hi = None
+        for ins in chain:
+            if ins.rd == rd and ins.kind == "ldr_lit" and ins.value is not None:
+                lo, hi = ins.value, None
+            elif ins.rd == rd and ins.kind == "movw":
+                lo, hi = ins.value, 0
+            elif ins.rd == rd and ins.kind == "movt" and lo is not None:
+                hi = ins.value
+            elif ins.writes is None or rd in ins.writes:
+                lo = hi = None
+        if lo is not None:
+            v = lo if hi is None else (lo & 0xFFFF) | (hi << 16)
+            return (v + pc) & 0xFFFFFFFF
+    return None
+
+
+def _constant_sources(img: Image, value: int, movw_index: dict[int, list[int]]) -> list[str]:
+    out = [f"word at {hx(a)}" for a in img.word_hits(value)]
+    out += [f"movw at {hx(a)}" for a in movw_index.get(value & 0xFFFF, [])]
+    return out
+
+
+def find_refs(img: Image, target: int) -> tuple[list[Ref], dict]:
+    """All references to ``target`` (see METHOD); also counts for the report."""
+    refs: list[Ref] = []
+    stats = {"words_scanned_bytes": sum(len(b) for _, b in img.loaded_bytes()),
+             "thumb_offsets": 0, "arm_offsets": 0, "add_pc_thumb": 0, "add_pc_arm": 0,
+             "add_pc_resolved_elsewhere": 0, "add_pc_unreachable": 0}
+    for a in img.word_hits(target):
+        refs.append(Ref("data_word", a, img.section_at(a)))
+    movw_index: dict[int, list[int]] = {}
+    add_pcs: list[tuple[int, int, int, str]] = []
+    for lo, hi, _name in img.exec_ranges:
+        for va in range(lo & ~1, hi - 1, 2):                    # Thumb superset
+            stats["thumb_offsets"] += 1
+            ins = decode_thumb(img, va)
+            if ins is None:
+                continue
+            if ins.kind == "movw":
+                movw_index.setdefault(ins.value, []).append(va)
+            if ins.kind == "ldr_lit" and ins.value == target:
+                refs.append(Ref("thumb_ldr_literal", va, lit=ins.lit, rd=ins.rd))
+            elif ins.kind == "ldrd_lit" and target in (img.u32(ins.lit), img.u32(ins.lit + 4)):
+                refs.append(Ref("thumb_ldrd_literal", va, lit=ins.lit, rd=ins.rd))
+            elif ins.kind in ("adr", "mov_imm") and ins.value == target:
+                refs.append(Ref(f"thumb_{ins.kind}", va, rd=ins.rd))
+            elif ins.kind == "movw" and ins.value == target & 0xFFFF:
+                if target >> 16 == 0:
+                    refs.append(Ref("thumb_movw", va, rd=ins.rd))
+                else:
+                    for b in range(va - 32, va + 34, 2):
+                        m = decode_thumb(img, b)
+                        if m and m.kind == "movt" and m.rd == ins.rd and m.value == target >> 16:
+                            refs.append(Ref("thumb_movw_movt", va, f"movt at {hx(b)}", rd=ins.rd))
+                            break
+            elif ins.kind == "add_pc":
+                add_pcs.append((va, ins.rd, va + 4, "thumb"))
+        for va in range((lo + 3) & ~3, hi - 3, 4):              # ARM superset
+            stats["arm_offsets"] += 1
+            w = img.u32(va)
+            if w is None or w >> 28 == 0xF:
+                continue
+            pc8 = va + 8
+            rd = (w >> 12) & 0xF
+            if (w & 0x0F7F0000) == 0x051F0000:                  # LDR Rt, [pc, #+-imm12]
+                lit = pc8 + (w & 0xFFF) if w & 0x00800000 else pc8 - (w & 0xFFF)
+                if img.u32(lit) == target:
+                    refs.append(Ref("arm_ldr_literal", va, lit=lit, rd=rd))
+            elif (w & 0x0F7F00F0) == 0x014F00D0:                # LDRD literal
+                imm = (w >> 4) & 0xF0 | (w & 0xF)
+                lit = pc8 + imm if w & 0x00800000 else pc8 - imm
+                if target in (img.u32(lit), img.u32(lit + 4)):
+                    refs.append(Ref("arm_ldrd_literal", va, lit=lit, rd=rd))
+            elif (w & 0x0FFF0000) in (0x028F0000, 0x024F0000):  # ADR
+                v = arm_expand_imm(w & 0xFFF)
+                if ((pc8 + v) if (w & 0x0FFF0000) == 0x028F0000 else (pc8 - v)) & 0xFFFFFFFF == target:
+                    refs.append(Ref("arm_adr", va, rd=rd))
+            elif (w & 0x0FF00000) in (0x03000000, 0x03400000):  # MOVW / MOVT
+                imm16 = (w >> 4) & 0xF000 | (w & 0xFFF)
+                if (w & 0x0FF00000) == 0x03000000:
+                    movw_index.setdefault(imm16, []).append(va)
+                    if imm16 == target & 0xFFFF and target >> 16 == 0:
+                        refs.append(Ref("arm_movw", va, rd=rd))
+                    elif imm16 == target & 0xFFFF:
+                        for b in range(va - 32, va + 36, 4):
+                            m = img.u32(b)
+                            if m is not None and (m & 0x0FF00000) == 0x03400000 and \
+                                    (m >> 12) & 0xF == rd and ((m >> 4) & 0xF000 | (m & 0xFFF)) == target >> 16:
+                                refs.append(Ref("arm_movw_movt", va, f"movt at {hx(b)}", rd=rd))
+                                break
+            elif (w & 0x0FEF0000) in (0x03A00000, 0x03E00000):  # MOV / MVN imm
+                v = arm_expand_imm(w & 0xFFF)
+                if (v if (w & 0x0FEF0000) == 0x03A00000 else ~v & 0xFFFFFFFF) == target:
+                    refs.append(Ref("arm_mov_imm", va, rd=rd))
+            elif (w & 0x0FEF0010) == 0x008F0000:                # ADD Rd, PC, Rm
+                add_pcs.append((va, w & 0xF, pc8, "arm"))
+    for va, rd, pc, mode in add_pcs:
+        stats[f"add_pc_{mode}"] += 1
+        if mode == "thumb":
+            v = _add_pc_resolve(img, va, rd, pc)
+        else:
+            v = None
+            for b in range(va - 4, va - 52, -4):
+                w = img.u32(b)
+                if w is not None and (w & 0x0F7F0000) == 0x051F0000 and (w >> 12) & 0xF == rd:
+                    lit = b + 8 + (w & 0xFFF) if w & 0x00800000 else b + 8 - (w & 0xFFF)
+                    lv = img.u32(lit)
+                    v = None if lv is None else (lv + pc) & 0xFFFFFFFF
+                    break
+        if v is not None:
+            if v == target:
+                refs.append(Ref(f"{mode}_add_pc", va, "resolved", rd=rd))
+            else:
+                stats["add_pc_resolved_elsewhere"] += 1
+            continue
+        need = (target - pc) & 0xFFFFFFFF
+        sources = _constant_sources(img, need, movw_index)
+        if sources:
+            refs.append(Ref(f"{mode}_add_pc_unresolved", va,
+                            f"needs {hx(need)}; found as " + ", ".join(sources[:4]), rd=rd))
+        else:
+            stats["add_pc_unreachable"] += 1
+    return refs, stats
+
+
+# ------------------------------------------------------------- PLT and GOT
+
+def plt_stubs(img: Image) -> dict[int, dict]:
+    """Call target (stub or its Thumb veneer) -> {name, got, start, len, stub}."""
+    sec = img.elf.section(".plt")
+    if sec is None:
+        return {}
+    slots = {r.r_offset: r for r in img.elf.relocations((".rel.plt",))}
+    out = {}
+    va = sec.sh_addr
+    end = sec.sh_addr + sec.sh_size
+    while va + 12 <= end:
+        w0, w1, w2 = (img.u32(va + k) for k in (0, 4, 8))
+        if None in (w0, w1, w2):
+            break
+        if (w0 & 0x0FFFF000) == 0x028FC000 and (w1 & 0x0FFFF000) == 0x028CC000 and \
+                (w2 & 0x0FFFF000) in (0x05BCF000, 0x053CF000):
+            off = w2 & 0xFFF if w2 & 0x00800000 else -(w2 & 0xFFF)
+            got = (va + 8 + arm_expand_imm(w0 & 0xFFF) + arm_expand_imm(w1 & 0xFFF) + off) & 0xFFFFFFFF
+            rel = slots.get(got)
+            entry = {"got": got, "stub": va, "name": rel.symbol_name if rel else None,
+                     "rel_type": rel.r_type if rel else None}
+            out[va] = dict(entry, start=va, len=12)
+            if img.read(va - 4, 4) == b"\x78\x47\xc0\x46":       # bx pc; nop
+                out[va - 4] = dict(entry, start=va - 4, len=16)
+            va += 12
+            continue
+        va += 4
+    return out
+
+
+# ----------------------------------------------------------------- analysis
+
+@dataclass
+class Analysis:
+    profile: dict
+    report: list[str]
+
+
+def _function_of(img: Image, va: int) -> tuple[int, int, str]:
+    b = img.function_bounds(va)
+    if b is None:
+        raise AnalysisError(f"no .ARM.exidx entry covers {hx(va)}: function bounds need manual review")
+    return b
+
+
+def _on_boundary(img: Image, va: int) -> bool:
+    b = img.function_bounds(va)
+    if b is None:
+        return True
+    return any(i.va == va for i in sweep(img, b[0], b[1]))
+
+
+def _call_case(insns: list[Insn], idx: int) -> tuple[int | None, int | None]:
+    """(address of the LDR, message) of the closest LDR rA, =M; CMP rB, rA before insns[idx]."""
+    for j in range(idx - 1, max(-1, idx - 24), -1):
+        c = insns[j]
+        if c.kind != "cmp_reg":
+            continue
+        for k in (j - 1, j - 2):
+            if k >= 0 and insns[k].kind == "ldr_lit" and insns[k].rd in (c.rn, c.rd):
+                return insns[k].va, insns[k].value
+    return None, None
+
+
+def analyze(img: Image, ident: str, label: str, targets: list[str]) -> Analysis:
+    if not ID_RE.match(ident):
+        raise AnalysisError(f"--id {ident!r}: use letters, digits, '.', '_' or '-' (48 at most)")
+    for t in targets:
+        if not TARGET_RE.match(t):
+            raise AnalysisError(f"--target {t!r}: expected a build target name such as ilce_6400")
+    rep: list[str] = []
+    sha = hashlib.sha256(img.data).hexdigest()
+    rep.append(f"im.elf: {len(img.data)} bytes, SHA-256 {sha}")
+    if img.elf.e_type != ET_EXEC:
+        raise AnalysisError(f"e_type {img.elf.e_type}: the hook needs a non-PIE executable (ET_EXEC), "
+                            "whose GOT sits at a fixed address")
+    base = min(s.p_vaddr for s in img.loads)
+    rep.append(f"ET_EXEC, ARM, first PT_LOAD at {hx(base)}")
+
+    # 1. the string
+    occurrences = []
+    i = img.data.find(b"power/state")
+    while i >= 0:
+        occurrences.append(i)
+        i = img.data.find(b"power/state", i + 1)
+    def va_of(off: int) -> int | None:
+        return next((s.p_vaddr + off - s.p_offset for s in img.loads
+                     if s.p_offset <= off < s.p_offset + s.p_filesz), None)
+
+    candidates, others = [], []
+    for o in occurrences:
+        start = o - 5
+        exact = start >= 0 and img.data[start:start + 17] == PATH_TEXT + b"\0"
+        if exact and va_of(start) is not None:
+            candidates.append(va_of(start))
+        # The whole C string around it: when it is longer (a shell command such as
+        # "echo mem > /sys/power/state", or a tail-merged string), its own start is
+        # another way to reach the file, checked for references below.
+        whole = img.data.rfind(b"\0", 0, o) + 1
+        if not exact or whole != start:
+            others.append(whole)
+    rep.append(f"'power/state' occurs {len(occurrences)} time(s); "
+               f"NUL-terminated '/sys/power/state' in a loaded segment: "
+               + (", ".join(hx(c) for c in candidates) or "none"))
+    if not candidates:
+        raise AnalysisError("no '/sys/power/state' string in a loaded segment")
+
+    # 2. every reference to every candidate (and to longer strings that contain it)
+    all_refs: list[tuple[int, Ref]] = []
+    stats = None
+    for s in candidates:
+        refs, stats = find_refs(img, s)
+        all_refs += [(s, r) for r in refs]
+    for whole in others:
+        sva = va_of(whole)
+        text = img.data[whole:img.data.find(b"\0", whole)][:60].decode("ascii", "replace")
+        rep.append(f"  longer string with 'power/state' at {hx(sva) if sva is not None else 'unloaded bytes'}: "
+                   f"{text!r}")
+        if sva is None:
+            continue
+        refs, _ = find_refs(img, sva)
+        for r in refs:
+            raise AnalysisError(f"another string containing 'power/state' ({hx(sva)}) is referenced "
+                                f"at {hx(r.va)} ({r.kind}): review it before using the hook")
+    rep.append(f"search: {stats['words_scanned_bytes']} loaded bytes for words, "
+               f"{stats['thumb_offsets']} Thumb and {stats['arm_offsets']} ARM decode offsets, "
+               f"{stats['add_pc_thumb'] + stats['add_pc_arm']} ADD Rd, PC "
+               f"({stats['add_pc_resolved_elsewhere']} resolved to other addresses, "
+               f"{stats['add_pc_unreachable']} unresolved and unable to reach the string)")
+
+    loads = [(s, r) for s, r in all_refs if r.kind != "data_word"]
+    words = [(s, r) for s, r in all_refs if r.kind == "data_word"]
+    if not loads:
+        raise AnalysisError("no instruction loads '/sys/power/state'")
+    fn_lo, fn_hi, bounds_src = _function_of(img, loads[0][1].va)
+    explained = set()
+    artefacts = []
+    for s, r in loads:
+        inside = fn_lo <= r.va < fn_hi
+        if not inside:
+            if _on_boundary(img, r.va):
+                raise AnalysisError(f"'/sys/power/state' ({hx(s)}) is also used at {hx(r.va)} "
+                                    f"({r.kind} {r.detail}), outside the function at {hx(fn_lo)}: "
+                                    "more than one function uses it")
+            artefacts.append(r)
+            continue
+        if r.kind.endswith("unresolved"):
+            raise AnalysisError(f"unresolved PC-relative add at {hx(r.va)} inside the function: {r.detail}")
+        if r.lit is not None:
+            explained.add(r.lit)
+    for s, r in words:
+        if r.va not in explained:
+            raise AnalysisError(f"a 32-bit word at {hx(r.va)} ({r.detail}) equals the string address "
+                                f"{hx(s)} and no load of the function reads it (a pointer table?)")
+    path_va = loads[0][0]
+    if any(s != path_va for s, r in loads if fn_lo <= r.va < fn_hi):
+        raise AnalysisError("the function uses two copies of the string")
+    rep.append(f"references: {len(loads) - len(artefacts)} load(s) and {len(words)} literal word(s), "
+               f"all inside one function {hx(fn_lo)}..{hx(fn_hi)} (bounds from {bounds_src})")
+    for r in artefacts:
+        rep.append(f"  superset artefact at {hx(r.va)} ({r.kind}): not an instruction boundary")
+
+    # 3. what the function does
+    stubs = plt_stubs(img)
+    insns = sweep(img, fn_lo, fn_hi)
+    named = [(n, i, stubs[i.value]["name"] if i.value in stubs else None)
+             for n, i in enumerate(insns) if i.kind in ("bl", "blx")]       # (index, insn, PLT name)
+    load_idx = next((n for n, i in enumerate(insns)
+                     if i.kind == "ldr_lit" and i.value == path_va and i.rd == 0), None)
+    if load_idx is None:
+        raise AnalysisError("the function does not load the string into r0 (first argument)")
+    open_call = next(((n, i) for n, i, nm in named if n > load_idx and nm == "open"), None)
+    if open_call is None:
+        raise AnalysisError("no open@plt call after the string is loaded into r0")
+    for i in insns[load_idx + 1:open_call[0]]:
+        if i.kind in ("branch", "return", "bl", "blx", "blx_reg") or i.writes is None or 0 in i.writes:
+            raise AnalysisError(f"{hx(i.va)} between the string load and open@plt may change r0 "
+                                "or the flow: review by hand")
+    after = [nm for n, i, nm in named if n > open_call[0]]
+    if "write" not in after or "close" not in after or after.index("close") < after.index("write"):
+        raise AnalysisError("open@plt is not followed by write@plt and then close@plt")
+    plt_names = sorted({nm for _, _, nm in named if nm})
+    internal = sorted({hx(i.value) for _, i, nm in named if nm is None})
+    written = []
+    for i in insns:
+        if i.kind == "ldr_lit" and i.rd == 1 and i.value is not None:
+            s = img.cstr(i.value, 16)
+            if s and s.isascii() and s.isalpha():
+                written.append(s.decode())
+    rep.append(f"suspend function {hx(fn_lo)}: loads {hx(path_va)} into r0 at "
+               f"{hx(insns[load_idx].va)}, calls open@plt at {hx(open_call[1].va)}; "
+               f"PLT calls {', '.join(plt_names)}; internal calls {', '.join(internal) or 'none'}")
+    rep.append(f"strings passed to write: {', '.join(written) or 'none found'}")
+    if sorted(written) != ["mem", "warm"]:
+        rep.append("  WARNING: expected 'warm' and 'mem' (ILCE-6400 2.00): review the function")
+
+    # 4. the two PLT stubs and their GOT words
+    def stub_for(name: str) -> dict:
+        reached = {i.value for _, i, nm in named if nm == name}
+        if len(reached) != 1:
+            raise AnalysisError(f"{name}@plt is reached through two different stubs")
+        st = stubs[reached.pop()]
+        if st["rel_type"] != R_ARM_JUMP_SLOT:
+            raise AnalysisError(f"{name}: GOT word {hx(st['got'])} is not an R_ARM_JUMP_SLOT")
+        if not img.is_writable(st["got"]) or img.relro_covers(st["got"]):
+            raise AnalysisError(f"{name}: GOT word {hx(st['got'])} is not in a writable segment "
+                                "outside PT_GNU_RELRO")
+        return st
+    st_open, st_close = stub_for("open"), stub_for("close")
+    slots = {r.symbol_name: r.r_offset for r in img.elf.relocations((".rel.plt",))
+             if r.r_type == R_ARM_JUMP_SLOT}
+    for name, st in (("open", st_open), ("close", st_close)):
+        if slots.get(name) != st["got"]:
+            raise AnalysisError(f"{name}: stub jumps through {hx(st['got'])}, .rel.plt says "
+                                f"{hx(slots.get(name, 0))}")
+        users = sum(1 for lo, hi, _ in img.exec_ranges for a in range(lo & ~1, hi - 3, 2)
+                    if (d := decode_thumb(img, a)) and d.kind in ("bl", "blx") and d.value == st["start"])
+        rep.append(f"{name}@plt {hx(st['start'])} ({st['len']} bytes) jumps through GOT {hx(st['got'])} "
+                   f"= .rel.plt R_ARM_JUMP_SLOT '{name}'; {users} Thumb call(s) in im.elf go through it")
+    imports = img.dynsym_names()
+    if imports & {"__errno_location", "errno"}:
+        raise AnalysisError("im.elf imports __errno_location/errno: the hooks return -1 without "
+                            "setting errno, which this im.elf may read")
+    rep.append("no __errno_location or errno import: the hooks' raw open/close cannot mislead errno readers")
+
+    # 5. who calls the function
+    callers = []
+    for lo, hi, _ in img.exec_ranges:
+        for a in range(lo & ~1, hi - 3, 2):
+            d = decode_thumb(img, a)
+            if d and d.kind == "bl" and d.value == fn_lo:
+                callers.append(a)
+        for a in range((lo + 3) & ~3, hi - 3, 4):
+            w = img.u32(a)
+            if w is not None and w >> 25 == 0x7D:              # BLX imm (ARM -> Thumb)
+                off = ((w & 0xFFFFFF) - (0x1000000 if w & 0x800000 else 0)) << 2 | ((w >> 24) & 1) << 1
+                if (a + 8 + off) & 0xFFFFFFFF == fn_lo:
+                    callers.append(a)
+    pointers = img.word_hits(fn_lo | 1)
+    caller = {}
+    for a in callers:
+        lo, hi, _ = _function_of(img, a)
+        cins = sweep(img, lo, hi)
+        idx = next((n for n, i in enumerate(cins) if i.va == a), None)
+        case_va, msg = _call_case(cins, idx) if idx is not None else (None, None)
+        rep.append(f"call at {hx(a)} in function {hx(lo)}: "
+                   + (f"after the compare with upm message {hx(msg)} loaded at {hx(case_va)}"
+                      if msg is not None else "no message compare found before it"))
+        if not caller:
+            caller = {"call_site": hx(a), "function": hx(lo),
+                      "case": hx(case_va) if case_va is not None else None,
+                      "message": hx(msg) if msg is not None else None}
+    for p in pointers:
+        rep.append(f"  WARNING: word {hx(p)} ({img.section_at(p)}) holds the function address: "
+                   "an indirect caller")
+    if len(callers) != 1:
+        rep.append(f"  WARNING: {len(callers)} direct callers (expected 1, the upm handler)")
+    if caller.get("message") != hx(UPM_SUSPEND_MESSAGE):
+        rep.append(f"  WARNING: expected upm message {hx(UPM_SUSPEND_MESSAGE)} before the call: review")
+
+    # 6. the profile
+    ranges = []
+    for name, va, n in (("suspend_fn", fn_lo, fn_hi - fn_lo), ("path", path_va, len(PATH_TEXT) + 1),
+                        ("open_plt", st_open["start"], st_open["len"]),
+                        ("close_plt", st_close["start"], st_close["len"])):
+        b = img.read(va, n)
+        if b is None:
+            raise AnalysisError(f"{name} {hx(va)}+{n} is not file-backed")
+        ranges.append({"name": name, "addr": hx(va), "len": n, "fnv1a32": hx(fnv1a32(b))})
+    profile = {
+        "schema": SCHEMA,
+        "id": ident,
+        "label": label,
+        "targets": targets,
+        "im_elf": {"size": len(img.data), "sha256": sha, "type": "ET_EXEC", "first_load": hx(base)},
+        "log_id": int(sha[:8], 16),
+        "ranges": ranges,
+        "got": {"open": hx(st_open["got"]), "close": hx(st_close["got"])},
+        "evidence": {
+            "suspend_fn_bounds": bounds_src,
+            "path_load": hx(insns[load_idx].va),
+            "open_call": hx(open_call[1].va),
+            "plt_calls": plt_names,
+            "written": written,
+            "caller": caller,
+            "direct_callers": len(callers),
+            "function_pointers": len(pointers),
+            "superset_artefacts": len(artefacts),
+        },
+        "tool": {"name": "tools/wifisync_hook_profile.py", "version": TOOL_VERSION},
+        "method": list(METHOD),
+    }
+    rep.append("profile ranges (FNV-1a 32):")
+    for r in ranges:
+        rep.append(f"  {r['name']:<10} {r['addr']} +{r['len']:<3} {r['fnv1a32']}")
+    rep.append(f"GOT words: open {profile['got']['open']}, close {profile['got']['close']}")
+    rep.append(f"expected /log line at ON with this profile: hook_profile {profile['log_id']}")
+    return Analysis(profile, rep)
+
+
+# ---------------------------------------------------------------- verify
+
+CORE_KEYS = ("im_elf", "ranges", "got", "log_id")
+
+
+def verify(profile: dict, img: Image) -> list[tuple[str, bool, str]]:
+    """Named checks of a profile against an im.elf, recomputed from the file."""
+    out = []
+    sha = hashlib.sha256(img.data).hexdigest()
+    out.append(("im_elf_sha256", profile["im_elf"]["sha256"] == sha, sha))
+    out.append(("im_elf_size", profile["im_elf"]["size"] == len(img.data), str(len(img.data))))
+    for r in profile["ranges"]:
+        b = img.read(int(r["addr"], 16), r["len"])
+        got = hx(fnv1a32(b)) if b is not None else "unmapped"
+        out.append((f"range_{r['name']}_fnv", got == r["fnv1a32"], f"{got} != {r['fnv1a32']}"))
+    slots = {x.symbol_name: x.r_offset for x in img.elf.relocations((".rel.plt",))
+             if x.r_type == R_ARM_JUMP_SLOT}
+    for name in ("open", "close"):
+        want = int(profile["got"][name], 16)
+        out.append((f"got_{name}_jump_slot", slots.get(name) == want, hx(slots.get(name, 0))))
+    try:
+        fresh = analyze(img, profile["id"], profile["label"], profile.get("targets", [])).profile
+        same = all(fresh[k] == profile[k] for k in CORE_KEYS)
+        out.append(("analysis_reproduces_profile", same,
+                    "" if same else json.dumps({k: fresh[k] for k in CORE_KEYS})))
+    except AnalysisError as exc:
+        out.append(("analysis_reproduces_profile", False, str(exc)))
+    return out
+
+
+PROFILE_DIR = ROOT / "mods" / "wifisync" / "hook_profiles"
+
+
+def check_existing(img: Image, directory: Path = PROFILE_DIR) -> list[dict]:
+    """Does an existing profile already fit this im.elf? For each profile, in the order the
+    mod tries them: every range hashed at the profile's address, and the two GOT words
+    against .rel.plt. Writes nothing."""
+    sha = hashlib.sha256(img.data).hexdigest()
+    slots = {x.symbol_name: x.r_offset for x in img.elf.relocations((".rel.plt",))
+             if x.r_type == R_ARM_JUMP_SLOT}
+    out = []
+    for f in sorted(directory.glob("*.json")):
+        prof = json.loads(f.read_text(encoding="utf-8"))
+        ranges = {}
+        for r in prof["ranges"]:
+            b = img.read(int(r["addr"], 16), r["len"])
+            ranges[r["name"]] = b is not None and hx(fnv1a32(b)) == r["fnv1a32"]
+        gots = {n: slots.get(n) == int(prof["got"][n], 16) for n in ("open", "close")}
+        out.append({"id": prof["id"], "log_id": prof["log_id"], "same_file": prof["im_elf"]["sha256"] == sha,
+                    "ranges": ranges, "got": gots,
+                    "match": all(ranges.values()) and all(gots.values())})
+    return out
+
+
+# ----------------------------------------------------------- inputs
+
+DEBUGFS_CANDIDATES = ("/opt/homebrew/opt/e2fsprogs/sbin/debugfs", "/usr/local/opt/e2fsprogs/sbin/debugfs",
+                      "/usr/sbin/debugfs", "/sbin/debugfs")
+NO_DEBUGFS = """debugfs (e2fsprogs) was not found. nflasha15 is an ext2 image; to read /bin/im.elf
+from it without writing to it, install e2fsprogs and run this command again:
+  macOS:          brew install e2fsprogs
+  Debian/Ubuntu:  sudo apt install e2fsprogs   (WSL included)
+or extract it yourself, read-only, and pass the file instead of --from-dump:
+  debugfs -c -R "dump /bin/im.elf im.elf" nflasha15.bin
+(-c opens the image read-only; no -w). Never mount the image read-write."""
+
+
+def extract_from_dump(dump: Path, dest: Path, inner: str = "/bin/im.elf") -> None:
+    exe = shutil.which("debugfs") or next((c for c in DEBUGFS_CANDIDATES if os.access(c, os.X_OK)), None)
+    if not exe:
+        raise SystemExit(NO_DEBUGFS)
+    if not dump.is_file():
+        raise SystemExit(f"{dump}: not a file")
+    before = dump.stat()
+    # -c: catastrophic mode, which forces a read-only open; no -w anywhere.
+    proc = subprocess.run([exe, "-c", "-R", f'dump "{inner}" "{dest}"', str(dump)],
+                          capture_output=True, text=True, timeout=300, check=False)
+    after = dump.stat()
+    if (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
+        raise SystemExit(f"{dump} changed while debugfs read it: stop and check the dump")
+    if not dest.is_file() or dest.stat().st_size == 0:
+        raise SystemExit(f"debugfs could not read {inner} from {dump}:\n{proc.stderr.strip()}")
+
+
+def load_input(args) -> tuple[Image, str]:
+    if args.from_dump:
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "im.elf"
+            extract_from_dump(Path(args.from_dump), dest, args.dump_path)
+            img = Image(dest.read_bytes(), dest)
+            if args.keep_im_elf:
+                Path(args.keep_im_elf).parent.mkdir(parents=True, exist_ok=True)
+                Path(args.keep_im_elf).write_bytes(img.data)
+        return img, f"{args.from_dump}:{args.dump_path}"
+    if not args.im_elf:
+        raise SystemExit("give an im.elf path or --from-dump nflasha15.bin")
+    return Image.from_file(Path(args.im_elf)), args.im_elf
+
+
+# ---------------------------------------------------------- libraries
+
+MOD_SRC = ROOT / "mods" / "wifisync" / "wifisync_mod.c"
+AP_SCRIPT = ROOT / "mods" / "wifisync" / "wifisync_ap.sh"
+BUILD_SCRIPT = ROOT / "mods" / "wifisync" / "build_wsl.sh"
+CON_PUT = "_ZNK10MprMonCtrl16ConPutWriteStillEPN5MprIf13Cb_WriteStillE"
+FSYS = {"open": "Fsys_Open", "read": "Fsys_Read", "close": "Fsys_Close", "stat": "Fsys_Stat",
+        "find_first": "Fsys_FindFirst", "find_next": "Fsys_FindNext"}
+FSY_MACRO = {"open": "FSY_OPEN_OFF", "read": "FSY_READ_OFF", "close": "FSY_CLOSE_OFF", "stat": "FSY_STAT_OFF",
+             "find_first": "FSY_FINDFIRST_OFF", "find_next": "FSY_FINDNEXT_OFF"}
+NVRAM_DEFAULT = "share/network/nvram/high/bcm4339_H_14.txt"
+
+
+def pinned_targets(src: str) -> dict[str, dict[str, int]]:
+    """The per-target #defines of wifisync_mod.c: {target: {MACRO: value}}; common ones in both."""
+    out = {"ilce_6400": {}, "ilce_6400_8257": {}}
+    branch = None
+    for line in src.splitlines():
+        t = line.strip()
+        if t.startswith("#ifdef TARGET_ILCE6400_8257"):
+            branch = "ilce_6400_8257"
+        elif t.startswith("#else") and branch:
+            branch = "ilce_6400"
+        elif t.startswith("#endif"):
+            branch = None
+        m = re.match(r"#define\s+(LIB\w+|MPR_\w+|FSY_\w+)\s+(0x[0-9A-Fa-f]+|\d+)u", t)
+        if m:
+            for tgt in ([branch] if branch else out):
+                out[tgt][m.group(1)] = int(m.group(2), 0)
+    return out
+
+
+def pinned_prologues(src: str) -> dict[str, bytes]:
+    """Identity bytes fsys_resolve() checks at each Fsys entry and at ConPutWriteStill."""
+    out = {k: bytes(int(x, 16) for x in re.findall(r"\\x([0-9a-fA-F]{2})", b))
+           for k, b in re.findall(r'same_code\(\(uint32_t\)WS_STATE->fsys\.(\w+),\s*"([^"]+)"', src)}
+    m = re.search(r'same_code\(mpr_base \+ MPR_CON_PUT_WS_OFF, "([^"]+)"', src)
+    if m:
+        out["con_put"] = bytes(int(x, 16) for x in re.findall(r"\\x([0-9a-fA-F]{2})", m.group(1)))
+    return out
+
+
+def _find(directory: Path, *names: str) -> Path | None:
+    for n in names:
+        for cand in (directory / n, directory / Path(n).name):
+            if cand.is_file():
+                return cand
+    return None
+
+
+def fingerprint_libs(directory: Path, layout: Path | None = None) -> dict:
+    """What a WiFiSync target pins in libmpr.so and libInfraFsys.so, read from the given files,
+    compared with the values the existing targets pin. Hashes and offsets only."""
+    src = MOD_SRC.read_text(encoding="utf-8")
+    pins, proto = pinned_targets(src), pinned_prologues(src)
+    hook_hex = re.search(r'--hook "\$HOOK_TARGET:([0-9a-f]+):', BUILD_SCRIPT.read_text(encoding="utf-8"))
+    hook_bytes = bytes.fromhex(hook_hex.group(1)) if hook_hex else b""
+    found: dict[str, object] = {}
+    values: dict[str, int] = {}
+    for lib, (len_m, fnv_m) in (("libmpr.so", ("LIBMPR_LEN", "LIBMPR_FNV4096")),
+                                ("libInfraFsys.so", ("LIBFSYS_LEN", "LIBFSYS_FNV4096"))):
+        path = _find(directory, f"lib/{lib}", lib)
+        if path is None:
+            found[lib] = {"missing": f"{directory}/lib/{lib}"}
+            continue
+        data = path.read_bytes()
+        elf = Elf32Image(data, path)
+        dyn = {x.name: x for x in elf._read_symtab_entries(".dynsym", "dynsym") if x.name}
+        values[len_m], values[fnv_m] = len(data), fnv1a32(data[:4096])
+        entry = {"file": str(path), "size": len(data), "sha256": hashlib.sha256(data).hexdigest(),
+                 "fnv1a32_first_4096": hx(values[fnv_m]), "symbols": {}}
+
+        def at(sym: str, n: int) -> tuple[int, bytes] | None:
+            x = dyn.get(sym)
+            if x is None:
+                return None
+            fo = elf.va_to_offset(x.address & ~1)
+            return (x.address & ~1, data[fo:fo + n]) if fo is not None else None
+        if lib == "libInfraFsys.so":
+            for key, sym in FSYS.items():
+                got = at(sym, len(proto.get(key, b"")))
+                if got is None:
+                    entry["symbols"][sym] = None
+                    continue
+                values[FSY_MACRO[key]] = got[0]
+                entry["symbols"][sym] = {"offset": hx(got[0]),
+                                         "identity_bytes_as_pinned": got[1] == proto.get(key)}
+        else:
+            got = at(CON_PUT, 0x110)
+            if got is None:
+                entry["symbols"][CON_PUT] = None
+            else:
+                values["MPR_CON_PUT_WS_OFF"] = got[0]
+                body = got[1]
+                entry["symbols"][CON_PUT] = {
+                    "offset": hx(got[0]),
+                    "hook_bytes_as_build_wsl_expects": body[:12] == hook_bytes,
+                    "fsys_resolve_check_as_pinned": body[:len(proto.get("con_put", b""))] == proto.get("con_put"),
+                    "ws_lit_r1_word_at_plus_0x10c": hx(struct.unpack_from("<I", body, 0x10C)[0])
+                    if len(body) >= 0x110 else None}
+        found[lib] = entry
+    matches = {}
+    for tgt, pin in pins.items():
+        keys = [k for k in values if k in pin]
+        matches[tgt] = {k: values[k] == pin[k] for k in keys}
+    report = {"libraries": found, "against_pinned_targets": matches,
+              "same_as_target": [t for t, m in matches.items() if m and all(m.values())]}
+    if layout is not None:
+        bases = {}
+        for line in layout.read_text(encoding="utf-8").splitlines():
+            parts = line.split()
+            if len(parts) >= 6 and parts[1] == "r-xp" and parts[2] == "00000000":
+                bases.setdefault(parts[5].rsplit("/", 1)[-1], int(parts[0].split("-")[0], 16))
+        mpr, fsy = bases.get("libmpr.so"), bases.get("libInfraFsys.so")
+        draft = {"MPR_REF_BASE": hx(mpr) if mpr is not None else None,
+                 "FSY_REF_BASE": hx(fsy) if fsy is not None else None}
+        if mpr is not None and "MPR_CON_PUT_WS_OFF" in values:
+            off = values["MPR_CON_PUT_WS_OFF"]
+            draft["build_wsl.sh HOOK_TARGET"] = hx(mpr + off)
+            draft["wifisync_hook.S ws_resume"] = hx(mpr + off + 0x0C | 1)
+        report["layout"] = {"file": str(layout), **draft}
+    report["draft_defines"] = {k: (v if k.endswith("_LEN") else hx(v)) for k, v in values.items()}
+    report["wifi_files"] = wifi_files(directory)
+    return report
+
+
+def wifi_files(usr: Path) -> dict:
+    """The /usr files wifisync_ap.sh needs, looked up in an extracted /usr tree."""
+    text = AP_SCRIPT.read_text(encoding="utf-8")
+    rel = sorted({m for m in re.findall(r"/usr/([A-Za-z0-9_./-]+)", text) if not m.endswith("/")})
+    rel.append(NVRAM_DEFAULT)
+    out = {}
+    for r in rel:
+        p = usr / r
+        out["/usr/" + r] = ({"size": p.stat().st_size, "sha256": hashlib.sha256(p.read_bytes()).hexdigest()}
+                            if p.is_file() else None)
+    for tool in ("wpa_supplicant",):
+        p = next((usr / d / tool for d in ("bin", "sbin") if (usr / d / tool).is_file()), None)
+        out[tool] = {"path": "/usr/" + str(p.relative_to(usr)), "size": p.stat().st_size} if p else None
+    return out
+
+
+# ----------------------------------------------------------------- CLI
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0],
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for name in ("check", "analyze", "verify"):
+        p = sub.add_parser(name)
+        if name == "verify":
+            p.add_argument("profile", type=Path)
+        if name == "check":
+            p.add_argument("--profiles", type=Path, default=PROFILE_DIR, help=argparse.SUPPRESS)
+        p.add_argument("im_elf", nargs="?")
+        p.add_argument("--from-dump", metavar="NFLASHA15_BIN",
+                       help="read-only ext2 dump of nflasha15 (/usr on the camera); needs debugfs")
+        p.add_argument("--dump-path", default="/bin/im.elf", help="path inside the dump (default /bin/im.elf)")
+        p.add_argument("--keep-im-elf", metavar="FILE", help="also save the extracted im.elf (keep it private)")
+        if name == "analyze":
+            p.add_argument("--id", required=True, help="profile id, also its file name (e.g. ilce6400-fw200-8260)")
+            p.add_argument("--label", required=True, help="body, firmware and build, in words")
+            p.add_argument("--target", action="append", default=[],
+                           help="build target(s) of this im.elf (build_wsl.sh --target), repeatable")
+            p.add_argument("--out", type=Path, help="write the profile JSON here")
+    lp = sub.add_parser("libs")
+    lp.add_argument("directory", type=Path,
+                    help="the extracted /usr tree (nflasha15), or a folder holding libmpr.so and libInfraFsys.so")
+    lp.add_argument("--layout", type=Path,
+                    help="the body's reference layout (tools/native_camera/mlv2/reference_layout_*.txt)")
+    args = ap.parse_args(argv)
+
+    if args.cmd == "libs":
+        rep = fingerprint_libs(args.directory, args.layout)
+        print(json.dumps(rep, indent=2))
+        same = rep["same_as_target"]
+        print("libraries match the pinned target(s): " + (", ".join(same) if same else
+              "none: a new TARGET block is needed (docs/WIFISYNC_PORTING.md, part 2)"))
+        return 0
+    img, source = load_input(args)
+    if args.cmd == "check":
+        results = check_existing(img, args.profiles)
+        print(f"input: {source} ({len(img.data)} bytes, SHA-256 {hashlib.sha256(img.data).hexdigest()})")
+        for r in results:
+            bad = [k for k, ok in r["ranges"].items() if not ok] + [f"got_{k}" for k, ok in r["got"].items() if not ok]
+            print(f"{'MATCH' if r['match'] else 'no   '} {r['id']}"
+                  + (" (the same file)" if r["same_file"] else "")
+                  + ("" if r["match"] else f": differs at {', '.join(bad)}"))
+        first = next((r for r in results if r["match"]), None)
+        if first:
+            # The hashes say the bytes are the same; the analysis says the rest of this file
+            # does not use the path elsewhere and meets the hook's requirements.
+            prof = json.loads((args.profiles / f"{first['id']}.json").read_text(encoding="utf-8"))
+            try:
+                fresh = analyze(img, "check", "check", []).profile
+                agree = fresh["ranges"] == prof["ranges"] and fresh["got"] == prof["got"]
+                why = "" if agree else "it finds other ranges"
+            except AnalysisError as exc:
+                agree, why = False, str(exc)
+            if not agree:
+                print(f"{first['id']} matches by hash, but the analysis of this file does not agree "
+                      f"({why}): do not use the hook before a review (docs/WIFISYNC_PORTING.md).")
+                return 1
+            print("The analysis of this file agrees: one function writes /sys/power/state, through "
+                  "these PLT stubs and GOT words.")
+            print(f"The mod would use {first['id']} on this im.elf: expect 'hook_profile {first['log_id']}' "
+                  "then 'suspend_hook 1' in its log at ON. Nothing to port for the suspend hook.")
+            return 0
+        print("No existing profile fits this im.elf: make one with the analyze command "
+              "(docs/WIFISYNC_PORTING.md, step 3).")
+        return 1
+    if args.cmd == "verify":
+        profile = json.loads(args.profile.read_text(encoding="utf-8"))
+        results = verify(profile, img)
+        for name, ok, detail in results:
+            print(("PASS " if ok else "FAIL ") + name + ("" if ok else f"  {detail}"))
+        bad = [r for r in results if not r[1]]
+        print(f"{len(results) - len(bad)}/{len(results)} checks pass for {profile['id']} on {source}")
+        return 1 if bad else 0
+    try:
+        res = analyze(img, args.id, args.label, args.target)
+    except AnalysisError as exc:
+        print(f"input: {source}")
+        print(f"NO PROFILE: {exc}")
+        return 1
+    print(f"input: {source}")
+    print("\n".join(res.report))
+    print("method:")
+    for n, line in enumerate(METHOD, 1):
+        print(f"  {n}. {line}")
+    text = json.dumps(res.profile, indent=2) + "\n"
+    if args.out:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(text, encoding="utf-8")
+        print(f"profile written: {args.out}")
+    else:
+        print("profile (not written; pass --out FILE):")
+        print(text, end="")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
