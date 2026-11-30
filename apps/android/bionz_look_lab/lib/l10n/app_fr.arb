@@ -497,7 +497,7 @@
   "modsDetect": "Détecter l'appareil",
   "modsDetecting": "Lecture de l'appareil…",
   "modsNothingWritten": "Rien n'a été écrit sur l'appareil.",
-  "modsStage": "{stage, select, done{Appareil lu.} not_read{Appareil sur USB, pas encore lu.} no_camera{Aucun appareil trouvé. Vérifiez le câble et que l'appareil est allumé.} unsupported_mode{L'appareil n'est pas en mode Stockage de masse.} permission_denied{L'accès USB a été refusé.} unplugged{L'appareil a été débranché.} open_failed{Le téléphone n'a pas pu ouvrir le port USB de l'appareil.} not_a_camera{Cet appareil USB n'est pas un appareil photo Sony.} transport_error{L'échange USB a échoué. Débranchez puis rebranchez l'appareil.} other{La détection n'est pas disponible ici.}}",
+  "modsStage": "{stage, select, card_mounted{Android a monté la carte de l'appareil, le téléphone n'y a donc pas touché. Éjectez-la d'abord : tirez les notifications, touchez la clé USB, puis Éjecter. Ne touchez jamais « configurer » : cela formate la carte.} unknown_device{Cet appareil USB Sony n'est pas l'appareil photo en stockage de masse, le téléphone n'y a donc pas touché.} done{Appareil lu.} not_read{Appareil sur USB, pas encore lu.} no_camera{Aucun appareil trouvé. Vérifiez le câble et que l'appareil est allumé.} unsupported_mode{L'appareil n'est pas en mode Stockage de masse.} permission_denied{L'accès USB a été refusé.} unplugged{L'appareil a été débranché.} open_failed{Le téléphone n'a pas pu ouvrir le port USB de l'appareil.} not_a_camera{Cet appareil USB n'est pas un appareil photo Sony.} transport_error{L'échange USB a échoué. Débranchez puis rebranchez l'appareil.} other{La détection n'est pas disponible ici.}}",
   "modsCamera": "Appareil",
   "modsDebugger": "Débogueur de mods",
   "modsReachable": "Joignable : {version}",
@@ -570,7 +570,7 @@
   "phoneModsConfirmBody": "Mod Loader v2 va dans la mémoire vive de l'appareil, {copy} fichiers de mods y sont copiés et {remove} retirés. Éteindre l'appareil les efface.",
   "phoneModsProgressTitle": "Installation des mods",
   "phoneModsDoneBody": "Sur l'appareil : MENU → Mods, puis activez chaque mod. Éteindre l'appareil les efface.",
-  "phoneModsOutcome": "{outcome, select, installed{Installé} alreadyThere{Déjà là} removed{Retiré} other{Non fait}}",
+  "phoneModsOutcome": "{outcome, select, installed{Installé} alreadyThere{Déjà là} removed{Retiré} keptFromComputer{Installé depuis l'ordinateur, gardé} openMenu{Mis à jour : ouvrez MENU} other{Non fait}}",
   "phoneModsNeedsScan": "Lisez d'abord l'appareil : Mise en route, puis Détecter l'appareil.",
   "phoneModsBlockedNote": "Bloqué : {reason}",
   "phoneModsReadyNote": "Prêt à installer les mods cochés.",
@@ -580,5 +580,8 @@
   "phoneModsRemoveExplain": "Ils sont dans la mémoire de l'appareil mais pas cochés ici. Cochez-les pour les garder. Si l'un est activé dans MENU → Mods, désactivez-le d'abord : sinon le téléphone s'arrête avant d'écrire quoi que ce soit.",
   "phoneModsAcknowledge": "J'ai lu les avertissements ci-dessus",
   "installStoppedAt": "Arrêté à : {step}",
-  "installFailedNothing": "Rien n'a été écrit sur l'appareil."
+  "installFailedNothing": "Rien n'a été écrit sur l'appareil.",
+  "phoneModsIdentityUnconfirmed": "Impossible de confirmer le modèle et le firmware de l'appareil : le téléphone n'écrit rien tant qu'il ne lit pas ILCE-6400, firmware 2.00. Débranchez l'appareil, rebranchez-le, puis détectez-le à nouveau.",
+  "phoneModsKeptTitle": "Installés depuis l'ordinateur, gardés (le téléphone ne peut pas les installer)",
+  "phoneModsReloadPending": "{name} : fichier mis à jour dans la mémoire de l'appareil. Ouvrez MENU sur l'appareil pour le charger."
 }

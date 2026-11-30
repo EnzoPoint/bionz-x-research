@@ -1794,6 +1794,8 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String modsStage(String stage) {
     String _temp0 = intl.Intl.selectLogic(stage, {
+      'card_mounted': 'Android a monté la carte de l\'appareil, le téléphone n\'y a donc pas touché. Éjectez-la d\'abord : tirez les notifications, touchez la clé USB, puis Éjecter. Ne touchez jamais « configurer » : cela formate la carte.',
+      'unknown_device': 'Cet appareil USB Sony n\'est pas l\'appareil photo en stockage de masse, le téléphone n\'y a donc pas touché.',
       'done': 'Appareil lu.',
       'not_read': 'Appareil sur USB, pas encore lu.',
       'no_camera': 'Aucun appareil trouvé. Vérifiez le câble et que l\'appareil est allumé.',
@@ -2085,6 +2087,8 @@ class AppLocalizationsFr extends AppLocalizations {
       'installed': 'Installé',
       'alreadyThere': 'Déjà là',
       'removed': 'Retiré',
+      'keptFromComputer': 'Installé depuis l\'ordinateur, gardé',
+      'openMenu': 'Mis à jour : ouvrez MENU',
       'other': 'Non fait',
     });
     return '$_temp0';
@@ -2134,4 +2138,17 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get installFailedNothing => 'Rien n\'a été écrit sur l\'appareil.';
+
+  @override
+  String get phoneModsIdentityUnconfirmed =>
+      'Impossible de confirmer le modèle et le firmware de l\'appareil : le téléphone n\'écrit rien tant qu\'il ne lit pas ILCE-6400, firmware 2.00. Débranchez l\'appareil, rebranchez-le, puis détectez-le à nouveau.';
+
+  @override
+  String get phoneModsKeptTitle =>
+      'Installés depuis l\'ordinateur, gardés (le téléphone ne peut pas les installer)';
+
+  @override
+  String phoneModsReloadPending(String name) {
+    return '$name : fichier mis à jour dans la mémoire de l\'appareil. Ouvrez MENU sur l\'appareil pour le charger.';
+  }
 }

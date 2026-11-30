@@ -114,6 +114,13 @@ class CameraScan {
   bool get debuggerActive => detect?['debugger_active'] == true;
   int? get imPid => (detect?['im_pid'] as num?)?.toInt();
 
+  /// The model, product code and firmware were read and are [model] and
+  /// [firmware]: the phone writes nothing otherwise.
+  bool identityConfirmed(String model, String firmware) =>
+      (detect?['model_code'] as String? ?? '').isNotEmpty &&
+      this.model == model &&
+      this.firmware == firmware;
+
   /// File names in /tmp_bt/mods, from the Mac's listing.
   List<String> get stagedMods => [
     for (final s in (detect?['staged_mods'] as List? ?? const []))
@@ -181,7 +188,12 @@ class ModInstallResult {
     this.log = const [],
     this.wrote = false,
     this.step,
+    this.reloadPending = const [],
   });
+
+  /// Hot reloads the camera's MENU did not pick up in time: the new file is
+  /// in place, opening MENU loads it.
+  final List<String> reloadPending;
 
   final bool success;
 
@@ -213,6 +225,7 @@ class ModInstallResult {
     log: _strings(m['log']),
     wrote: m['wrote'] == true,
     step: m['step'] as String?,
+    reloadPending: _strings(m['reload_pending']),
   );
 
   factory ModInstallResult.failed(String message) =>

@@ -250,7 +250,11 @@ class ModPlanPreview {
     this.keep = const [],
     this.remove = const [],
     this.phoneBlockers = const [],
+    this.keptFromComputer = const [],
   });
+
+  /// Staged from the computer, mods the phone cannot install: kept, not removed.
+  final List<String> keptFromComputer;
 
   final bool hasChanges;
   final List<String> blockingErrors;
@@ -292,6 +296,7 @@ class ModPlanPreview {
           '${(e as Map)['filename']}',
       ],
       phoneBlockers: texts('phone_blockers'),
+      keptFromComputer: texts('phone_kept'),
     );
   }
 
@@ -300,7 +305,18 @@ class ModPlanPreview {
 }
 
 /// What happened to one mod in the last install.
-enum ModOutcome { installed, alreadyThere, removed, notDone }
+enum ModOutcome {
+  installed,
+  alreadyThere,
+  removed,
+
+  /// Staged from the computer, a mod the phone cannot install: kept.
+  keptFromComputer,
+
+  /// Hot reload: the new file is in place, the camera's MENU loads it.
+  openMenu,
+  notDone,
+}
 
 /// Per-mod status after an install, from the receipt's mlv2_sync lists
 /// (mods_pushed, mods_reloaded, mods_removed) and the plan's keep list.
@@ -317,9 +333,15 @@ Map<String, ModOutcome> modOutcomes(ModInstallResult r, ModPlanPreview plan) {
   final removed = names(sync['mods_removed']).toSet();
   final out = <String, ModOutcome>{};
   for (final m in [...plan.add, ...plan.update]) {
-    out[m.filename] = r.success && installed.contains(m.filename)
-        ? ModOutcome.installed
-        : ModOutcome.notDone;
+    out[m.filename] = switch (m.filename) {
+      final f when r.success && r.reloadPending.contains(f) =>
+        ModOutcome.openMenu,
+      final f when r.success && installed.contains(f) => ModOutcome.installed,
+      _ => ModOutcome.notDone,
+    };
+  }
+  for (final f in plan.keptFromComputer) {
+    out[f] = ModOutcome.keptFromComputer;
   }
   for (final m in plan.keep) {
     out[m.filename] = r.success ? ModOutcome.alreadyThere : ModOutcome.notDone;

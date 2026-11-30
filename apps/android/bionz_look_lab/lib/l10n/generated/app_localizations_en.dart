@@ -1777,6 +1777,8 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String modsStage(String stage) {
     String _temp0 = intl.Intl.selectLogic(stage, {
+      'card_mounted': 'Android has the camera\'s card mounted, so the phone left it alone. Eject it first: pull down the notifications, tap the USB drive, then Eject. Never tap “set it up”: it formats the card.',
+      'unknown_device': 'This Sony USB device is not the camera in Mass Storage mode, so the phone left it alone.',
       'done': 'Camera read.',
       'not_read': 'Camera on USB, not read yet.',
       'no_camera':
@@ -2065,6 +2067,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'installed': 'Installed',
       'alreadyThere': 'Already there',
       'removed': 'Removed',
+      'keptFromComputer': 'Installed from the computer, kept',
+      'openMenu': 'Updated: open MENU',
       'other': 'Not done',
     });
     return '$_temp0';
@@ -2114,4 +2118,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get installFailedNothing => 'Nothing was written to the camera.';
+
+  @override
+  String get phoneModsIdentityUnconfirmed =>
+      'Could not confirm the camera model and firmware: the phone writes nothing until it reads ILCE-6400, firmware 2.00. Unplug the camera, plug it back, and detect it again.';
+
+  @override
+  String get phoneModsKeptTitle =>
+      'Installed from the computer, kept (the phone cannot install them)';
+
+  @override
+  String phoneModsReloadPending(String name) {
+    return '$name: file updated in the camera\'s memory. Open MENU on the camera to load it.';
+  }
 }
