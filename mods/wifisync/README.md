@@ -2,7 +2,7 @@
 
 | | |
 | :--- | :--- |
-| **Status** | **Proof of concept.** Earlier builds of this branch ran on one ILCE-6400 (`8.2.5.7`) in supervised sessions (AP up on 36/80, `ap_health` 15; a camera suspend with the driver loaded rebooted the camera, which the suspend handling below addresses). This build has run on no camera and no emulator: it is verified offline (369 host checks, 399 Unicorn checks for `8.2.5.7`, 168 end-to-end TCP checks, 108 adapter-shim checks; [E0698](../../docs/evidence/0698-wifisync-camera-side-mod.md) for the first version) |
+| **Status** | **Proof of concept.** Earlier builds of this branch ran on one ILCE-6400 (`8.2.5.7`) in supervised sessions (AP up on 36/80, `ap_health` 15; a camera suspend with the driver loaded rebooted the camera, which the suspend handling below addresses). This build has run on no camera and no emulator: it is verified offline (380 host checks, 410 Unicorn checks for `8.2.5.7`, 168 end-to-end TCP checks, 110 adapter-shim checks; [E0698](../../docs/evidence/0698-wifisync-camera-side-mod.md) for the first version) |
 | **Tested on** | Earlier POC builds only, on one ILCE-6400 `8.2.5.7`; not this build |
 | **Known issues** | None reported; the physical 5 GHz AP gate is open |
 | **Not tested yet** | The 5 GHz access point on a camera, transfer speed, battery drain |
@@ -23,7 +23,7 @@ separate workstream.
 
 | Item | State |
 | --- | --- |
-| Camera-side core (queue, Smart Single-Best, HTTP/Range/CRC-32, power machine) | written, host-tested (369 checks: 361 portable, 8 with real processes), Cortex-A5 Unicorn-tested |
+| Camera-side core (queue, Smart Single-Best, HTTP/Range/CRC-32, power machine) | written, host-tested (380 checks: 372 portable, 8 with real processes), Cortex-A5 Unicorn-tested |
 | `WiFiSync.mod` build (SMOD v2 + RLC1 + SMNU, 1 hook) | builds reproducibly; packaging checked offline; `8.2.5.7` target built and packaging-checked offline, **not run on a camera** |
 | Read-only Sony Fsys contract (`Open/Read/Close/Stat`) | disassembly-verified; prologue identity checks in the mod |
 | 5 GHz AP script (`bcmdhd` + `wpa_supplicant` AP mode + `dhcpd`) | written, POSIX-checked; **not yet run on a camera** |
@@ -46,7 +46,7 @@ separate workstream.
 | `wifisync_host.c` | x86-64 reference server (same core, real sockets/files); `--state-dir` stands in for OFF/ON, `--camera-cfg` applies the camera's folder-mode values. `--cfg` parses a `wifisync.cfg` like the mod, `--print-cfg` prints the result and exits. |
 | `test_wifisync_host.py` | Protocol matrix over TCP (discovery, Smart rule, resume, ack, events, burst). |
 | `test_wifisync_unicorn.py` | Runs the core on Cortex-A5 Thumb in Unicorn + strict `.mod` packaging checks. |
-| `test_checks_host.c`, `wifisync_checks.c` | 361 portable assertions shared by both runners; `test_checks_host.c` adds 8 host-only checks with real processes. |
+| `test_checks_host.c`, `wifisync_checks.c` | 372 portable assertions shared by both runners; `test_checks_host.c` adds 8 host-only checks with real processes. |
 | `test_adapter_shim.c`, `test_adapter_shim_sys.c` | Host shim that executes `wifisync_mod.c` (built with `-DWS_ADAPTER_SHIM`: syscalls, clone and barriers go to an emulator): `run_ap` and its wrapper, the worker loop, `sock_send`, OFF, ON, `ap_health_bits`. Linux only. |
 | `fuzz_preview.c` | Fuzz harness for the `/preview` TIFF walker under AddressSanitizer; a tool, not run by the suite (build line in its header). |
 
@@ -68,10 +68,10 @@ the bytes at `+0x008791A4` of the `8.2.6.0` `libmpr.so` were not read. The
 mod's library size check is a second barrier for the worker only; it does not
 remove a hook.
 
-The output is `artifacts/tests/wifisync-build/WiFiSync.mod` (66,864 bytes for
-`ilce_6400_8257` and 66,860 for the default target at this revision; SHA-256
-`442f185abc9e9d95faaed6acb951193e3c9451435d90514d764791b0bea56952` for the
-default target and `bd02c065f5394cbbf14d7ba1d3399169a4c6b6ffbd205103611cf5e9c22b7b22`
+The output is `artifacts/tests/wifisync-build/WiFiSync.mod` (67,088 bytes for
+`ilce_6400_8257` and 67,084 for the default target at this revision; SHA-256
+`2a7cd699ad9fc334ab64c449f2d3b44bb0bdf31fc823188a45f486271a8a4a04` for the
+default target and `b90eaa939a1535f33e76753bb654a3aae2a78aa2809c79f09bd4d926a156addd`
 for `ilce_6400_8257`, both reproduced by two builds) plus `pack.json`, the
 disassembly and the symbol map. The build enforces: no absolute/GOT
 relocations, no libc/`__aeabi_*` helpers, no TBB/TBH jump table, a single RLC1
@@ -299,8 +299,12 @@ definition was found). Every walk:
 
 A listing is trusted to name every photo of the folder, with one guard: a
 listing of 1,000 entries or more is checked once it has served. Every stem
-up to its highest that it did not name is probed once, after the new-capture
-window and the refused backfill (`listing_verified` in `/log`). An emulated
+up to its highest that it did not name is probed once, under both
+extensions, after the new-capture window and the refused backfill
+(`listing_verified` in `/log`). The check is a net: it does not hold the AP
+at full power (the idle rule below), and in a folder with many unused
+numbers it lasts long (core harness, 1,530 photos over 9,900 numbers: two
+hours at 30 ms a lookup, 14 minutes at 5 ms). An emulated
 Fsys was seen to end a listing after 1,024 entries (`folder_files 1022`: one
 32 KiB FAT directory cluster of 8.3 entries, `.` and `..` included); whether
 the camera's Fsys has such a limit is not known. The host matrix lists 3,000
@@ -333,16 +337,34 @@ The window itself is cheap now: it looks up its first stem at every scan
 (where the next shot lands) and its whole width (`probe_forward`, 8 in folder
 mode) only after a capture the hook reported, or every 5 s as a net
 (`WS_WINDOW_NET_MS`); a whole pass cut by the scan's bound goes on at the
-next scan, so it still reaches 8 stems with slow lookups. Below the highest
-listed stem a photo the floor or the delivered bitmap covers costs no
-lookup, and only the extension the listing saw is looked up (the `.ARW`
-when one was listed, else the `.JPG`). Adapter shim, 3,000 listed photos, a
+next scan, so it still reaches 8 stems with slow lookups. The mark only
+passes a stem that was looked up in the same scan: when the part of a pass
+that goes on from an earlier scan finds a photo, the stems before that part
+are looked up again at once (6 at most, whatever the slice says), since a
+photo may have landed on one of them in between; left to a later scan they
+could be hidden for the session, once the phone has acknowledged the photo
+found first. One limit is left: a pass needs time for one stem after the
+first in a scan. From 75 ms a lookup (50 ms while a walk waits behind) the
+first stem uses the slice, the pass does not move, and the window reaches
+its first stem only, as it did before with such lookups.
+
+Below the highest listed stem a photo the floor or the delivered bitmap
+covers costs no lookup, and a stem the listing named is looked up under the
+extension it saw only (the `.ARW` when one was listed, else the `.JPG`). Two
+limits keep a listing that is not whole from hiding a RAW file: a stem the
+listing did not name gets both lookups (the check of a big listing, the
+resync behind the mark), and in a folder where the listing named any `.ARW`
+a stem seen with its `.JPG` alone is looked up as `.ARW` too. A folder of
+`.JPG` only costs one lookup a stem. Adapter shim, 3,000 listed photos, a
 missing name 2/10/30 ms to look up and a found one half that, no phone,
 about 2 minutes: 148/102/20 photos queued in the first 5 s, 1,024/1,024/566
 after 2 minutes, 1%/5%/14% of the time busy; steady state with nothing new,
 4 lookups a second (16 before). The idle rule (STANDBY after `idle_sec` with
-an empty queue) waits while the first sweep, the refused backfill or the
-check of a big listing is running.
+an empty queue) waits while the first sweep or the refused backfill is
+running, not for the check of a big listing. Core harness, a folder already
+delivered, nothing to send: STANDBY 73 s after ON for 872 photos, about
+150 s for 2,922 (a delivered stem costs no lookup, the sweep passes 32 of
+them a scan).
 
 With a full ring (1,024 records) nothing more can be
 queued: past the first sweep the scan then does no card work until acks
@@ -639,7 +661,7 @@ it never keeps the camera awake.
 ## Tests and receipts
 
 ```bash
-# 369 core checks on x86-64 (361 shared assertions + 8 host-only process checks; real files/sockets in the matrix below)
+# 380 core checks on x86-64 (372 shared assertions + 8 host-only process checks; real files/sockets in the matrix below)
 wsl.exe --exec bash -lc "cd '/mnt/c/.../a6400 project' && \
   gcc -std=c11 -Wall -Wextra -Werror -O2 -Imods/wifisync \
   -o artifacts/tests/wifisync/host/wifisync_checks \
@@ -647,7 +669,7 @@ wsl.exe --exec bash -lc "cd '/mnt/c/.../a6400 project' && \
   mods/wifisync/test_checks_host.c && \
   ./artifacts/tests/wifisync/host/wifisync_checks"
 
-# end-to-end protocol matrix (168 checks; on Linux also the 108 adapter-shim checks) -> artifacts/tests/wifisync-host-matrix/receipt.json
+# end-to-end protocol matrix (168 checks; on Linux also the 110 adapter-shim checks) -> artifacts/tests/wifisync-host-matrix/receipt.json
 wsl.exe --exec bash -lc "cd '/mnt/c/.../a6400 project' && python3 mods/wifisync/test_wifisync_host.py"
 
 # the adapter itself (wifisync_mod.c) under a host shim, Linux only: its raw
@@ -655,7 +677,7 @@ wsl.exe --exec bash -lc "cd '/mnt/c/.../a6400 project' && python3 mods/wifisync/
 # test_wifisync_host.py on Linux and by `python -m unittest discover -s tests`
 python3 -m unittest tests.test_wifisync_adapter_shim
 
-# Cortex-A5 Thumb + packaging + suspend-hook profiles (399 checks for 8.2.5.7; 397 + 2 skips for the live build without its libmpr.so) -> artifacts/tests/wifisync-unicorn/receipt.json
+# Cortex-A5 Thumb + packaging + suspend-hook profiles (410 checks for 8.2.5.7; 408 + 2 skips for the live build without its libmpr.so) -> artifacts/tests/wifisync-unicorn/receipt.json
 # (--im-elf PATH also checks the profile of another im.elf)
 .\venv\Scripts\python.exe mods\wifisync\test_wifisync_unicorn.py artifacts\tests\wifisync-build --no-build
 # same for the 8.2.5.7 target -> artifacts/tests/wifisync-unicorn/receipt-ilce_6400_8257.json
