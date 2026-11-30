@@ -53,6 +53,17 @@ class SyncStore(context: Context) :
         }
     }
 
+    /** Where the newest photo named [dcfName] was saved (a path or a content URI), or null. */
+    @Synchronized
+    fun localPathOf(dcfName: String): String? {
+        readableDatabase.rawQuery(
+            "SELECT local_path FROM synced_files WHERE dcf_name = ? ORDER BY synced_at_ms DESC LIMIT 1",
+            arrayOf(dcfName)
+        ).use { cursor ->
+            return if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+    }
+
     @Synchronized
     fun getWatermark(cameraId: String): Int {
         readableDatabase.rawQuery(
