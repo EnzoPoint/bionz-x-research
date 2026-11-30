@@ -39,6 +39,9 @@ sealed class ExecCommand(val text: String) {
     /** Cleanup of a partial mod upload. */
     class RemoveModPart(name: ModFileName) : ExecCommand("rm -f ${name.partPath}")
 
+    /** A staged mod switched off (plan_install's mods_to_remove), the Mac's `rm -f <dst>`. */
+    class RemoveMod(name: ModFileName) : ExecCommand("rm -f ${name.path}")
+
     override fun toString(): String = if (this is WriteChunk) "echo -ne <chunk> to ${path.path}" else text
 
     companion object {
@@ -102,11 +105,12 @@ object ExecTemplates {
     private val guard = Regex("^/tmp_bt/mlv2_guard (check|install) /tmp_bt/mlv2\\.req; echo GUARD_EXIT=\\$\\?$")
     private val moveMod = Regex("^mv -f /tmp_bt/mods/\\.($NAME)\\.part /tmp_bt/mods/($NAME)$")
     private val removePart = Regex("^rm -f /tmp_bt/mods/\\.$NAME\\.part$")
+    private val removeMod = Regex("^rm -f /tmp_bt/mods/$NAME$")
 
     /** True only for the exact text of one template. */
     fun recognize(text: String): Boolean {
         if (text in fixed) return true
-        if (upload.matches(text) || guard.matches(text) || removePart.matches(text)) {
+        if (upload.matches(text) || guard.matches(text) || removePart.matches(text) || removeMod.matches(text)) {
             return ".." !in text
         }
         val move = moveMod.matchEntire(text) ?: return false

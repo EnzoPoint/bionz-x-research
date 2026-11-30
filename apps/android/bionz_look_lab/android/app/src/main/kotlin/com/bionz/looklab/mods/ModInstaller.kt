@@ -45,6 +45,14 @@ class InstallRefused(message: String) : RuntimeException(message)
  *    failure).
  * 10. Verify: mod file SHA-256 read back, uptime grew (no restart), INFO.
  *
+ * With a [ModSyncRequest], steps 9 and 10 follow the Mac's plan lists
+ * instead of the touch mod alone: after the preflight the staged copies of
+ * the request's names are read (read-only) and planned; then each added or
+ * updated mod is uploaded as in step 9, each removed one is `rm -f`, and each
+ * upload and removal is checked in step 10. The receipt facts carry the Mac's
+ * mods_pushed, mods_removed and mods_reloaded (always empty: the phone never
+ * hot-reloads; see [ModSyncPlan]).
+ *
  * Every write is an [ExecCommand] template under /tmp_bt. Everything is in
  * RAM: turning the camera off clears it.
  */
@@ -57,6 +65,8 @@ class ModInstaller(
     /** Model from the scan's fallback (USB product string) if GetModelInfo fails here. */
     private val fallbackModel: String? = null,
     private val release: Release = ReleaseBuild5.RELEASE,
+    /** Mods to sync (the Mac's plan lists); null: the touch mod of [release] only. */
+    private val sync: ModSyncRequest? = null,
 ) {
     /** What happened, for the result and the receipt. */
     val facts = linkedMapOf<String, Any?>()
@@ -70,15 +80,16 @@ class ModInstaller(
     /** Runs the whole sequence; throws on refusal or failure, after cleaning up. */
     fun run() {
         val pre = preflight()
+        val plan = planMods()
         step(InstallStep.STAGE)
         val stage = client.exec(ExecCommand.MakeStage)
         wrote = true
         if (stage.status != 0 || "OK" !in stage.output) {
             throw InstallRefused("/tmp_bt is not writable. Turn the camera's Airplane Mode off and restart it.")
         }
-        installLoader()
-        pushMod()
-        verify(pre)
+        val loaderAlready = installLoader()
+        val pushed = syncMods(plan, loaderAlready)
+        verify(pre, pushed, plan.remove)
         step(InstallStep.DONE)
     }
 
@@ -124,9 +135,11 @@ class ModInstaller(
         return Preflight(pid, uptime)
     }
 
-    private fun installLoader() {
+    /** True when the guard found Mod Loader v2 already in place. */
+    private fun installLoader(): Boolean {
         var guardUploaded = false
         var coreTmpUploaded = false
+        var already = false
         try {
             step(InstallStep.PUSH_GUARD)
             guardUploaded = true
@@ -140,7 +153,7 @@ class ModInstaller(
             step(InstallStep.GUARD_CHECK)
             val state = guardState(client.exec(ExecCommand.Guard(GuardOp.CHECK)).output)
             facts["guard_check_state"] = state
-            val already = when {
+            already = when {
                 "hooks=stock" in state -> false
                 "hooks=v2" in state && "shim=shim" in state -> true
                 else -> throw InstallRefused("Mod Loader hooks in an unexpected state ($state). Nothing was patched; use the Mac.")
@@ -180,28 +193,94 @@ class ModInstaller(
                 log("Cleanup: $cleanup")
             }
         }
+        return already
     }
 
-    private fun pushMod() {
-        step(InstallStep.PUSH_MOD)
-        val name = ModFileName(release.touchMod.name)
-        try {
-            client.push(UploadPath.modPart(name), artifacts[release.touchMod])
-            client.execChecked(ExecCommand.MoveMod(name))
-        } catch (e: Exception) {
-            if (e !is MscTransportException) bestEffort(ExecCommand.RemoveModPart(name))
-            throw e
+    /**
+     * Read-only, before any write: the touch mod alone without a request;
+     * otherwise the staged copies of the request's names, then its plan.
+     */
+    private fun planMods(): ModSyncPlan {
+        val request = sync
+            ?: return ModSyncPlan(add = listOf(ModUpload(ModFileName(release.touchMod.name), artifacts[release.touchMod])))
+        val staged = linkedMapOf<String, String>()
+        for (name in request.probe) {
+            val bytes = try {
+                client.readAll(name.path, MAX_MOD_BYTES + 1).first
+            } catch (e: DebuggerStatusException) {
+                if (e.status != ENOENT) throw e
+                continue
+            }
+            staged[name.name] = VerifiedArtifacts.sha256(bytes)
         }
+        facts["staged_mods"] = staged.map { (n, sha) -> mapOf("filename" to n, "sha256" to sha) }
+        log("Staged mods: ${staged.keys.ifEmpty { listOf("none") }.joinToString()}")
+        return request.plan(staged)
     }
 
-    private fun verify(pre: Preflight) {
+    /** The mod part of _sync_mlv2_and_mods(): pushes (add, then update), then removals. */
+    private fun syncMods(plan: ModSyncPlan, loaderAlready: Boolean): List<ModUpload> {
+        step(InstallStep.PUSH_MOD)
+        val pushed = mutableListOf<Map<String, String>>()
+        val removed = mutableListOf<String>()
+        if (sync != null) {
+            facts["mods_pushed"] = pushed
+            facts["mods_removed"] = removed
+            facts["mods_reloaded"] = emptyList<Any>()
+            facts["mods_kept"] = plan.keep
+        }
+        if (loaderAlready && plan.update.isNotEmpty() && reloadCapable()) {
+            throw InstallRefused(
+                "Mod Loader was already running and ${plan.update.joinToString { it.name.name }} is on the camera in " +
+                    "another version. The Mac swaps it with a hot reload, which the phone cannot check. " +
+                    "No mod was changed: restart the camera (it clears its RAM), then install again.",
+            )
+        }
+        val toPush = plan.add + plan.update
+        val total = toPush.size + plan.remove.size
+        for (mod in toPush) {
+            try {
+                client.push(UploadPath.modPart(mod.name), mod.bytes)
+                client.execChecked(ExecCommand.MoveMod(mod.name))
+            } catch (e: Exception) {
+                if (e !is MscTransportException) bestEffort(ExecCommand.RemoveModPart(mod.name))
+                throw e
+            }
+            pushed += mapOf("filename" to mod.name.name, "sha256" to mod.sha256)
+            progress(InstallProgress(InstallStep.PUSH_MOD, pushed.size, total))
+        }
+        for (name in plan.remove) {
+            client.execChecked(ExecCommand.RemoveMod(name))
+            removed += name.name
+            progress(InstallProgress(InstallStep.PUSH_MOD, pushed.size + removed.size, total))
+        }
+        return toPush
+    }
+
+    /** validate_mlv2_build()'s reload_capable: the core knows the hot-reload request path. */
+    private fun reloadCapable(): Boolean =
+        artifacts[release.core].toString(Charsets.ISO_8859_1).contains(RELOAD_MARKER)
+
+    private fun verify(pre: Preflight, pushed: List<ModUpload>, removed: List<ModFileName>) {
         step(InstallStep.VERIFY)
-        val name = ModFileName(release.touchMod.name)
-        val (bytes, longer) = client.readAll(name.path, release.touchMod.size + 1)
-        val sha = VerifiedArtifacts.sha256(bytes)
-        facts["mod_sha256"] = sha
-        if (longer || sha != release.touchMod.sha256) {
-            throw ExecFailedException("MenuTouchFull.mod on the camera does not match the release (sha256 $sha).")
+        for (mod in pushed) {
+            val (bytes, longer) = client.readAll(mod.name.path, mod.bytes.size + 1)
+            val sha = VerifiedArtifacts.sha256(bytes)
+            if (sync == null) facts["mod_sha256"] = sha
+            if (longer || sha != mod.sha256) {
+                val what = if (sync == null) "the release" else "the file sent"
+                throw ExecFailedException("${mod.name.name} on the camera does not match $what (sha256 $sha).")
+            }
+        }
+        for (name in removed) {
+            val gone = try {
+                client.read(name.path, 0, 1)
+                false
+            } catch (e: DebuggerStatusException) {
+                if (e.status != ENOENT) throw e
+                true
+            }
+            if (!gone) throw ExecFailedException("${name.name} is still in /tmp_bt/mods after rm -f.")
         }
         val uptime = readUptime()
         facts["uptime_after"] = uptime
@@ -229,6 +308,11 @@ class ModInstaller(
 
     companion object {
         const val TARGET_MODEL = "ILCE-6400"
+        private const val ENOENT = -2
+        private const val MAX_MOD_BYTES = 1024 * 1024
+
+        /** tools_bundle.RELOAD_MARKER. */
+        const val RELOAD_MARKER = "/tmp_bt/mlv2/reload"
 
         /**
          * The library layout the release was checked on: viewUnified2.so and

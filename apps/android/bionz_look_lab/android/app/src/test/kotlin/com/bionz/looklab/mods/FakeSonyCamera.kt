@@ -39,6 +39,8 @@ class FakeDaemon(
     var tmpBtWritable = true
     var guardInstallOutput: String? = null
     var corruptUploadTo: String? = null
+    /** A path `rm -f` reports removed but leaves in place. */
+    var ignoreRemovalOf: String? = null
     var uptime = 4242.17
 
     fun handle(request: ByteArray): ByteArray {
@@ -100,7 +102,7 @@ class FakeDaemon(
                 out("")
             }
             text.startsWith("rm -f ") -> {
-                text.removePrefix("rm -f ").split(" ").forEach { files.remove(it) }
+                text.removePrefix("rm -f ").split(" ").filter { it != ignoreRemovalOf }.forEach { files.remove(it) }
                 out("")
             }
             else -> out("sh: unexpected\n", 127)

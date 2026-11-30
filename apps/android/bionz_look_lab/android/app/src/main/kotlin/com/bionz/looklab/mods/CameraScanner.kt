@@ -94,6 +94,11 @@ class CameraScanner(
     permissionTimeoutMs: Long = 60_000,
     /** Release files for the touch-mod install: problems, empty when all match their pins. */
     private val artifactProblems: () -> List<String> = { listOf("Release files are not in this build") },
+    /**
+     * More .mod names to look for in /tmp_bt/mods besides [KNOWN_MOD_FILES]
+     * (the phone's custom mods): a directory cannot be READ.
+     */
+    private val extraModFiles: () -> List<String> = { emptyList() },
 ) {
     private val gate = PermissionGate(host, permissionTimeoutMs)
     private val lock = Any()
@@ -192,13 +197,15 @@ class CameraScanner(
     }
 
     /**
-     * Installs Mod Loader v2 and MenuTouchFull.mod (see [ModInstaller]) on the
-     * held link. Release files are checked first, before any USB command.
+     * Installs Mod Loader v2 and MenuTouchFull.mod, or the mods of [sync]
+     * (see [ModInstaller]), on the held link. Release files are checked
+     * first, before any USB command.
      */
     fun install(
         source: ArtifactSource,
         fallbackModel: String?,
         release: Release = ReleaseBuild5.RELEASE,
+        sync: ModSyncRequest? = null,
         onProgress: (InstallProgress) -> Unit = {},
     ): InstallResult {
         val report = ScanReport(clock)
@@ -227,10 +234,16 @@ class CameraScanner(
             val installer = ModInstaller(ext, client, artifacts, report::log, { p ->
                 last = p.step
                 onProgress(p)
-            }, fallbackModel, release)
+            }, fallbackModel, release, sync)
             return try {
                 installer.run()
-                report.log("Install done. On the camera: MENU > Mods > Menu Touch Full > ON.")
+                report.log(
+                    if (sync == null) {
+                        "Install done. On the camera: MENU > Mods > Menu Touch Full > ON."
+                    } else {
+                        "Install done. On the camera: MENU > Mods, then switch each mod on."
+                    },
+                )
                 InstallResult(true, InstallStep.DONE, "Installed", installer, report)
             } catch (e: Exception) {
                 val message = when {
@@ -444,8 +457,14 @@ class CameraScanner(
      */
     private fun readModLoader(client: DebuggerClient, report: ScanReport) {
         report.modLoaderStaged = presence(client, ReadablePaths.MOD_LOADER_CORE)
-        report.stagedModFiles = KNOWN_MOD_FILES.filter { presence(client, ReadablePaths.stagedMod(it)) }
+        val names = (KNOWN_MOD_FILES + extraModFiles().filter { runCatching { ModFileName(it) }.isSuccess }).distinct()
+        report.stagedModFiles = names.filter { presence(client, ReadablePaths.stagedMod(it)) }
         report.log("Known mod files in /tmp_bt/mods: ${report.stagedModFiles.ifEmpty { listOf("none") }.joinToString()}")
+        // Their SHA-256, for plan_install()'s staged_mods (same, other, or unknown version).
+        report.stagedModHashes = report.stagedModFiles.associateWith { name ->
+            val (bytes, _) = client.readAll(ReadablePaths.stagedMod(name), POC_MOD_LIMIT + 1)
+            MessageDigest.getInstance("SHA-256").digest(bytes).hex()
+        }
         val modPath = ReadablePaths.stagedMod(POC_MOD_NAME)
         report.pocModStaged = POC_MOD_NAME in report.stagedModFiles
         if (report.pocModStaged == true) {
@@ -564,6 +583,7 @@ class ScanReport(private val clock: Clock) {
     var installBlockers: List<String> = listOf("The camera was not read")
     var modelSource: String? = null
     var stagedModFiles: List<String> = emptyList()
+    var stagedModHashes: Map<String, String> = emptyMap()
     var loaderLogSeen: Boolean? = null
     var loaderSeenInLog: Boolean? = null
     var modsSwitchedOn: Int? = null
@@ -629,6 +649,7 @@ class ScanReport(private val clock: Clock) {
         "installReady" to (stage == Stage.DONE && installBlockers.isEmpty()),
         "installBlockers" to installBlockers,
         "stagedModFiles" to stagedModFiles,
+        "stagedModHashes" to stagedModHashes,
         "loaderLogSeen" to loaderLogSeen,
         "loaderSeenInLog" to loaderSeenInLog,
         "modsSwitchedOn" to modsSwitchedOn,
