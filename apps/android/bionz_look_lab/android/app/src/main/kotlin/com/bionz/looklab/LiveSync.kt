@@ -207,7 +207,7 @@ data class LiveSyncView(
 
 /** What a live pass needs from the camera and the phone. */
 interface LiveSyncIo {
-    /** The phone already keeps this file (today's dedup rule). */
+    /** The phone already keeps this very file (SyncStore.isSynced: not by name alone). */
     fun isSynced(entry: ManifestEntry): Boolean
 
     fun hasCachedPreview(entry: ManifestEntry): Boolean

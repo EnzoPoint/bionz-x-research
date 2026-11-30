@@ -41,6 +41,10 @@ class SyncStoreTest {
         syncedAtMs = atMs
     )
 
+    /** The camera offering the file [record] saved, with the same size and CRC-32. */
+    private fun offered(name: String) =
+        ManifestEntry(1, name, "ARW", 24_000_000L, 0L, "01020304")
+
     @Test
     fun forgettingACameraHidesItsPhotosButTheyStayReceived() {
         store.recordSynced(record("old", "DSC00001.ARW", 1_000L))
@@ -48,7 +52,7 @@ class SyncStoreTest {
 
         assertEquals(1, store.forgetCamera("old"))
 
-        assertTrue(store.isSynced("old", "DSC00001.ARW"))
+        assertTrue(store.isSynced("old", offered("DSC00001.ARW")))
         assertEquals(listOf("DSC00002.ARW"), store.recentFiles().map { it.dcfName })
         assertEquals(1, store.totalCount())
         assertEquals(listOf("new"), store.cameraHistory().map { it["cameraId"] })
@@ -61,8 +65,8 @@ class SyncStoreTest {
 
         assertEquals(2, store.clearHistory())
 
-        assertTrue(store.isSynced("old", "DSC00001.ARW"))
-        assertTrue(store.isSynced("new", "DSC00002.ARW"))
+        assertTrue(store.isSynced("old", offered("DSC00001.ARW")))
+        assertTrue(store.isSynced("new", offered("DSC00002.ARW")))
         assertEquals(0, store.totalCount())
         assertTrue(store.recentFiles().isEmpty())
         assertTrue(store.cameraHistory().isEmpty())
@@ -108,7 +112,7 @@ class SyncStoreTest {
         assertEquals(listOf("DSC00009.ARW"), store.recentFiles().map { it.dcfName })
         assertEquals(9, store.getWatermark("cam"))
         store.forgetCamera("cam")
-        assertTrue(store.isSynced("cam", "DSC00009.ARW"))
+        assertTrue(store.isSynced("cam", offered("DSC00009.ARW")))
         assertEquals(0, store.totalCount())
     }
 

@@ -98,8 +98,21 @@ data class ManifestEntry(
     val ext: String,
     val sizeBytes: Long,
     val mtime: Long,
-    val crc32Hex: String
+    val crc32Hex: String,
+    /** DCF folder ("102MSDCF"); "" when the camera does not say (before folder=auto). */
+    val folder: String = ""
 )
+
+/**
+ * [name] with the number of its DCF [folder] before the extension:
+ * "DSC00001 (102).JPG" for "102MSDCF". The whole folder name when it does not
+ * start with a 3-digit number.
+ */
+fun folderTaggedName(name: String, folder: String): String {
+    val tag = folder.take(3).takeIf { it.length == 3 && it.all { c -> c in '0'..'9' } } ?: folder
+    val dot = name.lastIndexOf('.')
+    return if (dot <= 0) "$name ($tag)" else "${name.substring(0, dot)} ($tag)${name.substring(dot)}"
+}
 
 data class SyncedFileRecord(
     val cameraId: String,
@@ -108,7 +121,9 @@ data class SyncedFileRecord(
     val sizeBytes: Long,
     val crc32Hex: String,
     val localPath: String,
-    val syncedAtMs: Long
+    val syncedAtMs: Long,
+    /** DCF folder; "" when unknown (rows saved before folders, older cameras). */
+    val folder: String = ""
 ) {
     fun toMap(): Map<String, Any> = mapOf(
         "cameraId" to cameraId,
