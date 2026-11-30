@@ -225,6 +225,8 @@ void main() {
     await tester.tap(find.text('Skip setup'));
     await tester.pumpAndSettle();
     expect(store.completed, isTrue);
+    expect(store.wifiPending, isTrue);
+    expect(find.text('Connect your camera'), findsOneWidget);
     expect(bridge.started, isFalse);
     expect(find.byTooltip('Home'), findsOneWidget);
   });
@@ -307,6 +309,92 @@ void main() {
     bridge.link(CameraLinkState.notFound);
     await tester.pumpAndSettle();
     expect(find.textContaining('CAM-2 was not found'), findsOneWidget);
+  });
+
+  testWidgets('the Wi-Fi step can be set up later: nothing saved or joined', (
+    tester,
+  ) async {
+    // Home ends up looking for the camera: its status dot breathes forever.
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final store = MemorySetupStore(SetupState.fresh);
+    final bridge = SetupSyncBridge();
+    await _pump(tester, store: store, bridge: bridge);
+    await _next(tester, 4);
+    // Typed but left for later: never saved, and no join.
+    await tester.enterText(find.byType(EditableText).first, 'TYPED-ONLY');
+    await tester.pump();
+    await tester.tap(find.text('Set up later'));
+    await tester.pumpAndSettle();
+    expect(find.text('Permissions'), findsOneWidget);
+    expect(bridge.joins, 0);
+    expect(bridge.config.ssid, 'A6400-5G-SYNC');
+    // First run: the automatic join (on by default) is turned off.
+    expect(bridge.config.autoSuggestWifi, isFalse);
+    expect(bridge.calls, ['save:A6400-5G-SYNC']);
+
+    // The summary says it is left to do; there is nothing to sync yet.
+    await _next(tester, 2);
+    expect(find.text('To do later'), findsOneWidget);
+    expect(find.textContaining('connect it from Home'), findsOneWidget);
+    expect(find.text('Start syncing'), findsNothing);
+    await tester.tap(find.text('Open the app'));
+    await tester.pumpAndSettle();
+    expect(bridge.started, isFalse);
+    expect(store.completed, isTrue);
+    expect(store.wifiPending, isTrue);
+
+    // Home: one calm hint, which opens Settings > Camera connection.
+    expect(find.text('Connect your camera'), findsOneWidget);
+    await tester.tap(find.text('Connect your camera'));
+    await tester.pumpAndSettle();
+    expect(find.text('Camera connection'), findsOneWidget);
+
+    // Once the phone reaches the camera, the hint is gone for good.
+    await tester.tap(find.byTooltip('Home'));
+    await tester.pumpAndSettle();
+    bridge.link(CameraLinkState.connected);
+    await tester.pumpAndSettle();
+    expect(find.text('Connect your camera'), findsNothing);
+    expect(store.wifiPending, isFalse);
+  });
+
+  testWidgets('the summary link brings the Wi-Fi step back; Continue there '
+      'makes it done', (tester) async {
+    await _pump(tester);
+    await _next(tester, 4);
+    await tester.tap(find.text('Set up later'));
+    await tester.pumpAndSettle();
+    await _next(tester, 2);
+    await tester.tap(find.text('Set up'));
+    await tester.pumpAndSettle();
+    expect(find.text('Camera Wi-Fi'), findsOneWidget);
+    await _next(tester, 3);
+    expect(find.text('To do later'), findsNothing);
+    expect(find.text('A6400-5G-SYNC'), findsOneWidget);
+    expect(find.text('Start syncing'), findsOneWidget);
+  });
+
+  testWidgets('a replayed setup that leaves Wi-Fi for later keeps the saved '
+      'settings', (tester) async {
+    final bridge = SetupSyncBridge();
+    await _pump(tester, store: MemorySetupStore(), bridge: bridge);
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.text('Transfer'), const Offset(0, -4000));
+    await tester.pumpAndSettle();
+    await _tapText(tester, 'Open');
+    await _next(tester, 4);
+    await tester.tap(find.text('Set up later'));
+    await tester.pumpAndSettle();
+    expect(bridge.config.autoSuggestWifi, isTrue);
+    expect(bridge.saved, isEmpty);
+  });
+
+  testWidgets('without a skipped Wi-Fi, Home shows no hint', (tester) async {
+    await _pump(tester, store: MemorySetupStore());
+    expect(find.text('Connect your camera'), findsNothing);
   });
 
   testWidgets('a password Android cannot use is flagged', (tester) async {
@@ -506,4 +594,7 @@ class _BrokenStore implements SetupStore {
 
   @override
   Future<void> saveCompleted(bool completed) async {}
+
+  @override
+  Future<void> saveWifiPending(bool pending) async {}
 }

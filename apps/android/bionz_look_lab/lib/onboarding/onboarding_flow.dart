@@ -90,6 +90,9 @@ class _OnboardingFlowState extends State<OnboardingFlow>
   bool? _battery;
   List<Uint8List> _photos = const [];
 
+  /// "Set up later" on the Wi-Fi step; Continue there clears it.
+  bool _wifiLater = false;
+
   // Where the camera Wi-Fi request stands (Wi-Fi step), from the snapshots.
   CameraLinkState _link = CameraLinkState.idle;
   String _linkDetail = '';
@@ -186,7 +189,10 @@ class _OnboardingFlowState extends State<OnboardingFlow>
   }
 
   Future<void> _next() async {
-    if (_current == SetupStep.wifi) await _saveWifi();
+    if (_current == SetupStep.wifi) {
+      _wifiLater = false;
+      await _saveWifi();
+    }
     if (!mounted) return;
     _go(_step + 1);
   }
@@ -227,6 +233,21 @@ class _OnboardingFlowState extends State<OnboardingFlow>
     await _saveWifi();
     if (!mounted) return;
     await joiner.joinCameraWifi();
+  }
+
+  /// "Set up later": nothing typed is saved and nothing is joined; the
+  /// camera is usually off during the setup. On a first run the automatic
+  /// join (on by default, never chosen) is turned off, so the app does not
+  /// ask Android for the camera behind the user's back; a replayed setup
+  /// leaves the saved settings as they were.
+  Future<void> _setUpWifiLater(SetupController setup) async {
+    _ssid.text = _config.ssid;
+    _psk.text = _config.psk;
+    setState(() => _wifiLater = true);
+    if (!setup.replaying && _config.autoSuggestWifi) {
+      await _setAutoSuggest(false);
+    }
+    if (mounted) _go(_step + 1);
   }
 
   void _useDefaults() {
@@ -277,7 +298,7 @@ class _OnboardingFlowState extends State<OnboardingFlow>
       setState(() => _busy = true);
       await widget.bridge.startService();
     }
-    setup.finish();
+    setup.finish(wifiLater: _wifiLater);
   }
 
   bool get _permissionsOk =>
@@ -448,6 +469,7 @@ class _OnboardingFlowState extends State<OnboardingFlow>
         return DoneStep(
           eyebrow: eyebrow,
           camera: camera,
+          wifiLater: _wifiLater,
           items: _summary(camera),
           onChange: (s) => _go(s.index),
         );
@@ -469,7 +491,15 @@ class _OnboardingFlowState extends State<OnboardingFlow>
         SetupStep.camera,
         warn: !camera.supported,
       ),
-      SummaryItem(l.obSumWifi, _config.ssid, SetupStep.wifi),
+      _wifiLater
+          ? SummaryItem(
+              l.obSumWifi,
+              l.obSumWifiLater,
+              SetupStep.wifi,
+              warn: true,
+              link: l.obSetUpNow,
+            )
+          : SummaryItem(l.obSumWifi, _config.ssid, SetupStep.wifi),
       SummaryItem(
         l.obSumPermissions,
         l.obSumPermsCount(_grantedCount, 3),
@@ -491,7 +521,13 @@ class _OnboardingFlowState extends State<OnboardingFlow>
         label = l.obWelcomeStart;
         if (!setup.replaying) {
           secondary = TextButton(
-            onPressed: _busy ? null : () => _finish(start: false),
+            onPressed: _busy
+                ? null
+                : () {
+                    // Nothing set up, Wi-Fi included: Home will offer it.
+                    _wifiLater = true;
+                    _finish(start: false);
+                  },
             child: Text(
               l.obSkipSetup,
               maxLines: 1,
@@ -499,10 +535,22 @@ class _OnboardingFlowState extends State<OnboardingFlow>
             ),
           );
         }
+      case SetupStep.wifi:
+        label = l.obContinue;
+        secondary = TextButton(
+          onPressed: _busy ? null : () => _setUpWifiLater(setup),
+          child: Text(
+            l.obWifiLater,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        );
       case SetupStep.permissions:
         label = _permissionsOk ? l.obContinue : l.obPermSkipNow;
       case SetupStep.done:
-        if (camera.supported) {
+        // Nothing to sync with yet: no camera Wi-Fi, or WiFiSync does not
+        // run on this camera.
+        if (camera.supported && !_wifiLater) {
           label = l.obStartSyncing;
           action = () => _finish(start: true);
           secondary = TextButton(

@@ -369,5 +369,11 @@
   "obChange": "Modifier",
   "obStartSyncing": "Lancer la synchro",
   "obLater": "Plus tard",
-  "obOpenApp": "Ouvrir l'application"
+  "obOpenApp": "Ouvrir l'application",
+
+  "obWifiLater": "Configurer plus tard",
+  "obSumWifiLater": "À faire plus tard",
+  "obSetUpNow": "Configurer",
+  "obDoneBodyWifiLater": "Quand l'appareil est allumé avec WiFiSync, connectez-le depuis l'Accueil ou Réglages › Connexion à l'appareil.",
+  "connectCameraHint": "Connecter votre appareil"
 }
