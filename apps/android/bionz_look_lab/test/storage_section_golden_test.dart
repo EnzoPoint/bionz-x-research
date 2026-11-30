@@ -19,6 +19,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/local_images_guard.dart';
+
 final _skip = !Platform.isMacOS;
 
 class _FixedStorage implements StorageBridge {
@@ -105,6 +107,7 @@ Future<void> _pumpStates(WidgetTester tester, String language) async {
 }
 
 void main() {
+  if (!committedGoldensMayRun()) return;
   setUpAll(_loadFonts);
 
   testWidgets('phone storage_section', skip: _skip, (tester) async {

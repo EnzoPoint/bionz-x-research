@@ -23,6 +23,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/local_images_guard.dart';
 import 'support/setup_fakes.dart';
 
 const _allSizes = bool.fromEnvironment('ALL_SIZES');
@@ -143,6 +144,7 @@ Future<void> _expect(_Window w, String name) => expectLater(
 );
 
 void main() {
+  if (!committedGoldensMayRun()) return;
   setUpAll(_loadFonts);
 
   for (final w in [_phone, _landscape, if (_allSizes) _portrait]) {

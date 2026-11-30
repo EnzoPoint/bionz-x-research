@@ -32,6 +32,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/local_images_guard.dart';
+
 const _localPreview = bool.fromEnvironment('LOCAL_PREVIEW');
 
 // 29 Nov 2025, 12:00 UTC: the same calendar day from UTC-11 to UTC+11, so
@@ -932,6 +934,8 @@ final _modsPhoneScenes = <String, (String, _Scene)>{
 };
 
 void main() {
+  // The local preview may show them: it writes to git-ignored goldens/local/.
+  if (!_localPreview && !committedGoldensMayRun()) return;
   setUpAll(_loadFonts);
   // "Last photo 2 min ago" whatever the day the goldens run.
   setUpAll(
