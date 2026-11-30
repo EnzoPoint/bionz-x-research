@@ -887,7 +887,7 @@ abstract class AppLocalizations {
   /// No description provided for @testingConnectionLong.
   ///
   /// In en, this message translates to:
-  /// **'Saving and asking the camera…'**
+  /// **'Asking the camera…'**
   String get testingConnectionLong;
 
   /// No description provided for @testOk.
@@ -932,10 +932,46 @@ abstract class AppLocalizations {
   /// **'The test could not finish. Try again in a moment.'**
   String get testUnknown;
 
+  /// No description provided for @testOkPlain.
+  ///
+  /// In en, this message translates to:
+  /// **'The camera answered. You are all set.'**
+  String get testOkPlain;
+
+  /// No description provided for @testOkSyncing.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected · syncing with camera {id}. Photos come in by themselves.'**
+  String testOkSyncing(String id);
+
+  /// No description provided for @testOkSyncOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Start syncing to receive photos.'**
+  String get testOkSyncOff;
+
+  /// No description provided for @testBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'The camera is there but busy sending photos. Try again in a moment.'**
+  String get testBusy;
+
+  /// No description provided for @testCameraError.
+  ///
+  /// In en, this message translates to:
+  /// **'The camera answered with an error. Turn WiFiSync off and on again on the camera.'**
+  String get testCameraError;
+
+  /// No description provided for @testNotOnCameraWifiJoin.
+  ///
+  /// In en, this message translates to:
+  /// **'Your phone is not on the camera\'s Wi-Fi yet. Check the network name and password, then connect from here.'**
+  String get testNotOnCameraWifiJoin;
+
   /// No description provided for @addressCustomNotice.
   ///
   /// In en, this message translates to:
-  /// **'This app is set to another address than the camera\'s own.'**
+  /// **'This app uses a different address from the camera\'s own.'**
   String get addressCustomNotice;
 
   /// No description provided for @useDefaultAddress.

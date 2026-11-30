@@ -487,7 +487,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get testingConnection => 'Testing…';
 
   @override
-  String get testingConnectionLong => 'Saving and asking the camera…';
+  String get testingConnectionLong => 'Asking the camera…';
 
   @override
   String testOk(String id) {
@@ -519,8 +519,31 @@ class AppLocalizationsEn extends AppLocalizations {
   String get testUnknown => 'The test could not finish. Try again in a moment.';
 
   @override
+  String get testOkPlain => 'The camera answered. You are all set.';
+
+  @override
+  String testOkSyncing(String id) {
+    return 'Connected · syncing with camera $id. Photos come in by themselves.';
+  }
+
+  @override
+  String get testOkSyncOff => 'Start syncing to receive photos.';
+
+  @override
+  String get testBusy =>
+      'The camera is there but busy sending photos. Try again in a moment.';
+
+  @override
+  String get testCameraError =>
+      'The camera answered with an error. Turn WiFiSync off and on again on the camera.';
+
+  @override
+  String get testNotOnCameraWifiJoin =>
+      'Your phone is not on the camera\'s Wi-Fi yet. Check the network name and password, then connect from here.';
+
+  @override
   String get addressCustomNotice =>
-      'This app is set to another address than the camera\'s own.';
+      'This app uses a different address from the camera\'s own.';
 
   @override
   String get useDefaultAddress => 'Use the camera\'s default address';

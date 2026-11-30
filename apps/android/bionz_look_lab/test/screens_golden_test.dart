@@ -23,6 +23,7 @@ import 'dart:math' as math;
 import 'package:bionz_look_lab/main.dart';
 import 'package:bionz_look_lab/models/look_models.dart';
 import 'package:bionz_look_lab/models/sync_models.dart';
+import 'package:bionz_look_lab/services/camera_wifi.dart';
 import 'package:bionz_look_lab/services/connection_test.dart';
 import 'package:bionz_look_lab/services/sync_bridge.dart';
 import 'package:bionz_look_lab/ui/camera_status.dart';
@@ -291,7 +292,12 @@ LookCatalog _nativeLikeCatalog() {
   );
 }
 
-class _SampleBridge implements SyncBridge, ConnectionTesting {
+/// Like the real bridge, it can join the camera Wi-Fi and test the camera.
+class _SampleBridge
+    implements SyncBridge, CameraWifiJoining, ConnectionTesting {
+  @override
+  Future<void> joinCameraWifi() async {}
+
   /// What "Test connection" answers.
   ConnectionTestResult testAnswer = const ConnectionTestResult.success(
     cameraId: 'a6c5b626',
@@ -731,11 +737,13 @@ void main() {
       final prefix = language == 'en' ? '' : 'fr_';
       for (final (name, answer, host) in [
         (
+          // The sample sync is connected: the answer comes from it.
           'settings_test_ok',
           const ConnectionTestResult.success(
             cameraId: 'a6c5b626',
             channel: 36,
             widthMhz: 80,
+            syncing: true,
           ),
           '192.168.122.1',
         ),
@@ -755,11 +763,20 @@ void main() {
         ),
       ]) {
         testWidgets('${w.name} $prefix$name', skip: _skip, (tester) async {
-          final bridge = _SampleBridge()..testAnswer = answer;
+          // Failures are shown with sync looking for the camera, as on a
+          // phone where the test fails.
+          final bridge = (answer.ok ? _SampleBridge() : _SearchingBridge())
+            ..testAnswer = answer;
           await bridge.saveConfig(
             (await bridge.getConfig()).copyWith(host: host),
           );
-          await _pumpApp(tester, w, language: language, bridge: bridge);
+          await _pumpApp(
+            tester,
+            w,
+            language: language,
+            bridge: bridge,
+            still: !answer.ok,
+          );
           await _openTab(tester, settings);
           await tester.ensureVisible(find.text(button));
           await tester.pumpAndSettle();

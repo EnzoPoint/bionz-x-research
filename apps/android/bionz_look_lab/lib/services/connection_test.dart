@@ -15,8 +15,15 @@ enum ConnectionProblem {
   /// On the camera's network, but the camera does not answer in time.
   noAnswer,
 
+  /// The camera was reached but did not answer in time: it serves one
+  /// connection at a time and sync is using it. Never "check it is on".
+  busy,
+
   /// The camera's Wi-Fi is up but WiFiSync is not running.
   wifiSyncOff,
+
+  /// The camera answered with an error.
+  cameraError,
 
   /// Anything else.
   unknown,
@@ -27,6 +34,7 @@ class ConnectionTestResult {
     required this.cameraId,
     this.channel = 0,
     this.widthMhz = 0,
+    this.syncing = false,
   }) : problem = null,
        onCameraWifi = true;
 
@@ -35,7 +43,8 @@ class ConnectionTestResult {
     this.onCameraWifi = false,
   }) : cameraId = '',
        channel = 0,
-       widthMhz = 0;
+       widthMhz = 0,
+       syncing = false;
 
   factory ConnectionTestResult.fromMap(Map<dynamic, dynamic> map) {
     if (map['ok'] == true) {
@@ -43,6 +52,7 @@ class ConnectionTestResult {
         cameraId: (map['cameraId'] as String?) ?? '',
         channel: (map['channel'] as num?)?.toInt() ?? 0,
         widthMhz: (map['widthMhz'] as num?)?.toInt() ?? 0,
+        syncing: map['syncing'] == true,
       );
     }
     final reason = map['reason'] as String?;
@@ -61,6 +71,10 @@ class ConnectionTestResult {
   /// The phone is on the camera's own Wi-Fi (its usual subnet), so a
   /// failure there points at the address set in the app.
   final bool onCameraWifi;
+
+  /// The answer came from the running sync, which is connected to this
+  /// camera (the camera serves one connection at a time).
+  final bool syncing;
 
   /// The camera's access point channel and width, 0 when unknown.
   final int channel;
@@ -84,5 +98,6 @@ abstract interface class ConnectionTesting {
   });
 }
 
-/// How long the app waits for a test, native timeouts included.
-const connectionTestTimeout = Duration(seconds: 6);
+/// How long the app waits for a test: above the native worst case (3 s to
+/// connect, 3 s to read), so a slow answer is not mistaken for none.
+const connectionTestTimeout = Duration(seconds: 9);
