@@ -186,17 +186,62 @@ class PhoneModSyncTest {
 
     private val notRam = "rootfs / rootfs rw 0 0\n/dev/nflasha9 /tmp_bt ext2 rw,relatime 0 0\n".toByteArray()
 
+    private fun writesSent(camera: FakeSonyCamera) =
+        camera.daemon!!.execs.filter { ExecTemplates.recognize(it) == ExecTemplates.Kind.WRITE }
+
     @Test
-    fun aTmpBtMountedButNotTmpfsGetsNoFile() {
+    fun aTmpBtMountedButNotTmpfsGetsNoWriteAtAll() {
         val camera = fakeCamera()
         camera.daemon!!.files["/proc/mounts"] = notRam
         val result = installTouch(camera)
         assertEquals(false, result["success"])
         assertTrue(result["message"].toString(), result["message"].toString().contains("not a RAM disk"))
-        assertEquals("no file copied", 0, filesCopied(camera))
-        // The Mac's mkdir ran before the check: a write was sent, and the result says so.
-        assertEquals(true, result["wrote"])
+        // Not even the Mac's mkdir: it would create two folders on that storage.
+        assertEquals(emptyList<String>(), writesSent(camera))
+        assertEquals(false, result["wrote"])
         assertEquals("[mlv2_sync] Syncing Mod Loader v2 and toggled runtime mods (RAM-only)...", result["step"])
+    }
+
+    /** /tmp_bt is not mounted and "/" is writable: the mkdir would create the folders on flash. */
+    @Test
+    fun aTmpBtFolderOnAWritableRootGetsNoWriteAtAll() {
+        val camera = fakeCamera()
+        camera.daemon!!.files["/proc/mounts"] = "rootfs / rootfs rw 0 0\n/dev/nflasha7 / ext2 rw,relatime 0 0\n".toByteArray()
+        val result = installTouch(camera)
+        assertEquals(false, result["success"])
+        assertTrue(result["message"].toString(), result["message"].toString().contains("not a RAM disk"))
+        assertEquals(emptyList<String>(), writesSent(camera))
+        assertEquals(false, result["wrote"])
+    }
+
+    /** /tmp_bt is not mounted and "/" is read-only (the camera as it is): the mkdir fails, the Mac's tmpfs mount follows. */
+    @Test
+    fun aTmpBtFolderOnAReadOnlyRootTakesTheMacsMountFallback() {
+        val camera = fakeCamera()
+        camera.daemon!!.files["/proc/mounts"] = "rootfs / rootfs rw 0 0\n/dev/nflasha7 / ext2 ro,relatime,errors=continue 0 0\n".toByteArray()
+        camera.daemon!!.tmpBtWritable = false
+        camera.daemon!!.mountWorks = true
+        val result = installTouch(camera)
+        assertEquals(result["message"].toString(), true, result["success"])
+        assertEquals(listOf(ExecCommand.MakeStage.text, ExecCommand.MountStage.text), writesSent(camera).take(2))
+    }
+
+    @Test
+    fun theCamerasOwnMountLinesAreRead() {
+        // research/reports/a6400_hw_dump.txt: the ILCE-6400's /proc/mounts.
+        val camera = "rootfs / rootfs rw 0 0\nproc /proc proc rw,relatime 0 0\n/dev/nflasha7 / ext2 ro,relatime,errors=continue 0 0\n" +
+            "/dev/nflasha10 /tmp vfat rw,sync,dirsync,noatime 0 0\n/dev/nflasha2 /setting vfat rw,sync,dirsync,noatime 0 0\n"
+        val tmpBt = "none /tmp_bt tmpfs rw,sync,dirsync,noatime,size=1024k 0 0\n"
+        assertTrue(PhoneChecks.stageStaysInRam(camera + tmpBt))
+        assertTrue(PhoneChecks.tmpBtIsRam(camera + tmpBt))
+        assertTrue("Bluetooth off: the mkdir fails on the read-only root", PhoneChecks.stageStaysInRam(camera))
+        assertTrue(!PhoneChecks.tmpBtIsRam(camera))
+        assertTrue(!PhoneChecks.stageStaysInRam(camera.replace("ext2 ro,", "ext2 rw,")))
+        assertTrue(!PhoneChecks.stageStaysInRam(camera + "/dev/nflasha10 /tmp_bt vfat rw 0 0\n"))
+        assertTrue("a later mount over the tmpfs wins", !PhoneChecks.tmpBtIsRam(camera + tmpBt + "/dev/nflasha10 /tmp_bt vfat rw 0 0\n"))
+        assertTrue("a flash folder inside it", !PhoneChecks.tmpBtIsRam(camera + tmpBt + "/dev/nflasha10 /tmp_bt/mods vfat rw 0 0\n"))
+        assertTrue(!PhoneChecks.stageStaysInRam(camera + tmpBt + "/dev/nflasha10 /tmp_bt/mods vfat rw 0 0\n"))
+        assertTrue(!PhoneChecks.stageStaysInRam(""))
     }
 
     @Test
@@ -210,15 +255,19 @@ class PhoneModSyncTest {
         assertTrue(camera.daemon!!.execs.contains(ExecCommand.MountStage.text))
     }
 
+    /** The fallback says OK but /proc/mounts shows no tmpfs on /tmp_bt: the check after it stops before the first file. */
     @Test
     fun aMountFallbackThatIsStillNotTmpfsGetsNoFile() {
         val camera = fakeCamera()
         camera.daemon!!.tmpBtWritable = false
         camera.daemon!!.mountWorks = true
-        camera.daemon!!.files["/proc/mounts"] = notRam
+        camera.daemon!!.mountShowsInProcMounts = false
+        camera.daemon!!.files["/proc/mounts"] = "rootfs / rootfs rw 0 0\n/dev/nflasha7 / ext2 ro,relatime 0 0\n".toByteArray()
         val result = installTouch(camera)
         assertTrue(result["message"].toString(), result["message"].toString().contains("not a RAM disk"))
         assertEquals(0, filesCopied(camera))
+        assertTrue(camera.daemon!!.execs.contains(ExecCommand.MountStage.text))
+        assertEquals(true, result["wrote"])
     }
 
     @Test

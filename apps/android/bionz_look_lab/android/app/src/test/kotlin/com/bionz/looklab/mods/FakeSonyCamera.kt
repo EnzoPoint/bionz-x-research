@@ -45,6 +45,9 @@ class FakeDaemon(
     var uptime = 4242.17
     val memReads = mutableListOf<Long>()
 
+    /** The mount fallback, when it works, shows in /proc/mounts as the camera's kernel lists it. */
+    var mountShowsInProcMounts = true
+
     /** The three ILCE-6400 hooks at reference + view bias (-0x61000): stock or v2 bytes. */
     private fun hookBytes(address: Long, size: Int): ByteArray {
         val defs = Mlv2Layouts.ALL.getValue("ilce_6400").hooks
@@ -115,7 +118,14 @@ class FakeDaemon(
                     ?.joinToString("\n", postfix = "\n") ?: "",
             )
             text == ExecCommand.MakeStage.text -> if (tmpBtWritable) out("OK\n") else out("", 1)
-            text == ExecCommand.MountStage.text -> if (mountWorks) out("OK\n") else out("", 1)
+            text == ExecCommand.MountStage.text -> if (mountWorks) {
+                if (mountShowsInProcMounts) {
+                    files["/proc/mounts"] = (files["/proc/mounts"] ?: ByteArray(0)) + "tmpfs /tmp_bt tmpfs rw,relatime,size=4096k 0 0\n".toByteArray()
+                }
+                out("OK\n")
+            } else {
+                out("", 1)
+            }
             chunk != null -> {
                 val hex = chunk.groupValues[1].split("\\x").filter { it.isNotEmpty() }
                 var bytes = ByteArray(hex.size) { hex[it].toInt(16).toByte() }
