@@ -85,10 +85,10 @@ Uint8List _photo(String dcfName) {
       .readAsBytesSync();
 }
 
-/// Live gallery: the camera's queue during a sync session. With previews, a
-/// new shot arrives (its preview, then its RAW at 62 %) while the preview
-/// pass of the files already queued is under way. Without previews (an
-/// older camera), frames stay empty until their file arrives, oldest first.
+/// Live gallery: the camera's queue during a sync session. With previews,
+/// every RAW already shows as its preview (a JPG has none) while the full
+/// files arrive oldest first, the oldest at 62 %. Without previews (an older
+/// camera), frames stay empty until their file arrives, oldest first.
 SyncSnapshot _liveSnapshot({required bool previews}) {
   const mb = 1024 * 1024;
   CameraQueueItem item(
@@ -106,13 +106,13 @@ SyncSnapshot _liveSnapshot({required bool previews}) {
   );
   final queue = previews
       ? [
-          item(1851, preview: true, received: 0.62),
+          item(1851, preview: true),
           item(1850, preview: true),
           item(1849, preview: true),
           item(1848, preview: true),
           item(1847, ext: 'JPG'),
-          item(1846),
-          item(1845),
+          item(1846, preview: true),
+          item(1845, preview: true, received: 0.62),
         ]
       : [
           item(1850),
@@ -122,7 +122,7 @@ SyncSnapshot _liveSnapshot({required bool previews}) {
           item(1846),
           item(1845, received: 0.40),
         ];
-  final active = previews ? 'DSC01851.ARW' : 'DSC01845.ARW';
+  const active = 'DSC01845.ARW';
   final progress = previews ? 0.62 : 0.40;
   final left = queue.fold<int>(0, (n, c) => n + c.sizeBytes - c.receivedBytes);
   return SyncSnapshot(
@@ -156,7 +156,7 @@ SyncSnapshot _liveSnapshot({required bool previews}) {
       bytesDone: 12 * 24 * mb + (progress * 24 * mb).round(),
       bytesRemaining: left,
       rateBytesPerSec: 1.05 * mb,
-      previewsDone: previews ? 4 : 0,
+      previewsDone: previews ? 6 : 0,
       previewsTotal: previews ? 6 : 0,
       previewsSupported: previews,
     ),

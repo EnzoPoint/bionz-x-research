@@ -763,4 +763,24 @@ class AppLocalizationsFr extends AppLocalizations {
   String sizeGb(String value) {
     return '$value Go';
   }
+
+  @override
+  String etaHoursOnly(int hours) {
+    return 'environ $hours h';
+  }
+
+  @override
+  String livePhotosHeader(int camera, int synced) {
+    String _temp0 = intl.Intl.pluralLogic(
+      synced,
+      locale: localeName,
+      other: '$synced synchronisées',
+      one: '$synced synchronisée',
+    );
+    return 'Photos ($camera sur l\'appareil, $_temp0)';
+  }
+
+  @override
+  String get exportNeedsFullPhoto =>
+      'La photo complète n\'est pas encore arrivée. Vous pourrez l\'exporter dès son arrivée.';
 }

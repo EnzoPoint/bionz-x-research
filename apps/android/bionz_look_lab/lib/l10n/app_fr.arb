@@ -214,5 +214,8 @@
   "etaHours": "environ {hours}\u00a0h {minutes}\u00a0min",
   "sizeKb": "{value}\u00a0Ko",
   "sizeMb": "{value}\u00a0Mo",
-  "sizeGb": "{value}\u00a0Go"
+  "sizeGb": "{value}\u00a0Go",
+  "etaHoursOnly": "environ {hours}\u00a0h",
+  "livePhotosHeader": "Photos ({camera} sur l'appareil, {synced, plural, one{{synced} synchronisée} other{{synced} synchronisées}})",
+  "exportNeedsFullPhoto": "La photo complète n'est pas encore arrivée. Vous pourrez l'exporter dès son arrivée."
 }

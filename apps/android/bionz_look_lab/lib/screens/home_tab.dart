@@ -195,7 +195,12 @@ class HomeTab extends StatelessWidget {
         .toList(growable: false);
     return [
       SectionHeader(
-        l.syncedPhotos(_totalCount),
+        cameraItems.isEmpty
+            ? l.syncedPhotos(_totalCount)
+            : l.livePhotosHeader(
+                snapshot.live.waitingBeside(cameraItems),
+                _totalCount,
+              ),
         trailing: files.length + cameraItems.length > count
             ? TextLink(l.seeAll, onTap: onSeeAll)
             : null,

@@ -119,6 +119,7 @@ abstract final class LabFormat {
     if (d.inSeconds < 60) return c.l10n.etaUnderMinute;
     final minutes = (d.inSeconds / 60).ceil();
     if (minutes < 60) return c.l10n.etaMinutes(minutes);
+    if (minutes % 60 == 0) return c.l10n.etaHoursOnly(minutes ~/ 60);
     return c.l10n.etaHours(minutes ~/ 60, minutes % 60);
   }
 }

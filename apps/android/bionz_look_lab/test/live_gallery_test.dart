@@ -109,11 +109,16 @@ class _LiveBridge implements SyncBridge {
 
   @override
   Future<Set<String>> getGradedPhotos() async => const {};
+  final exported = <String>[];
   @override
   Future<LookExportResult> exportGradedPhoto(
     String dcfName,
     LookPreset preset,
-  ) async => const LookExportResult(localPath: '', elapsedMs: 0);
+  ) async {
+    exported.add(dcfName);
+    return const LookExportResult(localPath: '', elapsedMs: 0);
+  }
+
   @override
   Future<List<SyncedFile>?> getRecentFiles({
     String? cameraId,
@@ -127,7 +132,7 @@ class _LiveBridge implements SyncBridge {
   Future<List<CameraHistory>> clearSyncHistory() async => const [];
 }
 
-/// Mid-session: a new shot arriving (preview + RAW), two previews, one file
+/// Mid-session: one file arriving (with its preview), two previews, one file
 /// still only on the camera, one full file already on the phone.
 SyncSnapshot _midSession({bool? previewsSupported = true}) => SyncSnapshot(
   serviceRunning: true,
@@ -375,6 +380,14 @@ void main() {
         ),
         'about 2 h 5 min',
       );
+      expect(
+        await _format(
+          tester,
+          'en',
+          (c) => LabFormat.eta(c, const Duration(minutes: 120)),
+        ),
+        'about 2 h',
+      );
     });
 
     testWidgets('sizes and time left in French', (tester) async {
@@ -528,6 +541,46 @@ void main() {
       expect(bridge.opened, contains('DSC01850.ARW'));
     });
 
+    testWidgets('a preview opened in the editor is not exported as final', (
+      tester,
+    ) async {
+      final bridge = await _pump(tester, _midSession());
+      final preview = find.byKey(const ValueKey('camera:DSC01850.ARW'));
+      await tester.ensureVisible(preview);
+      await tester.pumpAndSettle();
+      await tester.tap(preview);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Export'));
+      await tester.pump();
+      expect(
+        find.text(
+          'Full photo not received yet. You can export it as soon as it arrives.',
+        ),
+        findsOneWidget,
+      );
+      expect(bridge.exported, isEmpty);
+    });
+
+    testWidgets('no camera tiles or session bar once the sync is stopped', (
+      tester,
+    ) async {
+      final running = _midSession();
+      await _pump(
+        tester,
+        SyncSnapshot(
+          serviceRunning: false,
+          connectionState: 'Stopped',
+          cameraId: running.cameraId,
+          recentFiles: running.recentFiles,
+          cameraQueue: running.cameraQueue,
+          live: running.live,
+        ),
+      );
+      expect(find.byType(CameraTile), findsNothing);
+      expect(find.text('12 of 16'), findsNothing);
+      expect(find.text('Synced Photos (1)'), findsOneWidget);
+    });
+
     testWidgets('without camera previews: frames fill in as files arrive', (
       tester,
     ) async {
@@ -584,9 +637,18 @@ void main() {
       expect(find.text('2.3 GB left'), findsOneWidget);
     });
 
+    testWidgets('Home names the camera tiles in its header', (tester) async {
+      await _pump(tester, _midSession());
+      expect(find.text('Photos (4 on the camera, 12 synced)'), findsOneWidget);
+    });
+
     testWidgets('French wording on Home', (tester) async {
       await _pump(tester, _midSession(), language: 'fr');
       expect(find.text('Synchronisation depuis l\'appareil'), findsOneWidget);
+      expect(
+        find.text('Photos (4 sur l\'appareil, 12 synchronisées)'),
+        findsOneWidget,
+      );
       expect(find.text('12 sur 16'), findsOneWidget);
       expect(
         find.text('81\u00a0Mo restants · environ 2\u00a0min'),

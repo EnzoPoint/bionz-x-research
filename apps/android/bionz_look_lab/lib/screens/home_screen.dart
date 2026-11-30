@@ -72,7 +72,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final prev = _snapshot;
       setState(() => _snapshot = snap);
       _prefetchThumbnails(snap.recentFiles);
-      _prefetchCameraPreviews(snap.cameraQueue);
+      _prefetchCameraPreviews(snap.cameraTilesBeside(snap.recentFiles));
       if (snap.syncedCount != prev.syncedCount ||
           snap.gradedCount != prev.gradedCount) {
         _refreshGradedPhotos();
@@ -107,7 +107,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _gradedNames = results[4] as Set<String>;
     });
     _prefetchThumbnails(snap.recentFiles);
-    _prefetchCameraPreviews(snap.cameraQueue);
+    _prefetchCameraPreviews(snap.cameraTilesBeside(snap.recentFiles));
     _refreshHistory();
   }
 
@@ -169,8 +169,10 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   /// Files still on the connected camera, beside the photos shown: only
-  /// while that camera's photos are shown (or every camera's).
+  /// while the sync runs and that camera's photos are shown (or every
+  /// camera's).
   List<CameraQueueItem> get _shownCameraItems {
+    if (!_snapshot.serviceRunning) return const [];
     final filter = _cameraFilter;
     if (filter != null && filter != '*' && filter != _snapshot.cameraId) {
       return const [];

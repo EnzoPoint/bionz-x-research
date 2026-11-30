@@ -59,7 +59,7 @@ object LookLabImageIO {
     fun loadThumbnailJpeg(context: Context, dcfName: String, maxDim: Int = 360): ByteArray? {
         val cacheKey = "$dcfName:$maxDim"
         thumbCache.get(cacheKey)?.let { return it }
-        val bmp = loadDecodedBitmap(context, dcfName, null, maxDim) ?: return null
+        val bmp = loadDecodedBitmap(context, dcfName, null, maxDim, allowLivePreview = true) ?: return null
         val bytes = compressJpeg(bmp, 84)
         thumbCache.put(cacheKey, bytes)
         return bytes
@@ -101,7 +101,7 @@ object LookLabImageIO {
             }
         }
 
-        val bmp = loadDecodedBitmap(context, dcfName, null, maxDim)
+        val bmp = loadDecodedBitmap(context, dcfName, null, maxDim, allowLivePreview = true)
             ?: previewCache.get("$dcfName:1080")
             ?: return null
         val shouldRecycle = previewCache.get("$dcfName:1080") !== bmp
@@ -217,7 +217,7 @@ object LookLabImageIO {
         maxDim: Int = 1080
     ): PreviewWithHistogram? {
         val key = "$dcfName:$maxDim"
-        val base = previewCache.get(key) ?: loadDecodedBitmap(context, dcfName, null, maxDim)?.also {
+        val base = previewCache.get(key) ?: loadDecodedBitmap(context, dcfName, null, maxDim, allowLivePreview = true)?.also {
             previewCache.put(key, it)
         } ?: return null
 
@@ -342,11 +342,17 @@ object LookLabImageIO {
         return out.toByteArray()
     }
 
+    /**
+     * The photo as a bitmap. [allowLivePreview] lets thumbnails and the editor show
+     * the camera's embedded preview while the full file is still on the camera;
+     * an export never uses it, so it cannot save a low-resolution file as final.
+     */
     private fun loadDecodedBitmap(
         context: Context,
         dcfName: String,
         directFile: File?,
-        maxDim: Int
+        maxDim: Int,
+        allowLivePreview: Boolean = false
     ): Bitmap? {
         if (directFile != null && directFile.isFile) {
             decodeFileOrArw(directFile, maxDim)?.let { return it }
@@ -361,6 +367,7 @@ object LookLabImageIO {
         findMediaUriByName(context, dcfName)?.let { uri ->
             decodeUriOrArw(context, uri, dcfName, maxDim)?.let { return it }
         }
+        if (!allowLivePreview) return null
         // Still on the camera: its embedded preview, until the full file arrives.
         return livePreviews(context).get(dcfName)?.let { decodeFileOrArw(it, maxDim) }
     }

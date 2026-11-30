@@ -760,4 +760,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String sizeGb(String value) {
     return '$value GB';
   }
+
+  @override
+  String etaHoursOnly(int hours) {
+    return 'about $hours h';
+  }
+
+  @override
+  String livePhotosHeader(int camera, int synced) {
+    return 'Photos ($camera on the camera, $synced synced)';
+  }
+
+  @override
+  String get exportNeedsFullPhoto =>
+      'Full photo not received yet. You can export it as soon as it arrives.';
 }

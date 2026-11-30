@@ -132,7 +132,7 @@ class GalleryTab extends StatelessWidget {
               ),
             ),
             if (cameraItems.isNotEmpty) ...[
-              label(l.liveOnCamera(cameraItems.length)),
+              label(l.liveOnCamera(snapshot.live.waitingBeside(cameraItems))),
               SliverPadding(
                 padding: EdgeInsets.fromLTRB(side, 0, side, Space.md),
                 sliver: SliverGrid(

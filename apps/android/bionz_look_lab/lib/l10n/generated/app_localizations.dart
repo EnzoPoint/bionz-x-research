@@ -1333,6 +1333,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{value} GB'**
   String sizeGb(String value);
+
+  /// No description provided for @etaHoursOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'about {hours} h'**
+  String etaHoursOnly(int hours);
+
+  /// No description provided for @livePhotosHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'Photos ({camera} on the camera, {synced} synced)'**
+  String livePhotosHeader(int camera, int synced);
+
+  /// No description provided for @exportNeedsFullPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Full photo not received yet. You can export it as soon as it arrives.'**
+  String get exportNeedsFullPhoto;
 }
 
 class _AppLocalizationsDelegate

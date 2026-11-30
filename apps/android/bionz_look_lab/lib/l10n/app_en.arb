@@ -263,5 +263,10 @@
   "sizeMb": "{value} MB",
   "@sizeMb": {"placeholders": {"value": {"type": "String"}}},
   "sizeGb": "{value} GB",
-  "@sizeGb": {"placeholders": {"value": {"type": "String"}}}
+  "@sizeGb": {"placeholders": {"value": {"type": "String"}}},
+  "etaHoursOnly": "about {hours} h",
+  "@etaHoursOnly": {"placeholders": {"hours": {"type": "int"}}},
+  "livePhotosHeader": "Photos ({camera} on the camera, {synced} synced)",
+  "@livePhotosHeader": {"placeholders": {"camera": {"type": "int"}, "synced": {"type": "int"}}},
+  "exportNeedsFullPhoto": "Full photo not received yet. You can export it as soon as it arrives."
 }

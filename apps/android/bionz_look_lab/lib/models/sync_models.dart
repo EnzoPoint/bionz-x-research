@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 class SyncConfig {
   const SyncConfig({
     this.ssid = 'A6400-5G-SYNC',
@@ -293,6 +295,11 @@ class LiveSession {
 
   /// Files are still waiting.
   bool get active => filesTotal > filesDone;
+
+  /// Files still on the camera, for a label next to [tiles]: the session's
+  /// count, since the service sends a capped list of tiles.
+  int waitingBeside(List<CameraQueueItem> tiles) =>
+      math.max(tiles.length, filesTotal - filesDone);
 
   /// Share of the session done, by bytes (smooth while a RAW arrives); by
   /// files when sizes are unknown.
