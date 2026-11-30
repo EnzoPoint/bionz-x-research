@@ -26,6 +26,9 @@ class MainActivity : FlutterActivity() {
     // Grid thumbnails get their own thread so they never wait behind an
     // editor render or an export running on lookExecutor.
     private val thumbExecutor = Executors.newSingleThreadExecutor()
+
+    // Settings › Storage: the folder photos are saved to (SaveFolder.kt).
+    private val saveFolder = SaveFolderChannel(this)
     private val previewGen = AtomicLong(0L)
     private var eventSink: EventChannel.EventSink? = null
     private val stateListener: (Map<String, Any>) -> Unit = { snap ->
@@ -316,7 +319,13 @@ class MainActivity : FlutterActivity() {
                     }
                 }
             }
-            else -> result.notImplemented()
+            else -> if (!saveFolder.handle(call, result)) result.notImplemented()
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (!saveFolder.onActivityResult(requestCode, resultCode, data)) {
+            super.onActivityResult(requestCode, resultCode, data)
         }
     }
 
