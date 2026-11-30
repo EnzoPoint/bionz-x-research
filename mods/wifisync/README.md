@@ -23,7 +23,7 @@ separate workstream.
 
 | Item | State |
 | --- | --- |
-| Camera-side core (queue, Smart Single-Best, HTTP/Range/CRC-32, power machine) | written, host-tested (362 checks: 354 portable, 8 with real processes), Cortex-A5 Unicorn-tested |
+| Camera-side core (queue, Smart Single-Best, HTTP/Range/CRC-32, power machine) | written, host-tested (366 checks: 358 portable, 8 with real processes), Cortex-A5 Unicorn-tested |
 | `WiFiSync.mod` build (SMOD v2 + RLC1 + SMNU, 1 hook) | builds reproducibly; packaging checked offline; `8.2.5.7` target built and packaging-checked offline, **not run on a camera** |
 | Read-only Sony Fsys contract (`Open/Read/Close/Stat`) | disassembly-verified; prologue identity checks in the mod |
 | 5 GHz AP script (`bcmdhd` + `wpa_supplicant` AP mode + `dhcpd`) | written, POSIX-checked; **not yet run on a camera** |
@@ -46,7 +46,7 @@ separate workstream.
 | `wifisync_host.c` | x86-64 reference server (same core, real sockets/files); `--state-dir` stands in for OFF/ON, `--camera-cfg` applies the camera's folder-mode values. `--cfg` parses a `wifisync.cfg` like the mod, `--print-cfg` prints the result and exits. |
 | `test_wifisync_host.py` | Protocol matrix over TCP (discovery, Smart rule, resume, ack, events, burst). |
 | `test_wifisync_unicorn.py` | Runs the core on Cortex-A5 Thumb in Unicorn + strict `.mod` packaging checks. |
-| `test_checks_host.c`, `wifisync_checks.c` | 354 portable assertions shared by both runners; `test_checks_host.c` adds 8 host-only checks with real processes. |
+| `test_checks_host.c`, `wifisync_checks.c` | 358 portable assertions shared by both runners; `test_checks_host.c` adds 8 host-only checks with real processes. |
 | `test_adapter_shim.c`, `test_adapter_shim_sys.c` | Host shim that executes `wifisync_mod.c` (built with `-DWS_ADAPTER_SHIM`: syscalls, clone and barriers go to an emulator): `run_ap` and its wrapper, the worker loop, `sock_send`, OFF, ON, `ap_health_bits`. Linux only. |
 | `fuzz_preview.c` | Fuzz harness for the `/preview` TIFF walker under AddressSanitizer; a tool, not run by the suite (build line in its header). |
 
@@ -68,11 +68,11 @@ the bytes at `+0x008791A4` of the `8.2.6.0` `libmpr.so` were not read. The
 mod's library size check is a second barrier for the worker only; it does not
 remove a hook.
 
-The output is `artifacts/tests/wifisync-build/WiFiSync.mod` (66,012 bytes for
-`ilce_6400_8257` and 66,008 for the default target at this revision; SHA-256
-`0f328a8819dd273c23232d9e02d859f41fac32829add77830a873cd35959e5f8` for the
-default target and `fd14785fdef1f32307ae3c55e1221191fcc2c70171be4e50e038ab3fb3fa1322`
-for `ilce_6400_8257`, both reproduced by two builds) plus `pack.json`, the
+The output is `artifacts/tests/wifisync-build/WiFiSync.mod` (66,288 bytes for
+`ilce_6400_8257` and 66,284 for the default target at this revision; SHA-256
+`dc0d3ba8b1809a94eae21c563276ef7415b4657a6684ed22e6f3b3906491b0e2` for the
+default target and `f4eaeefe9c7eacddb486d4e5f2055cd0ce1ac27be50e62b40aed8a7b23997be2`
+for `ilce_6400_8257`, the latter reproduced by two builds) plus `pack.json`, the
 disassembly and the symbol map. The build enforces: no absolute/GOT
 relocations, no libc/`__aeabi_*` helpers, no TBB/TBH jump table, a single RLC1
 word (the hook resume address), and an exact `--bss` derived from
@@ -288,9 +288,14 @@ definition was found). Every walk:
   `/status`). A cut walk of `A:/DCIM` (looking for the newest folder) counts
   the same. In folder mode the capped blind sweep applies, and the worker
   lists the folder again (up to three times, 30 s apart), falling back to
-  the newest DCF folder like ON when `folder=` names one with no photo (the
-  delivered record is then read again for that folder); once listed, the
-  first sweep starts again over what it found.
+  the newest DCF folder like ON when `folder=` names one with no photo;
+  once listed, the first sweep starts again over what it found. The worker
+  falls back only while nothing is queued: a queued record names a file of
+  the folder in use, and photos queued from a folder prove it holds some.
+  Whenever a worker listing changes the folder or the filename prefix in
+  use (also when the listing of the fallback folder is cut in its turn),
+  the delivered record is read again for that folder and prefix and the
+  sweep starts from its first stem.
 
 A listing is trusted to name every photo of the folder, with one guard: a
 listing of 1,000 entries or more is checked once it has served. Every stem
@@ -311,7 +316,22 @@ not reached yet for the session.
 The card scan runs once a second on the worker and works 150 ms at most
 each time (`WS_SCAN_SLICE_MS`), so background discovery stays under about
 20% of a CPU however slow Fsys lookups are (a stat in a 3,000-entry FAT
-folder is not cheap). With a full ring (1,024 records) nothing more can be
+folder is not cheap). A scan has two parts: the new-capture window first,
+then the walk behind it (the first sweep; later the backfill and the check
+of a big listing). When a walk waits, the window stops 50 ms before the end
+of the slice and the walk gets what is left of the slice, 50 ms at least
+(`WS_SCAN_WALK_MS`); with nothing behind it the window keeps the whole
+slice. The window looks up stems that do not exist yet, the dearest lookup
+in a big folder: with the whole slice to itself it left the walk no probe
+from 10 ms a lookup on (adapter shim, 3,000 listed stems at 30 ms a lookup:
+the sweep still on its first stem after 120 s; a stem a scan with the
+share, three at 10 ms). Each part ends after the lookup that passes its
+bound, so very slow lookups make a scan longer by one stem for each part.
+What a lookup costs on the camera is not measured, and at such costs the
+first sweep of a big folder takes minutes whatever the share: that is the
+price of the 150 ms a second.
+
+With a full ring (1,024 records) nothing more can be
 queued: past the first sweep the scan then does no card work until acks
 free room, and in the first sweep a listing lets the first refusal end the
 sweep (the rest of the listed range is walked by the backfill as room
@@ -599,7 +619,7 @@ it never keeps the camera awake.
 ## Tests and receipts
 
 ```bash
-# 362 core checks on x86-64 (354 shared assertions + 8 host-only process checks; real files/sockets in the matrix below)
+# 366 core checks on x86-64 (358 shared assertions + 8 host-only process checks; real files/sockets in the matrix below)
 wsl.exe --exec bash -lc "cd '/mnt/c/.../a6400 project' && \
   gcc -std=c11 -Wall -Wextra -Werror -O2 -Imods/wifisync \
   -o artifacts/tests/wifisync/host/wifisync_checks \
@@ -607,7 +627,7 @@ wsl.exe --exec bash -lc "cd '/mnt/c/.../a6400 project' && \
   mods/wifisync/test_checks_host.c && \
   ./artifacts/tests/wifisync/host/wifisync_checks"
 
-# end-to-end protocol matrix (168 checks; on Linux also the 88 adapter-shim checks) -> artifacts/tests/wifisync-host-matrix/receipt.json
+# end-to-end protocol matrix (168 checks; on Linux also the 93 adapter-shim checks) -> artifacts/tests/wifisync-host-matrix/receipt.json
 wsl.exe --exec bash -lc "cd '/mnt/c/.../a6400 project' && python3 mods/wifisync/test_wifisync_host.py"
 
 # the adapter itself (wifisync_mod.c) under a host shim, Linux only: its raw
@@ -615,7 +635,7 @@ wsl.exe --exec bash -lc "cd '/mnt/c/.../a6400 project' && python3 mods/wifisync/
 # test_wifisync_host.py on Linux and by `python -m unittest discover -s tests`
 python3 -m unittest tests.test_wifisync_adapter_shim
 
-# Cortex-A5 Thumb + packaging + suspend-hook profiles (392 checks for 8.2.5.7; 390 + 2 skips for the live build without its libmpr.so) -> artifacts/tests/wifisync-unicorn/receipt.json
+# Cortex-A5 Thumb + packaging + suspend-hook profiles (396 checks for 8.2.5.7; 394 + 2 skips for the live build without its libmpr.so) -> artifacts/tests/wifisync-unicorn/receipt.json
 # (--im-elf PATH also checks the profile of another im.elf)
 .\venv\Scripts\python.exe mods\wifisync\test_wifisync_unicorn.py artifacts\tests\wifisync-build --no-build
 # same for the 8.2.5.7 target -> artifacts/tests/wifisync-unicorn/receipt-ilce_6400_8257.json
