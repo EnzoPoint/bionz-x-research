@@ -49,6 +49,9 @@ object ModsUsb {
     val executor: ExecutorService = Executors.newSingleThreadExecutor()
     val busy = AtomicBoolean(false)
 
+    /** When the interface goes back to Android (the app closed for good, the last work ended). */
+    val keeper = ClaimKeeper()
+
     /** The channel of the activity on screen, for progress events. */
     @Volatile
     var current: ModsChannel? = null
@@ -111,6 +114,7 @@ class ModsChannel(context: Context, messenger: BinaryMessenger) {
         }
         AndroidUsbHost.registerNotExported(this.context, usbEvents, filter)
         ModsUsb.current = this
+        ModsUsb.keeper.activityAttached()
     }
 
     /**
@@ -134,23 +138,45 @@ class ModsChannel(context: Context, messenger: BinaryMessenger) {
     }
 
     /** start_install() of the plan the owner confirmed in the app. */
+    /**
+     * start_install() of the plan the owner confirmed in the app, in the
+     * foreground ([ModsInstallService]), its raw log written line by line to
+     * <files>/mod-manager/phone-logs/install-log-*.txt as it goes, so a killed
+     * process still leaves one. (The Mac writes no receipt for a failed
+     * install; the receipt of a good one goes to mod-manager/receipts.)
+     */
     private fun install(selection: Map<String, Any?>, acknowledged: Boolean): Map<String, Any?> {
-        val outcome = scanner.install(confirmed = acknowledged, selection = selection) { event ->
+        val logFile = logFile()
+        ModsInstallService.start(context)
+        try {
+            logFile?.let { f -> f.bufferedWriter().use { writer -> return runInstall(selection, acknowledged, writer) } }
+            return runInstall(selection, acknowledged, null)
+        } finally {
+            ModsInstallService.stop(context)
+        }
+    }
+
+    private fun runInstall(selection: Map<String, Any?>, acknowledged: Boolean, writer: java.io.Writer?): Map<String, Any?> =
+        scanner.install(
+            confirmed = acknowledged,
+            selection = selection,
+            log = { line ->
+                writer?.let {
+                    runCatching {
+                        it.write(line)
+                        it.write("\n")
+                        it.flush()
+                    }
+                }
+            },
+        ) { event ->
             // To the activity on screen now, which may not be the one that started the install.
             main.post { ModsUsb.current?.channel?.invokeMethod("installProgress", event) }
         }
-        if (outcome["success"] != true) {
-            // The Mac writes no receipt for a failed install; the phone keeps its raw log beside the receipts.
-            saveText(File(dataDir, "phone-logs"), "install-log", ".txt", (outcome["log"] as? List<*>).orEmpty().joinToString("\n"))
-        }
-        return outcome
-    }
 
-    private fun saveText(dir: File, prefix: String, suffix: String, text: String): String? = try {
-        dir.mkdirs()
-        val file = File(dir, "$prefix-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}$suffix")
-        file.writeText(text)
-        file.absolutePath
+    private fun logFile(): File? = try {
+        val dir = File(dataDir, "phone-logs").apply { mkdirs() }
+        File(dir, "install-log-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.txt")
     } catch (_: Exception) {
         null
     }
@@ -183,6 +209,7 @@ class ModsChannel(context: Context, messenger: BinaryMessenger) {
             result.error("BUSY", "A camera operation is already running", null)
             return
         }
+        ModsUsb.keeper.workStarted()
         executor.execute {
             try {
                 val map = work()
@@ -191,6 +218,8 @@ class ModsChannel(context: Context, messenger: BinaryMessenger) {
                 main.post { reply { result.error("SCAN_FAILED", t.message ?: t.javaClass.simpleName, null) } }
             } finally {
                 busy.set(false)
+                // The app closed for good while this ran: the interface goes back to Android now.
+                if (ModsUsb.keeper.workEnded()) scanner.release()
             }
         }
     }
@@ -216,7 +245,12 @@ class ModsChannel(context: Context, messenger: BinaryMessenger) {
             // Already unregistered.
         }
         if (ModsUsb.current === this) ModsUsb.current = null
-        if (finishing && !busy.get()) executor.execute { scanner.release() }
+        if (!finishing) {
+            ModsUsb.keeper.activityRecreated()
+        } else if (ModsUsb.keeper.activityClosed()) {
+            // Nothing runs: release now. Else the running work releases it when it ends.
+            executor.execute { scanner.release() }
+        }
     }
 
     companion object {

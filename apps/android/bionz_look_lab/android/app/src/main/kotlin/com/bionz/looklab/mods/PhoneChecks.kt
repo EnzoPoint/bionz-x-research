@@ -17,10 +17,13 @@ object PhoneChecks {
     /**
      * Before the Mac's mkdir, the first command that writes: the two folders
      * it creates must land in RAM or nowhere ([stageStaysInRam]). The Mac
-     * does not check.
+     * does not check. True when /tmp_bt is a tmpfs already: then the Mac's
+     * mount fallback is not used (a new tmpfs would hide the one there).
      */
-    fun requireStageInRam(client: DebuggerClient) {
-        if (!stageStaysInRam(readMounts(client))) throw notRam("Nothing was written.")
+    fun requireStageInRam(client: DebuggerClient): Boolean {
+        val mounts = readMounts(client)
+        if (!stageStaysInRam(mounts)) throw notRam("Nothing was written.")
+        return tmpBtIsRam(mounts)
     }
 
     /**

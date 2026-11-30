@@ -81,22 +81,22 @@
   },
   {
    "req": "41363444010003000c000000000000003e000000000000000000000000000000666f72206620696e202f746d705f62742f6d6f64732f2a2e6d6f643b20646f205b202d662022246622205d202626206563686f20222466223b20646f6e65",
-   "rep": "41363444010003000c000000000000005a0000000000000000000000000000002f746d705f62742f6d6f64732f41727269766564657263692e6d6f640a2f746d705f62742f6d6f64732f4d656e75546f75636846756c6c2e6d6f640a2f746d705f62742f6d6f64732f526561724c636436306670732e6d6f640a"
+   "rep": "41363444010003000c000000000000005d0000000000000000000000000000002f746d705f62742f6d6f64732f4d656e75546f75636846756c6c2e6d6f640a2f746d705f62742f6d6f64732f4f70656e4761746553656e736f722e6d6f640a2f746d705f62742f6d6f64732f526561724c636436306670732e6d6f640a"
   },
   {
-   "req": "41363444010002000d000000000000001c0000000000000000000000e00f00002f746d705f62742f6d6f64732f41727269766564657263692e6d6f64",
-   "rep": "41363444010002000d000000000000005d000000000000000000000000000000534d4f4420737461676564204172726976656465726369206275696c6400000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+   "req": "41363444010002000d000000000000001e0000000000000000000000e00f00002f746d705f62742f6d6f64732f4d656e75546f75636846756c6c2e6d6f64",
+   "rep": "41363444010002000d000000000000008c030000000000000000000000000000534d4f4402000000000000004d656e7520546f7563682046756c6c00000000000000000000000000000000002003000025fbb3bd40000000510000005100000001000000c09d30060c0400002de9f04788b04ff01408012200000000dff800f0000000000000bf00000000000f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2"
   },
   {
-   "req": "41363444010002000e000000000000001c000000000000005d000000e00f00002f746d705f62742f6d6f64732f41727269766564657263692e6d6f64",
+   "req": "41363444010002000e000000000000001e000000000000008c030000e00f00002f746d705f62742f6d6f64732f4d656e75546f75636846756c6c2e6d6f64",
    "rep": "41363444010002000e0000000000000000000000000000000000000000000000"
   },
   {
-   "req": "41363444010002000f000000000000001e0000000000000000000000e00f00002f746d705f62742f6d6f64732f4d656e75546f75636846756c6c2e6d6f64",
-   "rep": "41363444010002000f000000000000008c030000000000000000000000000000534d4f4402000000000000004d656e7520546f7563682046756c6c00000000000000000000000000000000002003000025fbb3bd40000000510000005100000001000000c09d30060c0400002de9f04788b04ff01408012200000000dff800f0000000000000bf00000000000f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2"
+   "req": "41363444010002000f000000000000001f0000000000000000000000e00f00002f746d705f62742f6d6f64732f4f70656e4761746553656e736f722e6d6f64",
+   "rep": "41363444010002000f0000000000000024020000000000000000000000000000534d4f4402000000000000004f70656e20476174652053656e736f7200000000000000000000000000000000e0010000252d058240000000310000003100000000000000101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663"
   },
   {
-   "req": "413634440100020010000000000000001e000000000000008c030000e00f00002f746d705f62742f6d6f64732f4d656e75546f75636846756c6c2e6d6f64",
+   "req": "413634440100020010000000000000001f0000000000000024020000e00f00002f746d705f62742f6d6f64732f4f70656e4761746553656e736f722e6d6f64",
    "rep": "4136344401000200100000000000000000000000000000000000000000000000"
   },
   {
@@ -125,16 +125,16 @@
   "mlv2_hook_state": "v2",
   "staged_mods": [
    {
-    "filename": "Arrivederci.mod",
-    "remote_path": "/tmp_bt/mods/Arrivederci.mod",
-    "bytes": 93,
-    "sha256": "da88b1d0f7e2d972452d22bf27d3c28b8fd26a90006e0583f08e1eb7e727ab43"
-   },
-   {
     "filename": "MenuTouchFull.mod",
     "remote_path": "/tmp_bt/mods/MenuTouchFull.mod",
     "bytes": 908,
     "sha256": "de8396e3bf56ca5fd0c4e317ac1e2b789fb36649249819d0949978962a37adcb"
+   },
+   {
+    "filename": "OpenGateSensor.mod",
+    "remote_path": "/tmp_bt/mods/OpenGateSensor.mod",
+    "bytes": 548,
+    "sha256": "5abd1524e225caa228749ae327f36893675c23bd85b87c8c768fe099a5d1e001"
    },
    {
     "filename": "RearLcd60fps.mod",
@@ -252,10 +252,26 @@
     "filename": "OpenGateSensor.mod",
     "exclusive_group": "open_gate",
     "warning": "Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 unbinned 3:2 in stock 16:9 container). Test this stage before Full.",
-    "available": false,
-    "unavailable_reason": "Missing OpenGateSensor.mod",
-    "path": null,
-    "smod": null
+    "available": true,
+    "unavailable_reason": null,
+    "path": "/tmp/mod-manager-parity/mod-multireload/open_gate_sensor.mod",
+    "smod": {
+     "version": 2,
+     "name": "Open Gate Sensor",
+     "flags": 0,
+     "code_size": 480,
+     "bss_size": 64,
+     "hook_count": 0,
+     "fnv1a_32": "0x82052d25",
+     "sha256": "5abd1524e225caa228749ae327f36893675c23bd85b87c8c768fe099a5d1e001",
+     "file_size": 548,
+     "has_reloc": false,
+     "auto_on": false,
+     "lifecycle": true,
+     "state_init": false,
+     "code_addr": null,
+     "hooks": []
+    }
    },
    {
     "id": "open_gate_32",
@@ -307,8 +323,8 @@
   ],
   "mods_to_remove": [
    {
-    "filename": "Arrivederci.mod",
-    "remote_path": "/tmp_bt/mods/Arrivederci.mod"
+    "filename": "OpenGateSensor.mod",
+    "remote_path": "/tmp_bt/mods/OpenGateSensor.mod"
    }
   ],
   "tweak_changes": [],
@@ -421,7 +437,7 @@
    "rep": "41363444010003001a0000000000000000000000000000000000000000000000"
   },
   {
-   "req": "41363444010003001b0000000000000022000000000000000000000000000000726d202d66202f746d705f62742f6d6f64732f41727269766564657263692e6d6f64",
+   "req": "41363444010003001b0000000000000025000000000000000000000000000000726d202d66202f746d705f62742f6d6f64732f4f70656e4761746553656e736f722e6d6f64",
    "rep": "41363444010003001b0000000000000000000000000000000000000000000000"
   },
   {
@@ -526,7 +542,7 @@
   {
    "step": "mlv2_sync",
    "status": "running",
-   "message": "Removing toggled-OFF mod Arrivederci.mod from /tmp_bt/mods/..."
+   "message": "Removing toggled-OFF mod OpenGateSensor.mod from /tmp_bt/mods/..."
   },
   {
    "step": "mlv2_sync",
@@ -563,7 +579,7 @@
     }
    ],
    "mods_removed": [
-    "Arrivederci.mod"
+    "OpenGateSensor.mod"
    ],
    "uptime_before": "4272.67 3999.01",
    "im_pid": 152,
@@ -594,13 +610,13 @@
    "[mlv2_sync] Syncing Mod Loader v2 and toggled runtime mods (RAM-only)...",
    "[mlv2_sync] Running mlv2_guard check against live firmware hooks...",
    "[mlv2_sync] Staging Mod Loader v2 core.bin atomically...",
-   "[mlv2_sync] Removing toggled-OFF mod Arrivederci.mod from /tmp_bt/mods/...",
+   "[mlv2_sync] Removing toggled-OFF mod OpenGateSensor.mod from /tmp_bt/mods/...",
    "[mlv2_sync] Hot-reloading MenuTouchFull.mod (open camera MENU if prompted)...",
    "[mlv2_sync] Mod Loader v2 and runtime mods synced and verified.",
    "[receipt] Receipt saved to /tmp/mod-manager-parity/data-multireload/receipts/install-receipt-20261130-045101.json"
   ]
  },
- "receipt_text": "{\n  \"operation\": \"one_click_install\",\n  \"timestamp\": \"2026-11-30T04:51:01\",\n  \"camera_model\": \"ILCE-6400\",\n  \"status\": \"success\",\n  \"tweaks\": null,\n  \"bootstrap\": null,\n  \"mlv2_sync\": {\n    \"mlv2_build\": \"/tmp/mod-manager-parity/build-multireload\",\n    \"target_id\": \"ilce_6400\",\n    \"core_sha256\": \"b79814fa09e3e2950890ca3c7cf357dd2a2820964f5f80a8dc54c9993d090835\",\n    \"mods_pushed\": [],\n    \"mods_reloaded\": [\n      {\n        \"filename\": \"MenuTouchFull.mod\",\n        \"base\": \"0x7f00001\"\n      }\n    ],\n    \"mods_removed\": [\n      \"Arrivederci.mod\"\n    ],\n    \"uptime_before\": \"4272.67 3999.01\",\n    \"im_pid\": 152,\n    \"comm\": \"im.elf\",\n    \"view_base\": \"0x15585000\",\n    \"testcmd_base\": \"0x7e18000\",\n    \"view_bias\": -397312,\n    \"testcmd_bias\": 41648128,\n    \"hooks_before\": {\n      \"set_root\": \"dff800f001abe10700bf00bf00bf00bf\",\n      \"refresh\": \"dff800f051abe10700bf00bf00bf4ff0\",\n      \"open_item\": \"dff800f061abe1072de9f043\"\n    },\n    \"guard_check_state\": \"STATE hooks=v2 v1_build=-1 shim=shim\",\n    \"guard_result\": \"already_v2\",\n    \"hooks_after\": {\n      \"set_root\": \"dff800f001abe10700bf00bf00bf00bf\",\n      \"refresh\": \"dff800f051abe10700bf00bf00bf4ff0\",\n      \"open_item\": \"dff800f061abe1072de9f043\"\n    },\n    \"hooks_point_to_v2\": true,\n    \"uptime_after\": \"4303.17 3999.01\",\n    \"ping\": \"A6400_USB_DEBUG_V1\\npid=1793\\nuid=0\\neuid=0\\ngid=0\\ntransport=usb_extcmd\\nfeature=0x23\\nops=info,read,exec,vmem,processes,threads,exit\\nexec_timeout_ms=5000\\nmax_data=4064\"\n  },\n  \"logs\": [\n    \"[verify] Verifying local mod binaries and checksums...\",\n    \"[verify] All selected mod binaries passed integrity checks.\",\n    \"[mlv2_sync] Syncing Mod Loader v2 and toggled runtime mods (RAM-only)...\",\n    \"[mlv2_sync] Running mlv2_guard check against live firmware hooks...\",\n    \"[mlv2_sync] Staging Mod Loader v2 core.bin atomically...\",\n    \"[mlv2_sync] Removing toggled-OFF mod Arrivederci.mod from /tmp_bt/mods/...\",\n    \"[mlv2_sync] Hot-reloading MenuTouchFull.mod (open camera MENU if prompted)...\",\n    \"[mlv2_sync] Mod Loader v2 and runtime mods synced and verified.\"\n  ]\n}\n",
+ "receipt_text": "{\n  \"operation\": \"one_click_install\",\n  \"timestamp\": \"2026-11-30T04:51:01\",\n  \"camera_model\": \"ILCE-6400\",\n  \"status\": \"success\",\n  \"tweaks\": null,\n  \"bootstrap\": null,\n  \"mlv2_sync\": {\n    \"mlv2_build\": \"/tmp/mod-manager-parity/build-multireload\",\n    \"target_id\": \"ilce_6400\",\n    \"core_sha256\": \"b79814fa09e3e2950890ca3c7cf357dd2a2820964f5f80a8dc54c9993d090835\",\n    \"mods_pushed\": [],\n    \"mods_reloaded\": [\n      {\n        \"filename\": \"MenuTouchFull.mod\",\n        \"base\": \"0x7f00001\"\n      }\n    ],\n    \"mods_removed\": [\n      \"OpenGateSensor.mod\"\n    ],\n    \"uptime_before\": \"4272.67 3999.01\",\n    \"im_pid\": 152,\n    \"comm\": \"im.elf\",\n    \"view_base\": \"0x15585000\",\n    \"testcmd_base\": \"0x7e18000\",\n    \"view_bias\": -397312,\n    \"testcmd_bias\": 41648128,\n    \"hooks_before\": {\n      \"set_root\": \"dff800f001abe10700bf00bf00bf00bf\",\n      \"refresh\": \"dff800f051abe10700bf00bf00bf4ff0\",\n      \"open_item\": \"dff800f061abe1072de9f043\"\n    },\n    \"guard_check_state\": \"STATE hooks=v2 v1_build=-1 shim=shim\",\n    \"guard_result\": \"already_v2\",\n    \"hooks_after\": {\n      \"set_root\": \"dff800f001abe10700bf00bf00bf00bf\",\n      \"refresh\": \"dff800f051abe10700bf00bf00bf4ff0\",\n      \"open_item\": \"dff800f061abe1072de9f043\"\n    },\n    \"hooks_point_to_v2\": true,\n    \"uptime_after\": \"4303.17 3999.01\",\n    \"ping\": \"A6400_USB_DEBUG_V1\\npid=1793\\nuid=0\\neuid=0\\ngid=0\\ntransport=usb_extcmd\\nfeature=0x23\\nops=info,read,exec,vmem,processes,threads,exit\\nexec_timeout_ms=5000\\nmax_data=4064\"\n  },\n  \"logs\": [\n    \"[verify] Verifying local mod binaries and checksums...\",\n    \"[verify] All selected mod binaries passed integrity checks.\",\n    \"[mlv2_sync] Syncing Mod Loader v2 and toggled runtime mods (RAM-only)...\",\n    \"[mlv2_sync] Running mlv2_guard check against live firmware hooks...\",\n    \"[mlv2_sync] Staging Mod Loader v2 core.bin atomically...\",\n    \"[mlv2_sync] Removing toggled-OFF mod OpenGateSensor.mod from /tmp_bt/mods/...\",\n    \"[mlv2_sync] Hot-reloading MenuTouchFull.mod (open camera MENU if prompted)...\",\n    \"[mlv2_sync] Mod Loader v2 and runtime mods synced and verified.\"\n  ]\n}\n",
  "error": null,
  "files_after": {
   "/tmp_bt/mlv2/core.bin": "b79814fa09e3e2950890ca3c7cf357dd2a2820964f5f80a8dc54c9993d090835",

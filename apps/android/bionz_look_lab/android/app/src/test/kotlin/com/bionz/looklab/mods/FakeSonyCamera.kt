@@ -147,6 +147,11 @@ class FakeDaemon(
                 hooks = "v2"
                 out("TARGET pid=1234\n$guardState\nINSTALLED shim=05662800\nMLV2_RESULT=0 changed=1\nGUARD_EXIT=0\n")
             }
+            // Mod Loader answers a reload request only when the camera's MENU opens: never, unless a test says so.
+            text == ExecCommand.PollReload.text -> out(
+                (files[ExecTemplates.RELOAD_RESULT]?.toString(Charsets.UTF_8) ?: "") +
+                    if (ExecTemplates.RELOAD_REQ in files) "PENDING\n" else "",
+            )
             text.startsWith("mv -f ") -> {
                 val (from, to) = text.removePrefix("mv -f ").split(" ")
                 val data = files.remove(from) ?: return out("mv: can't rename\n", 1)

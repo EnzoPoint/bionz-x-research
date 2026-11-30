@@ -270,10 +270,33 @@ class CameraScannerTest {
         scanner.peek()
         assertEquals("not claimed by a passive check", 0, host.opened)
         assertFalse(scanner.isHeld(stick.name))
-        // Detect camera opens it, PMCA's check says it is no camera, the claim is dropped.
+        // G: Detect camera keeps to the same PIDs: the device is not even opened.
         val scan = scanner.scan().toMap()
-        assertEquals(false, scan["detect"].asMap()["connected"])
+        assertEquals("unknown_device", scan["stage"])
+        assertEquals("not opened by Detect camera", 0, host.opened)
         assertFalse(scanner.isHeld(stick.name))
-        assertTrue(host.camera.closed)
+        assertTrue(host.camera.cdbs.isEmpty())
+    }
+
+    /** H: the app closes for good while an install runs: the claim goes when the work ends. */
+    @Test
+    fun theClaimIsReleasedWhenTheLastWorkEndsAfterTheAppClosed() {
+        val keeper = ClaimKeeper()
+        keeper.workStarted()
+        assertFalse("not while the install runs", keeper.activityClosed())
+        assertTrue("released when it ends", keeper.workEnded())
+        // Recreated (rotation): nothing to release.
+        val recreated = ClaimKeeper()
+        recreated.workStarted()
+        recreated.activityRecreated()
+        assertFalse(recreated.workEnded())
+        // Closed with nothing running: released at once.
+        assertTrue(ClaimKeeper().activityClosed())
+        // A new activity after the close keeps the claim.
+        val reopened = ClaimKeeper()
+        reopened.workStarted()
+        reopened.activityClosed()
+        reopened.activityAttached()
+        assertFalse(reopened.workEnded())
     }
 }
