@@ -1680,7 +1680,7 @@ static void ws_worker(void) {
         WS_STATE->srv.worker_policy = (uint32_t)sc3(SYS_sched_getscheduler, 0, 0, 0);
         platform_log("worker_sched_now", WS_STATE->srv.worker_policy);
     }
-    while (!WS_STATE->stop_flag && WS_STATE->session == session) {
+    while (!WS_STATE->stop_flag && session && WS_STATE->session == session) {
         uint32_t beat = platform_now(), wall = platform_sleep_clock_ms(), wake_gen;
         int woke = 0;
         WS_STATE->srv.worker_beat_ms = beat - WS_STATE->srv.start_ms;
