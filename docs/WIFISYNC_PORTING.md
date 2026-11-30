@@ -645,9 +645,9 @@ On those files, `check --firmware-dir` prints `LIBRARIES MATCH ilce6400a-fw101-8
 holds this profile. Still unverified on a real ILCE-6400A:
 
 - the WL_REG_ON pin: the mod drives group 9, bit 18 on every body. The 6400A's two
-  configuration values (Backup IDs `0x00F905ED` = 9, `0x00F905EE` = 18) were read from
-  that dump in a separate read-only study and are the ILCE-6400's, so no per-body value is
-  needed; the pin has not been driven on a real 6400A;
+  configuration values (Backup IDs `0x00F905ED` = 9, `0x00F905EE` = 18), read in a separate
+  study, are the ILCE-6400's, so no per-body value is needed; WiFiSync has not driven the
+  pin on a real 6400A yet;
 - `wpa_cli`: that build's root and `/usr` trees have no `wpa_cli` (`libs` reports it when
   given both trees, with `--root`), so `ap.sh` checks the AP with its fallback
   (`ap_seen()`: `wpa.log` and `wlan0`'s operstate, `no_wpa_cli` lines in `ap.log`), not
