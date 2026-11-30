@@ -2130,6 +2130,10 @@ int ws_on_gate(uint32_t ready, uint32_t worker_running) {
     return WS_ON_START;
 }
 
+int ws_on_refused_needs_down(uint32_t ap_rc) {
+    return ap_rc != WS_AP_SONY_BUSY;
+}
+
 /* ---------------------------------------------------------------- AP watch */
 
 uint32_t ws_ap_backoff_ms(uint32_t attempts_done) {

@@ -481,6 +481,14 @@ enum ws_on_gate {
 };
 int ws_on_gate(uint32_t ready, uint32_t worker_running);
 
+/* ap.sh `up` exit code when Sony's own Wi-Fi holds the chip (bcmdhd loaded,
+ * not by ap.sh): nothing of ours was started. */
+#define WS_AP_SONY_BUSY     3u
+/* After an ON that could not bring the AP up: 1 when the adapter must undo
+ * its own partial bring-up with `ap.sh down`, 0 when ap.sh refused because
+ * Sony's Wi-Fi holds the chip (a `down` would touch Sony's daemons). */
+int ws_on_refused_needs_down(uint32_t ap_rc);
+
 /* ---- AP watch: detect a lost AP, pace the recoveries ------------------ */
 #define WS_AP_RECOVER  1u      /* run one recovery now */
 #define WS_AP_LOST     2u      /* the AP was just found gone (log ap_lost) */

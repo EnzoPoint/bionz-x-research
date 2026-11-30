@@ -1485,6 +1485,10 @@ static void run_wait_checks(void) {
     chk("on_gate_start_when_idle", ws_on_gate(0, 0) == WS_ON_START);
     chk("on_gate_already_on", ws_on_gate(1, 1) == WS_ON_ALREADY && ws_on_gate(1, 0) == WS_ON_ALREADY);
     chk("on_gate_refuses_live_worker", ws_on_gate(0, 1) == WS_ON_WORKER_ALIVE);
+    /* A refused ON never runs `down` when Sony's own Wi-Fi holds the chip. */
+    chk("on_refused_sony_busy_no_down", !ws_on_refused_needs_down(WS_AP_SONY_BUSY));
+    chk("on_refused_own_failure_downs", ws_on_refused_needs_down(1u) && ws_on_refused_needs_down(4u) &&
+                                        ws_on_refused_needs_down(WS_WAIT_TIMED_OUT));
 }
 
 /* RAM log ring and GET /log. */

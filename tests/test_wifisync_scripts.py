@@ -6,8 +6,10 @@ must only write under /tmp_bt/wifisync, and must stay POSIX-shell clean.
 """
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -133,6 +135,75 @@ class WifiSyncAdapterLifecycleTest(unittest.TestCase):
         self.assertIn("int lfd = WS_STATE->listen_fd;", worker)
         self.assertIn("ml_close(lfd);", worker)
         self.assertNotIn("ml_close(WS_STATE->listen_fd)", worker)
+
+
+
+class WifiSyncApBehaviourTest(unittest.TestCase):
+    """Runs ap.sh's own functions in a sandbox: /proc, the module list and
+    every command that would touch the system (kill, ifconfig, rmmod, sleep,
+    usleep) are replaced, and each call is recorded."""
+
+    def setUp(self) -> None:
+        self.shell = shutil.which("sh")
+        if not self.shell:
+            self.skipTest("no POSIX sh")
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root / "dir").mkdir()
+        (self.root / "proc").mkdir()
+        text = SCRIPT.read_text(encoding="utf-8")
+        cut = text.index('case "${1:-status}" in')
+        (self.root / "lib.sh").write_text(text[:cut], encoding="utf-8")
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def proc(self, pid: int, comm: str) -> None:
+        d = self.root / "proc" / str(pid)
+        d.mkdir()
+        (d / "comm").write_text(comm + "\n", encoding="utf-8")
+
+    def run_ap(self, body: str, modules: str = "", usleep: bool = True) -> list[str]:
+        (self.root / "modules").write_text(modules, encoding="utf-8")
+        nap = 'usleep() { echo "usleep $*" >> "$T/calls"; }' if usleep else "usleep() { return 127; }"
+        script = f"""
+. "$T/lib.sh"
+DIR="$T/dir"; LOG="$DIR/ap.log"; STATE="$DIR/ap.state"; PROC="$T/proc"
+loaded() {{ grep -q "^$1 " "$T/modules" 2>/dev/null; }}
+kill() {{ echo "kill $*" >> "$T/calls"; }}
+sleep() {{ echo "sleep $*" >> "$T/calls"; }}
+{nap}
+ifconfig() {{ echo "ifconfig $*" >> "$T/calls"; }}
+rmmod() {{ echo "rmmod $*" >> "$T/calls"; }}
+: > "$T/calls"
+{body}
+"""
+        env = dict(os.environ, T=str(self.root))
+        subprocess.run([self.shell, "-c", script], check=True, timeout=30, env=env)
+        return (self.root / "calls").read_text(encoding="utf-8").splitlines()
+
+    def test_down_leaves_sony_wifi_alone(self) -> None:
+        # Sony's Wi-Fi is on: bcmdhd loaded, no `owned`, its daemons running.
+        self.proc(100, "wpa_supplicant")
+        self.proc(101, "dhcpd")
+        calls = self.run_ap("down", modules="bcmdhd 1 0 - Live 0x0\n")
+        self.assertEqual([c for c in calls if c.split()[0] in ("kill", "ifconfig", "rmmod")], [])
+
+    def test_stop_user_kills_only_our_pidfiles(self) -> None:
+        self.proc(100, "wpa_supplicant")          # Sony's: no pidfile of ours
+        self.proc(200, "wpa_supplicant")
+        self.proc(300, "im.elf")                  # a stale dhcpd.pid, pid reused
+        d = self.root / "dir"
+        (d / "owned").write_text("", encoding="utf-8")
+        (d / "wpa.pid").write_text("200\n", encoding="utf-8")
+        (d / "dhcpd.pid").write_text("300\n", encoding="utf-8")
+        calls = self.run_ap("down", modules="bcmdhd 1 0 - Live 0x0\n")
+        kills = [c for c in calls if c.startswith("kill")]
+        self.assertEqual(kills, ["kill 200", "kill -9 200"])
+        self.assertIn("ifconfig wlan0 down", calls)
+        self.assertIn("rmmod bcmdhd", calls)
+        self.assertFalse((d / "wpa.pid").exists())
+        self.assertFalse((d / "dhcpd.pid").exists())
 
 
 if __name__ == "__main__":
