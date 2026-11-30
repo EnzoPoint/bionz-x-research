@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:bionz_look_lab/l10n/l10n.dart';
+import 'package:bionz_look_lab/models/sync_models.dart';
+import 'package:bionz_look_lab/ui/camera_status.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_test/flutter_test.dart';
@@ -50,21 +52,80 @@ void main() {
   final en = lookupAppLocalizations(const Locale('en'));
   final fr = lookupAppLocalizations(const Locale('fr'));
 
-  test('native sync states read as words, never as retry timings', () {
-    expect(fr.connectionState('Connected'), 'Connecté');
-    expect(fr.connectionState('Connecting'), 'Connexion');
-    expect(fr.connectionState('Stopped'), 'Arrêtée');
-    // Retry timings and unknown states never reach the screen.
+  test('sync states read as words, never as retry timings', () {
+    SyncSnapshot running(String state, {String error = '', String file = ''}) =>
+        SyncSnapshot(
+          serviceRunning: true,
+          connectionState: state,
+          lastError: error,
+          activeFile: file,
+          queueLen: 3,
+        );
     expect(
-      fr.connectionState('Waiting (2000 ms)'),
-      'Recherche de votre appareil…',
+      en.cameraState(const SyncSnapshot(connectionState: 'Connected')),
+      'Not connected · sync is off',
     );
-    expect(en.connectionState('Waiting (10000 ms)'), 'Looking for your camera…');
-    expect(fr.connectionState('Searching'), 'Recherche de votre appareil…');
-    expect(fr.headlineLead('Connecting'), 'Connexion à ');
-    expect(fr.headlineLead('Waiting (4000 ms)'), 'Recherche de votre ');
+    // Retry timings, a starting service and network errors: searching.
+    for (final s in [
+      running('Waiting (10000 ms)'),
+      running('Connecting'),
+      running('Waiting (2000 ms)', error: 'connect timed out'),
+      running('Waiting (4000 ms)', error: 'Camera Wi-Fi network not bound'),
+    ]) {
+      expect(s.phase, CameraPhase.searching);
+      expect(fr.cameraState(s), 'Recherche de votre appareil…');
+    }
+    // Connected with a stale queue is not "receiving"; a file in flight is.
+    expect(running('Connected').phase, CameraPhase.connected);
+    expect(
+      en.cameraState(running('Connected', file: 'DSC01844.ARW')),
+      'Connected · receiving 3 photos',
+    );
     expect(fr.powerState('STANDBY'), 'en veille');
     expect(fr.powerState('UNKNOWN(7)'), 'UNKNOWN(7)');
+  });
+
+  test('a real failure once the camera is reached is said plainly', () {
+    final cases = {
+      'write failed: ENOSPC (No space left on device)': (
+        SyncTrouble.storageFull,
+        'Phone storage is full',
+      ),
+      'MediaStore insert returned null for DSC00012.ARW': (
+        SyncTrouble.saveRefused,
+        'Photos cannot be saved on the phone',
+      ),
+      'CRC-32 mismatch: local=1 server=2': (
+        SyncTrouble.damaged,
+        'A photo arrived damaged',
+      ),
+      '/file/12 HTTP 500': (
+        SyncTrouble.cameraError,
+        'The camera refused a photo',
+      ),
+      'Something odd': (SyncTrouble.other, 'Photos are not coming through'),
+    };
+    for (final MapEntry(key: error, value: (trouble, title)) in cases.entries) {
+      final s = SyncSnapshot(
+        serviceRunning: true,
+        connectionState: 'Waiting (1000 ms)',
+        lastError: error,
+      );
+      expect(s.phase, CameraPhase.failing, reason: error);
+      expect(s.trouble, trouble, reason: error);
+      expect(en.cameraState(s), title, reason: error);
+      expect(en.troubleHint(trouble), isNotEmpty);
+    }
+    // Plain network trouble is not a failure.
+    for (final error in [
+      'failed to connect to /192.168.122.1 (port 8765) after 4000ms: '
+          'isConnected failed: EHOSTUNREACH (No route to host)',
+      'Unexpected EOF while reading headers',
+      'Short transfer: got 1 of 2 bytes',
+      'Camera sync shutting down',
+    ]) {
+      expect(syncTroubleOf(error), isNull, reason: error);
+    }
   });
 
   test('French counts 0 and 1 as singular', () {

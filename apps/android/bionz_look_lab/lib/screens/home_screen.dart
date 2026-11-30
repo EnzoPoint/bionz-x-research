@@ -456,7 +456,6 @@ class _HomeScreenState extends State<HomeScreen> {
             batteryExempt: _batteryExempt,
             onBatteryRefresh: _refreshBattery,
             thumbFor: _thumbFor,
-            onSyncNow: _syncNow,
           ),
         ),
       ),

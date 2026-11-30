@@ -255,13 +255,18 @@ class _StateHeadline extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final isConnected = snapshot.connectionState == 'Connected';
     final camera = SetupScope.cameraOf(context).shortName;
+    // "Connected to a6400", "Looking for your a6400", "Sync blocked",
+    // "Sync stopped".
     final (lead, strong) = isConnected
-        ? (context.l10n.headConnectedLead, camera)
-        : (snapshot.serviceRunning
-              ? (context.l10n.headlineLead(snapshot.connectionState), camera)
-              : (context.l10n.headStoppedLead, context.l10n.headStoppedStrong));
+        ? (l.headConnectedLead, camera)
+        : switch (snapshot.phase) {
+            CameraPhase.off => (l.headStoppedLead, l.headStoppedStrong),
+            CameraPhase.failing => (l.headStoppedLead, l.headBlockedStrong),
+            _ => (l.headWaitingLead, camera),
+          };
     return Text.rich(
       TextSpan(
         children: [

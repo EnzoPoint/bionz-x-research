@@ -61,12 +61,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get startBackgroundSync => 'Start Background Sync';
 
   @override
-  String get stopBackgroundSync => 'Stop Background Sync';
-
-  @override
-  String get unitMbps => 'MB/s';
-
-  @override
   String speed(String value) {
     return '$value MB/s';
   }
@@ -118,11 +112,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cardTapToStart => 'Tap to start background sync';
 
   @override
-  String cardNetwork(String chanspec) {
-    return '5 GHz · $chanspec';
-  }
-
-  @override
   String get syncedLabel => 'synced';
 
   @override
@@ -167,11 +156,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get galleryTitle => 'Gallery';
-
-  @override
-  String gallerySubtitle(int count) {
-    return '$count synced · DCIM/BionzLookLab · long press a frame for actions';
-  }
 
   @override
   String chipThisCamera(int count) {
@@ -264,25 +248,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get exportComplete => 'Export complete.';
 
   @override
-  String get deviceTitle => 'Live Sync Details & Logs';
-
-  @override
   String get wifiSettings => 'Wi-Fi settings';
 
   @override
-  String get tileBand => '5 GHz band';
-
-  @override
-  String get tilePending => 'pending on\nthe camera';
-
-  @override
-  String get kvCamera => 'Camera';
-
-  @override
   String get kvPipeline => 'Pipeline';
-
-  @override
-  String get cameraWaiting => 'Waiting for camera...';
 
   @override
   String lastError(String error) {
@@ -309,9 +278,6 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
-
-  @override
-  String get pendingLabel => 'pending';
 
   @override
   String get cameraBrand => 'Sony';
@@ -369,9 +335,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get startSyncing => 'Start syncing';
 
   @override
-  String get syncNowButton => 'Sync now';
-
-  @override
   String get stopSyncing => 'Stop syncing';
 
   @override
@@ -387,7 +350,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get kvAddress => 'Address';
 
   @override
-  String get kvCameraId => 'Camera id';
+  String get kvCameraId => 'Camera ID';
 
   @override
   String get kvPower => 'Power';
@@ -417,19 +380,51 @@ class AppLocalizationsEn extends AppLocalizations {
   String get groupLanguage => 'Language';
 
   @override
-  String get stateSyncOff => 'Background sync is off';
-
-  @override
   String get stateConnected => 'Connected';
 
   @override
-  String get stateConnecting => 'Connecting';
-
-  @override
-  String get stateStopped => 'Stopped';
-
-  @override
   String get stateWaiting => 'Looking for your camera…';
+
+  @override
+  String get headBlockedStrong => 'blocked';
+
+  @override
+  String get tryAgainNow => 'Try again now';
+
+  @override
+  String get troubleStorageFull => 'Phone storage is full';
+
+  @override
+  String get troubleStorageFullHint =>
+      'Free some space; the photos then come in by themselves.';
+
+  @override
+  String get troubleSaveRefused => 'Photos cannot be saved on the phone';
+
+  @override
+  String get troubleSaveRefusedHint =>
+      'Check that the phone\'s storage is available, then try again.';
+
+  @override
+  String get troubleDamaged => 'A photo arrived damaged';
+
+  @override
+  String get troubleDamagedHint =>
+      'The app asks the camera for it again by itself.';
+
+  @override
+  String get troubleCamera => 'The camera refused a photo';
+
+  @override
+  String get troubleCameraHint =>
+      'If it keeps happening, turn WiFiSync off and on again on the camera.';
+
+  @override
+  String get troubleOther => 'Photos are not coming through';
+
+  @override
+  String get troubleOtherHint =>
+      'The cause is under Technical details on the camera page.';
 
   @override
   String get powerActive => 'active';
@@ -439,9 +434,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get powerOff => 'off';
-
-  @override
-  String get headConnectingLead => 'Connecting to ';
 
   @override
   String get headWaitingLead => 'Looking for your ';
@@ -881,7 +873,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get liveSyncing => 'Syncing from the camera';
 
   @override
-  String get livePaused => 'Paused: waiting for the camera Wi-Fi';
+  String get livePaused => 'Looking for your camera…';
 
   @override
   String liveCount(int done, int total) {

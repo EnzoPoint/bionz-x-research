@@ -124,21 +124,9 @@ abstract final class LabFormat {
   }
 }
 
-/// The sync service's states, which it sends as English words. Retry
-/// timings ("Waiting (10000 ms)") and any state the app does not know are
-/// shown as the friendly "Looking for your camera…", never as they come.
+/// The camera's power state, which the sync service sends as an English
+/// word. The connection state is read through CameraPhase instead.
 extension NativeStates on AppLocalizations {
-  String connectionState(String raw) => switch (raw) {
-    'Connected' => stateConnected,
-    'Connecting' => stateConnecting,
-    'Stopped' => stateStopped,
-    _ => stateWaiting,
-  };
-
-  /// Start of the Home headline while the service looks for the camera.
-  String headlineLead(String raw) =>
-      raw == 'Connecting' ? headConnectingLead : headWaitingLead;
-
   String powerState(String raw) => switch (raw) {
     'ACTIVE' => powerActive,
     'STANDBY' => powerStandby,

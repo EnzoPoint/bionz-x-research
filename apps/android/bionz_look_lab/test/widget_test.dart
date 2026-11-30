@@ -300,6 +300,16 @@ Future<void> _openConnectionTest(WidgetTester tester, SyncBridge bridge) async {
   await tester.pumpAndSettle();
 }
 
+/// The camera answered, then saving the photo failed: phone full.
+class _StorageFullBridge extends _FakeSyncBridge {
+  @override
+  Future<SyncSnapshot> getSnapshot() async => const SyncSnapshot(
+        serviceRunning: true,
+        connectionState: 'Waiting (4000 ms)',
+        lastError: 'write failed: ENOSPC (No space left on device)',
+      );
+}
+
 /// Progress (0 to 1) of the active ring drawn around a tab icon.
 double _ringProgress(WidgetTester tester, String tab) {
   final paint = tester.widget<CustomPaint>(
@@ -699,8 +709,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
     }
     expect(find.text('Looking for your camera…'), findsOneWidget);
-    expect(find.text('Sync now'), findsOneWidget);
+    expect(find.text('Try again now'), findsOneWidget);
     expect(find.text('Stop syncing'), findsOneWidget);
+    // A network error is just "looking": its text stays in the details.
     expect(find.textContaining('connect timed out'), findsNothing);
     expect(find.textContaining(' ms'), findsNothing);
   });
@@ -941,5 +952,26 @@ void main() {
     expect(find.textContaining('looks for the camera at another'), findsNothing);
     // The card's own notice still offers the camera address.
     expect(find.text("Use the camera's default address"), findsOneWidget);
+  });
+
+  testWidgets('A full phone is said plainly, not as "looking for the camera"',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(BionzLookLabApp(bridge: _StorageFullBridge()));
+    await tester.pumpAndSettle();
+    expect(find.text('Sync blocked'), findsOneWidget);
+    expect(find.text('Phone storage is full'), findsOneWidget);
+    expect(find.text('Looking for your camera…'), findsNothing);
+    expect(find.textContaining('Free some space'), findsOneWidget);
+
+    await tester.tap(find.text('ILCE-6400'));
+    await tester.pumpAndSettle();
+    expect(find.text('Phone storage is full'), findsOneWidget);
+    expect(
+      find.text('Free some space; the photos then come in by themselves.'),
+      findsOneWidget,
+    );
+    expect(find.text('Try again now'), findsOneWidget);
+    // The raw message stays in the folded technical details.
+    expect(find.textContaining('ENOSPC'), findsNothing);
   });
 }

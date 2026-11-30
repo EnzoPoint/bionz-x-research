@@ -61,12 +61,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get startBackgroundSync => 'Lancer la synchro';
 
   @override
-  String get stopBackgroundSync => 'Arrêter la synchro';
-
-  @override
-  String get unitMbps => 'Mo/s';
-
-  @override
   String speed(String value) {
     return '$value Mo/s';
   }
@@ -118,11 +112,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get cardTapToStart => 'Touchez pour lancer la synchro';
 
   @override
-  String cardNetwork(String chanspec) {
-    return '5 GHz · $chanspec';
-  }
-
-  @override
   String get syncedLabel => 'synchronisées';
 
   @override
@@ -167,11 +156,6 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get galleryTitle => 'Galerie';
-
-  @override
-  String gallerySubtitle(int count) {
-    return '$count synchronisées · DCIM/BionzLookLab · appui long sur une photo pour plus d\'actions';
-  }
 
   @override
   String chipThisCamera(int count) {
@@ -266,25 +250,10 @@ class AppLocalizationsFr extends AppLocalizations {
   String get exportComplete => 'Export terminé.';
 
   @override
-  String get deviceTitle => 'Synchro en direct et journal';
-
-  @override
   String get wifiSettings => 'Réglages Wi-Fi';
 
   @override
-  String get tileBand => 'bande 5 GHz';
-
-  @override
-  String get tilePending => 'en attente sur\nl\'appareil';
-
-  @override
-  String get kvCamera => 'Appareil';
-
-  @override
   String get kvPipeline => 'Traitement';
-
-  @override
-  String get cameraWaiting => 'En attente de l\'appareil…';
 
   @override
   String lastError(String error) {
@@ -313,16 +282,13 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
-  String get pendingLabel => 'en attente';
-
-  @override
   String get cameraBrand => 'Sony';
 
   @override
   String get cameraModel => 'a6400';
 
   @override
-  String get cameraSpecLine => 'ILCE-6400 · APS-C 24 Mpx · Wi-Fi 5 GHz';
+  String get cameraSpecLine => 'ILCE-6400 · APS-C 24 Mpx · Wi-Fi 5 GHz';
 
   @override
   String get cameraStateOff => 'Non connecté · synchro arrêtée';
@@ -371,9 +337,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get startSyncing => 'Lancer la synchro';
 
   @override
-  String get syncNowButton => 'Synchroniser';
-
-  @override
   String get stopSyncing => 'Arrêter la synchro';
 
   @override
@@ -419,19 +382,52 @@ class AppLocalizationsFr extends AppLocalizations {
   String get groupLanguage => 'Langue';
 
   @override
-  String get stateSyncOff => 'Synchro arrêtée';
-
-  @override
   String get stateConnected => 'Connecté';
 
   @override
-  String get stateConnecting => 'Connexion';
-
-  @override
-  String get stateStopped => 'Arrêtée';
-
-  @override
   String get stateWaiting => 'Recherche de votre appareil…';
+
+  @override
+  String get headBlockedStrong => 'bloquée';
+
+  @override
+  String get tryAgainNow => 'Réessayer maintenant';
+
+  @override
+  String get troubleStorageFull => 'Le stockage du téléphone est plein';
+
+  @override
+  String get troubleStorageFullHint =>
+      'Libérez de la place : les photos arriveront ensuite d\'elles-mêmes.';
+
+  @override
+  String get troubleSaveRefused =>
+      'Les photos ne peuvent pas être enregistrées sur le téléphone';
+
+  @override
+  String get troubleSaveRefusedHint =>
+      'Vérifiez que le stockage du téléphone est disponible, puis réessayez.';
+
+  @override
+  String get troubleDamaged => 'Une photo est arrivée abîmée';
+
+  @override
+  String get troubleDamagedHint =>
+      'L\'app la redemande à l\'appareil d\'elle-même.';
+
+  @override
+  String get troubleCamera => 'L\'appareil a refusé une photo';
+
+  @override
+  String get troubleCameraHint =>
+      'Si cela se répète, éteignez puis rallumez WiFiSync sur l\'appareil.';
+
+  @override
+  String get troubleOther => 'Les photos ne passent pas';
+
+  @override
+  String get troubleOtherHint =>
+      'La cause est dans Détails techniques, sur la page de l\'appareil.';
 
   @override
   String get powerActive => 'allumé';
@@ -441,9 +437,6 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get powerOff => 'éteint';
-
-  @override
-  String get headConnectingLead => 'Connexion à ';
 
   @override
   String get headWaitingLead => 'Recherche de votre ';
@@ -887,7 +880,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get liveSyncing => 'Synchronisation depuis l\'appareil';
 
   @override
-  String get livePaused => 'En pause : en attente du Wi-Fi de l\'appareil';
+  String get livePaused => 'Recherche de votre appareil…';
 
   @override
   String liveCount(int done, int total) {
