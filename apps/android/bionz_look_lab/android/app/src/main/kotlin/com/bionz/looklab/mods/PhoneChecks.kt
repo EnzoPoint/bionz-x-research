@@ -4,7 +4,8 @@ package com.bionz.looklab.mods
  * The phone's own checks around the Mac's install, from the controller's
  * rulings (USB_MODS_PARITY.md, intentional differences). Each one is a
  * read-only OP_READ sent on its own debugger client, so the Mac's frames keep
- * their ids, and each one stops the install before anything is written.
+ * their ids, and each one stops the install where it stands (its message says
+ * what was written by then).
  */
 object PhoneChecks {
     const val MOUNTS = "/proc/mounts"
@@ -14,25 +15,62 @@ object PhoneChecks {
     private const val ENOENT = -2
 
     /**
+     * Before the Mac's mkdir, the first command that writes: the two folders
+     * it creates must land in RAM or nowhere ([stageStaysInRam]). The Mac
+     * does not check.
+     */
+    fun requireStageInRam(client: DebuggerClient) {
+        if (!stageStaysInRam(readMounts(client))) throw notRam("Nothing was written.")
+    }
+
+    /**
      * Before the first file is copied: /tmp_bt must be a tmpfs (RAM), so a
      * restart undoes the install. The Mac does not check; its mount
      * fallback stays, and this runs after it.
      */
     fun requireTmpBtInRam(client: DebuggerClient) {
-        val (data, _) = client.readAll(MOUNTS, MOUNTS_LIMIT)
-        if (!tmpBtIsRam(data.toString(Charsets.UTF_8))) {
-            throw MacFailure(
-                "PhoneCheck",
-                "/tmp_bt is not a RAM disk (tmpfs) on this camera, so a restart would not undo the install. " +
-                    "No file was copied. Restart the camera and detect it again.",
-            )
-        }
+        if (!tmpBtIsRam(readMounts(client))) throw notRam("No file was copied.")
     }
+
+    private fun notRam(written: String) = MacFailure(
+        "PhoneCheck",
+        "/tmp_bt is not a RAM disk (tmpfs) on this camera, so a restart would not undo the install. " +
+            "$written Restart the camera and detect it again.",
+    )
+
+    /** /proc/mounts whole, or nothing when it is longer than the phone reads (a later line could change the answer). */
+    private fun readMounts(client: DebuggerClient): String {
+        val (data, longer) = client.readAll(MOUNTS, MOUNTS_LIMIT)
+        return if (longer) "" else data.toString(Charsets.UTF_8)
+    }
+
+    private class Mount(val point: String, val type: String, val options: List<String>)
+
+    private fun mountRows(mounts: String): List<Mount> = mounts.lines().mapNotNull { line ->
+        val parts = line.trim().split(Regex("\\s+"))
+        if (parts.size < 4) null else Mount(parts[1], parts[2], parts[3].split(','))
+    }
+
+    /** Nothing but tmpfs is mounted inside /tmp_bt. */
+    private fun onlyRamInside(rows: List<Mount>): Boolean = rows.none { it.point.startsWith("/tmp_bt/") && it.type != "tmpfs" }
 
     /** The last /proc/mounts line for /tmp_bt says tmpfs. */
     fun tmpBtIsRam(mounts: String): Boolean {
-        val line = mounts.lines().map { it.trim().split(Regex("\\s+")) }.lastOrNull { it.getOrNull(1) == "/tmp_bt" }
-        return line?.getOrNull(2) == "tmpfs"
+        val rows = mountRows(mounts)
+        return onlyRamInside(rows) && rows.lastOrNull { it.point == "/tmp_bt" }?.type == "tmpfs"
+    }
+
+    /**
+     * `mkdir -p /tmp_bt/mlv2 /tmp_bt/mods` cannot write anything a restart
+     * keeps: /tmp_bt is a tmpfs already, or it is not mounted and "/" is
+     * read-only, so the mkdir fails and the Mac's own tmpfs mount follows.
+     */
+    fun stageStaysInRam(mounts: String): Boolean {
+        val rows = mountRows(mounts)
+        if (!onlyRamInside(rows)) return false
+        val tmpBt = rows.lastOrNull { it.point == "/tmp_bt" }
+        if (tmpBt != null) return tmpBt.type == "tmpfs"
+        return rows.lastOrNull { it.point == "/" }?.options?.contains("ro") == true
     }
 
     /**

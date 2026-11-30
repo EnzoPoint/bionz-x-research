@@ -233,9 +233,10 @@ class MacParityTest {
         assertEquals("scan", events.first())
         assertEquals("receipt", events.last())
         // The phone's own READs, beside the Mac's frames: the loader log before a removal,
-        // /proc/mounts before the first file write.
+        // /proc/mounts before the Mac's mkdir and again before the first file.
         val removes = (f["plan"].asMap()["mods_to_remove"] as List<*>).isNotEmpty()
         assertEquals(name, listOfNotNull(PhoneChecks.LOADER_LOG.takeIf { removes }, PhoneChecks.MOUNTS), replay.phoneReads.distinct())
+        assertTrue(name, replay.phoneReads.count { it == PhoneChecks.MOUNTS } >= 2)
     }
 
     /**
@@ -304,8 +305,33 @@ class MacParityTest {
         } catch (e: MacFailure) {
             assertTrue(e.message!!.contains("not a RAM disk"))
         }
-        assertEquals("only the Mac's mkdir before the check", 1, writes)
+        assertEquals("only the Mac's mkdir before the check after the mount fallback", 1, writes)
         assertTrue(PhoneChecks.tmpBtIsRam(String(ram.getValue(PhoneChecks.MOUNTS)!!)))
+
+        // With the check before the mkdir too, as CameraScanner runs it: no write at all.
+        writes = 0
+        val replayBefore = ParityFixtures.FrameReplay(frames)
+        val exchangeBefore: (ByteArray) -> ByteArray = { request ->
+            ParityFixtures.phoneRead(request, flash) ?: replayBefore(request).also {
+                if (DebuggerProtocol.execKind(request) == ExecTemplates.Kind.WRITE) writes++
+            }
+        }
+        val before = MacSync(
+            session = { DebuggerClient(exchangeBefore, session = GateSession.install(allow)) to allow },
+            build = ParityFixtures.build(),
+            readMod = { item -> ParityFixtures.mods().first { VerifiedArtifacts.sha256(it) == item["sha256"] } },
+            receiptsDir = tmp.newFolder("flash-before"),
+            clock = FakeClock(),
+            beforeStage = { PhoneChecks.requireStageInRam(DebuggerClient(exchangeBefore, session = GateSession.install(allow))) },
+        )
+        try {
+            before.executeInstall(f["plan"].asMap(), f["mlv2_status"].asMap(), true)
+            fail("mkdir on a /tmp_bt that is not RAM")
+        } catch (e: MacFailure) {
+            assertTrue(e.message!!.contains("Nothing was written"))
+        }
+        assertEquals("no write before the check", 0, writes)
+        assertEquals(false, before.wrote)
     }
 
     @Test

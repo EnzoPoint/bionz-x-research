@@ -30,6 +30,8 @@ class MacSync(
     private val now: () -> LocalDateTime = { LocalDateTime.now() },
     private val progress: (step: String, status: String, message: String) -> Unit = { _, _, _ -> },
     private val chunks: (path: String, done: Int, total: Int) -> Unit = { _, _, _ -> },
+    /** The phone's check before the Mac's mkdir, the first write ([PhoneChecks.requireStageInRam]); throws to stop. */
+    private val beforeStage: () -> Unit = {},
     /** The phone's check before the first file is copied ([PhoneChecks.requireTmpBtInRam]); throws to stop. */
     private val beforeFirstWrite: () -> Unit = {},
 ) {
@@ -131,6 +133,7 @@ class MacSync(
         receipt["testcmd_bias"] = testcmdBias
         receipt["hooks_before"] = MacDetect.readHooks(dbg, imPid, viewBias, targetId)
 
+        beforeStage()
         var writable = exec(dbg, ExecCommand.MakeStage)
         if ("OK" !in writable) writable = exec(dbg, ExecCommand.MountStage)
         if ("OK" !in writable) {

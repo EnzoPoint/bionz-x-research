@@ -335,6 +335,8 @@ class CameraScanner(
             val bot = MscBulkOnly(link, log = report::log, onCommand = report::count, session = GateSession.install(allow))
             val ext = SonyExtTransport(bot, clock)
             val pmca = PmcaIdentity(bot, ext)
+            // The phone's own checks READ on their own client, so the Mac's frames keep their ids.
+            val checks = { DebuggerClient(ext::debuggerExchange, report::log, GateSession.install(allow)) }
             val sync = MacSync(
                 session = { session(pmca, ext, report, GateSession.install(allow), allow) },
                 build = build,
@@ -347,8 +349,10 @@ class CameraScanner(
                     onEvent(mapOf("step" to step, "status" to status, "message" to message))
                 },
                 chunks = { path, done, total -> onEvent(mapOf("step" to "upload", "path" to path, "done" to done, "total" to total)) },
-                // The phone's own check, before the first file is copied: /tmp_bt must be RAM.
-                beforeFirstWrite = { PhoneChecks.requireTmpBtInRam(DebuggerClient(ext::debuggerExchange, report::log, GateSession.install(allow))) },
+                // Before the Mac's mkdir: its two folders must land in RAM or nowhere.
+                beforeStage = { PhoneChecks.requireStageInRam(checks()) },
+                // Before the first file is copied, after the Mac's mount fallback: /tmp_bt must be RAM.
+                beforeFirstWrite = { PhoneChecks.requireTmpBtInRam(checks()) },
             )
             last = null
             preview = null
