@@ -45,6 +45,18 @@ class SyncStore(context: Context) :
             )
             db.execSQL("DROP TABLE synced_files_v2")
         }
+        if (oldVersion < 4) {
+            // Version 4: the name a photo was saved under, which differs from
+            // its DCF name when another folder's photo has that name. Older
+            // rows were saved under their DCF name.
+            val hasColumn = db.rawQuery("PRAGMA table_info(synced_files)", null).use { c ->
+                generateSequence { if (c.moveToNext()) c.getString(1) else null }.any { it == "shown_name" }
+            }
+            if (!hasColumn) {
+                db.execSQL("ALTER TABLE synced_files ADD COLUMN shown_name TEXT NOT NULL DEFAULT ''")
+            }
+            db.execSQL("UPDATE synced_files SET shown_name = dcf_name WHERE shown_name = ''")
+        }
     }
 
     private fun createSyncedFiles(db: SQLiteDatabase) {
@@ -60,6 +72,7 @@ class SyncStore(context: Context) :
                 local_path TEXT NOT NULL,
                 synced_at_ms INTEGER NOT NULL,
                 hidden INTEGER NOT NULL DEFAULT 0,
+                shown_name TEXT NOT NULL DEFAULT '',
                 PRIMARY KEY (camera_id, dcf_name, folder)
             )
             """.trimIndent()
@@ -123,8 +136,9 @@ class SyncStore(context: Context) :
     /** Where the newest photo named [dcfName] was saved (a path or a content URI), or null. */
     @Synchronized
     fun localPathOf(dcfName: String): String? {
+        // The app's name for a photo is the name it was saved under.
         readableDatabase.rawQuery(
-            "SELECT local_path FROM synced_files WHERE dcf_name = ? ORDER BY synced_at_ms DESC LIMIT 1",
+            "SELECT local_path FROM synced_files WHERE shown_name = ? ORDER BY synced_at_ms DESC LIMIT 1",
             arrayOf(dcfName)
         ).use { cursor ->
             return if (cursor.moveToFirst()) cursor.getString(0) else null
@@ -182,6 +196,7 @@ class SyncStore(context: Context) :
             put("crc32", record.crc32Hex)
             put("local_path", record.localPath)
             put("synced_at_ms", record.syncedAtMs)
+            put("shown_name", record.shownName)
         }
         writableDatabase.insertWithOnConflict(
             "synced_files",
@@ -206,7 +221,7 @@ class SyncStore(context: Context) :
         val args = listOfNotNull(cameraId, limit.toString()).toTypedArray()
         readableDatabase.rawQuery(
             """
-            SELECT camera_id, dcf_name, seq_id, size_bytes, crc32, local_path, synced_at_ms, folder
+            SELECT camera_id, dcf_name, seq_id, size_bytes, crc32, local_path, synced_at_ms, folder, shown_name
             FROM synced_files
             WHERE hidden = 0 $byCamera
             ORDER BY synced_at_ms DESC
@@ -224,7 +239,8 @@ class SyncStore(context: Context) :
                         crc32Hex = cursor.getString(4),
                         localPath = cursor.getString(5),
                         syncedAtMs = cursor.getLong(6),
-                        folder = cursor.getString(7)
+                        folder = cursor.getString(7),
+                        shownName = cursor.getString(8).ifEmpty { cursor.getString(1) }
                     )
                 )
             }
@@ -278,7 +294,7 @@ class SyncStore(context: Context) :
 
     companion object {
         private const val DB_NAME = "bionz_wifisync.db"
-        private const val DB_VERSION = 3
+        private const val DB_VERSION = 4
         private const val COLUMNS =
             "camera_id, folder, dcf_name, seq_id, size_bytes, crc32, local_path, synced_at_ms, hidden"
         private val KNOWN_CRC = Regex("[0-9a-f]{8}")

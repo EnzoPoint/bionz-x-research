@@ -132,11 +132,18 @@ data class SyncedFileRecord(
     val localPath: String,
     val syncedAtMs: Long,
     /** DCF folder; "" when unknown (rows saved before folders, older cameras). */
-    val folder: String = ""
+    val folder: String = "",
+    /**
+     * The name the photo was saved under on the phone: [dcfName], or
+     * "DSC00001 (102).JPG" when another folder's photo has that name. The app
+     * lists, opens, grades and exports the photo by this name.
+     */
+    val shownName: String = dcfName
 ) {
+    /** For the app: its name there is the saved one. */
     fun toMap(): Map<String, Any> = mapOf(
         "cameraId" to cameraId,
-        "dcfName" to dcfName,
+        "dcfName" to shownName,
         "seqId" to seqId,
         "sizeBytes" to sizeBytes,
         "crc32" to crc32Hex,

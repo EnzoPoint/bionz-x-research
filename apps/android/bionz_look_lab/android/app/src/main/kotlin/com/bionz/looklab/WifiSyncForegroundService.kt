@@ -134,13 +134,13 @@ class WifiSyncForegroundService : Service() {
                 try {
                     val res = LookLabImageIO.exportGradedToMediaStore(
                         this@WifiSyncForegroundService,
-                        record.dcfName,
+                        record.shownName,
                         preset,
                         sourceFile = verifiedFile
                     )
-                    log("Auto-graded ${record.dcfName} [${preset.name}] (${res.elapsedMs} ms) -> ${res.localPath}")
+                    log("Auto-graded ${record.shownName} [${preset.name}] (${res.elapsedMs} ms) -> ${res.localPath}")
                 } catch (t: Throwable) {
-                    log("Auto-grade skipped (${record.dcfName}): ${t.message}")
+                    log("Auto-grade skipped (${record.shownName}): ${t.message}")
                 }
             }
         }
@@ -659,7 +659,8 @@ class WifiSyncForegroundService : Service() {
                             crc32Hex = crcHex,
                             localPath = savedPath,
                             syncedAtMs = System.currentTimeMillis(),
-                            folder = folder
+                            folder = folder,
+                            shownName = shownName
                         )
                         store.recordSynced(record)
                         postTransferHook.onFileVerified(record, vf)
@@ -884,10 +885,10 @@ class WifiSyncForegroundService : Service() {
             }
             // Saved, but the ack's answer was lost: recorded anyway, so the next
             // pass acks it as a photo the phone keeps, not saved a second time.
-            recordReceived(cameraId, entry, dl, saved.location, verifiedFile, finalMbs, dlMs, pubMs)
+            recordReceived(cameraId, entry, shownName, dl, saved.location, verifiedFile, finalMbs, dlMs, pubMs)
             throw e
         }
-        recordReceived(cameraId, entry, dl, saved.location, verifiedFile, finalMbs, dlMs, pubMs)
+        recordReceived(cameraId, entry, shownName, dl, saved.location, verifiedFile, finalMbs, dlMs, pubMs)
         return dl
     }
 
@@ -898,6 +899,7 @@ class WifiSyncForegroundService : Service() {
     private fun recordReceived(
         cameraId: String,
         entry: ManifestEntry,
+        shownName: String,
         dl: DownloadResult,
         savedPath: String,
         verifiedFile: File,
@@ -918,9 +920,10 @@ class WifiSyncForegroundService : Service() {
                     crc32Hex = dl.crc32Hex,
                     localPath = savedPath,
                     syncedAtMs = System.currentTimeMillis(),
-                    folder = entry.folder
+                    folder = entry.folder,
+                    shownName = shownName
                 )
-                LookLabImageIO.invalidateCache(entry.name)
+                LookLabImageIO.invalidateCache(shownName)
                 store.recordSynced(record)
                 // Show and count the photo now; the graded badge follows once
                 // its look has been rendered.
