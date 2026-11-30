@@ -426,5 +426,9 @@
   "obSumWifiLater": "To do later",
   "obSetUpNow": "Set up",
   "obDoneBodyWifiLater": "When the camera is on with WiFiSync, connect it from Home or Settings › Camera connection.",
-  "connectCameraHint": "Connect your camera"
+  "connectCameraHint": "Connect your camera",
+  "syncNowNothing": "Nothing new on the camera.",
+  "syncNowComing": "{count, plural, =1{1 photo coming} other{{count} photos coming}}",
+  "@syncNowComing": {"placeholders": {"count": {"type": "int"}}},
+  "syncNowNotConnected": "The camera is not connected yet. The app keeps looking for it."
 }

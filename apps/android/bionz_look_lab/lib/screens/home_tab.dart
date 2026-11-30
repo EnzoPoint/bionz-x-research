@@ -228,6 +228,7 @@ class HomeTab extends StatelessWidget {
         EmptyPhotosState(
           hint: l.emptyHintHome,
           serviceRunning: snapshot.serviceRunning,
+          syncBusy: snapshot.syncNowBusy,
           onStartService: onStartService,
           onSyncNow: onSyncNow,
         )

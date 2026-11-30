@@ -108,13 +108,30 @@ class CameraHttpClient(
         return out.toByteArray()
     }
 
+    /** The long poll's socket while it waits, so [abortWait] can end it. */
+    @Volatile
+    private var waitSocket: Socket? = null
+
+    /**
+     * Ends a long poll in progress ("Sync now"): its read fails at once and the
+     * camera, which serves one connection at a time, is free again.
+     */
+    fun abortWait() {
+        try {
+            waitSocket?.close()
+        } catch (_: Throwable) {
+        }
+    }
+
     private fun requestText(
         method: String,
         target: String,
         body: ByteArray? = null,
-        readTimeoutMs: Int = DEFAULT_READ_TIMEOUT_MS
+        readTimeoutMs: Int = DEFAULT_READ_TIMEOUT_MS,
+        abortable: Boolean = false
     ): HttpResponse {
         openBoundSocket(readTimeoutMs).use { sock ->
+            if (abortable) waitSocket = sock
             val req = StringBuilder()
             req.append(method).append(' ').append(target).append(" HTTP/1.1\r\n")
             req.append("Host: ").append(host).append(':').append(port).append("\r\n")
@@ -135,6 +152,7 @@ class CameraHttpClient(
             val (code, headers) = readHeaderBlock(input)
             val len = headers["content-length"]?.toLongOrNull()
             val bytes = readFixedBody(input, len)
+            if (abortable) waitSocket = null
             return HttpResponse(code, headers, bytes)
         }
     }
@@ -195,7 +213,11 @@ class CameraHttpClient(
     }
 
     fun waitEvent(since: Int): Boolean {
-        val resp = requestText("GET", "/events?since=$since", readTimeoutMs = EVENT_READ_TIMEOUT_MS)
+        val resp = try {
+            requestText("GET", "/events?since=$since", readTimeoutMs = EVENT_READ_TIMEOUT_MS, abortable = true)
+        } finally {
+            waitSocket = null
+        }
         if (resp.statusCode == 503) {
             throw CameraHttpException("Camera sync shutting down", 503)
         }

@@ -7,6 +7,7 @@ import '../l10n/l10n.dart';
 import '../models/look_models.dart';
 import '../models/sync_models.dart';
 import '../services/sync_bridge.dart';
+import '../ui/camera_status.dart';
 import '../ui/lab_icons.dart';
 import '../ui/lab_widgets.dart';
 import '../ui/motion.dart';
@@ -71,6 +72,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
       final prev = _snapshot;
       setState(() => _snapshot = snap);
+      _maybeAnswerSyncNow(snap, prev);
       _prefetchThumbnails(snap.recentFiles);
       _prefetchCameraPreviews(snap.cameraTilesBeside(snap.recentFiles));
       if (snap.syncedCount != prev.syncedCount ||
@@ -263,6 +265,40 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Uint8List? _thumbFor(String dcfName) => _thumbCache[dcfName];
 
+  /// A "Sync now" is waiting for the camera's answer.
+  bool _awaitingSyncNow = false;
+
+  /// "Sync now" with feedback: the camera's answer shows as a short message;
+  /// while it looks for the camera, say so at once.
+  void _syncNow() {
+    final phase = _snapshot.phase;
+    if (phase != CameraPhase.connected && phase != CameraPhase.receiving) {
+      _showMessage(context.l10n.syncNowNotConnected);
+    } else {
+      _awaitingSyncNow = true;
+    }
+    widget.bridge.syncNow();
+  }
+
+  void _maybeAnswerSyncNow(SyncSnapshot snap, SyncSnapshot prev) {
+    if (!_awaitingSyncNow) return;
+    if (snap.syncNowAnswered <= prev.syncNowAnswered) return;
+    if (snap.syncNowAnswered < snap.syncNowAsked) return;
+    _awaitingSyncNow = false;
+    final l = context.l10n;
+    _showMessage(
+      snap.syncNowComing == 0
+          ? l.syncNowNothing
+          : l.syncNowComing(snap.syncNowComing),
+    );
+  }
+
+  void _showMessage(String text) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
   /// A camera tile: its preview opens in the editor (which moves to the full
   /// file when that arrives); without a preview there is nothing to open yet.
   void _openCameraItem(CameraQueueItem item) {
@@ -420,6 +456,7 @@ class _HomeScreenState extends State<HomeScreen> {
             batteryExempt: _batteryExempt,
             onBatteryRefresh: _refreshBattery,
             thumbFor: _thumbFor,
+            onSyncNow: _syncNow,
           ),
         ),
       ),
@@ -516,7 +553,7 @@ class _HomeScreenState extends State<HomeScreen> {
           onOpenPhoto: _openEditor,
           onPhotoActions: _showPhotoActions,
           onStartService: widget.bridge.startService,
-          onSyncNow: widget.bridge.syncNow,
+          onSyncNow: _syncNow,
         );
       case 3:
         return SettingsTab(
@@ -551,7 +588,7 @@ class _HomeScreenState extends State<HomeScreen> {
           // Settings opens on Camera connection.
           onConnectCamera: () => setState(() => _tab = 3),
           onStartService: widget.bridge.startService,
-          onSyncNow: widget.bridge.syncNow,
+          onSyncNow: _syncNow,
         );
     }
   }

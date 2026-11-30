@@ -27,6 +27,7 @@ class DeviceScreen extends StatefulWidget {
     required this.batteryExempt,
     required this.onBatteryRefresh,
     required this.thumbFor,
+    this.onSyncNow,
   });
 
   final SyncBridge bridge;
@@ -34,6 +35,9 @@ class DeviceScreen extends StatefulWidget {
   final bool batteryExempt;
   final VoidCallback onBatteryRefresh;
   final ThumbLookup thumbFor;
+
+  /// "Sync now" with its answer (HomeScreen); the bridge call otherwise.
+  final VoidCallback? onSyncNow;
 
   @override
   State<DeviceScreen> createState() => _DeviceScreenState();
@@ -88,7 +92,8 @@ class _DeviceScreenState extends State<DeviceScreen> {
       phase: _s.phase,
       onStart: widget.bridge.startService,
       onStop: widget.bridge.stopService,
-      onSyncNow: widget.bridge.syncNow,
+      onSyncNow: widget.onSyncNow ?? widget.bridge.syncNow,
+      busy: _s.syncNowBusy,
     ),
     if (!widget.batteryExempt) ...[
       const SizedBox(height: Space.md),
@@ -335,12 +340,16 @@ class _PrimaryAction extends StatelessWidget {
     required this.onStart,
     required this.onStop,
     required this.onSyncNow,
+    this.busy = false,
   });
 
   final CameraPhase phase;
   final VoidCallback onStart;
   final VoidCallback onStop;
   final VoidCallback onSyncNow;
+
+  /// A "Sync now" is being answered: the button waits.
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
@@ -350,7 +359,7 @@ class _PrimaryAction extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         FilledButton(
-          onPressed: running ? onSyncNow : onStart,
+          onPressed: running ? (busy ? null : onSyncNow) : onStart,
           style: FilledButton.styleFrom(minimumSize: const Size(0, 54)),
           child: Text(running ? l.syncNowButton : l.startSyncing),
         ),

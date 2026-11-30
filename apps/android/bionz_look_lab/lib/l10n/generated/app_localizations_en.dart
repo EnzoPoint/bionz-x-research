@@ -1251,4 +1251,22 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get connectCameraHint => 'Connect your camera';
+
+  @override
+  String get syncNowNothing => 'Nothing new on the camera.';
+
+  @override
+  String syncNowComing(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count photos coming',
+      one: '1 photo coming',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get syncNowNotConnected =>
+      'The camera is not connected yet. The app keeps looking for it.';
 }
