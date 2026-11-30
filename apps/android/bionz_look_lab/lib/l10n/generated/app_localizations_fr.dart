@@ -1596,9 +1596,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get modsInstall => 'Installer';
 
   @override
-  String get modsComingNext => 'Bientôt';
-
-  @override
   String get modsComputerOnly => 'Sur ordinateur pour l\'instant';
 
   @override
@@ -1953,4 +1950,104 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get modsFactModFiles => 'Fichiers de mods';
+
+  @override
+  String get installTitle => 'Installer Menu Touch Full depuis le téléphone';
+
+  @override
+  String get installWhat =>
+      'Le téléphone copie Mod Loader v2 et Menu Touch Full dans la mémoire de l\'appareil, puis active Mod Loader dans le programme de l\'appareil en marche. Cela prend environ une minute.';
+
+  @override
+  String get installWhere =>
+      'Ce qui est écrit : des fichiers dans /tmp_bt et quelques modifications dans le programme de l\'appareil en marche, tous deux en mémoire vive. Rien sur la carte mémoire, rien dans la mémoire permanente de l\'appareil.';
+
+  @override
+  String get installUndo =>
+      'Pour revenir en arrière : éteignez l\'appareil. Tout disparaît, rien à restaurer. Le débogueur USB installé une fois depuis l\'ordinateur reste en place.';
+
+  @override
+  String get installChecked =>
+      'Vérifié avant d\'écrire : les empreintes (SHA-256) des fichiers de la version, le modèle et l\'organisation de son logiciel. L\'installateur vérifie ensuite les octets exacts du programme de l\'appareil et s\'arrête si quelque chose diffère.';
+
+  @override
+  String get installRules =>
+      'Batterie au-dessus de la moitié. Ne débranchez pas l\'appareil et gardez cet écran ouvert jusqu\'à Terminé.';
+
+  @override
+  String get installBatteryOk =>
+      'La batterie de l\'appareil est au-dessus de la moitié';
+
+  @override
+  String get installContinue => 'Continuer';
+
+  @override
+  String get installConfirmTitle => 'Écrire sur l\'appareil maintenant ?';
+
+  @override
+  String get installConfirmBody =>
+      'Mod Loader v2 et Menu Touch Full vont dans la mémoire vive de l\'appareil. Éteindre l\'appareil les retire.';
+
+  @override
+  String get installProgressTitle => 'Installation de Menu Touch Full';
+
+  @override
+  String get installDoNotUnplug =>
+      'Ne débranchez pas l\'appareil. Gardez cet écran ouvert.';
+
+  @override
+  String installStep(String step) {
+    String _temp0 = intl.Intl.selectLogic(step, {
+      'check_files': 'Vérification des fichiers de la version',
+      'preflight': 'Lecture de l\'appareil',
+      'stage': 'Préparation de la mémoire de l\'appareil',
+      'push_guard': 'Copie de l\'installateur',
+      'push_request': 'Copie de sa requête',
+      'guard_check': 'Vérification du programme de l\'appareil',
+      'push_core': 'Copie de Mod Loader',
+      'guard_install': 'Activation de Mod Loader',
+      'verify_hooks': 'Vérification de Mod Loader',
+      'cleanup': 'Retrait de l\'installateur',
+      'push_mod': 'Copie de Menu Touch Full',
+      'verify': 'Vérification du résultat',
+      'done': 'Terminé',
+      'other': 'En cours',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get installDoneTitle => 'Installé';
+
+  @override
+  String get installDoneBody =>
+      'Sur l\'appareil : MENU → Mods → Menu Touch Full → ON. Éteindre l\'appareil le retire.';
+
+  @override
+  String get installFailedTitle => 'Installation arrêtée';
+
+  @override
+  String get installFailedRam =>
+      'Rien de permanent n\'a été modifié. Redémarrez l\'appareil pour effacer ce qui a été copié.';
+
+  @override
+  String get installFailedNothing => 'Rien n\'a été écrit sur l\'appareil.';
+
+  @override
+  String installCleanup(String status) {
+    return 'Nettoyage : $status';
+  }
+
+  @override
+  String get installNeedsScan =>
+      'Détectez d\'abord l\'appareil dans Mise en route.';
+
+  @override
+  String installBlocked(String reason) {
+    return 'Impossible pour l\'instant : $reason';
+  }
+
+  @override
+  String get installReadyNote =>
+      'Prêt : l\'appareil a été lu et correspond à la version.';
 }

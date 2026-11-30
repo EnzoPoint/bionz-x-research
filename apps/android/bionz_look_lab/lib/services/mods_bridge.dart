@@ -21,6 +21,12 @@ abstract class ModsBridge {
 
   /// Fires when a USB device is plugged in or out.
   Stream<void> get changes => const Stream.empty();
+
+  /// Installs Mod Loader v2 and MenuTouchFull.mod into the camera's RAM.
+  /// Only offered after a read that says it can be (CameraScan.installReady).
+  Future<ModInstallResult> installTouchMod(
+    void Function(ModInstallProgress) onProgress,
+  ) async => ModInstallResult.failed('Installing is not available here.');
 }
 
 /// Answers every scan with [status]. The phone uses it (as "cannot read

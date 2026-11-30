@@ -33,6 +33,22 @@ class UsbModsBridge extends ModsBridge {
     return statusFromUsbScan(scan);
   }
 
+  @override
+  Future<ModInstallResult> installTouchMod(
+    void Function(ModInstallProgress) onProgress,
+  ) async {
+    final read = _lastRead?.usb;
+    final result = await usb.installTouchMod(
+      fallbackModel: read?.modelSource == 'usb_product_name'
+          ? read?.model
+          : null,
+      onProgress: onProgress,
+    );
+    // The camera changed: read it again before offering anything else.
+    _lastRead = null;
+    return result;
+  }
+
   /// A cable came or went: what was read no longer holds.
   @override
   Stream<void> get changes => usb.changes.map((_) => _lastRead = null);
