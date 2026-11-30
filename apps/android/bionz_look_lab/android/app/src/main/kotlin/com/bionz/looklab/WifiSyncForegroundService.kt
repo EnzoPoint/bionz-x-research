@@ -84,6 +84,17 @@ class WifiSyncForegroundService : Service() {
     @Volatile
     private var lastRetryLogged = ""
 
+    // Live camera gallery (see LiveSync.kt). Worker thread only, except [landed],
+    // which the post-processing thread fills when a full file is saved and listed.
+    private val liveSession = LiveSyncSession()
+    private val previewPolicy = PreviewPolicy()
+    private var cameraSessions = CameraSessionTracker()
+    private val landed: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val livePreviews by lazy { LookLabImageIO.livePreviews(this) }
+
+    /** Highest seq seen in this camera session (0: none yet); newer previews come first. */
+    private var seenMaxSeq = 0
+
     private val postTransferHook: PostTransferHook by lazy {
         object : PostTransferHook {
             override val name: String
@@ -124,6 +135,7 @@ class WifiSyncForegroundService : Service() {
                 override fun onStatus(status: LinkStatus, detail: String) = onLinkStatus(status, detail)
             }
         )
+        livePreviews.clear() // left by a process that was killed mid-sync
         ensureNotificationChannel()
         updateState {
             syncedCount = store.totalCount()
@@ -297,12 +309,15 @@ class WifiSyncForegroundService : Service() {
         releaseTransferWakeLock()
         releaseWifiLock()
         boundCameraNetwork = null
+        livePreviews.clear()
         updateState {
             serviceRunning = false
             connectionState = "Stopped"
             activeFile = ""
             progress = 0.0
             speedMbps = 0.0
+            // A download still running for a few seconds can no longer write it.
+            live.open()
         }
         log("Foreground sync stopped")
     }
@@ -601,6 +616,7 @@ class WifiSyncForegroundService : Service() {
                                 recentFiles = store.recentFiles()
                                 hookName = postTransferHook.name
                             }
+                            liveFileLanded(vf.name, record.sizeBytes)
                             log("Recovered ${vf.name} (pub=${pubMs}ms) -> $savedPath")
                         }
                     } catch (t: Throwable) {
@@ -614,6 +630,7 @@ class WifiSyncForegroundService : Service() {
     }
 
     private fun runSyncLoop() {
+        val liveGen = resetLiveSync()
         drainVerifiedStaging()
         var backoffMs = 1000L
         while (running.get()) {
@@ -621,6 +638,7 @@ class WifiSyncForegroundService : Service() {
             val client = CameraHttpClient(cfg.host, cfg.port, requireBoundNetwork = true) { boundCameraNetwork }
             try {
                 val status = client.fetchStatus()
+                noteCameraSession(status)
                 backoffMs = 1000L
                 val chLabel = if (status.apChanspec > 0) {
                     "Ch ${status.apChanspec} (${status.apWidth} MHz)"
@@ -633,31 +651,25 @@ class WifiSyncForegroundService : Service() {
                     cameraId = status.cameraId
                     powerState = status.powerStateLabel()
                     chanspec = chLabel
-                    queueLen = status.queueLen
+                    queueLen = status.waitingCount
                     lastError = ""
                 }
                 lastRetryLogged = ""
                 updateNotification("Connected (${cfg.ssid}) • ${stateSnapshotSynced()} synced")
 
                 var watermark = store.getWatermark(status.cameraId)
-                if (watermark > status.queueHead) {
-                    log("Camera queue reset (local watermark=$watermark > head=${status.queueHead}); syncing from ${status.ack}")
-                    store.resetWatermark(status.cameraId, status.ack)
-                    watermark = status.ack
+                val start = manifestStart(watermark, status)
+                if (start != watermark) {
+                    log("Camera queue reset (local watermark=$watermark > ack=${status.ack}, head=${status.queueHead}); syncing from $start")
+                    store.resetWatermark(status.cameraId, start)
+                    watermark = start
                 }
                 val entries = client.fetchManifestAll(watermark)
+                var outcome = LiveSyncPass.Outcome.DONE
                 if (entries.isNotEmpty()) {
                     acquireTransferWakeLock()
                     try {
-                        for (entry in entries) {
-                            if (!running.get()) break
-                            if (store.isSynced(status.cameraId, entry.name)) {
-                                val nextAck = client.postAck(entry.seqId, entry.sizeBytes, entry.crc32Hex)
-                                store.updateWatermark(status.cameraId, nextAck)
-                                continue
-                            }
-                            transferOneFile(client, status.cameraId, entry, cfg)
-                        }
+                        outcome = runLivePass(client, status, cfg, entries, liveGen)
                     } finally {
                         releaseTransferWakeLock()
                     }
@@ -666,7 +678,14 @@ class WifiSyncForegroundService : Service() {
                         progress = 0.0
                         speedMbps = 0.0
                     }
+                } else {
+                    // Nothing waits on the camera: no tiles, no session bar.
+                    liveSession.finish()
+                    updateState { live.write(liveGen, LiveSyncView.EMPTY) }
                 }
+                // The camera started a new session during the pass: read it again
+                // now rather than waiting on the long poll.
+                if (outcome == LiveSyncPass.Outcome.CAMERA_RESTARTED) continue
 
                 updateNotification("Idle (${cfg.ssid}) • ${stateSnapshotSynced()} synced")
                 client.waitEvent(status.queueHead)
@@ -695,51 +714,19 @@ class WifiSyncForegroundService : Service() {
         }
     }
 
+    /**
+     * Downloads, verifies, acks and saves one full file, as the sync always did:
+     * the ack follows the verified download and the record follows the ack. Its
+     * preview, if any, was fetched by the live pass beforehand. [onProgress]
+     * gets the bytes received, the share of the file and the speed in MB/s.
+     */
     private fun transferOneFile(
         client: CameraHttpClient,
         cameraId: String,
         entry: ManifestEntry,
-        cfg: SyncConfig
-    ) {
-        if (cfg.arwInstantPreview && entry.name.endsWith(".ARW", ignoreCase = true)) {
-            val prevT0 = System.nanoTime()
-            try {
-                val prevBytes = client.downloadPreview(entry.seqId)
-                if (prevBytes != null) {
-                    LookLabImageIO.putCachedPreviewBytes(entry.name, prevBytes)
-                    val prevMs = (System.nanoTime() - prevT0) / 1_000_000L
-                    val stem = entry.name.substringBeforeLast('.', entry.name)
-                    val previewName = "${stem}_preview.JPG"
-                    val interimRecord = SyncedFileRecord(
-                        cameraId = cameraId,
-                        dcfName = entry.name,
-                        seqId = entry.seqId,
-                        sizeBytes = prevBytes.size.toLong(),
-                        crc32Hex = "preview",
-                        localPath = "${android.os.Environment.DIRECTORY_DCIM}/BionzLookLab/$previewName",
-                        syncedAtMs = System.currentTimeMillis()
-                    )
-                    updateState {
-                        recentFiles = listOf(interimRecord) + recentFiles.filter { it.dcfName != entry.name }
-                    }
-                    postProcessExecutor.execute {
-                        try {
-                            val savedPrev = CameraHttpClient.publishBytesToMediaStore(
-                                this,
-                                prevBytes,
-                                previewName
-                            )
-                            log("Saved instant preview $previewName (${prevBytes.size} B, ${prevMs} ms) -> $savedPrev")
-                        } catch (t: Throwable) {
-                            log("Preview publish failed ($previewName): ${t.message}")
-                        }
-                    }
-                }
-            } catch (t: Throwable) {
-                log("Instant preview skipped (${entry.name}): ${t.message}")
-            }
-        }
-
+        cfg: SyncConfig,
+        onProgress: (rx: Long, pct: Double, mbs: Double) -> Unit
+    ): DownloadResult {
         val partDir = File(filesDir, "parts/$cameraId")
         val partFile = File(partDir, "${entry.name}.part")
         val autoPreset = LookPresetStore(this).getAutoApplyPreset()
@@ -754,11 +741,7 @@ class WifiSyncForegroundService : Service() {
                 val elapsedSec = maxOf((nowNs - startedNs) / 1e9, 0.05)
                 val mbs = rx / (1024.0 * 1024.0) / elapsedSec
                 val pct = if (total > 0L) (rx.toDouble() / total.toDouble()).coerceIn(0.0, 1.0) else 0.0
-                updateState {
-                    activeFile = entry.name
-                    progress = pct
-                    speedMbps = mbs
-                }
+                onProgress(rx, pct, mbs)
             }
         }
 
@@ -789,9 +772,10 @@ class WifiSyncForegroundService : Service() {
                     speedMbps = finalMbs
                     hookName = postTransferHook.name
                 }
+                liveFileLanded(entry.name, entry.sizeBytes)
             }
             log("Synced ${entry.name} [${String.format(Locale.US, "%.2f", finalMbs)} MB/s] direct dl=${dlMs}ms CRC=${dl.crc32Hex}")
-            return
+            return dl
         }
 
         val dl = client.downloadWithResume(entry, partFile, progressCb)
@@ -836,6 +820,7 @@ class WifiSyncForegroundService : Service() {
                     recentFiles = store.recentFiles()
                     speedMbps = finalMbs
                 }
+                liveFileLanded(entry.name, entry.sizeBytes)
                 val shownMs = (System.nanoTime() - receivedNs) / 1_000_000L
                 try {
                     gradeExecutor.execute {
@@ -870,6 +855,157 @@ class WifiSyncForegroundService : Service() {
                 if (!handedToGrader) releaseStaged(verifiedFile)
             }
         }
+        return dl
+    }
+
+    // ---- Live camera gallery glue (the rules live in LiveSync.kt) ----
+
+    /** A new sync run: fresh state, and the view generation this run may write. */
+    private fun resetLiveSync(): Int {
+        liveSession.reset()
+        previewPolicy.forgetAnswer()
+        cameraSessions = CameraSessionTracker()
+        landed.clear()
+        seenMaxSeq = 0
+        livePreviews.clear()
+        var gen = 0
+        updateState { gen = live.open() }
+        return gen
+    }
+
+    /**
+     * Notes the camera session behind [st]. Seq restarts at 1 every camera session
+     * (camera_id stays the same), so nothing seq-based is kept across sessions; the
+     * session's counts are kept unless the camera changed. Returns true when this
+     * status starts another session.
+     */
+    private fun noteCameraSession(st: CameraStatus): Boolean {
+        val change = cameraSessions.note(st)
+        if (change == CameraSessionTracker.Change.SAME) return false
+        previewPolicy.forgetAnswer()
+        seenMaxSeq = 0
+        if (change == CameraSessionTracker.Change.OTHER_CAMERA) liveSession.reset()
+        return true
+    }
+
+    private fun runLivePass(
+        client: CameraHttpClient,
+        status: CameraStatus,
+        cfg: SyncConfig,
+        entries: List<ManifestEntry>,
+        liveGen: Int
+    ): LiveSyncPass.Outcome {
+        previewPolicy.enabled = cfg.arwInstantPreview
+        // A preview only lives while its photo is still listed by the camera.
+        livePreviews.retainOnly(entries.map { it.name })
+        val pass = LiveSyncPass(
+            io = ServiceLiveIo(client, status, cfg, liveGen),
+            entries = entries,
+            session = liveSession,
+            previews = previewPolicy,
+            freshAfterSeq = if (seenMaxSeq > 0) seenMaxSeq else Int.MAX_VALUE
+        )
+        var outcome = LiveSyncPass.Outcome.STOPPED
+        try {
+            outcome = pass.run()
+            return outcome
+        } finally {
+            if (outcome != LiveSyncPass.Outcome.CAMERA_RESTARTED) {
+                seenMaxSeq = maxOf(seenMaxSeq, pass.maxSeq)
+            }
+        }
+    }
+
+    /** The full file is saved and listed: its preview and its camera tile go. */
+    private fun liveFileLanded(name: String, sizeBytes: Long) {
+        livePreviews.remove(name)
+        landed.add(landedKey(name, sizeBytes))
+        updateState { live.drop(name) }
+    }
+
+    private fun landedKey(name: String, sizeBytes: Long) = "$name:$sizeBytes"
+
+    /**
+     * The pass's link to the camera and the phone, for one sync run. Every write
+     * to the shown state checks [liveGen] under the state lock, so nothing from
+     * this run shows after Stop.
+     */
+    private inner class ServiceLiveIo(
+        private val client: CameraHttpClient,
+        status: CameraStatus,
+        private val cfg: SyncConfig,
+        private val liveGen: Int
+    ) : LiveSyncIo {
+        private val cameraId = status.cameraId
+        private var bytesPending = status.bytesPending
+
+        override fun isSynced(entry: ManifestEntry) = store.isSynced(cameraId, entry.name)
+
+        override fun hasCachedPreview(entry: ManifestEntry) = livePreviews.has(entry.name)
+
+        override fun fetchPreview(entry: ManifestEntry) = client.fetchPreview(entry.seqId)
+
+        override fun onPreview(entry: ManifestEntry, jpeg: ByteArray) {
+            if (running.get()) livePreviews.put(entry.name, jpeg)
+        }
+
+        override fun transfer(
+            entry: ManifestEntry,
+            progress: (Long) -> LiveSyncView
+        ): DownloadResult {
+            // A pass can outlast the wake lock's 10 minutes: renew it per file.
+            acquireTransferWakeLock()
+            val dl = transferOneFile(client, cameraId, entry, cfg) { rx, pct, mbs ->
+                val view = progress(rx)
+                updateState {
+                    if (live.write(liveGen, view)) {
+                        activeFile = entry.name
+                        this.progress = pct
+                        speedMbps = mbs
+                    }
+                }
+            }
+            // Previews may come next: the activity must not show this file as arriving.
+            updateState {
+                if (live.isCurrent(liveGen)) {
+                    activeFile = ""
+                    this.progress = 0.0
+                }
+            }
+            return dl
+        }
+
+        override fun ack(entry: ManifestEntry, sizeBytes: Long, crc32Hex: String) {
+            val nextAck = client.postAck(entry.seqId, sizeBytes, crc32Hex)
+            store.updateWatermark(cameraId, nextAck)
+        }
+
+        override fun pollNew(afterSeq: Int): List<ManifestEntry>? {
+            val st = client.fetchStatus()
+            if (noteCameraSession(st)) return null
+            bytesPending = st.bytesPending
+            updateState {
+                if (live.isCurrent(liveGen)) {
+                    queueLen = st.waitingCount
+                    powerState = st.powerStateLabel()
+                }
+            }
+            if (st.queueHead <= afterSeq) return emptyList()
+            return client.fetchManifestAll(afterSeq)
+        }
+
+        override fun cameraBytesPending() = bytesPending
+
+        override fun hasLanded(entry: ManifestEntry) =
+            landed.contains(landedKey(entry.name, entry.sizeBytes))
+
+        override fun keepGoing() = running.get()
+
+        override fun publish(view: LiveSyncView) {
+            updateState { live.write(liveGen, view) }
+        }
+
+        override fun log(message: String) = this@WifiSyncForegroundService.log(message)
     }
 
     private fun releaseStaged(file: File) {
@@ -918,6 +1054,9 @@ class WifiSyncForegroundService : Service() {
             var cameraLink: String = LinkStatus.IDLE.wire
             var cameraLinkDetail: String = ""
             var recentFiles: List<SyncedFileRecord> = emptyList()
+
+            /** Camera tiles and session progress of the live gallery. */
+            val live = LiveViewSlot()
             val logs: ArrayList<String> = ArrayList()
 
             fun toMap(): Map<String, Any> = mapOf(
@@ -940,6 +1079,8 @@ class WifiSyncForegroundService : Service() {
                 "cameraLink" to cameraLink,
                 "cameraLinkDetail" to cameraLinkDetail,
                 "recentFiles" to recentFiles.map { it.toMap() },
+                "cameraQueue" to live.view.items.map { it.toMap() },
+                "liveSession" to live.view.sessionMap(),
                 "logs" to logs.toList()
             )
         }

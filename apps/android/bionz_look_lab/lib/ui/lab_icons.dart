@@ -30,6 +30,9 @@ enum LabGlyph {
   sync,
   bookmarkPlus,
   reset,
+
+  /// A photo still on the camera (live gallery).
+  camera,
 }
 
 class LabIcon extends StatelessWidget {
@@ -349,6 +352,35 @@ class _GlyphPainter extends CustomPainter {
             ..lineTo(9, 8),
           stroke,
         );
+      case LabGlyph.camera:
+        // Body with the viewfinder hump on top, and the lens.
+        canvas.drawPath(
+          Path()
+            ..moveTo(3.5, 9)
+            ..arcToPoint(const Offset(5.5, 7), radius: const Radius.circular(2))
+            ..lineTo(8, 7)
+            ..lineTo(9.5, 4.5)
+            ..lineTo(14.5, 4.5)
+            ..lineTo(16, 7)
+            ..lineTo(18.5, 7)
+            ..arcToPoint(
+              const Offset(20.5, 9),
+              radius: const Radius.circular(2),
+            )
+            ..lineTo(20.5, 17.5)
+            ..arcToPoint(
+              const Offset(18.5, 19.5),
+              radius: const Radius.circular(2),
+            )
+            ..lineTo(5.5, 19.5)
+            ..arcToPoint(
+              const Offset(3.5, 17.5),
+              radius: const Radius.circular(2),
+            )
+            ..close(),
+          stroke,
+        );
+        circle(12, 13, 3.6);
     }
     canvas.restore();
   }

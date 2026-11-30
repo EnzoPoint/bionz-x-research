@@ -384,6 +384,16 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
 
   Future<void> _exportPhoto() async {
     if (_exporting) return;
+    // Opened on the camera's preview: the full photo is not on the phone yet,
+    // and a low-resolution export must not pass for the final one.
+    if (_liveFile.isPreview) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text(context.l10n.exportNeedsFullPhoto)),
+        );
+      return;
+    }
     setState(() => _exporting = true);
     try {
       final res = await widget.bridge.exportGradedPhoto(

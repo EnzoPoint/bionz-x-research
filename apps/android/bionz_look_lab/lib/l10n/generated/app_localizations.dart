@@ -1537,6 +1537,126 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Did you join the camera network by hand before? Forget it in Android\'s Wi-Fi settings: Android may reuse that saved network, and may have marked it as having no internet.'**
   String get cameraLinkSavedTip;
+
+  /// No description provided for @liveSyncing.
+  ///
+  /// In en, this message translates to:
+  /// **'Syncing from the camera'**
+  String get liveSyncing;
+
+  /// No description provided for @livePaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused: waiting for the camera Wi-Fi'**
+  String get livePaused;
+
+  /// No description provided for @liveCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{done} of {total}'**
+  String liveCount(int done, int total);
+
+  /// No description provided for @liveRemaining.
+  ///
+  /// In en, this message translates to:
+  /// **'{size} left'**
+  String liveRemaining(String size);
+
+  /// No description provided for @liveRemainingEta.
+  ///
+  /// In en, this message translates to:
+  /// **'{size} left · {eta}'**
+  String liveRemainingEta(String size, String eta);
+
+  /// No description provided for @livePreviews.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading previews · {done} of {total}'**
+  String livePreviews(int done, int total);
+
+  /// No description provided for @liveOnCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'On the camera · {count}'**
+  String liveOnCamera(int count);
+
+  /// No description provided for @liveOnPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'On the phone · {count}'**
+  String liveOnPhone(int count);
+
+  /// No description provided for @liveTileOnCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, on the camera'**
+  String liveTileOnCamera(String name);
+
+  /// No description provided for @liveTileArriving.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, arriving'**
+  String liveTileArriving(String name);
+
+  /// No description provided for @liveStillOnCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is still on the camera. You can open it as soon as it arrives.'**
+  String liveStillOnCamera(String name);
+
+  /// No description provided for @etaUnderMinute.
+  ///
+  /// In en, this message translates to:
+  /// **'less than a minute'**
+  String get etaUnderMinute;
+
+  /// No description provided for @etaMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'about {minutes} min'**
+  String etaMinutes(int minutes);
+
+  /// No description provided for @etaHours.
+  ///
+  /// In en, this message translates to:
+  /// **'about {hours} h {minutes} min'**
+  String etaHours(int hours, int minutes);
+
+  /// No description provided for @sizeKb.
+  ///
+  /// In en, this message translates to:
+  /// **'{value} KB'**
+  String sizeKb(String value);
+
+  /// No description provided for @sizeMb.
+  ///
+  /// In en, this message translates to:
+  /// **'{value} MB'**
+  String sizeMb(String value);
+
+  /// No description provided for @sizeGb.
+  ///
+  /// In en, this message translates to:
+  /// **'{value} GB'**
+  String sizeGb(String value);
+
+  /// No description provided for @etaHoursOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'about {hours} h'**
+  String etaHoursOnly(int hours);
+
+  /// No description provided for @livePhotosHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'Photos ({camera} on the camera, {synced} synced)'**
+  String livePhotosHeader(int camera, int synced);
+
+  /// No description provided for @exportNeedsFullPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Full photo not received yet. You can export it as soon as it arrives.'**
+  String get exportNeedsFullPhoto;
 }
 
 class _AppLocalizationsDelegate

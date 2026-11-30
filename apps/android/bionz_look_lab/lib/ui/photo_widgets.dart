@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
 import '../models/sync_models.dart';
+import 'lab_icons.dart';
 import 'motion.dart';
 import 'tokens.dart';
 
@@ -197,27 +198,122 @@ class PhotoTile extends StatelessWidget {
             onTap: onTap,
             onLongPress: onLongPress,
             behavior: HitTestBehavior.opaque,
-            child: caption == null && aspectRatio == null
-                ? photo
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      AspectRatio(aspectRatio: aspectRatio ?? 1, child: photo),
-                      if (caption != null) ...[
-                        const SizedBox(height: 5),
-                        Text(
-                          caption!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: LabType.code.copyWith(
-                            fontSize: 10.5,
-                            color: LabColors.muted,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
+            child: _framed(photo, aspectRatio, caption),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// [photo] alone, or at [aspectRatio] with its frame number under it.
+Widget _framed(Widget photo, double? aspectRatio, String? caption) {
+  if (caption == null && aspectRatio == null) return photo;
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      AspectRatio(aspectRatio: aspectRatio ?? 1, child: photo),
+      if (caption != null) ...[
+        const SizedBox(height: 5),
+        Text(
+          caption,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: LabType.code.copyWith(fontSize: 10.5, color: LabColors.muted),
+        ),
+      ],
+    ],
+  );
+}
+
+/// A file still on the camera (live gallery): its preview once that has
+/// arrived, otherwise an empty frame with a camera mark and its kind; a bar
+/// along the bottom while the full file arrives. The full file's
+/// [PhotoTile] replaces it without fading in again (same [AppearIn] id).
+class CameraTile extends StatelessWidget {
+  const CameraTile({
+    super.key,
+    required this.item,
+    required this.bytes,
+    required this.onTap,
+    this.aspectRatio,
+    this.caption,
+  });
+
+  final CameraQueueItem item;
+
+  /// The preview's thumbnail, once it has arrived.
+  final Uint8List? bytes;
+  final VoidCallback onTap;
+  final double? aspectRatio;
+  final String? caption;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final preview = bytes;
+    final arriving = item.state != CameraItemState.onCamera;
+    final photo = Stack(
+      fit: StackFit.expand,
+      children: [
+        if (preview != null)
+          Hero(
+            tag: photoHeroTag(item.dcfName),
+            child: PhotoThumb(bytes: preview),
+          )
+        else
+          const ColoredBox(
+            color: LabColors.sunken,
+            child: Center(
+              child: LabIcon(LabGlyph.camera, size: 22, color: LabColors.muted),
+            ),
+          ),
+        Positioned(
+          left: 5,
+          bottom: arriving ? 8 : 5,
+          child: preview != null
+              ? LabBadge(l.badgePreview, color: LabColors.warning)
+              : LabBadge(
+                  item.isRaw ? 'RAW' : 'JPG',
+                  color: LabColors.inkSoft,
+                  outlined: true,
+                ),
+        ),
+        if (arriving) ...[
+          Positioned(
+            right: 5,
+            top: 5,
+            child: LabBadge('${(item.progress * 100).round()}%'),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: EasedProgress(
+              value: item.progress,
+              builder: (_, v) => LinearProgressIndicator(
+                value: v,
+                minHeight: 3,
+                backgroundColor: const Color(0x66FFFFFF),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+    final stem = fileStem(item.dcfName);
+    return AppearIn(
+      id: item.dcfName,
+      enabled: true,
+      child: Semantics(
+        button: true,
+        label: arriving ? l.liveTileArriving(stem) : l.liveTileOnCamera(stem),
+        child: Pressable(
+          child: GestureDetector(
+            onTap: onTap,
+            behavior: HitTestBehavior.opaque,
+            child: _framed(photo, aspectRatio, caption),
           ),
         ),
       ),
@@ -279,6 +375,7 @@ class EmptyPhotosState extends StatelessWidget {
 /// The mockup's masonry: three columns of unequal width (1.4 / 1 / 0.8),
 /// tiles two or three rows tall, tight gaps, square corners. Heights follow
 /// a fixed pattern so the layout does not jump while thumbnails load.
+/// Files still on the camera come first, newest first.
 class MasonryGallery extends StatelessWidget {
   const MasonryGallery({
     super.key,
@@ -287,6 +384,8 @@ class MasonryGallery extends StatelessWidget {
     required this.gradedNames,
     required this.onTap,
     required this.onLongPress,
+    this.cameraItems = const [],
+    this.onCameraItemTap,
   });
 
   final List<SyncedFile> files;
@@ -294,6 +393,8 @@ class MasonryGallery extends StatelessWidget {
   final Set<String> gradedNames;
   final ValueChanged<SyncedFile> onTap;
   final ValueChanged<SyncedFile> onLongPress;
+  final List<CameraQueueItem> cameraItems;
+  final ValueChanged<CameraQueueItem>? onCameraItemTap;
 
   static const _flex = [1.4, 1.0, 0.8];
 
@@ -309,25 +410,32 @@ class MasonryGallery extends StatelessWidget {
         // Row unit: 34 / 212 of the width in the mockup.
         final unit = c.maxWidth * 0.16;
         final columns = [<Widget>[], <Widget>[], <Widget>[]];
-        for (var i = 0; i < files.length; i++) {
+        final tiles = <Widget>[
+          for (final item in cameraItems)
+            CameraTile(
+              key: ValueKey('camera:${item.dcfName}'),
+              item: item,
+              bytes: item.hasPreview ? thumbFor(item.dcfName) : null,
+              onTap: () => onCameraItemTap?.call(item),
+            ),
+          for (final f in files)
+            PhotoTile(
+              key: ValueKey(f.dcfName),
+              heroTag: photoHeroTag(f.dcfName),
+              file: f,
+              bytes: thumbFor(f.dcfName),
+              graded: gradedNames.contains(f.dcfName),
+              onTap: () => onTap(f),
+              onLongPress: () => onLongPress(f),
+            ),
+        ];
+        for (var i = 0; i < tiles.length; i++) {
           final (col, rows) = _pattern[i % _pattern.length];
-          final f = files[i];
           if (columns[col].isNotEmpty) {
             columns[col].add(const SizedBox(height: _gap));
           }
           columns[col].add(
-            SizedBox(
-              height: unit * rows + _gap * (rows - 1),
-              child: PhotoTile(
-                key: ValueKey(f.dcfName),
-                heroTag: photoHeroTag(f.dcfName),
-                file: f,
-                bytes: thumbFor(f.dcfName),
-                graded: gradedNames.contains(f.dcfName),
-                onTap: () => onTap(f),
-                onLongPress: () => onLongPress(f),
-              ),
-            ),
+            SizedBox(height: unit * rows + _gap * (rows - 1), child: tiles[i]),
           );
         }
         return Row(

@@ -29,6 +29,11 @@ android {
         unitTests.all {
             // Robolectric's Android 16 runtime reads JDK internals.
             it.jvmArgs("--add-opens=java.base/jdk.internal.access=ALL-UNNAMED")
+            // Opt-in end-to-end check against a WiFiSync host server, see LiveSyncHostTest:
+            // ./gradlew :app:testDebugUnitTest -DliveSyncHost=127.0.0.1:<port> [-DliveSyncRoot=<dir>]
+            for (key in listOf("liveSyncHost", "liveSyncRoot")) {
+                it.systemProperty(key, System.getProperty(key) ?: "")
+            }
         }
     }
 
@@ -55,6 +60,8 @@ dependencies {
     // JVM tests of SyncStore: Robolectric runs the real Android SQLite.
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.17")
+    // Real org.json for LiveSyncHostTest (android.jar only has stubs on the JVM).
+    testImplementation("org.json:json:20231013")
 }
 
 // GNU Make in ndk-build rejects spaces in absolute project paths ("a6400 project"),

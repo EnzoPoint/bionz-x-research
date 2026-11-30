@@ -154,7 +154,10 @@ class CameraHttpClient(
             powerState = j.optInt("power_state", 0),
             apChanspec = j.optInt("ap_chanspec", 0),
             apWidth = j.optInt("ap_width", 0),
-            uptimeMs = j.optLong("uptime_ms", 0L)
+            uptimeMs = j.optLong("uptime_ms", 0L),
+            // Newer cameras only; -1 when absent.
+            queueReady = if (j.has("queue_ready")) j.optInt("queue_ready", -1) else -1,
+            bytesPending = if (j.has("bytes_pending")) j.optLong("bytes_pending", -1L) else -1L
         )
     }
 
@@ -282,20 +285,17 @@ class CameraHttpClient(
     }
 
     /**
-     * Fetches the embedded JPEG preview from a Sony .ARW file via GET /preview/<seqId>.
-     * Returns null when the camera reports 404 (no preview available, e.g. for .JPG).
+     * Fetches the JPEG embedded in a queued .ARW via GET /preview/<seqId>. An HTTP
+     * error is an answer (no preview, busy, or no such route), not an exception;
+     * only network failures throw.
      */
-    fun downloadPreview(seqId: Int): ByteArray? {
+    fun fetchPreview(seqId: Int): PreviewFetch {
         val resp = requestText("GET", "/preview/$seqId", readTimeoutMs = DEFAULT_READ_TIMEOUT_MS)
-        if (resp.statusCode == 404) return null
-        if (resp.statusCode != 200) {
-            throw CameraHttpException("/preview/$seqId failed with HTTP ${resp.statusCode}", resp.statusCode)
-        }
-        val bytes = resp.bodyBytes
-        if (bytes.size < 2 || bytes[0] != 0xFF.toByte() || bytes[1] != 0xD8.toByte()) {
-            return null
-        }
-        return bytes
+        return PreviewFetch.classify(
+            resp.statusCode,
+            resp.bodyBytes,
+            resp.headers["content-length"]?.toLongOrNull()
+        )
     }
 
     /**
@@ -495,17 +495,6 @@ class CameraHttpClient(
                         out.write(buf, 0, n)
                     }
                 }
-            }
-        }
-
-        fun publishBytesToMediaStore(
-            context: Context,
-            bytes: ByteArray,
-            fileName: String,
-            dcimSubdir: String = "BionzLookLab"
-        ): String {
-            return publishStreamToMediaStore(context, fileName, dcimSubdir) { out ->
-                out.write(bytes)
             }
         }
     }

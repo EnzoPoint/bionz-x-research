@@ -10,7 +10,8 @@ import 'tokens.dart';
 
 /// What the sync is doing right now, shown above the photos (Home, Gallery).
 /// Built only from the snapshot: service state, connection, file in flight,
-/// progress, speed and the camera's queue.
+/// progress, speed and the camera's queue. While files wait on the camera,
+/// the whole session's progress leads (done / total, bytes left, time left).
 class SyncActivity extends StatelessWidget {
   const SyncActivity({
     super.key,
@@ -27,6 +28,7 @@ class SyncActivity extends StatelessWidget {
     final l = context.l10n;
     final connected = s.connectionState == 'Connected';
     final receiving = s.activeFile.isNotEmpty;
+    final live = s.serviceRunning && s.live.active;
     final Widget body;
     if (!s.serviceRunning) {
       body = _Line(
@@ -34,6 +36,8 @@ class SyncActivity extends StatelessWidget {
         text: l.syncOff,
         trailing: TextLink(l.start, onTap: onStartService),
       );
+    } else if (live) {
+      body = _LiveProgress(snapshot: s);
     } else if (receiving) {
       body = _Receiving(snapshot: s);
     } else if (s.queueLen > 0) {
@@ -67,12 +71,14 @@ class SyncActivity extends StatelessWidget {
               duration: Motion.of(context, Motion.base),
               child: KeyedSubtree(
                 key: ValueKey(
-                  '${s.serviceRunning}-$receiving-${s.queueLen > 0}-$connected',
+                  live
+                      ? 'live'
+                      : '${s.serviceRunning}-$receiving-${s.queueLen > 0}-$connected',
                 ),
                 child: body,
               ),
             ),
-            if (s.serviceRunning && s.queueLen > 0) ...[
+            if (s.serviceRunning && s.queueLen > 0 && !live) ...[
               const SizedBox(height: Space.xs),
               Text(l.syncRawJpegNote, style: LabType.caption),
             ],
@@ -122,24 +128,90 @@ class _Line extends StatelessWidget {
   }
 }
 
-/// The file in flight: name, eased progress, speed, and how many follow.
-class _Receiving extends StatelessWidget {
-  const _Receiving({required this.snapshot});
+/// The session: done / total, one bar for the whole batch, bytes and time
+/// left, then the file in flight (or the preview pass) underneath.
+class _LiveProgress extends StatelessWidget {
+  const _LiveProgress({required this.snapshot});
 
   final SyncSnapshot snapshot;
 
   @override
   Widget build(BuildContext context) {
     final s = snapshot;
+    final live = s.live;
+    final l = context.l10n;
+    final connected = s.connectionState == 'Connected';
+    final left = LabFormat.bytes(context, live.bytesRemaining);
+    final eta = live.eta;
+    final code = LabType.code.copyWith(fontSize: 11, color: LabColors.muted);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Line(
+          dot: connected ? LabColors.live : LabColors.warning,
+          halo: connected,
+          text: connected ? l.liveSyncing : l.livePaused,
+          trailing: AnimatedValueText(
+            l.liveCount(live.filesDone, live.filesTotal),
+            style: LabType.code.copyWith(color: LabColors.ink),
+          ),
+        ),
+        const SizedBox(height: Space.xs),
+        EasedProgress(
+          value: live.fraction,
+          builder: (_, v) => LinearProgressIndicator(value: v, minHeight: 4),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          eta == null
+              ? l.liveRemaining(left)
+              : l.liveRemainingEta(left, LabFormat.eta(context, eta)),
+          style: code,
+        ),
+        if (s.activeFile.isNotEmpty) ...[
+          const SizedBox(height: Space.sm),
+          _Receiving(snapshot: s, compact: true),
+        ] else if (live.loadingPreviews) ...[
+          const SizedBox(height: Space.sm),
+          Row(
+            children: [
+              const LabIcon(LabGlyph.gallery, size: 16, color: LabColors.muted),
+              const SizedBox(width: Space.xs),
+              Expanded(
+                child: Text(
+                  l.livePreviews(live.previewsDone, live.previewsTotal),
+                  style: code,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// The file in flight: name, eased progress, speed, and how many follow.
+/// [compact] inside the session block: smaller, speed only.
+class _Receiving extends StatelessWidget {
+  const _Receiving({required this.snapshot, this.compact = false});
+
+  final SyncSnapshot snapshot;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = snapshot;
     final pct = (s.progress.clamp(0.0, 1.0) * 100).round();
+    final box = compact ? 32.0 : 40.0;
     return Row(
       children: [
         Container(
-          width: 40,
-          height: 40,
+          width: box,
+          height: box,
           color: LabColors.background,
           alignment: Alignment.center,
-          child: const LabIcon(LabGlyph.download, size: 20),
+          child: LabIcon(LabGlyph.download, size: compact ? 16 : 20),
         ),
         const SizedBox(width: Space.sm),
         Expanded(
@@ -162,15 +234,17 @@ class _Receiving extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
+              SizedBox(height: compact ? 5 : 6),
               EasedProgress(
                 value: s.progress,
-                builder: (_, v) =>
-                    LinearProgressIndicator(value: v, minHeight: 3),
+                builder: (_, v) => LinearProgressIndicator(
+                  value: v,
+                  minHeight: compact ? 2 : 3,
+                ),
               ),
               const SizedBox(height: 5),
               Text(
-                s.queueLen > 0
+                s.queueLen > 0 && !compact
                     ? context.l10n.syncMoreWaiting(
                         LabFormat.speed(context, s.speedMbps),
                         s.queueLen,

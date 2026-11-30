@@ -10,7 +10,7 @@ data class SyncConfig(
     val host: String = DEFAULT_HOST,
     val port: Int = DEFAULT_PORT,
     val autoSuggestWifi: Boolean = true,
-    val arwInstantPreview: Boolean = false
+    val arwInstantPreview: Boolean = DEFAULT_ARW_INSTANT_PREVIEW
 ) {
     fun toMap(): Map<String, Any> = mapOf(
         "ssid" to ssid,
@@ -26,6 +26,10 @@ data class SyncConfig(
         const val DEFAULT_PSK = "a6400-wifisync"
         const val DEFAULT_HOST = "192.168.122.1"
         const val DEFAULT_PORT = 8765
+
+        // On by default: the live gallery shows the camera's photos as previews
+        // before their RAW files (GET /preview/<seq>). A saved choice is kept.
+        const val DEFAULT_ARW_INSTANT_PREVIEW = true
         private const val PREFS_NAME = "bionz_wifisync_prefs"
 
         fun preferences(context: Context): SharedPreferences =
@@ -39,7 +43,7 @@ data class SyncConfig(
                 host = prefs.getString("host", DEFAULT_HOST) ?: DEFAULT_HOST,
                 port = prefs.getInt("port", DEFAULT_PORT).coerceIn(1, 65535),
                 autoSuggestWifi = prefs.getBoolean("autoSuggestWifi", true),
-                arwInstantPreview = prefs.getBoolean("arwInstantPreview", false)
+                arwInstantPreview = prefs.getBoolean("arwInstantPreview", DEFAULT_ARW_INSTANT_PREVIEW)
             )
         }
 
@@ -65,8 +69,15 @@ data class CameraStatus(
     val powerState: Int,
     val apChanspec: Int,
     val apWidth: Int,
-    val uptimeMs: Long
+    val uptimeMs: Long,
+    /** Files still to fetch (a JPG superseded by its ARW not counted); -1 when absent. */
+    val queueReady: Int = -1,
+    /** Total size of those files; -1 when absent. */
+    val bytesPending: Long = -1L
 ) {
+    /** What the app shows as waiting on the camera. */
+    val waitingCount: Int get() = if (queueReady >= 0) queueReady else queueLen
+
     fun powerStateLabel(): String = when (powerState) {
         0 -> "OFF"
         1 -> "STANDBY"
@@ -74,6 +85,16 @@ data class CameraStatus(
         else -> "UNKNOWN($powerState)"
     }
 }
+
+/**
+ * Seq to read the camera's manifest from. Within one camera session the stored
+ * watermark is an ack the camera returned, so it never passes the camera's ack;
+ * above it means another camera session (WiFiSync restarts seq at 1 after an
+ * OFF/ON while camera_id stays the same), and reading from it would skip the
+ * first seqs of the new session.
+ */
+fun manifestStart(storedWatermark: Int, status: CameraStatus): Int =
+    if (storedWatermark > status.ack) status.ack else storedWatermark
 
 data class ManifestEntry(
     val seqId: Int,

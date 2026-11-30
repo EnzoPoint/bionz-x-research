@@ -876,4 +876,97 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get cameraLinkSavedTip =>
       'Did you join the camera network by hand before? Forget it in Android\'s Wi-Fi settings: Android may reuse that saved network, and may have marked it as having no internet.';
+
+  @override
+  String get liveSyncing => 'Syncing from the camera';
+
+  @override
+  String get livePaused => 'Paused: waiting for the camera Wi-Fi';
+
+  @override
+  String liveCount(int done, int total) {
+    return '$done of $total';
+  }
+
+  @override
+  String liveRemaining(String size) {
+    return '$size left';
+  }
+
+  @override
+  String liveRemainingEta(String size, String eta) {
+    return '$size left · $eta';
+  }
+
+  @override
+  String livePreviews(int done, int total) {
+    return 'Loading previews · $done of $total';
+  }
+
+  @override
+  String liveOnCamera(int count) {
+    return 'On the camera · $count';
+  }
+
+  @override
+  String liveOnPhone(int count) {
+    return 'On the phone · $count';
+  }
+
+  @override
+  String liveTileOnCamera(String name) {
+    return '$name, on the camera';
+  }
+
+  @override
+  String liveTileArriving(String name) {
+    return '$name, arriving';
+  }
+
+  @override
+  String liveStillOnCamera(String name) {
+    return '$name is still on the camera. You can open it as soon as it arrives.';
+  }
+
+  @override
+  String get etaUnderMinute => 'less than a minute';
+
+  @override
+  String etaMinutes(int minutes) {
+    return 'about $minutes min';
+  }
+
+  @override
+  String etaHours(int hours, int minutes) {
+    return 'about $hours h $minutes min';
+  }
+
+  @override
+  String sizeKb(String value) {
+    return '$value KB';
+  }
+
+  @override
+  String sizeMb(String value) {
+    return '$value MB';
+  }
+
+  @override
+  String sizeGb(String value) {
+    return '$value GB';
+  }
+
+  @override
+  String etaHoursOnly(int hours) {
+    return 'about $hours h';
+  }
+
+  @override
+  String livePhotosHeader(int camera, int synced) {
+    return 'Photos ($camera on the camera, $synced synced)';
+  }
+
+  @override
+  String get exportNeedsFullPhoto =>
+      'Full photo not received yet. You can export it as soon as it arrives.';
 }

@@ -882,4 +882,103 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get cameraLinkSavedTip =>
       'Vous aviez rejoint le réseau de l\'appareil à la main ? Oubliez-le dans les réglages Wi-Fi d\'Android : Android peut réutiliser ce réseau enregistré, et l\'avoir marqué « sans internet ».';
+
+  @override
+  String get liveSyncing => 'Synchronisation depuis l\'appareil';
+
+  @override
+  String get livePaused => 'En pause : en attente du Wi-Fi de l\'appareil';
+
+  @override
+  String liveCount(int done, int total) {
+    return '$done sur $total';
+  }
+
+  @override
+  String liveRemaining(String size) {
+    return '$size restants';
+  }
+
+  @override
+  String liveRemainingEta(String size, String eta) {
+    return '$size restants · $eta';
+  }
+
+  @override
+  String livePreviews(int done, int total) {
+    return 'Chargement des aperçus · $done sur $total';
+  }
+
+  @override
+  String liveOnCamera(int count) {
+    return 'Sur l\'appareil · $count';
+  }
+
+  @override
+  String liveOnPhone(int count) {
+    return 'Sur le téléphone · $count';
+  }
+
+  @override
+  String liveTileOnCamera(String name) {
+    return '$name, sur l\'appareil';
+  }
+
+  @override
+  String liveTileArriving(String name) {
+    return '$name, en cours de copie';
+  }
+
+  @override
+  String liveStillOnCamera(String name) {
+    return 'La photo $name est encore sur l\'appareil. Vous pourrez l\'ouvrir dès son arrivée.';
+  }
+
+  @override
+  String get etaUnderMinute => 'moins d\'une minute';
+
+  @override
+  String etaMinutes(int minutes) {
+    return 'environ $minutes min';
+  }
+
+  @override
+  String etaHours(int hours, int minutes) {
+    return 'environ $hours h $minutes min';
+  }
+
+  @override
+  String sizeKb(String value) {
+    return '$value Ko';
+  }
+
+  @override
+  String sizeMb(String value) {
+    return '$value Mo';
+  }
+
+  @override
+  String sizeGb(String value) {
+    return '$value Go';
+  }
+
+  @override
+  String etaHoursOnly(int hours) {
+    return 'environ $hours h';
+  }
+
+  @override
+  String livePhotosHeader(int camera, int synced) {
+    String _temp0 = intl.Intl.pluralLogic(
+      synced,
+      locale: localeName,
+      other: '$synced synchronisées',
+      one: '$synced synchronisée',
+    );
+    return 'Photos ($camera sur l\'appareil, $_temp0)';
+  }
+
+  @override
+  String get exportNeedsFullPhoto =>
+      'La photo complète n\'est pas encore arrivée. Vous pourrez l\'exporter dès son arrivée.';
 }
