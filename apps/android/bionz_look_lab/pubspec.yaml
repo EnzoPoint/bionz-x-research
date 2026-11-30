@@ -28,6 +28,9 @@ flutter:
   assets:
     - assets/local/
     - assets/local/looks/
+    # Mods tab catalog, generated from the Mod Manager's catalog.py by
+    # tool/gen_mods_catalog.py. Text only: no mod binaries, no images.
+    - assets/mods/
   shaders:
     - shaders/spektrafilm_raw.frag
   # Plus Jakarta Sans and JetBrains Mono (both SIL OFL 1.1, licences in
