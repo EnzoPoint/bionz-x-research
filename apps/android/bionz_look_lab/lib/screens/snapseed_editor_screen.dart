@@ -15,7 +15,23 @@ import '../ui/lab_widgets.dart';
 import '../ui/local_assets.dart';
 import '../ui/motion.dart';
 import '../ui/photo_widgets.dart';
+import '../ui/shader_maps.dart';
 import '../ui/tokens.dart';
+
+/// The editor photo on the GPU, with its halation and Structure maps.
+class _GpuPhoto {
+  const _GpuPhoto(this.photo, this.glow, this.mean);
+
+  final ui.Image photo;
+  final ui.Image glow;
+  final ui.Image mean;
+
+  void dispose() {
+    photo.dispose();
+    glow.dispose();
+    mean.dispose();
+  }
+}
 
 class _ShaderRenderState {
   const _ShaderRenderState({
@@ -73,7 +89,7 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
   // GPU Shader session state
   ui.FragmentProgram? _shaderProgram;
   RawEditorSession? _rawSession;
-  ui.Image? _gpuImage;
+  _GpuPhoto? _gpu;
   late final ValueNotifier<_ShaderRenderState> _shaderState;
 
   // Headless test / fallback state
@@ -143,7 +159,7 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
     _fallbackDebounce?.cancel();
     _eventSub?.cancel();
     _shaderState.dispose();
-    _gpuImage?.dispose();
+    _gpu?.dispose();
     super.dispose();
   }
 
@@ -228,22 +244,28 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
       final session = await widget.bridge.loadRawEditorSession(_liveFile.dcfName);
       if (!mounted || ticket != _loadTicket) return;
       if (session != null) {
-        final decodedImg = await _decodeRgbaImage(
+        final maps = await ShaderMaps.buildInBackground(
           session.rgbaBytes,
           session.width,
           session.height,
+          isLog2: session.isLog2,
+        );
+        final gpu = _GpuPhoto(
+          await _decodeRgbaImage(session.rgbaBytes, session.width, session.height),
+          await _decodeRgbaImage(maps.glow, maps.width, maps.height),
+          await _decodeRgbaImage(maps.mean, maps.width, maps.height),
         );
         if (!mounted || ticket != _loadTicket) {
-          decodedImg.dispose();
+          gpu.dispose();
           return;
         }
-        final oldImg = _gpuImage;
+        final old = _gpu;
         setState(() {
           _rawSession = session;
-          _gpuImage = decodedImg;
+          _gpu = gpu;
           _loading = false;
         });
-        oldImg?.dispose();
+        old?.dispose();
         _syncShaderNotifier();
         _updateSampleHistogramNow();
         return;
@@ -288,7 +310,7 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
   }
 
   void _onLookMutated({bool immediateHist = false}) {
-    if (_gpuImage != null && _shaderProgram != null) {
+    if (_gpu != null && _shaderProgram != null) {
       _syncShaderNotifier();
       if (immediateHist) {
         _histThrottle?.cancel();
@@ -721,7 +743,7 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
   }
 
   Widget _buildCanvas() {
-    final hasGpu = _gpuImage != null && _shaderProgram != null;
+    final hasGpu = _gpu != null && _shaderProgram != null;
     final shownBytes = _comparingOriginal ? _originalBytes : _previewBytes;
 
     return Padding(
@@ -753,7 +775,7 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
               ),
             )
           else if (hasGpu)
-            _buildGpuCanvas(_gpuImage!, _shaderProgram!)
+            _buildGpuCanvas(_gpu!, _shaderProgram!)
           else if (shownBytes == null)
             const Center(
               child: LabIcon(LabGlyph.gallery, size: 40, color: LabColors.tick),
@@ -810,15 +832,15 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
     );
   }
 
-  Widget _buildGpuCanvas(ui.Image image, ui.FragmentProgram program) {
-    final aspect = image.width / math.max(1, image.height);
+  Widget _buildGpuCanvas(_GpuPhoto gpu, ui.FragmentProgram program) {
+    final aspect = gpu.photo.width / math.max(1, gpu.photo.height);
     Widget painted = AspectRatio(
       aspectRatio: aspect,
       child: RepaintBoundary(
         child: CustomPaint(
           painter: _SpektraShaderPainter(
             program: program,
-            image: image,
+            gpu: gpu,
             stateNotifier: _shaderState,
           ),
         ),
@@ -1476,16 +1498,17 @@ class _LookSwatch extends StatelessWidget {
 class _SpektraShaderPainter extends CustomPainter {
   _SpektraShaderPainter({
     required this.program,
-    required this.image,
+    required this.gpu,
     required this.stateNotifier,
   }) : super(repaint: stateNotifier);
 
   final ui.FragmentProgram program;
-  final ui.Image image;
+  final _GpuPhoto gpu;
   final ValueNotifier<_ShaderRenderState> stateNotifier;
 
   @override
   void paint(Canvas canvas, Size size) {
+    final image = gpu.photo;
     final s = stateNotifier.value;
     final p = s.preset;
     final stock = FilmStockShaderSpec.of(p.stockId);
@@ -1545,6 +1568,8 @@ class _SpektraShaderPainter extends CustomPainter {
     shader.setFloat(idx++, paper.gainB);
 
     shader.setImageSampler(0, image);
+    shader.setImageSampler(1, gpu.glow, filterQuality: FilterQuality.low);
+    shader.setImageSampler(2, gpu.mean, filterQuality: FilterQuality.low);
 
     final paint = Paint()..shader = shader;
     canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), paint);
@@ -1552,7 +1577,7 @@ class _SpektraShaderPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _SpektraShaderPainter old) =>
-      old.image != image || old.program != program;
+      old.gpu != gpu || old.program != program;
 }
 
 HistogramData _computeFastSampleHistogram(RawEditorSession session, LookPreset p) {

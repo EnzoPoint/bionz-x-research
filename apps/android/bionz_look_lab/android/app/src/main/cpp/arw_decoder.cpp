@@ -469,6 +469,53 @@ inline void reconstruct_clipped_rgb(float& r, float& g, float& b,
     }
 }
 
+// Light false-colour clean-up on sharp edges, before any look is applied:
+// where luminance spans more than a stop within 3x3, the pixel takes the
+// colour of the 3x3 luminance-weighted mean and keeps its own luminance.
+// Colour still comes from the bright side of an edge (a cyan stroke stays
+// cyan), and flat areas are left as they are.
+void suppress_edge_false_color(std::vector<float>& rgb, int w, int h) {
+    const size_t n = static_cast<size_t>(w) * h;
+    std::vector<float> lum(n);
+    for (size_t i = 0; i < n; ++i) {
+        lum[i] = 0.2126f * rgb[i * 3] + 0.7152f * rgb[i * 3 + 1] + 0.0722f * rgb[i * 3 + 2];
+    }
+    const float floor_lum = 0.004f; // about 8 stops under white: noise below is not an edge
+    std::vector<float> out(rgb);
+    for (int y = 0; y < h; ++y) {
+        const int y0 = std::max(y - 1, 0), y1 = std::min(y + 1, h - 1);
+        for (int x = 0; x < w; ++x) {
+            const int x0 = std::max(x - 1, 0), x1 = std::min(x + 1, w - 1);
+            float lo = 1e30f, hi = 0;
+            for (int yy = y0; yy <= y1; ++yy) {
+                for (int xx = x0; xx <= x1; ++xx) {
+                    const float l = lum[static_cast<size_t>(yy) * w + xx];
+                    lo = std::min(lo, l);
+                    hi = std::max(hi, l);
+                }
+            }
+            const float ratio = (hi + floor_lum) / (lo + floor_lum);
+            if (ratio <= 2.0f) continue; // under a stop: not an edge
+            const float edge = std::min(1.0f, (std::log2(ratio) - 1.0f) * 0.5f);
+            float sum[3] = {0, 0, 0};
+            float sum_lum = 0;
+            for (int yy = y0; yy <= y1; ++yy) {
+                for (int xx = x0; xx <= x1; ++xx) {
+                    const size_t j = static_cast<size_t>(yy) * w + xx;
+                    for (int c = 0; c < 3; ++c) sum[c] += rgb[j * 3 + c];
+                    sum_lum += lum[j];
+                }
+            }
+            const size_t i = static_cast<size_t>(y) * w + x;
+            const float k = lum[i] / sum_lum;
+            for (int c = 0; c < 3; ++c) {
+                out[i * 3 + c] = rgb[i * 3 + c] + (sum[c] * k - rgb[i * 3 + c]) * edge;
+            }
+        }
+    }
+    rgb.swap(out);
+}
+
 bool decode_arw_to_linear(const uint8_t* buf, size_t len, int max_dim, bool superpixel_fast,
                           LinearRgbImage& out) {
     if (len < 16) return false;
@@ -596,29 +643,50 @@ bool decode_arw_to_linear(const uint8_t* buf, size_t len, int max_dim, bool supe
     int work_h = 0;
 
     if (superpixel_fast) {
-        // Superpixel 2x2 Bayer -> 3000x2000 direct linear RGB
+        // One RGB value per 2x2 Bayer cell (3000x2000 on an A6400). The two
+        // greens average at the cell centre; red and blue are interpolated to
+        // that same point from their four nearest samples. Taking R and B where
+        // they lie, a pixel apart, gave colour fringes on every sharp edge.
         work_w = active_w / 2;
         work_h = active_h / 2;
         work_rgb.resize(static_cast<size_t>(work_w) * work_h * 3);
-        std::vector<uint16_t> row0(rw), row1(rw);
-        const float b0 = meta.black_level[0];
-        const float b1 = meta.black_level[1];
-        const float b2 = meta.black_level[2];
-        const float b3 = meta.black_level[3];
+        // Reflect past the borders, keeping the Bayer parity.
+        auto mirror = [](int i, int n) { return i < 0 ? -i : (i >= n ? 2 * (n - 1) - i : i); };
+        std::vector<uint16_t> raw_row(rw);
+        auto load_row = [&](int r, std::vector<float>& dst) -> bool {
+            r = mirror(r, rh);
+            if (!decode_arw2_row(r, raw_row.data())) return false;
+            const float* bk = meta.black_level + ((r & 1) << 1); // R, G1 or G2, B
+            for (int x = 0; x < rw; ++x) {
+                dst[x] = std::max(0.0f, (curve14[raw_row[x] << 1] - bk[x & 1]) * inv_span);
+            }
+            return true;
+        };
+        // Normalised raw rows sy-1, sy, sy+1, sy+2 around cell row sy.
+        std::vector<std::vector<float>> rows(4, std::vector<float>(rw));
+        for (int k = 0; k < 4; ++k) {
+            if (!load_row(crop_y - 1 + k, rows[k])) return false;
+        }
 
         for (int hy = 0; hy < work_h; ++hy) {
             int sy = crop_y + hy * 2;
-            if (!decode_arw2_row(sy, row0.data()) || !decode_arw2_row(sy + 1, row1.data())) {
-                return false;
+            if (hy > 0) {
+                std::swap(rows[0], rows[2]);
+                std::swap(rows[1], rows[3]);
+                if (!load_row(sy + 1, rows[2]) || !load_row(sy + 2, rows[3])) return false;
             }
+            const float* up = rows[0].data();  // B row above
+            const float* rg = rows[1].data();  // R G1
+            const float* gb = rows[2].data();  // G2 B
+            const float* dn = rows[3].data();  // R row below
             float* dst = work_rgb.data() + static_cast<size_t>(hy) * work_w * 3;
             for (int hx = 0; hx < work_w; ++hx) {
                 int sx = crop_x + hx * 2;
-                float r_norm = std::max(0.0f, (curve14[row0[sx] << 1] - b0) * inv_span);
-                float g1_norm = std::max(0.0f, (curve14[row0[sx + 1] << 1] - b1) * inv_span);
-                float g2_norm = std::max(0.0f, (curve14[row1[sx] << 1] - b2) * inv_span);
-                float b_norm = std::max(0.0f, (curve14[row1[sx + 1] << 1] - b3) * inv_span);
-                float g_norm = 0.5f * (g1_norm + g2_norm);
+                int xl = mirror(sx - 1, rw);
+                int xr = mirror(sx + 2, rw);
+                float r_norm = 0.5625f * rg[sx] + 0.1875f * (rg[xr] + dn[sx]) + 0.0625f * dn[xr];
+                float b_norm = 0.5625f * gb[sx + 1] + 0.1875f * (gb[xl] + up[sx + 1]) + 0.0625f * up[xl];
+                float g_norm = 0.5f * (rg[sx + 1] + gb[sx]);
 
                 float rwv = r_norm * wb_r;
                 float gwv = g_norm * wb_g;
@@ -717,6 +785,7 @@ bool decode_arw_to_linear(const uint8_t* buf, size_t len, int max_dim, bool supe
     } else {
         scaled_rgb = std::move(work_rgb);
     }
+    suppress_edge_false_color(scaled_rgb, sw, sh);
 
     rotate_dims_and_copy(scaled_rgb.data(), sw, sh, meta.orientation, out.rgb, out.width, out.height);
     return out.width > 0 && out.height > 0;
