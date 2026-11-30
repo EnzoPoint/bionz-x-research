@@ -147,6 +147,45 @@ The device filter (`res/xml/sony_camera_filter.xml`, attach intent on
 `MainActivity`) lists `054c:0ca8` (Mass Storage) and `054c:0ca7` (seen by the
 Mac). The interface check decides, not the PID.
 
+## On the owner's phone (30/11)
+
+Seen on a test phone with a USB-C OTG adapter, then the camera's
+USB-A to micro-USB cable, camera in Mass Storage:
+
+- Host mode works; the phone powers the camera.
+- Android adds the USB storage, then posts "Sony USB drive not supported,
+  tap to set it up". Tapping it would **format the camera's card**. The
+  Mods tab and the lab screen say so in red, in English and French,
+  before and while connecting.
+- Without the OTG adapter (plain USB-C to micro-USB) the phone stays a
+  USB device and sees nothing. In the phone's USB notification,
+  "USB controlled by" must be "This device".
+
+So the app takes the interface away from Android's storage driver as soon
+as it may, and holds it:
+
+- On `USB_DEVICE_ATTACHED` (broadcast, or the activity intent from the
+  device filter, which comes with USB access) and on every passive
+  `peekCamera()`, if access is already granted, the interface is claimed
+  (`force = true`). Nothing is sent to the camera.
+- The claim is held while the camera stays plugged in; scans reuse it.
+  It is released on unplug, when no camera is found, on a USB failure
+  (the next scan starts clean) and when the app closes.
+- Android's removable volumes (`StorageManager`, "description: state")
+  are written to the raw log before and after the claim, to see whether
+  Android mounted the card. Whether an unmountable card is listed at all
+  is not known yet.
+
+## Mods tab
+
+The Mods tab's Setup runs on `UsbModsBridge`: opening the tab only peeks,
+"Detect camera" runs the read-only scan, plugging the camera in or out
+peeks again (`usbChanged`). `detectCameraMap()` gives the scan the keys of
+`CameraService.detect_camera()` and says only what was read: firmware
+empty, hook state never `v2` (`v2_core_staged` with `core.bin`, else
+`unknown`), staged mods limited to MenuTouchFull.mod, and the new state
+`usb_attached` for a camera on the cable that was not read.
+
 ## Not verified without hardware
 
 - `claimInterface(force = true)` on the test phone, and the first
