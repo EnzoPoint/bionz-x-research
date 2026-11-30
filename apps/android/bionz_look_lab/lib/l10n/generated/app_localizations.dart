@@ -2993,7 +2993,7 @@ abstract class AppLocalizations {
   /// No description provided for @modsStage.
   ///
   /// In en, this message translates to:
-  /// **'{stage, select, done{Camera read.} not_read{Camera on USB, not read yet.} no_camera{No camera found. Check the cable and that the camera is on.} unsupported_mode{The camera is not in Mass Storage mode.} permission_denied{USB access was refused.} unplugged{The camera was unplugged.} open_failed{The phone could not open the camera\'s USB port.} not_a_camera{This USB device is not a Sony camera.} transport_error{The USB exchange failed. Unplug and replug the camera.} other{Detection is not available here.}}'**
+  /// **'{stage, select, card_mounted{Android has the camera\'s card mounted, so the phone left it alone. Eject it first: pull down the notifications, tap the USB drive, then Eject. Never tap “set it up”: it formats the card.} unknown_device{This Sony USB device is not the camera in Mass Storage mode, so the phone left it alone.} done{Camera read.} not_read{Camera on USB, not read yet.} no_camera{No camera found. Check the cable and that the camera is on.} unsupported_mode{The camera is not in Mass Storage mode.} permission_denied{USB access was refused.} unplugged{The camera was unplugged.} open_failed{The phone could not open the camera\'s USB port.} not_a_camera{This USB device is not a Sony camera.} transport_error{The USB exchange failed. Unplug and replug the camera.} other{Detection is not available here.}}'**
   String modsStage(String stage);
 
   /// No description provided for @modsCamera.
@@ -3419,7 +3419,7 @@ abstract class AppLocalizations {
   /// No description provided for @phoneModsOutcome.
   ///
   /// In en, this message translates to:
-  /// **'{outcome, select, installed{Installed} alreadyThere{Already there} removed{Removed} other{Not done}}'**
+  /// **'{outcome, select, installed{Installed} alreadyThere{Already there} removed{Removed} keptFromComputer{Installed from the computer, kept} openMenu{Updated: open MENU} other{Not done}}'**
   String phoneModsOutcome(String outcome);
 
   /// No description provided for @phoneModsNeedsScan.
@@ -3481,6 +3481,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Nothing was written to the camera.'**
   String get installFailedNothing;
+
+  /// No description provided for @phoneModsIdentityUnconfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not confirm the camera model and firmware: the phone writes nothing until it reads ILCE-6400, firmware 2.00. Unplug the camera, plug it back, and detect it again.'**
+  String get phoneModsIdentityUnconfirmed;
+
+  /// No description provided for @phoneModsKeptTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Installed from the computer, kept (the phone cannot install them)'**
+  String get phoneModsKeptTitle;
+
+  /// No description provided for @phoneModsReloadPending.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}: file updated in the camera\'s memory. Open MENU on the camera to load it.'**
+  String phoneModsReloadPending(String name);
 }
 
 class _AppLocalizationsDelegate

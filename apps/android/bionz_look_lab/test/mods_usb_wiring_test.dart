@@ -349,6 +349,22 @@ void main() {
       expect(find.text('2 files ready to share.'), findsOneWidget);
     });
 
+    testWidgets('a card Android mounted: left alone, and why (C)', (
+      tester,
+    ) async {
+      final native = _FakeNative(
+        _stage('not_read'),
+        _stage('card_mounted', message: 'Android has the camera card mounted.'),
+      );
+      await _pumpSetup(tester, native, language: 'fr');
+      await _tapDetect(tester);
+      expect(
+        find.textContaining("Android a monté la carte de l'appareil"),
+        findsOneWidget,
+      );
+      expect(find.textContaining('cela formate la carte'), findsOneWidget);
+    });
+
     testWidgets('USB access refused', (tester) async {
       final native = _FakeNative(
         _stage('not_read'),

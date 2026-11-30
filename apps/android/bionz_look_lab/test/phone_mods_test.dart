@@ -23,30 +23,30 @@ PhoneModsManifest _manifest() => PhoneModsManifest.fromJson(
 
 /// A camera read over USB that can take an install: the Mac's
 /// detect_camera() dict (MacDetect.kt).
-CameraScan _read({List<String> staged = const [], bool ready = true}) =>
-    CameraScan(
-      stage: 'done',
-      usbVendorId: 0x054C,
-      usbProductId: 0x0CA8,
-      detect: {
-        'connected': true,
-        'state': 'debugger_ready',
-        'debugger_active': true,
-        'model_name': 'ILCE-6400',
-        'firmware_version': '2.00',
-        'mlv2_hook_state': 'unknown',
-        'staged_mods': [
-          for (final s in staged)
-            {
-              'filename': s,
-              'remote_path': '/tmp_bt/mods/$s',
-              'sha256': _mtfSha,
-            },
-        ],
-        'im_pid': 152,
-      },
-      installReady: ready,
-    );
+CameraScan _read({
+  List<String> staged = const [],
+  bool ready = true,
+  String modelCode = '0032858730',
+}) => CameraScan(
+  stage: 'done',
+  usbVendorId: 0x054C,
+  usbProductId: 0x0CA8,
+  detect: {
+    'connected': true,
+    'state': 'debugger_ready',
+    'debugger_active': true,
+    'model_name': 'ILCE-6400',
+    'model_code': modelCode,
+    'firmware_version': '2.00',
+    'mlv2_hook_state': 'unknown',
+    'staged_mods': [
+      for (final s in staged)
+        {'filename': s, 'remote_path': '/tmp_bt/mods/$s', 'sha256': _mtfSha},
+    ],
+    'im_pid': 152,
+  },
+  installReady: ready,
+);
 
 class _Camera extends ModsBridge {
   _Camera(this.scan);
@@ -690,6 +690,73 @@ void main() {
       );
       expect(find.textContaining('en mémoire vive'), findsOneWidget);
       expect(find.textContaining('Rien n\'a été écrit'), findsNothing);
+    });
+
+    testWidgets('an identity not read positively says so (A)', (tester) async {
+      await _open(tester, scan: _read(modelCode: '', ready: false));
+      expect(_enabled(tester, 'installMods'), isFalse);
+      expect(
+        find.textContaining('Could not confirm the camera model and firmware'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('mods staged from the computer are listed as kept (E)', (
+      tester,
+    ) async {
+      final (_, phone, _) = await _open(tester);
+      phone.plan = ModPlanPreview.fromMap({
+        'has_changes': true,
+        'mods_to_add': [
+          {'id': 'menu_touch_full', 'filename': 'MenuTouchFull.mod'},
+        ],
+        'phone_kept': ['Arrivederci.mod'],
+      });
+      await _tapKey(tester, 'installMods');
+      expect(
+        find.text(
+          'Installed from the computer, kept (the phone cannot install them)',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('· Arrivederci.mod'), findsOneWidget);
+      expect(find.byKey(const ValueKey('phoneModsRemoveList')), findsNothing);
+    });
+
+    testWidgets('a reload the MENU did not pick up says how to load it (I)', (
+      tester,
+    ) async {
+      final (_, phone, _) = await _open(tester);
+      phone.plan = ModPlanPreview.fromMap({
+        'has_changes': true,
+        'mods_to_update': [
+          {'id': 'menu_touch_full', 'filename': 'MenuTouchFull.mod'},
+        ],
+      });
+      phone.result = const ModInstallResult(
+        success: true,
+        message: 'Installed',
+        wrote: true,
+        reloadPending: ['MenuTouchFull.mod'],
+      );
+      await _tapKey(tester, 'installMods');
+      await _tapKey(tester, 'phoneModsBattery');
+      await _tapKey(tester, 'phoneModsContinue');
+      await tester.tap(find.byKey(const ValueKey('phoneModsConfirm')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          "MenuTouchFull.mod: file updated in the camera's memory. Open MENU on the camera to load it.",
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('outcome-MenuTouchFull.mod')),
+          matching: find.text('Updated: open MENU'),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('a blocked plan says why and writes nothing', (tester) async {

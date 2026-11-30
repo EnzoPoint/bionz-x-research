@@ -129,6 +129,12 @@ class PhoneModsSection extends StatelessWidget {
   String _note(AppLocalizations l, bool ready, int count) {
     final usb = controller.status?.usb;
     if (usb == null || !usb.done) return l.phoneModsNeedsScan;
+    final m = controller.phoneMods.manifest;
+    if (usb.detect != null &&
+        m != null &&
+        !usb.identityConfirmed(m.model, m.firmware)) {
+      return l.phoneModsIdentityUnconfirmed;
+    }
     if (!ready) {
       return usb.installBlockers.isEmpty
           ? l.phoneModsNeedsScan
@@ -493,6 +499,8 @@ class _ExplanationState extends State<_Explanation> {
             if (p.push.isNotEmpty) list(l.phoneModsCopy, p.push),
             if (p.keep.isNotEmpty)
               list(l.phoneModsKeep, [for (final m in p.keep) m.filename]),
+            if (p.keptFromComputer.isNotEmpty)
+              list(l.phoneModsKeptTitle, p.keptFromComputer),
             for (final b in [
               l.phoneModsWhat,
               l.installWhere,
@@ -646,6 +654,13 @@ class _Progress extends StatelessWidget {
           Text(
             r.wrote ? l.installFailedRam : l.installFailedNothing,
             style: LabType.caption,
+          ),
+        ],
+        for (final name in r.reloadPending) ...[
+          const SizedBox(height: Space.xs),
+          Text(
+            l.phoneModsReloadPending(name),
+            style: LabType.caption.copyWith(color: LabColors.warning),
           ),
         ],
         if (r.receiptPath != null) ...[
