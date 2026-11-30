@@ -1,0 +1,269 @@
+package com.bionz.looklab.mods
+
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+/** Time that only moves when the code under test sleeps or a test advances it. */
+class FakeClock(var now: Long = 1_000) : Clock {
+    val sleeps = mutableListOf<Long>()
+    override fun nowMs(): Long = now
+    override fun sleepMs(ms: Long) {
+        sleeps += ms
+        now += ms
+    }
+}
+
+/** The camera-side debugger daemon, answering like dispatch() in a6400_usb_debugd.c. */
+class FakeDaemon(
+    /** Like the owner's v1 daemon (receipt of 29/11): no usb_state, ping or dmesg. */
+    var info: String = "A6400_USB_DEBUG_V1\npid=1793\nuid=0\neuid=0\ngid=0\nfeature=0x23\n" +
+        "ops=info,read,exec,vmem,processes,threads,exit\nexec_timeout_ms=5000\nmax_data=4064\n",
+    var processes: String = "1 init\n412 syslogd\n1234 im.elf\n1793 a6400_usb_debugd\n",
+    val files: MutableMap<String, ByteArray> = mutableMapOf(
+        "/proc/1234/comm" to "im.elf\n".toByteArray(),
+        "/proc/1234/maps" to MAPS.toByteArray(),
+        "/proc/mounts" to MOUNTS.toByteArray(),
+        "/proc/uptime" to "4242.17 3999.01\n".toByteArray(),
+        "/tmp_bt/mlv2/core.bin" to ByteArray(200) { it.toByte() },
+        "/tmp_bt/mods/mod_loader.log" to (1..30).joinToString("") { "line $it\n" }.toByteArray(),
+    ),
+) {
+    /** Op codes received, in order. */
+    val ops = mutableListOf<Int>()
+    val paths = mutableListOf<String>()
+
+    fun handle(request: ByteArray): ByteArray {
+        val q = ByteBuffer.wrap(request).order(ByteOrder.LITTLE_ENDIAN)
+        val op = q.getShort(6).toInt() and 0xFFFF
+        val id = q.getInt(8)
+        val length = q.getInt(16)
+        val arg0 = q.getInt(24)
+        val arg1 = q.getInt(28)
+        ops += op
+        return when (op) {
+            1 -> frame(op, id, info.toByteArray())
+            6 -> frame(op, id, processes.toByteArray())
+            2 -> {
+                val path = String(request, 32, length)
+                paths += path
+                val data = files[path] ?: return frame(op, id, status = -2)
+                val from = minOf(arg0, data.size)
+                frame(op, id, data.copyOfRange(from, minOf(data.size, from + arg1)))
+            }
+            else -> frame(op, id, status = -38) // ENOSYS, like the v1 daemon for unknown ops
+        }
+    }
+
+    companion object {
+        /** Owner's camera on 29/11: view bias -0x61000, testcmd bias +0x27b8000. */
+        val MAPS = "00008000-01e3c000 r-xp 00000000 1f:07 512 /usr/bin/im.elf\n" +
+            "05660000-0566a000 rw-p 00000000 00:00 0\n" +
+            "07e18000-07e2a000 r-xp 00000000 1f:07 640 /usr/lib/libtestcmd.so\n" +
+            "07e2a000-07e2b000 rw-p 00012000 1f:07 640 /usr/lib/libtestcmd.so\n" +
+            "15585000-15d70000 r-xp 00000000 1f:07 700 /usr/lib/viewUnified2.so\n" +
+            "15d70000-15d90000 rw-p 007eb000 1f:07 700 /usr/lib/viewUnified2.so\n"
+        val MOUNTS = "rootfs / rootfs rw 0 0\n/dev/nflasha7 / ext2 ro,relatime 0 0\n" +
+            "tmpfs /tmp_bt tmpfs rw,relatime,size=1024k 0 0\n"
+
+        fun frame(op: Int, id: Int, data: ByteArray = ByteArray(0), status: Int = 0, flags: Int = 0): ByteArray =
+            ByteBuffer.allocate(DebuggerProtocol.FRAME_SIZE).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(DebuggerProtocol.MAGIC).putShort(1).putShort(op.toShort()).putInt(id)
+                .putInt(status).putInt(data.size).putInt(flags).putInt(0).putInt(0).put(data)
+                .array()
+    }
+}
+
+/**
+ * A Sony camera in Mass Storage mode at the USB Bulk-Only level: CBW, data,
+ * CSW, REQUEST SENSE, INQUIRY, Sony GetModelInfo (feature 1) and the debugger
+ * feature 0x23. Every command block it receives is recorded.
+ */
+class FakeSonyCamera(
+    var daemon: FakeDaemon? = FakeDaemon(),
+    var model: String = "ILCE-6400",
+    var inquiryProduct: String = "DSC",
+) : UsbLink {
+    val cdbs = mutableListOf<String>()
+    val halts = mutableListOf<Boolean>()
+    var closed = false
+
+    // Fault injection.
+    var busyDebuggerWrites = 0
+    var busyDebuggerReads = 0
+    var busyModelRequests = 0
+    var busyModelReads = 0
+    var stallNextDataIn = false
+    var phaseError = false
+    var tagSkew = 0
+    var unplugged = false
+    var noCard = false
+    var onTransfer: () -> Unit = {}
+
+    private enum class Phase { CBW, DATA_OUT, DATA_IN, CSW }
+
+    private var phase = Phase.CBW
+    private var tag = 0
+    private var cdb = ByteArray(0)
+    private var dataIn: ByteArray? = null
+    private var status = 0
+    private var sense = Sense.OK
+    private var daemonReply: ByteArray? = null
+    private var modelArmed = false
+
+    override fun bulkOut(data: ByteArray, length: Int, timeoutMs: Int): Int {
+        onTransfer()
+        if (unplugged || closed) return -1
+        return when (phase) {
+            Phase.CBW -> {
+                val b = ByteBuffer.wrap(data, 0, length).order(ByteOrder.LITTLE_ENDIAN)
+                check(length == 31 && b.int == MscBulkOnly.CBW_SIGNATURE) { "bad CBW" }
+                tag = b.int
+                val transfer = b.int
+                val flags = b.get().toInt() and 0xFF
+                b.get() // LUN
+                val cbLength = b.get().toInt()
+                cdb = data.copyOfRange(15, 15 + cbLength)
+                cdbs += cdb.hex()
+                phase = when {
+                    transfer == 0 -> Phase.CSW.also { commandNoData() }
+                    flags and 0x80 != 0 -> Phase.DATA_IN.also { commandIn() }
+                    else -> Phase.DATA_OUT
+                }
+                length
+            }
+            Phase.DATA_OUT -> {
+                commandOut(data.copyOf(length))
+                phase = Phase.CSW
+                length
+            }
+            else -> error("OUT transfer during $phase")
+        }
+    }
+
+    override fun bulkIn(buffer: ByteArray, length: Int, timeoutMs: Int): Int {
+        onTransfer()
+        if (unplugged || closed) return -1
+        return when (phase) {
+            Phase.DATA_IN -> {
+                phase = Phase.CSW
+                if (stallNextDataIn) {
+                    stallNextDataIn = false
+                    return -1
+                }
+                val data = dataIn ?: ByteArray(0)
+                val n = minOf(length, data.size)
+                data.copyInto(buffer, 0, 0, n)
+                n
+            }
+            Phase.CSW -> {
+                phase = Phase.CBW
+                ByteBuffer.wrap(buffer).order(ByteOrder.LITTLE_ENDIAN)
+                    .putInt(MscBulkOnly.CSW_SIGNATURE).putInt(tag + tagSkew).putInt(0)
+                    .put(if (phaseError) 2 else status.toByte())
+                13
+            }
+            else -> error("IN transfer during $phase")
+        }
+    }
+
+    override fun clearHalt(inEndpoint: Boolean): Boolean {
+        halts += inEndpoint
+        return true
+    }
+
+    override fun close() {
+        closed = true
+    }
+
+    private fun fail(with: Sense) {
+        status = 1
+        sense = with
+        dataIn = null
+    }
+
+    private fun ok(data: ByteArray?) {
+        status = 0
+        dataIn = data
+    }
+
+    private fun commandNoData() {
+        if (cdb.all { it.toInt() == 0 } && noCard) fail(Sense(0x2, 0x3A, 0x0)) else ok(null)
+    }
+
+    private fun feature(): Int = ByteBuffer.wrap(cdb, 1, 4).order(ByteOrder.LITTLE_ENDIAN).int
+
+    private fun commandIn() {
+        when (cdb[0].toInt() and 0xFF) {
+            0x12 -> ok(inquiry())
+            0x03 -> ok(ByteArray(18).also {
+                it[0] = 0x70
+                it[2] = sense.key.toByte()
+                it[7] = 10
+                it[12] = sense.asc.toByte()
+                it[13] = sense.ascq.toByte()
+            }).also { sense = Sense.OK }
+            0x7A -> when (feature()) {
+                1 -> when {
+                    !modelArmed -> fail(Sense.ILLEGAL_COMMAND)
+                    busyModelReads > 0 -> { busyModelReads--; fail(Sense.SONY_BUSY) }
+                    else -> { modelArmed = false; ok(modelReply(model)) }
+                }
+                DebuggerProtocol.FEATURE -> when {
+                    daemon == null -> fail(Sense.ILLEGAL_COMMAND)
+                    busyDebuggerReads > 0 -> { busyDebuggerReads--; fail(Sense.SONY_BUSY) }
+                    else -> ok(daemonReply.also { daemonReply = null })
+                }
+                else -> fail(Sense.ILLEGAL_COMMAND)
+            }
+            else -> fail(Sense.ILLEGAL_COMMAND)
+        }
+    }
+
+    private fun commandOut(data: ByteArray) {
+        if (cdb[0].toInt() and 0xFF != 0x7A) return fail(Sense.ILLEGAL_COMMAND)
+        when (feature()) {
+            1 -> if (busyModelRequests > 0) {
+                busyModelRequests--
+                fail(Sense.SONY_BUSY)
+            } else {
+                modelArmed = true
+                ok(null)
+            }
+            DebuggerProtocol.FEATURE -> {
+                val d = daemon ?: return fail(Sense.ILLEGAL_COMMAND)
+                if (busyDebuggerWrites > 0) {
+                    busyDebuggerWrites--
+                    return fail(Sense.SONY_BUSY)
+                }
+                daemonReply = d.handle(data)
+                ok(null)
+            }
+            else -> fail(Sense.ILLEGAL_COMMAND)
+        }
+    }
+
+    private fun inquiry(): ByteArray = ByteArray(36).also {
+        it[4] = 31
+        "Sony    ".toByteArray().copyInto(it, 8)
+        inquiryProduct.padEnd(16).toByteArray().copyInto(it, 16)
+        "1.00".toByteArray().copyInto(it, 32)
+    }
+
+    companion object {
+        const val SERIAL_HEX = "deadbeef"
+
+        /** GetModelInfo reply: header(size, cmd 1, dir 1), plist, 4 bytes, model, code[5], serial[4]. */
+        fun modelReply(model: String): ByteArray {
+            val plist = "<plist/>".toByteArray()
+            val payload = ByteBuffer.allocate(4 + plist.size + 4 + 1 + model.length + 5 + 4)
+                .order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(plist.size).put(plist).putInt(0)
+                .put(model.length.toByte()).put(model.toByteArray())
+                .put(byteArrayOf(0x00, 0x32, 0x85.toByte(), 0x87.toByte(), 0x30))
+                .put(byteArrayOf(0xDE.toByte(), 0xAD.toByte(), 0xBE.toByte(), 0xEF.toByte()))
+                .array()
+            return ByteBuffer.allocate(MscCommands.MODEL_INFO_SIZE).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(payload.size).putShort(1).putShort(1).putLong(0).put(payload).array()
+        }
+    }
+}
