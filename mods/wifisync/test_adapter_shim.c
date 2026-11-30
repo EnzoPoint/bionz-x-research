@@ -671,6 +671,44 @@ static void t_listings(void) {
         discover_dcim_dir(&cfg, &max_idx, g_sh.now_ms + 3000u) == 1 && g_ff_nexts <= 3001u);
 }
 
+/* ---- one worker stack for the session, found again after the loader's memset */
+static void loader_reload_keep_files(void) {
+    memset(__smod_bss, 0, sizeof(struct ws_mod_state));     /* load_code() at the next ON */
+    WS_STATE->magic = WS_BSS_MAGIC;              /* and the Fsys lookup the shim cannot do */
+    WS_STATE->fsys.open = ff_open;  WS_STATE->fsys.read = ff_read;
+    WS_STATE->fsys.close = ff_close; WS_STATE->fsys.stat = ff_stat;
+    WS_STATE->fsys.find_first = ff_first; WS_STATE->fsys.find_next = ff_next;
+    WS_STATE->fsys.ready = 1;
+}
+static void t_stack_reused(void) {
+    char maps[96];
+    int mmaps_first;
+    fresh();
+    snprintf(maps, sizeof(maps), "%08x-%08x rw-p 00000000 00:00 0\n",
+             (unsigned)(uintptr_t)g_sh.mmap_area, (unsigned)(uintptr_t)g_sh.mmap_area + 0x10000u);
+    shim_file_put("/proc/self/maps", maps);
+    snprintf(g_sh.last_action, sizeof(g_sh.last_action), "up");
+    g_sh.next_child.polls_to_exit = 1;
+    ws_on(1);
+    mmaps_first = shim_called(192);
+    chk("stack_mapped_once_at_first_on", mmaps_first == 1 && shim_log_has("mod_active") &&
+                                          shim_file_get("/tmp_bt/wifisync/stack") != 0);
+    /* OFF, the worker ended, then ON: the loader zeroed worker_stack. */
+    WS_STATE->worker_running = 0;
+    ws_on(0);
+    loader_reload_keep_files();
+    ws_on(1);
+    chk("stack_reused_at_next_on", shim_called(192) == mmaps_first && shim_log_has("stack_reused") &&
+                                   WS_STATE->worker_stack == (uint32_t)(uintptr_t)g_sh.mmap_area);
+    /* The mapping is gone (or the cookie is not ours): a new one. */
+    WS_STATE->worker_running = 0;
+    ws_on(0);
+    loader_reload_keep_files();
+    *(volatile uint32_t *)g_sh.mmap_area = 0;
+    ws_on(1);
+    chk("stack_not_reused_without_cookie", shim_called(192) == mmaps_first + 1);
+}
+
 int shim_run_all(void) {
     t_run_ap();
     t_sock_send();
@@ -695,6 +733,7 @@ int shim_run_all(void) {
     t_cfg_keeps_folder_mode();
     t_zeroed_without_restore();
     t_listings();
+    t_stack_reused();
     printf("checks=%d failures=%d\n", g_checks, g_fail);
     return g_fail;
 }
