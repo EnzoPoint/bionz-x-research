@@ -166,6 +166,7 @@ static uint8_t pattern_byte(uint32_t index, uint32_t pos) {
     return (uint8_t)((index * 131u + pos * 31u + 7u) & 0xFFu);
 }
 
+static uint32_t g_zero_at_read;   /* zero the whole server inside that fs.read (0 = never) */
 static int fs_read(void *ctx, void *handle, void *buf, uint32_t len) {
     fake_file *f = (fake_file *)handle;
     uint8_t *out = (uint8_t *)buf;
@@ -174,6 +175,8 @@ static int fs_read(void *ctx, void *handle, void *buf, uint32_t len) {
     if (!f) return -1;
     g_fs.now += g_fs.read_cost_ms;
     g_fs.reads++;
+    if (g_zero_at_read && g_fs.reads == g_zero_at_read)
+        ws_memset(&g_srv, 0, sizeof(g_srv));     /* Mod Loader v2 load_code() at an ON */
     g_fs.now += g_fs.pace_read_ms;
     if (g_read_fail_at && f->pos >= g_read_fail_at) return -1;
     if (g_read_eof_at && f->pos >= g_read_eof_at) return 0;
@@ -1505,6 +1508,30 @@ static void run_request_deadline_checks(void) {
     g_stop_at_read = 0;
 }
 
+/* Mod Loader v2 zeroes the mod's state at every ON, also under a worker that
+ * outlived OFF. On a zeroed server every callback is 0: the core must fail
+ * its call or stop, never jump to address 0, and never wait on a clock that
+ * reads 0. A crash here kills the suite. */
+static void run_zeroed_state_checks(void) {
+    ws_conn k;
+    reset_all();
+    fake_put(1, WS_EXT_ARW, 900000);
+    ws_scan(&g_srv); g_fs.now += 400u; ws_scan(&g_srv);
+    g_zero_at_read = g_fs.reads + 2u;               /* in the middle of the stream */
+    conn_init(&g_conn, &g_srv, "GET /file/1 HTTP/1.1\r\n\r\n");
+    k = conn_ops(&g_conn);
+    chk("zeroed_mid_stream_ends_the_call", ws_http_serve(&g_srv, &k) == -1 && g_srv.live == 0u);
+    g_zero_at_read = 0;
+    /* A request that arrives on the zeroed state is dropped at once (a long
+     * poll would otherwise hold the worker 20 s on a clock that reads 0). */
+    conn_init(&g_conn, &g_srv, "GET /events?since=0 HTTP/1.1\r\n\r\n");
+    g_conn.wait_limit = 1000;
+    k = conn_ops(&g_conn);
+    chk("zeroed_request_dropped_at_once", ws_http_serve(&g_srv, &k) == -1 && g_conn.wait_slices == 0u &&
+                                          g_conn.resp_len == 0u);
+    chk("zeroed_scan_does_nothing", ws_scan(&g_srv) == 0 && ws_crc_step(&g_srv) == 0);
+}
+
 /* /status with every field at its widest: a full ring of 4 GiB files,
  * every counter at 4294967295, the longest folder, fw string and action.
  * It must be served, with WS_STATUS_MARGIN bytes to spare for new fields. */
@@ -2470,6 +2497,7 @@ int ws_run_checks(void) {
     run_log_checks();
     run_status_widest_checks();
     run_request_deadline_checks();
+    run_zeroed_state_checks();
 
     return (int)g_check_fail;
 }

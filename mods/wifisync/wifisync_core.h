@@ -166,7 +166,9 @@ typedef struct ws_config {
 
 #define WS_PEND_MAX 4u               /* process groups of ours tracked until they are gone */
 
+#define WS_LIVE 0x4556494Cu   /* "LIVE": set by ws_init(); 0 once the loader zeroed the state */
 typedef struct ws_server {
+    uint32_t    live;                /* WS_LIVE while this server is set up */
     ws_config   cfg;
     ws_queue    q;
     ws_fs_ops   fs;
@@ -311,7 +313,9 @@ uint32_t ws_saved_ack(const ws_server *s);
 typedef struct ws_dir_ops {
     void *ctx;
     /* Call each(arg, name) for every entry of `dir` ("A:/DCIM/<folder>").
-     * 0 when the directory could be read, < 0 when not (missing, no API). */
+     * 0 when the directory could be read, < 0 when not (missing, no API),
+     * 1 when the listing was abandoned part way (OFF, or its time bound):
+     * then nothing of it is used. */
     int (*list)(void *ctx, const char *dir, void (*each)(void *arg, const char *name), void *arg);
     /* "A:/DCIM/<highest-named DCF folder>" into out; 0, or < 0 when none. May be NULL. */
     int (*newest_folder)(void *ctx, char *out, uint32_t cap);
