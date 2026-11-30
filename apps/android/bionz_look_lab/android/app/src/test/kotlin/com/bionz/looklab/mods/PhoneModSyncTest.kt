@@ -2,14 +2,18 @@ package com.bionz.looklab.mods
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-/** From the switched-on mods to one install session on a fake camera. */
+/**
+ * The phone's bundle for the Mac's plan and install: catalog and custom mods
+ * in build_catalog()'s shape, their files read again at install time, then
+ * several mods in one session on a fake camera through CameraScanner.
+ */
 class PhoneModSyncTest {
     @get:Rule
     val tmp = TemporaryFolder()
@@ -19,32 +23,37 @@ class PhoneModSyncTest {
         listOf(InterfaceInfo(0, 0, 0x08, 0x06, 0x50, listOf(EndpointInfo(0x81, 2, 512), EndpointInfo(0x02, 2, 512)))),
     )
 
-    // Valid SMOD v2 files from the Mac-made vectors stand in for the catalog files.
+    // Valid SMOD files from the Mac-made vectors stand in for the catalog files.
     private val touch = ModVectors.bytes(ModVectors.case("smod_vectors.json", "good_v2"))
-    private val arri = ModVectors.bytes(ModVectors.case("smod_vectors.json", "good_v2_reloc_submenu"))
     private val gate = ModVectors.bytes(ModVectors.case("smod_vectors.json", "good_v2_auto_on_action"))
     private val v1 = ModVectors.bytes(ModVectors.case("smod_vectors.json", "good_v1"))
 
-    private fun pin(name: String, b: ByteArray) = """"size":${b.size},"sha256":"${VerifiedArtifacts.sha256(b)}""""
+    private fun pin(b: ByteArray) = """"size":${b.size},"sha256":"${VerifiedArtifacts.sha256(b)}""""
     private val manifest = """{"target_id":"ilce_6400_8257","catalog_target_id":"ilce_6400","model":"ILCE-6400",
         "firmware_version":"2.00","build":"8.2.5.7","loader_release":"test","asset_dir":"mods","mods":[
-        {"id":"menu_touch_full","filename":"MenuTouchFull.mod","title":"Menu Touch Full (MTF2)","available":true,${pin("MenuTouchFull.mod", touch)}},
-        {"id":"arrivederci","filename":"Arrivederci.mod","title":"Arrivederci","warning":"Turn it OFF before power-off.","requires_ack":true,"available":true,${pin("Arrivederci.mod", arri)}},
-        {"id":"rear_lcd_60fps","filename":"RearLcd60fps.mod","title":"Rear LCD 60fps","available":false,"reason":"No RearLcd60fps.mod is published for build 8.2.5.7."},
-        {"id":"open_gate_32","filename":"OpenGate32.mod","title":"Open Gate 3:2","exclusive_group":"open_gate","available":true,${pin("OpenGate32.mod", gate)}}]}"""
-    private val modFiles = mutableMapOf("MenuTouchFull.mod" to touch, "Arrivederci.mod" to arri, "OpenGate32.mod" to gate)
+        {"id":"menu_touch_full","filename":"MenuTouchFull.mod","title":"Menu Touch Full (MTF2)","available":true,${pin(touch)}},
+        {"id":"arrivederci","filename":"Arrivederci.mod","title":"Arrivederci","available":false,"reason":"Computer only for now."},
+        {"id":"open_gate_32","filename":"OpenGate32.mod","title":"Open Gate 3:2","exclusive_group":"open_gate","requires_ack":true,
+         "warning":"Emulator only.","available":true,${pin(gate)}}]}"""
+    private val modFiles = mutableMapOf("MenuTouchFull.mod" to touch, "OpenGate32.mod" to gate)
 
-    // Mod Loader stand-ins, pinned like the real release (no hot-reload marker).
-    private val guard = ByteArray(2000) { (it * 7).toByte() }
-    private val request = ByteArray(100) { (it + 1).toByte() }
-    private val core = ByteArray(1000) { (it * 3).toByte() }
-    private val loader = mapOf("mlv2_guard_arm" to guard, "mlv2.req" to request, "core.bin" to core, "MenuTouchFull.mod" to touch)
+    /** The synthetic Mod Loader build of the parity fixtures, pinned like a release. */
+    private val buildFiles = ParityFixtures.build()
     private fun a(name: String, b: ByteArray) = Artifact(name, b.size, VerifiedArtifacts.sha256(b))
-    private val release = Release("test", a("core.bin", core), a("mlv2.req", request), a("mlv2_guard_arm", guard), a("MenuTouchFull.mod", touch))
+    private val release = Release(
+        "test", a("core.bin", buildFiles.core), a("mlv2.req", buildFiles.request), a("mlv2_guard_arm", buildFiles.guard),
+        a("MenuTouchFull.mod", touch), a("build.json", buildFiles.buildJson),
+    )
+    private val loaderFiles = mapOf(
+        "core.bin" to buildFiles.core, "mlv2.req" to buildFiles.request, "mlv2_guard_arm" to buildFiles.guard, "build.json" to buildFiles.buildJson,
+    )
 
     private val storeDir by lazy { tmp.newFolder() }
     private val store by lazy { CustomModStore(storeDir) }
-    private val sync by lazy { PhoneModSync(PhoneModCatalog.parse(manifest), store, { modFiles[it] }, { emptyList() }) }
+    private val receipts by lazy { tmp.newFolder("receipts") }
+    private val bundle by lazy {
+        PhoneModSync(PhoneModCatalog.parse(manifest), store, { modFiles[it] }, Mlv2Release({ loaderFiles[it] }, release), receipts)
+    }
 
     private class Host(val camera: FakeSonyCamera, val device: DeviceInfo) : UsbHost {
         override fun devices() = listOf(device)
@@ -53,107 +62,114 @@ class PhoneModSyncTest {
         override fun open(device: DeviceInfo, selection: Selection.Msc): UsbLink = camera.also { it.closed = false }
     }
 
-    private fun camera(staged: Map<String, String> = emptyMap(), debugger: Boolean = true) = mapOf(
-        "connected" to true,
-        "state" to if (debugger) "debugger_ready" else "msc_verified",
-        "model_name" to "ILCE-6400",
-        "firmware_version" to "",
-        "debugger_active" to debugger,
-        "mlv2_hook_state" to if (debugger) "unknown" else "none",
-        "staged_mods" to staged.map { (n, s) -> mapOf("filename" to n, "remote_path" to "/tmp_bt/mods/$n", "sha256" to s) },
-    )
-
     @Suppress("UNCHECKED_CAST")
     private fun names(plan: Map<String, Any?>, key: String) = (plan[key] as List<Map<String, Any?>>).map { it["filename"] as String }
 
-    private fun run(fake: FakeSonyCamera, request: ModSyncRequest): Map<String, Any?> =
-        CameraScanner(Host(fake, a6400), FakeClock()).install(ArtifactSource { loader[it] }, null, release, request).toMap()
+    private fun fakeCamera() = FakeSonyCamera().also { it.daemon!!.files.remove(ExecTemplates.CORE) }
 
     @Test
-    fun previewThenOneSessionForCatalogAndCustomMods() {
+    fun theCatalogIsBuildCatalogsShapeWithTheCustomModsLast() {
         store.import("WiFiSyncTest.mod", v1)
-        val ids = listOf("menu_touch_full", "arrivederci", "custom:WiFiSyncTest.mod")
-        val preview = sync.plan(ids, camera())
-        assertEquals(emptyList<String>(), preview["blocking_errors"])
-        assertEquals(listOf("MenuTouchFull.mod", "Arrivederci.mod", "WiFiSyncTest.mod"), names(preview, "mods_to_add"))
-        assertEquals(true, preview["requires_confirmation"])
-        val fake = FakeSonyCamera()
-        val map = run(fake, sync.request(ids, names(preview, "mods_to_add").toSet(), emptySet(), acknowledged = true))
-        assertEquals(map["message"].toString(), true, map["success"])
-        val files = fake.daemon!!.files
+        val runtime = bundle.catalog()["runtime_mods"].asList().map { it.asMap() }
+        assertEquals(listOf("menu_touch_full", "arrivederci", "open_gate_32", "custom:WiFiSyncTest.mod"), runtime.map { it["id"] })
+        assertEquals(listOf(true, false, true, true), runtime.map { it["available"] })
+        assertEquals("Computer only for now.", runtime[1]["unavailable_reason"])
+        assertEquals(VerifiedArtifacts.sha256(v1), runtime[3]["smod"].asMap()["sha256"])
+        assertEquals(true, bundle.mlv2Status()["available"])
+    }
+
+    @Test
+    fun modFilesAreReadAgainAtInstallTime() {
+        val catalog = bundle.catalog()["runtime_mods"].asList().map { it.asMap() }
+        assertArrayEquals(touch, bundle.modBytes(catalog[0]))
+        modFiles["MenuTouchFull.mod"] = touch.copyOf().also { it[70] = (it[70] + 1).toByte() }
+        try {
+            bundle.modBytes(catalog[0])
+            fail("a changed catalog file was used")
+        } catch (e: MacFailure) {
+            assertTrue(e.message, e.message!!.contains("SHA-256 differs"))
+        }
+        store.import("WiFiSyncTest.mod", v1)
+        val custom = mapOf("id" to "custom:WiFiSyncTest.mod", "filename" to "WiFiSyncTest.mod")
+        assertArrayEquals(v1, bundle.modBytes(custom))
+        java.io.File(storeDir, "WiFiSyncTest.mod").writeBytes(v1.copyOf(40))
+        try {
+            bundle.modBytes(custom)
+            fail("a custom file that no longer parses was used")
+        } catch (e: MacFailure) {
+            assertTrue(e.message!!.contains("Import it again"))
+        }
+    }
+
+    @Test
+    fun severalCatalogAndCustomModsInOneSession() {
+        store.import("WiFiSyncTest.mod", v1)
+        val camera = fakeCamera()
+        camera.daemon!!.files["/tmp_bt/mods/Arrivederci.mod"] = ByteArray(16) { 7 }
+        val scanner = CameraScanner(Host(camera, a6400), FakeClock(), bundle = bundle)
+        assertEquals(true, scanner.scan().toMap()["installReady"])
+        val selection = PhoneModSync.selectionOf(listOf("menu_touch_full", "open_gate_32", "custom:WiFiSyncTest.mod"))
+        val plan = scanner.plan(selection)
+        assertEquals(listOf("MenuTouchFull.mod", "OpenGate32.mod", "WiFiSyncTest.mod"), names(plan, "mods_to_add"))
+        // A catalog mod in the camera's memory that is not switched on is removed, as on the Mac.
+        assertEquals(listOf("Arrivederci.mod"), names(plan, "mods_to_remove"))
+        assertEquals(true, plan["requires_confirmation"])
+
+        val result = scanner.install(confirmed = true, selection = selection)
+        assertEquals(result["message"].toString(), true, result["success"])
+        val files = camera.daemon!!.files
         assertArrayEquals(touch, files["/tmp_bt/mods/MenuTouchFull.mod"])
-        assertArrayEquals(arri, files["/tmp_bt/mods/Arrivederci.mod"])
+        assertArrayEquals(gate, files["/tmp_bt/mods/OpenGate32.mod"])
         assertArrayEquals(v1, files["/tmp_bt/mods/WiFiSyncTest.mod"])
-        assertEquals(1, fake.daemon!!.execs.count { it.contains("mlv2_guard install") })
-        @Suppress("UNCHECKED_CAST")
-        val pushed = (map["facts"] as Map<String, Any?>)["mods_pushed"] as List<Map<String, String>>
-        assertEquals(listOf("MenuTouchFull.mod", "Arrivederci.mod", "WiFiSyncTest.mod"), pushed.map { it["filename"] })
+        assertNull(files["/tmp_bt/mods/Arrivederci.mod"])
+        val sync = result["receipt"].asMap()["mlv2_sync"].asMap()
+        assertEquals(listOf("MenuTouchFull.mod", "OpenGate32.mod", "WiFiSyncTest.mod"), sync["mods_pushed"].asList().map { it.asMap()["filename"] })
+        assertEquals(listOf("Arrivederci.mod"), sync["mods_removed"])
+        assertTrue(java.io.File(result["receipt_path"] as String).isFile)
     }
 
     @Test
-    fun keptRemovedAndExclusiveAsTheMacPlans() {
-        val staged = mapOf("MenuTouchFull.mod" to VerifiedArtifacts.sha256(touch), "OpenGate32.mod" to "0".repeat(64))
-        val preview = sync.plan(listOf("menu_touch_full", "arrivederci"), camera(staged))
-        assertEquals(listOf("MenuTouchFull.mod"), names(preview, "mods_to_keep"))
-        assertEquals(listOf("OpenGate32.mod"), names(preview, "mods_to_remove"))
-        val fake = FakeSonyCamera()
-        fake.daemon!!.files["/tmp_bt/mods/MenuTouchFull.mod"] = touch
-        fake.daemon!!.files["/tmp_bt/mods/OpenGate32.mod"] = ByteArray(8)
-        val map = run(fake, sync.request(listOf("menu_touch_full", "arrivederci"), setOf("Arrivederci.mod"), setOf("OpenGate32.mod"), true))
-        assertEquals(map["message"].toString(), true, map["success"])
-        assertNull(fake.daemon!!.files["/tmp_bt/mods/OpenGate32.mod"])
-        assertFalse(fake.daemon!!.execs.any { it.contains(".MenuTouchFull.mod.part") })
-        val unavailable = sync.plan(listOf("rear_lcd_60fps"), camera())
-        assertEquals(listOf("No RearLcd60fps.mod is published for build 8.2.5.7."), unavailable["blocking_errors"])
+    fun riskyModsNeedTheOwnersAcknowledgement() {
+        val camera = fakeCamera()
+        val scanner = CameraScanner(Host(camera, a6400), FakeClock(), bundle = bundle)
+        scanner.scan()
+        val selection = PhoneModSync.selectionOf(listOf("open_gate_32"))
+        scanner.plan(selection)
+        val result = scanner.install(confirmed = false, selection = selection)
+        assertEquals("Explicit user confirmation is required before permanent writes or risky mods.", result["message"])
+        assertTrue("nothing written", camera.daemon!!.execs.none { it.startsWith("echo -ne") || it.startsWith("mkdir") })
     }
 
     @Test
-    fun aCatalogFileThatDiffersIsRefusedBeforeTheFirstUsbCommand() {
-        modFiles["Arrivederci.mod"] = arri.copyOf().also { it[100] = (it[100] + 1).toByte() }
-        val preview = sync.plan(listOf("arrivederci"), camera())
-        assertTrue((preview["blocking_errors"] as List<*>).single().toString().contains("SHA-256 differs"))
-        val e = runCatching { sync.request(listOf("arrivederci"), setOf("Arrivederci.mod"), emptySet(), true) }.exceptionOrNull()
-        assertTrue(e is InstallRefused)
-        assertTrue(e!!.message!!.contains("SHA-256 differs"))
-    }
-
-    @Test
-    fun aCustomModChangedOnDiskIsRefusedBeforeUsb() {
-        store.import("WiFiSyncTest.mod", v1)
-        java.io.File(storeDir, "WiFiSyncTest.mod").writeBytes(v1.copyOf(50))
-        val e = runCatching { sync.request(listOf("custom:WiFiSyncTest.mod"), setOf("WiFiSyncTest.mod"), emptySet(), true) }.exceptionOrNull()
-        assertTrue(e is InstallRefused)
-    }
-
-    @Test
-    fun theSessionDoesNothingTheConfirmedPreviewDidNotSay() {
-        val fake = FakeSonyCamera()
-        fake.daemon!!.files["/tmp_bt/mods/OpenGate32.mod"] = ByteArray(8)
-        // The preview did not know OpenGate32.mod was staged: removing it was not confirmed.
-        val map = run(fake, sync.request(listOf("menu_touch_full"), setOf("MenuTouchFull.mod"), emptySet(), true))
-        assertEquals(false, map["success"])
-        assertEquals(false, map["wrote"])
-        assertTrue(map["message"].toString(), map["message"].toString().contains("The camera changed since it was read"))
-        assertTrue(fake.daemon!!.execs.isEmpty())
-    }
-
-    @Test
-    fun riskyModsNeedTheExplicitConfirmation() {
-        val fake = FakeSonyCamera()
-        val map = run(fake, sync.request(listOf("arrivederci"), setOf("Arrivederci.mod"), emptySet(), acknowledged = false))
-        assertEquals("Explicit user confirmation is required before permanent writes or risky mods.", map["message"])
-        assertTrue(fake.daemon!!.execs.isEmpty())
+    fun theInstallRunsOnlyThePlanThatWasShown() {
+        val camera = fakeCamera()
+        val scanner = CameraScanner(Host(camera, a6400), FakeClock(), bundle = bundle)
+        scanner.scan()
+        scanner.plan(PhoneModSync.selectionOf(listOf("menu_touch_full")))
+        val sent = camera.cdbs.size
+        val other = scanner.install(confirmed = true, selection = PhoneModSync.selectionOf(listOf("open_gate_32")))
+        assertEquals("The install plan for these mods was not shown: nothing was written.", other["message"])
+        assertEquals("no USB command", sent, camera.cdbs.size)
     }
 
     @Test
     fun withoutTheDebuggerThePhoneSendsTheOwnerToTheComputer() {
-        val preview = sync.plan(listOf("menu_touch_full"), camera(debugger = false))
-        assertEquals(true, preview["needs_debugger_bootstrap"])
-        assertEquals(listOf(PhoneModSync.NEEDS_COMPUTER), preview["phone_blockers"])
-        val noLoader = PhoneModSync(PhoneModCatalog.parse(manifest), store, { modFiles[it] }, { listOf("core.bin: not in this build") })
-        assertEquals(
-            listOf("Mod Loader v2 release files: core.bin: not in this build"),
-            noLoader.plan(listOf("menu_touch_full"), camera())["blocking_errors"],
-        )
+        val camera = FakeSonyCamera(daemon = null)
+        val scanner = CameraScanner(Host(camera, a6400), FakeClock(), bundle = bundle)
+        val scan = scanner.scan().toMap()
+        assertEquals(false, scan["installReady"])
+        assertEquals(listOf(CameraScanner.NEEDS_COMPUTER), scan["installBlockers"])
+        val plan = scanner.plan(PhoneModSync.selectionOf(listOf("menu_touch_full")))
+        assertEquals(true, plan["needs_debugger_bootstrap"])
+        assertEquals(listOf(CameraScanner.NEEDS_COMPUTER), plan["phone_blockers"])
+    }
+
+    @Test
+    fun withoutModLoaderFilesNothingCanBeInstalled() {
+        val noLoader = PhoneModSync(PhoneModCatalog.parse(manifest), store, { modFiles[it] }, Mlv2Release({ null }, release), receipts)
+        assertEquals(false, noLoader.mlv2Status()["available"])
+        val scanner = CameraScanner(Host(fakeCamera(), a6400), FakeClock(), bundle = noLoader)
+        val blockers = scanner.scan().toMap()["installBlockers"].asList()
+        assertTrue(blockers.toString(), blockers.single().toString().startsWith("Mod Loader v2 release files: core.bin: not in this build"))
     }
 }

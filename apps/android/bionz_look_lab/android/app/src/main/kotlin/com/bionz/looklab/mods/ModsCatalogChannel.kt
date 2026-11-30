@@ -33,17 +33,17 @@ object PhoneMods {
                 null
             }
         }
-        val loader = assets("mlv2")
         return PhoneModSync(
             catalog,
             CustomModStore(File(ctx.filesDir, CustomModStore.DIR_NAME)),
             assets(catalog.assetDir),
-        ) { VerifiedArtifacts.problems(loader, listOf(ReleaseBuild5.CORE, ReleaseBuild5.REQUEST, ReleaseBuild5.GUARD)) }
+            Mlv2Release(assets("mlv2")),
+            File(File(ctx.filesDir, DATA_DIR), "receipts"),
+        )
     }
 
-    /** The custom mods' names, for the scan to look for in /tmp_bt/mods. */
-    fun customNames(context: Context): List<String> =
-        runCatching { get(context).store.list().map { it.filename } }.getOrDefault(emptyList())
+    /** The Mac's data_dir, under the app's files. */
+    const val DATA_DIR = "mod-manager"
 }
 
 /**
@@ -57,10 +57,9 @@ object PhoneMods {
  *   Custom .mod" checks; {"added": entry}, {"error": the Mac's text} or
  *   {"cancelled": true}, each with the new state.
  * - removeCustomMod({id}) -> Map: {"removed": bool} with the new state.
- * - planMods({mods, camera}) -> Map: plan_install() for these ids on this
- *   camera snapshot (detect_camera() keys), plus "phone_blockers".
  *
- * The install itself is installMods() on com.bionz.looklab/mods (ModsChannel).
+ * The plan and the install are planMods() and installMods() on
+ * com.bionz.looklab/mods (ModsChannel), on the last camera read.
  */
 class ModsCatalogChannel(private val activity: Activity, messenger: BinaryMessenger) {
 
@@ -79,11 +78,6 @@ class ModsCatalogChannel(private val activity: Activity, messenger: BinaryMessen
                 "removeCustomMod" -> {
                     val id = call.argument<String>("id").orEmpty()
                     background(result) { state() + ("removed" to mods.store.remove(id)) }
-                }
-                "planMods" -> {
-                    val ids = call.argument<List<String>>("mods").orEmpty()
-                    val camera = call.argument<Map<String, Any?>>("camera").orEmpty()
-                    background(result) { mods.plan(ids, camera) }
                 }
                 else -> result.notImplemented()
             }

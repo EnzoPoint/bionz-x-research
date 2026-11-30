@@ -98,7 +98,7 @@ class PhoneModCatalog(
 
         @Suppress("UNCHECKED_CAST")
         fun parse(text: String): PhoneModCatalog {
-            val root = MiniJson.parseObject(text)
+            val root = PyJson.loads(text).asMap()
             fun s(m: Map<String, Any?>, k: String) = m[k] as? String
             val mods = (root["mods"] as? List<Map<String, Any?>> ?: emptyList()).map { m ->
                 val available = m["available"] == true

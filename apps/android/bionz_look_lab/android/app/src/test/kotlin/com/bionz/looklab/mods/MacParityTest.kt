@@ -29,7 +29,7 @@ class MacParityTest {
             val filename = case["filename"] as String
             val error = case["error"] as String?
             try {
-                val result = Smod.parse(data, filename)
+                val result = Smod.parse(data, filename).toMap()
                 assertNull("$name: the Mac refused it with: $error", error)
                 assertEquals("$name", canon(case["result"]), canon(result))
             } catch (e: SmodError) {
@@ -213,8 +213,13 @@ class MacParityTest {
         assertEquals(name, canon(f["detect"]), canon(scan["detect"]))
         assertEquals(name, canon(f["plan"]), canon(scan["plan"]))
         assertEquals(name, true, scan["installReady"])
+        // The owner's selection: the plan the explanation shows is the Mac's.
+        val selection = f["selection"].asMap()
+        val shown = scanner.plan(selection)
+        assertEquals(name, canon(f["plan"]), canon(shown.filterKeys { it != "phone_blockers" }))
+        assertEquals(name, emptyList<Any?>(), shown["phone_blockers"])
         val events = mutableListOf<String>()
-        val result = scanner.install(confirmed = true) { events += it["step"].toString() }
+        val result = scanner.install(confirmed = true, selection = selection) { events += it["step"].toString() }
         assertEquals(result["message"].toString(), true, result["success"])
         replay.assertDone()
         assertEquals("scan", events.first())
@@ -247,7 +252,9 @@ class MacParityTest {
         val bundle = ParityFixtures.FixtureBundle(installed["catalog"].asMap(), ParityFixtures.mods(), tmp.newFolder("changed"))
         val scanner = CameraScanner(host, FakeClock(), bundle = bundle)
         assertEquals(true, scanner.scan().toMap()["installReady"])
-        val result = scanner.install(confirmed = true)
+        val selection = installed["selection"].asMap()
+        scanner.plan(selection)
+        val result = scanner.install(confirmed = true, selection = selection)
         assertEquals(false, result["success"])
         assertEquals("The camera changed since it was read: detect it again. Nothing was written.", result["message"])
         replay.assertDone()

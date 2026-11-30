@@ -84,68 +84,31 @@ class VerifiedArtifacts private constructor(private val files: Map<String, ByteA
 }
 
 /**
- * The phone's [PhoneBundle]: the bundled catalog (assets/mods/catalog.json,
- * written from the Mac's build_catalog()), the release files from the APK.
- * As on a Mac without the other mod files, only the touch mod is available;
- * every other catalog mod reads "Missing <file>".
+ * Mod Loader v2 as the APK carries it (android/app/src/main/assets/mlv2/,
+ * from tool/fetch_mlv2_release.py): core, request, guard and build.json,
+ * checked against their pins, then validated as validate_mlv2_build() does.
  */
-class AssetPhoneBundle(
-    private val catalogJson: () -> String?,
+class Mlv2Release(
     private val source: ArtifactSource,
-    private val receipts: File?,
     private val release: Release = ReleaseBuild5.RELEASE,
-) : PhoneBundle {
+) {
+    private val pins: List<Artifact> get() = listOf(release.core, release.request, release.guard, release.buildJson)
+    private val verified: VerifiedArtifacts? by lazy { VerifiedArtifacts.load(source, pins) }
 
-    private val verified: VerifiedArtifacts? by lazy { VerifiedArtifacts.load(source, release.all) }
-
-    override fun build(): Mlv2BuildFiles? = verified?.let {
+    fun build(): Mlv2BuildFiles? = verified?.let {
         Mlv2BuildFiles(it[release.core], it[release.request], it[release.guard], it[release.buildJson], "apk:assets/mlv2 (${release.tag})")
     }
 
-    override fun mlv2Status(): Map<String, Any?> {
+    /** validate_mlv2_build()'s dict, or {"available": false, "error": ...}. */
+    fun status(): Map<String, Any?> {
         val b = build() ?: return linkedMapOf(
             "available" to false,
-            "error" to "Mod Loader v2 release files: " + VerifiedArtifacts.problems(source, release.all).joinToString("; "),
+            "error" to "Mod Loader v2 release files: " + VerifiedArtifacts.problems(source, pins).joinToString("; "),
         )
         return try {
             b.status()
         } catch (e: IllegalArgumentException) {
             linkedMapOf("available" to false, "error" to e.message)
         }
-    }
-
-    override fun catalog(): Map<String, Any?> {
-        val raw = catalogJson()?.let { PyJson.loads(it).asMap() } ?: return linkedMapOf("target_id" to "ilce_6400", "runtime_mods" to emptyList<Any?>())
-        val target = raw["targets"].asList().map { it.asMap() }.first { it["target_id"] == "ilce_6400" }
-        val modBytes = verified?.get(release.touchMod)
-        val mods = target["runtime_mods"].asList().map { it.asMap() }.map { m ->
-            val available = m["id"] == TOUCH_MOD_ID && modBytes != null
-            linkedMapOf(
-                "id" to m["id"], "title" to m["title"], "filename" to m["filename"],
-                "exclusive_group" to m["exclusive_group"], "warning" to m["warning"],
-                "available" to available,
-                "unavailable_reason" to (if (available) null else "Missing ${m["filename"]}"),
-                "path" to (if (available) TOUCH_MOD_PATH else null),
-                "smod" to (if (available) Smod.parse(modBytes, m["filename"].toString()) else null),
-            )
-        }
-        return linkedMapOf(
-            "target_id" to "ilce_6400",
-            "max_active_runtime_mods" to target["max_active_runtime_mods"],
-            "runtime_mods" to mods,
-            "pmca_tweaks" to emptyList<Any?>(),
-        )
-    }
-
-    override fun modBytes(item: Map<String, Any?>): ByteArray {
-        require(item["path"] == TOUCH_MOD_PATH) { "Only ${release.touchMod.name} is carried by the app" }
-        return verified!![release.touchMod]
-    }
-
-    override fun receiptsDir(): File? = receipts
-
-    companion object {
-        const val TOUCH_MOD_ID = "menu_touch_full"
-        const val TOUCH_MOD_PATH = "apk:assets/mlv2/MenuTouchFull.mod"
     }
 }

@@ -9,7 +9,7 @@ object ModVectors {
     fun load(name: String): Map<String, Any?> {
         val stream = ModVectors::class.java.getResourceAsStream("/mods/$name")
             ?: error("missing test resource mods/$name (run tool/gen_mod_vectors.py)")
-        return MiniJson.parseObject(stream.use { it.readBytes().toString(Charsets.UTF_8) })
+        return PyJson.loads(stream.use { it.readBytes().toString(Charsets.UTF_8) }).asMap()
     }
 
     @Suppress("UNCHECKED_CAST")

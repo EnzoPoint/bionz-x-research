@@ -4,7 +4,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The phone's plan against CameraService.plan_install() run on the same inputs (plan_vectors.json). */
+/**
+ * MacPlan against CameraService.plan_install() run on the catalog-line
+ * vectors (plan_vectors.json, tool/gen_mod_vectors.py): the phone catalog,
+ * custom mods, exclusive groups, risky mods. MacParityTest has the other set.
+ */
 class ModPlannerTest {
     private val keys = listOf(
         "has_changes", "blocking_errors", "warnings", "requires_confirmation", "confirmation_items",
@@ -21,19 +25,14 @@ class ModPlannerTest {
         assertTrue(cases.size >= 25)
         for (case in cases) {
             val name = case["case"] as String
-            val plan = ModPlanner.plan(
+            val plan = MacPlan.plan(
                 case["selection"] as Map<String, Any?>,
                 catalogs.getValue(case["catalog"] as String),
                 case["camera"] as Map<String, Any?>,
                 case["mlv2_status"] as Map<String, Any?>,
             )
             val mac = case["mac_plan"] as Map<String, Any?>
-            for (k in keys) assertEquals("$name: $k", mac[k], plan[k])
+            for (k in keys) assertEquals("$name: $k", ParityFixtures.canon(mac[k]), ParityFixtures.canon(plan[k]))
         }
-    }
-
-    @Test
-    fun pythonTruthiness() {
-        assertEquals(listOf(false, false, false, false, true, true, true), listOf(null, false, 0L, "", 1L, "x", true).map(ModPlanner::truthy))
     }
 }
