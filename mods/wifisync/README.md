@@ -62,12 +62,17 @@ the bytes at `+0x008791A4` of the `8.2.6.0` `libmpr.so` were not read. The
 mod's library size check is a second barrier for the worker only; it does not
 remove a hook.
 
-The output is `artifacts/tests/wifisync-build/WiFiSync.mod` (29,672 bytes,
-SHA-256 `8fcbb90ece61da70b565e045483cf0a2687432643ba88ec2424ce7f6b90b930a` for
-the receipt in this commit) plus `pack.json`, the disassembly and the symbol
-map. The build enforces: no absolute/GOT relocations, no libc/`__aeabi_*`
-helpers, a single RLC1 word (the hook resume address), and an exact `--bss`
-derived from `sizeof(struct ws_mod_state)`.
+The output is `artifacts/tests/wifisync-build/WiFiSync.mod` (60,172 bytes for
+both targets at this revision; SHA-256
+`39a6031985a190da18b9ba488c5244947576519b4dd0098acc60018e48f072d0` for the
+default target and `91f4a25b38a2ddb202294d2696181ddf3b0212b5a5f7eee2125748938ae1be83`
+for `ilce_6400_8257`, both reproduced by two builds) plus `pack.json`, the
+disassembly and the symbol map. The build enforces: no absolute/GOT
+relocations, no libc/`__aeabi_*` helpers, no TBB/TBH jump table, a single RLC1
+word (the hook resume address), and an exact `--bss` derived from
+`sizeof(struct ws_mod_state)` (313,568 bytes, 315,392 page-aligned). The
+Unicorn packaging check keeps the image under 64 KiB; the embedded `ap.sh`
+leaves out comments and indentation to stay there.
 
 ## Install (RAM-only)
 
