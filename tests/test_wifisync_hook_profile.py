@@ -1,0 +1,438 @@
+"""WiFiSync suspend-hook profiles: the profile tool, the header generator, the libraries part.
+
+Offline and read-only. The public ILCE-6400 2.00 (8.2.5.7) im.elf is used when the updater
+tree is unpacked at firmware/extracted_a6400 (skipped otherwise); every other case runs on
+small ARM ELF images built here, so no firmware byte is needed or kept.
+"""
+from __future__ import annotations
+
+import contextlib
+import hashlib
+import io
+import json
+import shutil
+import struct
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from tools import wifisync_hook_profile as hp
+from tools.research import wifisync_hook_header as hh
+
+ROOT = Path(__file__).resolve().parents[1]
+USR = ROOT / "firmware/extracted_a6400/firmware.tar_unpacked/0700_part_image/dev/nflasha15_unpacked"
+PUBLIC_IM_ELF = USR / "bin/im.elf"
+PROFILE_8257 = ROOT / "mods/wifisync/hook_profiles/ilce6400-fw200-8257.json"
+
+UPM = 0x0092014F
+
+
+# ------------------------------------------------------------ synthetic im.elf
+
+def t_bl(va: int, target: int, blx: bool) -> bytes:
+    """Thumb BL (to Thumb) or BLX (to ARM) from va to target."""
+    off = target - (((va + 4) & ~3) if blx else (va + 4))
+    s, i1, i2 = (off >> 24) & 1, (off >> 23) & 1, (off >> 22) & 1
+    j1, j2 = (~i1 ^ s) & 1, (~i2 ^ s) & 1
+    imm11 = (off >> 1) & (0x7FE if blx else 0x7FF)
+    hw1 = 0xF000 | s << 10 | ((off >> 12) & 0x3FF)
+    hw2 = 0xC000 | j1 << 13 | (0 if blx else 0x1000) | j2 << 11 | imm11
+    return struct.pack("<HH", hw1, hw2)
+
+
+class Thumb:
+    """A tiny Thumb assembler: 16-bit ops, BL/BLX, LDR literal with a pool at the end."""
+
+    def __init__(self, va: int):
+        self.va, self.code, self.fix, self.pool = va, bytearray(), [], []
+
+    @property
+    def here(self) -> int:
+        return self.va + len(self.code)
+
+    def h(self, *hws: int) -> "Thumb":
+        for hw in hws:
+            self.code += struct.pack("<H", hw)
+        return self
+
+    def call(self, target: int, blx: bool) -> "Thumb":
+        self.code += t_bl(self.here, target, blx)
+        return self
+
+    def ldr(self, rd: int, value: int) -> "Thumb":
+        self.fix.append((len(self.code), rd, len(self.pool)))
+        self.pool.append(value)
+        return self.h(0)
+
+    def finish(self) -> bytes:
+        if len(self.code) % 4:
+            self.h(0xBF00)                                   # nop to align the pool
+        base = self.here
+        for off, rd, k in self.fix:
+            lit = base + 4 * k
+            imm = (lit - ((self.va + off + 4) & ~3)) // 4
+            assert 0 <= imm < 256
+            struct.pack_into("<H", self.code, off, 0x4800 | rd << 8 | imm)
+        for v in self.pool:
+            self.code += struct.pack("<I", v & 0xFFFFFFFF)
+        return bytes(self.code)
+
+
+def movw(rd: int, imm16: int) -> tuple[int, int]:
+    return (0xF240 | ((imm16 >> 11) & 1) << 10 | (imm16 >> 12),
+            ((imm16 >> 8) & 7) << 12 | rd << 8 | (imm16 & 0xFF))
+
+
+def build_im_elf(extra: str | None = None, errno: bool = False, relro: bool = False,
+                 et_dyn: bool = False, rodata_pointer: bool = False, shell: bool = False) -> tuple[bytes, dict]:
+    """A non-PIE ARM ELF shaped like im.elf: PLT stubs for open/write/close through
+    R_ARM_JUMP_SLOT GOT words, one suspend function and its upm caller, .ARM.exidx."""
+    TEXT, RODATA, EXIDX, GOT = 0x8240, 0x8400, 0x8480, 0x10500
+    names = ["open", "write", "close"] + (["__errno_location"] if errno else [])
+    dynstr = b"\0" + b"".join(n.encode() + b"\0" for n in names)
+    dynsym = bytes(16)
+    for n in names:
+        dynsym += struct.pack("<IIIBBH", dynstr.index(n.encode() + b"\0"), 0, 0, 0x12, 0, 0)
+    got_slot = {n: GOT + 12 + 4 * i for i, n in enumerate(names[:3])}
+    rel_plt = b"".join(struct.pack("<II", got_slot[n], (i + 1) << 8 | 22) for i, n in enumerate(names[:3]))
+    plt = bytearray(struct.pack("<5I", 0xE52DE004, 0xE59FE004, 0xE08FE00E, 0xE5BEF008, 0))
+    stub = {}
+    for n in names[:3]:
+        va = 0x8200 + len(plt)
+        diff = got_slot[n] - (va + 8)
+        assert 0 <= diff >> 12 <= 0xFF
+        plt += struct.pack("<3I", 0xE28FC600, 0xE28CCA00 | (diff >> 12), 0xE5BCF000 | (diff & 0xFFF))
+        stub[n] = va
+    strings = {"path": RODATA, "warm": RODATA + 17, "mem": RODATA + 22, "shell": RODATA + 26}
+    rodata = bytearray(b"/sys/power/state\0warm\0mem\0" + b"echo mem > /sys/power/state\0")
+    if rodata_pointer:
+        rodata += bytes(-len(rodata) % 4) + struct.pack("<I", strings["path"])
+
+    fn = Thumb(TEXT)
+    fn.h(0xB510).ldr(0, strings["path"]).call(stub["open"], True).h(0x4604)
+    fn.ldr(1, strings["warm"]).h(0x2204, 0x4620).call(stub["write"], True)
+    fn.ldr(1, strings["mem"]).h(0x2203, 0x4620).call(stub["write"], True)
+    fn.h(0x4620).call(stub["close"], True).h(0xBD10)
+    fn_code = fn.finish()
+    fn_end = TEXT + len(fn_code)
+    caller = Thumb(fn_end)
+    caller.h(0xB510, 0x4603).ldr(2, UPM).h(0x4293, 0xD101, 0x2001).call(TEXT, False).h(0xBD10)
+    caller_code = caller.finish()
+    funcs = [TEXT, fn_end]
+    text = bytearray(fn_code + caller_code)
+    extra_va = TEXT + len(text)
+    if extra:
+        x = Thumb(extra_va)
+        x.h(0xB500)
+        if extra == "ldr":
+            x.ldr(0, strings["path"])
+        elif extra == "movw":
+            x.h(*movw(0, strings["path"]))
+        elif extra == "addpc":
+            add_va = x.here + 2
+            x.ldr(0, strings["path"] - (add_va + 4)).h(0x4478)    # ldr r0, =k; add r0, pc
+        elif extra == "shell":
+            x.ldr(0, strings["shell"])
+        x.h(0xBD00)
+        text += x.finish()
+        funcs.append(extra_va)
+    exidx = b"".join(struct.pack("<II", (f - (EXIDX + 8 * i)) & 0x7FFFFFFF, 1) for i, f in enumerate(funcs))
+
+    image = bytearray(0x500)
+    def put(va, blob):
+        image[va - 0x8000:va - 0x8000 + len(blob)] = blob
+    put(0x8100, dynsym)
+    put(0x8180, dynstr)
+    put(0x81C0, rel_plt)
+    put(0x8200, plt)
+    put(TEXT, text)
+    put(RODATA, rodata)
+    put(EXIDX, exidx)
+    assert TEXT + len(text) <= RODATA and EXIDX + len(exidx) <= 0x8500
+    got = struct.pack("<3I", 0, 0, 0) + b"".join(struct.pack("<I", 0x8200) for _ in range(3))
+    image += got
+    shstr = b"\0.dynsym\0.dynstr\0.rel.plt\0.plt\0.text\0.rodata\0.ARM.exidx\0.got\0.shstrtab\0"
+
+    def sh(name, typ, flags, addr, off, size, link=0, entsize=0):
+        return struct.pack("<10I", shstr.index(name.encode() + b"\0") if name else 0, typ, flags, addr,
+                           off, size, link, 0, 4, entsize)
+    shstr_off = len(image)
+    image += shstr
+    image += bytes(-len(image) % 4)
+    shoff = len(image)
+    shdrs = [sh("", 0, 0, 0, 0, 0),
+             sh(".dynsym", 11, 2, 0x8100, 0x100, len(dynsym), 2, 16),
+             sh(".dynstr", 3, 2, 0x8180, 0x180, len(dynstr)),
+             sh(".rel.plt", 9, 2, 0x81C0, 0x1C0, len(rel_plt), 1, 8),
+             sh(".plt", 1, 6, 0x8200, 0x200, len(plt)),
+             sh(".text", 1, 6, TEXT, TEXT - 0x8000, len(text)),
+             sh(".rodata", 1, 2, RODATA, RODATA - 0x8000, len(rodata)),
+             sh(".ARM.exidx", 0x70000001, 0x82, EXIDX, EXIDX - 0x8000, len(exidx), 5),
+             sh(".got", 1, 3, GOT, 0x500, len(got)),
+             sh(".shstrtab", 3, 0, 0, shstr_off, len(shstr))]
+    image += b"".join(shdrs)
+    phdrs = [struct.pack("<8I", 1, 0, 0x8000, 0x8000, 0x500, 0x500, 5, 0x1000),
+             struct.pack("<8I", 1, 0x500, GOT, GOT, len(got), len(got), 6, 0x1000)]
+    if relro:
+        phdrs.append(struct.pack("<8I", 0x6474E552, 0x500, GOT, GOT, len(got), len(got), 4, 1))
+    struct.pack_into(f"<{len(b''.join(phdrs))}s", image, 0x34, b"".join(phdrs))
+    ident = b"\x7fELF\x01\x01\x01" + bytes(9)
+    struct.pack_into("<16sHHIIIIIHHHHHH", image, 0, ident, 3 if et_dyn else 2, 40, 1, TEXT | 1, 0x34,
+                     shoff, 0x5000002, 52, 32, len(phdrs), 40, len(shdrs), len(shdrs) - 1)
+    facts = {"fn": TEXT, "fn_len": len(fn_code), "path": strings["path"], "open_plt": stub["open"],
+             "close_plt": stub["close"], "open_got": got_slot["open"], "close_got": got_slot["close"],
+             "caller_fn": fn_end, "extra": extra_va if extra else None}
+    return bytes(image), facts
+
+
+def analyze_bytes(data: bytes, **kw) -> hp.Analysis:
+    return hp.analyze(hp.Image(data), kw.pop("ident", "synthetic"), kw.pop("label", "synthetic"),
+                      kw.pop("targets", []))
+
+
+class TestSyntheticImElf(unittest.TestCase):
+    """The proof and its refusals, on images built here."""
+
+    def test_profile_of_a_well_formed_image(self):
+        data, f = build_im_elf()
+        p = analyze_bytes(data).profile
+        r = {x["name"]: x for x in p["ranges"]}
+        self.assertEqual(int(r["suspend_fn"]["addr"], 16), f["fn"])
+        self.assertEqual(r["suspend_fn"]["len"], f["fn_len"])
+        self.assertEqual((int(r["path"]["addr"], 16), r["path"]["len"]), (f["path"], 17))
+        self.assertEqual((int(r["open_plt"]["addr"], 16), r["open_plt"]["len"]), (f["open_plt"], 12))
+        self.assertEqual(int(r["close_plt"]["addr"], 16), f["close_plt"])
+        self.assertEqual(p["got"], {"open": hp.hx(f["open_got"]), "close": hp.hx(f["close_got"])})
+        self.assertEqual(p["evidence"]["caller"]["message"], hp.hx(UPM))
+        self.assertEqual(p["evidence"]["caller"]["function"], hp.hx(f["caller_fn"]))
+        self.assertEqual(p["evidence"]["written"], ["warm", "mem"])
+        for x in p["ranges"]:
+            o = int(x["addr"], 16) - 0x8000
+            self.assertEqual(x["fnv1a32"], hp.hx(hp.fnv1a32(data[o:o + x["len"]])))
+
+    def test_profile_holds_no_firmware_bytes(self):
+        data, _ = build_im_elf()
+        text = json.dumps(analyze_bytes(data).profile)
+        for x in analyze_bytes(data).profile["ranges"]:
+            o = int(x["addr"], 16) - 0x8000
+            self.assertNotIn(data[o:o + 4].hex(), text.replace(hashlib.sha256(data).hexdigest(), ""))
+
+    def test_second_user_of_the_path_is_refused(self):
+        for how in ("ldr", "movw", "addpc"):
+            with self.subTest(how=how):
+                data, f = build_im_elf(extra=how)
+                with self.assertRaisesRegex(hp.AnalysisError, "more than one function"):
+                    analyze_bytes(data)
+
+    def test_shell_command_writing_the_file_is_refused(self):
+        data, _ = build_im_elf(extra="shell")
+        with self.assertRaisesRegex(hp.AnalysisError, "another string containing 'power/state'"):
+            analyze_bytes(data)
+
+    def test_pointer_to_the_path_in_data_is_refused(self):
+        data, _ = build_im_elf(rodata_pointer=True)
+        with self.assertRaisesRegex(hp.AnalysisError, "pointer table"):
+            analyze_bytes(data)
+
+    def test_errno_import_is_refused(self):
+        data, _ = build_im_elf(errno=True)
+        with self.assertRaisesRegex(hp.AnalysisError, "errno"):
+            analyze_bytes(data)
+
+    def test_got_under_relro_is_refused(self):
+        data, _ = build_im_elf(relro=True)
+        with self.assertRaisesRegex(hp.AnalysisError, "RELRO"):
+            analyze_bytes(data)
+
+    def test_pie_is_refused(self):
+        data, _ = build_im_elf(et_dyn=True)
+        with self.assertRaisesRegex(hp.AnalysisError, "ET_EXEC"):
+            analyze_bytes(data)
+
+    def test_check_and_verify(self):
+        data, f = build_im_elf()
+        with tempfile.TemporaryDirectory() as tmp:
+            prof = analyze_bytes(data, ident="synthetic-1").profile
+            (Path(tmp) / "synthetic-1.json").write_text(json.dumps(prof))
+            res = hp.check_existing(hp.Image(data), Path(tmp))
+            self.assertTrue(res[0]["match"] and res[0]["same_file"])
+            changed = bytearray(data)
+            changed[f["fn"] - 0x8000 + 2] ^= 0x01
+            res = hp.check_existing(hp.Image(bytes(changed)), Path(tmp))
+            self.assertFalse(res[0]["match"])
+            self.assertEqual([k for k, ok in res[0]["ranges"].items() if not ok], ["suspend_fn"])
+            checks = dict((n, ok) for n, ok, _ in hp.verify(prof, hp.Image(data)))
+            self.assertTrue(all(checks.values()), checks)
+            checks = dict((n, ok) for n, ok, _ in hp.verify(prof, hp.Image(bytes(changed))))
+            self.assertFalse(checks["range_suspend_fn_fnv"])
+
+    def test_cli_check_exit_codes(self):
+        data, _ = build_im_elf()
+        with tempfile.TemporaryDirectory() as tmp:
+            im = Path(tmp) / "im.elf"
+            im.write_bytes(data)
+            prof_dir = Path(tmp) / "profiles"
+            prof_dir.mkdir()
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(hp.main(["check", str(im), "--profiles", str(prof_dir)]), 1)
+                self.assertEqual(hp.main(["analyze", str(im), "--id", "synthetic-1", "--label", "test",
+                                          "--out", str(prof_dir / "synthetic-1.json")]), 0)
+                self.assertEqual(hp.main(["check", str(im), "--profiles", str(prof_dir)]), 0)
+                self.assertEqual(hp.main(["verify", str(prof_dir / "synthetic-1.json"), str(im)]), 0)
+            self.assertIn("hook_profile", out.getvalue())
+
+
+@unittest.skipUnless(PUBLIC_IM_ELF.is_file(), f"public 8.2.5.7 im.elf not unpacked at {PUBLIC_IM_ELF}")
+class TestPublicImElf(unittest.TestCase):
+    """The ILCE-6400 2.00 (8.2.5.7) im.elf from Sony's public updater."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.img = hp.Image.from_file(PUBLIC_IM_ELF)
+        cls.res = hp.analyze(cls.img, "ilce6400-fw200-8257",
+                             "ILCE-6400 FW 2.00, Sony CE Linux 8.2.5.7 (Sony public updater)",
+                             ["ilce_6400_8257"])
+
+    def test_reproduces_the_constants_the_mod_pinned(self):
+        p = self.res.profile
+        got = [(x["name"], int(x["addr"], 16), x["len"]) for x in p["ranges"]]
+        self.assertEqual(got, [("suspend_fn", 0x93D8, 0x5C), ("path", 0xBF5E, 17),
+                               ("open_plt", 0x8E6C, 12), ("close_plt", 0x9024, 12)])
+        self.assertEqual(p["got"], {"open": "0x00014c20", "close": "0x00014cac"})
+        self.assertEqual(p["evidence"]["caller"], {"call_site": "0x00009c60", "function": "0x00009a5c",
+                                                   "case": "0x00009c48", "message": "0x0092014f"})
+        self.assertEqual(p["evidence"]["written"], ["warm", "mem"])
+        self.assertEqual(p["evidence"]["direct_callers"], 1)
+        self.assertEqual(p["evidence"]["function_pointers"], 0)
+
+    def test_hashes_equal_the_bytes_the_mod_compared_before_profiles(self):
+        # FNV-1a of the byte strings wifisync_mod.c held at 2467f6ce (same_code arguments).
+        want = {"suspend_fn": "0x30bc56df", "path": "0xed5e4459", "open_plt": "0x379a950d",
+                "close_plt": "0xfcd32f4e"}
+        self.assertEqual({x["name"]: x["fnv1a32"] for x in self.res.profile["ranges"]}, want)
+
+    def test_committed_profile_is_the_tool_output(self):
+        committed = json.loads(PROFILE_8257.read_text(encoding="utf-8"))
+        self.assertEqual(committed, json.loads(json.dumps(self.res.profile)))
+
+    def test_check_finds_the_committed_profile(self):
+        res = hp.check_existing(self.img)
+        self.assertTrue(any(r["match"] and r["id"] == "ilce6400-fw200-8257" for r in res))
+
+    def test_decoder_agrees_with_capstone(self):
+        try:
+            from capstone import CS_ARCH_ARM, CS_MODE_THUMB, Cs
+        except ImportError:
+            self.skipTest("capstone not installed")
+        md = Cs(CS_ARCH_ARM, CS_MODE_THUMB)
+        for lo, hi in ((0x93D8, 0x9434), (0x9A5C, 0x9D90)):
+            for ins in hp.sweep(self.img, lo, hi):
+                cs = next(md.disasm(self.img.read(ins.va, ins.size), ins.va), None)
+                self.assertIsNotNone(cs, hex(ins.va))
+                self.assertEqual(cs.size, ins.size, hex(ins.va))
+                if ins.kind in ("bl", "blx"):
+                    self.assertEqual(int(cs.op_str.lstrip("#"), 16), ins.value, hex(ins.va))
+                if ins.kind == "ldr_lit" and cs.mnemonic.startswith("ldr"):
+                    self.assertIn("pc", cs.op_str, hex(ins.va))
+
+
+@unittest.skipUnless((USR / "lib/libmpr.so").is_file(), "public 8.2.5.7 libraries not unpacked")
+class TestLibraries(unittest.TestCase):
+    def test_public_libraries_are_the_8257_target(self):
+        rep = hp.fingerprint_libs(USR, ROOT / "tools/native_camera/mlv2/reference_layout_ilce6400.txt")
+        self.assertEqual(rep["same_as_target"], ["ilce_6400_8257"])
+        self.assertEqual(rep["layout"]["build_wsl.sh HOOK_TARGET"], "0x079bd1a4")
+        self.assertEqual(rep["layout"]["wifisync_hook.S ws_resume"], "0x079bd1b1")
+        con = rep["libraries"]["libmpr.so"]["symbols"][hp.CON_PUT]
+        self.assertTrue(con["hook_bytes_as_build_wsl_expects"] and con["fsys_resolve_check_as_pinned"])
+        self.assertEqual(con["ws_lit_r1_word_at_plus_0x10c"], "0x00b2d17c")
+        fsys = rep["libraries"]["libInfraFsys.so"]["symbols"]
+        self.assertTrue(all(v["identity_bytes_as_pinned"] for v in fsys.values()))
+        self.assertTrue(all(v is not None for v in rep["wifi_files"].values()), rep["wifi_files"])
+
+
+class TestPinnedValuesParse(unittest.TestCase):
+    def test_both_targets_parsed(self):
+        pins = hp.pinned_targets(hp.MOD_SRC.read_text(encoding="utf-8"))
+        self.assertEqual(pins["ilce_6400_8257"]["LIBMPR_LEN"], 12740352)
+        self.assertEqual(pins["ilce_6400"]["LIBMPR_LEN"], 12665872)
+        self.assertEqual(pins["ilce_6400"]["FSY_OPEN_OFF"], pins["ilce_6400_8257"]["FSY_OPEN_OFF"])
+        self.assertEqual(set(hp.pinned_prologues(hp.MOD_SRC.read_text(encoding="utf-8"))),
+                         {"open", "read", "close", "stat", "find_first", "find_next", "con_put"})
+
+
+class TestHeaderGenerator(unittest.TestCase):
+    def run_main(self, *argv) -> int:
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return hh.main(list(argv))
+
+    def test_committed_header_is_up_to_date(self):
+        self.assertEqual(self.run_main("--check"), 0)
+
+    def test_stale_header_fails_the_check(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "h.h"
+            out.write_text(hh.render(hh.load_profiles()).replace("0x000093d8u", "0x000093dau"))
+            self.assertEqual(self.run_main("--out", str(out), "--check"), 1)
+            self.assertEqual(self.run_main("--out", str(out)), 0)
+            self.assertEqual(self.run_main("--out", str(out), "--check"), 0)
+
+    def _bad(self, mutate, name="ilce6400-fw200-8257.json") -> str:
+        p = json.loads(PROFILE_8257.read_text(encoding="utf-8"))
+        mutate(p)
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / name).write_text(json.dumps(p))
+            with self.assertRaises(hh.ProfileError) as cm:
+                hh.load_profiles(Path(tmp))
+        return str(cm.exception)
+
+    def test_invalid_profiles_are_refused(self):
+        self.assertIn("firmware bytes", self._bad(lambda p: p.update(label="b0b541f20101" * 4)))
+        self.assertIn("file name", self._bad(lambda p: None, "other.json"))
+        self.assertIn("log_id", self._bad(lambda p: p.update(log_id=1)))
+        self.assertIn("order", self._bad(lambda p: p["ranges"].reverse()))
+        self.assertIn("unknown keys", self._bad(lambda p: p.update(bytes="00")))
+        self.assertIn("below", self._bad(lambda p: p["ranges"][0].update(addr="0x07144000")))
+        self.assertIn("GOT", self._bad(lambda p: p["got"].update(close=p["got"]["open"])))
+
+    def test_duplicate_profiles_are_refused(self):
+        p = json.loads(PROFILE_8257.read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / f"{p['id']}.json").write_text(json.dumps(p))
+            q = dict(p, id="copy")
+            (Path(tmp) / "copy.json").write_text(json.dumps(q))
+            with self.assertRaisesRegex(hh.ProfileError, "also_seen_on"):
+                hh.load_profiles(Path(tmp))
+
+    def test_table_words_stay_below_library_addresses(self):
+        for v in hh.load_profiles():
+            words = [v["log_id"] & 0xFFFF, v["log_id"] >> 16, *v["got"]]
+            for addr, n, h in v["ranges"]:
+                words += [addr, n, h & 0xFFFF, h >> 16]
+            self.assertTrue(all(w < 0x04000000 for w in words))
+
+
+@unittest.skipUnless(shutil.which("mke2fs") and (shutil.which("debugfs") or any(
+    Path(c).is_file() for c in hp.DEBUGFS_CANDIDATES)), "mke2fs and debugfs (e2fsprogs) not installed")
+class TestFromDump(unittest.TestCase):
+    def test_reads_im_elf_from_an_ext2_image_without_changing_it(self):
+        data, _ = build_im_elf()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "usr"
+            (root / "bin").mkdir(parents=True)
+            (root / "bin/im.elf").write_bytes(data)
+            img = Path(tmp) / "nflasha15.bin"
+            subprocess.run(["mke2fs", "-q", "-t", "ext2", "-d", str(root), str(img), "1M"], check=True)
+            before = hashlib.sha256(img.read_bytes()).hexdigest()
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = hp.main(["analyze", "--from-dump", str(img), "--id", "dump", "--label", "dump test"])
+            self.assertEqual(rc, 0, out.getvalue())
+            self.assertIn(hashlib.sha256(data).hexdigest(), out.getvalue())
+            self.assertEqual(hashlib.sha256(img.read_bytes()).hexdigest(), before)
+
+
+if __name__ == "__main__":
+    unittest.main()
