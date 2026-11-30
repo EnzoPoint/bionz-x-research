@@ -65,7 +65,7 @@ Paths: Mac `cs.py` = `src/a6400/mod_manager/camera_service.py`, `cd.py` =
 | Model: `SonyExtCmdCamera.getCameraInfo()` (feature 1, 8192 out / 8192 in), retried while busy 09/81/81 | `sud.py:157-163`, `sony.py:281` | `MacDetect.kt:111`, `SonyMscTransport.kt:292` | identical | The serial number in that reply is dropped on both sides (the Mac's identity has no serial; `ledger.py` docstring). |
 | Firmware: updater `init()` then `getFirmwareVersion()` (feature 0, INIT `0x1`, QUERY_VERSION `0x20`, 512-byte replies), skipped for non-`senser_ff01` bodies | `sud.py:164-170`, `sony.py:559-566` | `MacDetect.kt:117-124,130` | identical | Only these two 32-byte packets pass the USB gate for feature 0 (`SonyMscTransport.kt:102`); every other updater command is refused before any I/O. |
 | Target lookup `find_debugger_target_by_model(model, fw)` | `cs.py:556-563` | `MacDetect.kt:15-24` `DebuggerTargets` | identical | Same registry rows: ilce_6400, ilce_7c, ilce_6400a (jiritsu_ram_only), zv_e10. |
-| Debugger session: `connect_device()` = PMCA `listDevices()` again, fresh ids from 1 | `cs.py:254`, `cd.py:405` | `CameraScanner.kt:384` `session()` | identical | In the end-to-end test. |
+| Debugger session: `connect_device()` = PMCA `listDevices()` again, fresh ids from 1 | `cs.py:254`, `cd.py:405` | `CameraScanner.kt:390` `session()` | identical | In the end-to-end test. |
 | `_probe_debugger_info`: INFO | `cs.py:400` | `MacDetect.kt:269` | identical | |
 | `cat /proc/uptime` (EXEC) | `cs.py:481` | `MacDetect.kt:323` | identical | Read-only EXEC template `CatUptime`. |
 | `_find_im_pid`: PS, exactly one `im.elf`, `cat /proc/<pid>/comm` | `cs.py:404-420` | `MacDetect.kt:272` | identical | |
@@ -90,7 +90,7 @@ Paths: Mac `cs.py` = `src/a6400/mod_manager/camera_service.py`, `cd.py` =
 | Add / update / keep by file name and SMOD SHA-256; remove staged catalog mods that are OFF | `cs.py:777-806` | `MacPlan.kt:71-89` | identical | So a catalog mod staged on the camera but not selected (WiFiSync, for example) is in `mods_to_remove` on the phone, as on the Mac. The explanation sheet lists it before the confirm. |
 | PMCA tweak changes | `cs.py:808-833` | none | not on the phone | Permanent flash writes through Senser; `tweak_changes` is always `[]`. |
 | `needs_runtime_sync`, `needs_debugger_bootstrap`, target and build checks, `has_changes` | `cs.py:835-905` | `MacPlan.kt` | identical | |
-| Bootstrap needed | `cs.py:871-881` | `CameraScanner.kt:408` `phoneBlockers()` | different | The plan is the Mac's; the phone then refuses to run it ("The one-time USB debugger setup is done from a computer"), because that step writes `/setting` and `/etc/ld.so.preload` through Senser. |
+| Bootstrap needed | `cs.py:871-881` | `CameraScanner.kt:414` `phoneBlockers()` | different | The plan is the Mac's; the phone then refuses to run it ("The one-time USB debugger setup is done from a computer"), because that step writes `/setting` and `/etc/ld.so.preload` through Senser. |
 | Nothing to do | GUI `"Camera already matches selected toggles."` (`tools/mod_manager_gui.py:313-318`) | `has_changes` false: "Nothing to change" in the app, `NOTHING_TO_DO` natively | identical in effect | Nothing is sent. |
 | SMOD validation `parse_smod()` | `smod.py:286` | `Smod.kt:115` | identical, but one name | `parseSmodMatchesTheMac` and `SmodTest` (v1, v2, bad magic, bad CRC, relocations, submenus, names). A name ending in a newline is refused (section 8). |
 | Build validation `validate_mlv2_build()` (core, request, guard, build.json, entries, official release pin) | `tools_bundle.py:287` | `Smod.kt:368` `Mlv2Build.validate` | identical | `validateMlv2BuildMatchesTheMac`, minus the folder `path` key (the build is in the APK). The APK's files are also pinned by size and SHA-256 (`ReleaseArtifacts.kt:35`, `tool/fetch_mlv2_release.py`). |
@@ -108,28 +108,28 @@ sessions.
 | # | Mac step | Mac | Phone | Status |
 |---|---|---|---|---|
 | 0 | GUI `start_install()`: "Scanning camera and verifying tools...", `detect_camera()` and `plan_install()` again; stop on blocking errors; no changes: "Camera already matches selected toggles." | `tools/mod_manager_gui.py:285-328` | `CameraScanner.kt:261` `install()` | identical commands; the phone also stops when the new plan adds, updates or removes other files than the plan shown (`aCameraThatChangedSinceTheScanIsNotWritten`), and runs the loader-log check of section 8 before any write |
-| 1 | Refuse on `blocking_errors`; refuse without confirmation when `requires_confirmation` | `cs.py:1296-1300` | `MacSync.kt:53-57` | identical; `confirmed_permanent` is the owner's own tick for the warnings |
-| 2 | Receipt skeleton (`operation`, `timestamp`, `camera_model`, `status`, `tweaks`, `bootstrap`, `mlv2_sync`, `logs`) | `cs.py:1309-1318` | `MacSync.kt:58-67` | identical |
-| 3 | `verify`: SHA-256 of each mod to add or update against the plan | `cs.py:1320-1326` | `MacSync.kt:68-74` | identical (`PhoneModSync.modBytes` reads each file again) |
-| 4 | Senser tweaks, debugger bootstrap | `cs.py:1328-1390` | `MacSync.kt:75-78` | not on the phone (refused before any USB command) |
-| 5 | New debugger session (`listDevices()` again) | `cs.py:1133` | `MacSync.kt:117`, `CameraScanner.kt:384` `session()` | identical |
-| 6 | `cat /proc/uptime` -> `uptime_before` | `cs.py:1134` | `MacSync.kt:118` | identical |
-| 7 | `_find_im_pid`, `_read_im_layout`; abort if a base is missing | `cs.py:1135-1149` | `MacSync.kt:119-131` | identical |
-| 8 | MEM of the 3 hooks -> `hooks_before` | `cs.py:1150` | `MacSync.kt:132` | identical |
-| 9 | `mkdir -p /tmp_bt/mlv2 /tmp_bt/mods 2>/dev/null && echo OK`; if not OK, `mount -t tmpfs -o size=4096k tmpfs /tmp_bt ... && echo OK`; else stop | `cs.py:1151-1163` | `MacSync.kt:134-138` | identical; then the phone's `/proc/mounts` check (`MacSync.kt:139`, section 8) |
-| 10 | Push `/tmp_bt/mlv2_guard`, `/tmp_bt/mlv2.req`: `echo -ne '\xHH...' >` / `>>` in 768-byte chunks, each status checked, then READ back of size + 1 bytes | `cd.py:128-145` | `MacSync.kt:142`, `DebuggerClient.kt:90` | identical |
-| 11 | `chmod 700 /tmp_bt/mlv2_guard` (checked) | `cs.py:1168` | `MacSync.kt:144` | identical |
-| 12 | `mlv2_guard check`, `STATE` line -> `guard_check_state`; stock -> install, v1 -> upgrade, v2 + shim -> already, else stop | `cs.py:1169-1183` | `MacSync.kt:145-158` | identical |
-| 13 | Push `/tmp_bt/mlv2/core.bin.tmp`, `mv -f` to `core.bin` (checked) | `cs.py:1185-1187` | `MacSync.kt:159-161` | identical |
-| 14 | `mlv2_guard install` (or `upgrade`) unless already v2; `MLV2_RESULT` -> `guard_result`; needs `GUARD_EXIT=0` and `INSTALLED`/`UPGRADED` | `cs.py:1188-1199` | `MacSync.kt:162-170` | identical (`aFailedGuardInstallFailsLikeTheMac`) |
-| 15 | Always `rm -f /tmp_bt/mlv2_guard /tmp_bt/mlv2.req` (finally) | `cs.py:1200-1201` | `MacSync.kt:171-174` | identical |
-| 16 | Each mod to add (and to update when not hot-reloadable): push `.name.part`, `mv -f` (checked) -> `mods_pushed` | `cs.py:1204-1220` | `MacSync.kt:176-188` | identical, for every mod of the plan (`aMultiModSessionMatchesTheMac`, `aCustomModSessionMatchesTheMac`) |
-| 17 | Each mod to remove: `rm -f /tmp_bt/mods/name` (checked) -> `mods_removed` | `cs.py:1222-1227` | `MacSync.kt:189-194` | identical commands; the phone first checks no mod is on (section 8) |
-| 18 | Hot reload of an updated mod when already v2: push, `mv`, `rm -f reload.result`, push `reload.part`, `mv`, poll `reload.result` 30 s, then MEM check at the new base (4 bytes) or at the SMOD's own hook targets | `cs.py:1229-1263` | `MacSync.kt:195-236` | identical (`hotReloadOfAnUpdatedModMatchesTheMac`, `aMultiModHotReloadSessionMatchesTheMac`); the reloaded code range is added to the MEM allow-list (`MacSync.kt:223`) |
-| 19 | MEM of the 3 hooks -> `hooks_after`; `hooks_point_to_v2` must be true | `cs.py:1265-1272` | `MacSync.kt:237-242` | identical |
-| 20 | `cat /proc/uptime` -> `uptime_after` | `cs.py:1273` | `MacSync.kt:243` | identical |
-| 21 | PING; the v1 daemon answers -38, then INFO -> `ping` | `cs.py:1274-1279` | `MacSync.kt:244-249` | identical |
-| 22 | `status = success`, write the receipt, then `[receipt] Receipt saved to ...` | `cs.py:1393-1398` | `MacSync.kt:84-91` | identical text (see records) |
+| 1 | Refuse on `blocking_errors`; refuse without confirmation when `requires_confirmation` | `cs.py:1296-1300` | `MacSync.kt:57-61` | identical; `confirmed_permanent` is the owner's own tick for the warnings |
+| 2 | Receipt skeleton (`operation`, `timestamp`, `camera_model`, `status`, `tweaks`, `bootstrap`, `mlv2_sync`, `logs`) | `cs.py:1309-1318` | `MacSync.kt:62-71` | identical |
+| 3 | `verify`: SHA-256 of each mod to add or update against the plan | `cs.py:1320-1326` | `MacSync.kt:72-78` | identical (`PhoneModSync.modBytes` reads each file again) |
+| 4 | Senser tweaks, debugger bootstrap | `cs.py:1328-1390` | `MacSync.kt:79-82` | not on the phone (refused before any USB command) |
+| 5 | New debugger session (`listDevices()` again) | `cs.py:1133` | `MacSync.kt:121`, `CameraScanner.kt:390` `session()` | identical |
+| 6 | `cat /proc/uptime` -> `uptime_before` | `cs.py:1134` | `MacSync.kt:122` | identical |
+| 7 | `_find_im_pid`, `_read_im_layout`; abort if a base is missing | `cs.py:1135-1149` | `MacSync.kt:123-135` | identical |
+| 8 | MEM of the 3 hooks -> `hooks_before` | `cs.py:1150` | `MacSync.kt:136` | identical |
+| 9 | `mkdir -p /tmp_bt/mlv2 /tmp_bt/mods 2>/dev/null && echo OK`; if not OK, `mount -t tmpfs -o size=4096k tmpfs /tmp_bt ... && echo OK`; else stop | `cs.py:1151-1163` | `MacSync.kt` `sync()` | identical commands; the phone reads `/proc/mounts` before the mkdir and again after the fallback (`beforeStage`, `beforeFirstWrite`, section 8) |
+| 10 | Push `/tmp_bt/mlv2_guard`, `/tmp_bt/mlv2.req`: `echo -ne '\xHH...' >` / `>>` in 768-byte chunks, each status checked, then READ back of size + 1 bytes | `cd.py:128-145` | `MacSync.kt` `sync()`, `DebuggerClient.kt:90` | identical; when a push or the chmod of step 11 fails, the phone also sends step 15's `rm -f` (section 8) |
+| 11 | `chmod 700 /tmp_bt/mlv2_guard` (checked) | `cs.py:1168` | `MacSync.kt:150` | identical |
+| 12 | `mlv2_guard check`, `STATE` line -> `guard_check_state`; stock -> install, v1 -> upgrade, v2 + shim -> already, else stop | `cs.py:1169-1183` | `MacSync.kt:156-169` | identical |
+| 13 | Push `/tmp_bt/mlv2/core.bin.tmp`, `mv -f` to `core.bin` (checked) | `cs.py:1185-1187` | `MacSync.kt:170-172` | identical |
+| 14 | `mlv2_guard install` (or `upgrade`) unless already v2; `MLV2_RESULT` -> `guard_result`; needs `GUARD_EXIT=0` and `INSTALLED`/`UPGRADED` | `cs.py:1188-1199` | `MacSync.kt:173-181` | identical (`aFailedGuardInstallFailsLikeTheMac`) |
+| 15 | Always `rm -f /tmp_bt/mlv2_guard /tmp_bt/mlv2.req` (finally) | `cs.py:1200-1201` | `MacSync.kt:182-185` | identical |
+| 16 | Each mod to add (and to update when not hot-reloadable): push `.name.part`, `mv -f` (checked) -> `mods_pushed` | `cs.py:1204-1220` | `MacSync.kt:187-199` | identical, for every mod of the plan (`aMultiModSessionMatchesTheMac`, `aCustomModSessionMatchesTheMac`) |
+| 17 | Each mod to remove: `rm -f /tmp_bt/mods/name` (checked) -> `mods_removed` | `cs.py:1222-1227` | `MacSync.kt` `sync()` | identical commands; the phone checks no mod is on before any write and again just before the first `rm -f` (`beforeRemove`, section 8) |
+| 18 | Hot reload of an updated mod when already v2: push, `mv`, `rm -f reload.result`, push `reload.part`, `mv`, poll `reload.result` 30 s, then MEM check at the new base (4 bytes) or at the SMOD's own hook targets | `cs.py:1229-1263` | `MacSync.kt:208-249` | identical (`hotReloadOfAnUpdatedModMatchesTheMac`, `aMultiModHotReloadSessionMatchesTheMac`); the reloaded code range is added to the MEM allow-list (`MacSync.kt:236`) |
+| 19 | MEM of the 3 hooks -> `hooks_after`; `hooks_point_to_v2` must be true | `cs.py:1265-1272` | `MacSync.kt:250-255` | identical |
+| 20 | `cat /proc/uptime` -> `uptime_after` | `cs.py:1273` | `MacSync.kt:256` | identical |
+| 21 | PING; the v1 daemon answers -38, then INFO -> `ping` | `cs.py:1274-1279` | `MacSync.kt:257-262` | identical |
+| 22 | `status = success`, write the receipt, then `[receipt] Receipt saved to ...` | `cs.py:1393-1398` | `MacSync.kt:88-95` | identical text (see records) |
 
 Camera state after the install: the same files in `/tmp_bt` (`mlv2/core.bin`,
 each mod of the plan; guard and request removed), the same three hooks, the
@@ -139,13 +139,13 @@ What the Mac does not do, and the phone does not do either (they were in
 the step-B APK `7c6c32ef`): a second `mlv2_guard check` after the install,
 removing `core.bin.tmp` or `.part` files after a failed push, and the
 SHA-256 read-back of each mod. The `/proc/mounts` check is back, on
-purpose, after the Mac's mount fallback (section 8).
+purpose, before the Mac's mkdir and after its mount fallback (section 8).
 
 ## 4. Records
 
 | Record | Mac | Phone | Status |
 |---|---|---|---|
-| Install receipt file | `<data_dir>/receipts/install-receipt-YYYYmmdd-HHMMSS.json` (`cs.py:158,1394`); `data_dir` is `artifacts/mod-manager/` from source, `%LOCALAPPDATA%\BionzXModManager\` frozen (`tools_bundle.py:105`) | `<app files>/mod-manager/receipts/install-receipt-YYYYmmdd-HHMMSS.json` (`ModsChannel.kt`, `MacSync.kt:300`) | identical name rule (`_2`, `_3` on collision) |
+| Install receipt file | `<data_dir>/receipts/install-receipt-YYYYmmdd-HHMMSS.json` (`cs.py:158,1394`); `data_dir` is `artifacts/mod-manager/` from source, `%LOCALAPPDATA%\BionzXModManager\` frozen (`tools_bundle.py:105`) | `<app files>/mod-manager/receipts/install-receipt-YYYYmmdd-HHMMSS.json` (`ModsChannel.kt`, `MacSync.kt:327`) | identical name rule (`_2`, `_3` on collision) |
 | Receipt content | `json.dumps(receipt, indent=2) + "\n"` | `PyJson.dumps(receipt, 2) + "\n"` (`PyJson.kt:13`) | identical text except `mlv2_sync.mlv2_build`: the Mac writes its build folder, the phone `apk:assets/mlv2 (mlv2-layout-build-5)` (checked byte for byte in `executeInstallMatchesTheMacFrameForFrame`) |
 | Receipt on failure | none (the exception goes to the GUI) | none; the phone keeps its raw USB log in `mod-manager/phone-logs/install-log-*.txt` | identical receipts; the log is phone only |
 | Serial number | not in the identity, not in the receipt | dropped from the GetModelInfo reply before anything else | identical |
@@ -190,7 +190,7 @@ the `install-receipt-*.json` files into its `receipts/` folder (from source:
 |---|---|---|---|
 | Progress | `progress_cb({step, status, message})`, GUI shows the message | same events (`installProgress`), the install dialog shows the step and the Mac's message, plus upload block counts; they reach the activity on screen even after a rotation | identical messages; block counts are phone only |
 | A step fails | `RuntimeError` / `DebuggerError` / `ProtocolError` with the Mac's text; no receipt | `MacFailure` with the same text (`aFailedGuardInstallFailsLikeTheMac`), no receipt; "Install stopped", the message, "Stopped at: [step] message" (the Mac's last step), then either "Nothing was written" (no write command sent) or "Nothing permanent was changed ... turn the camera off and on" | identical text; the restart advice is the Mac's own RAM-only guidance (`cs.py:1427`) |
-| Cleanup after a failure | only the guard and request `rm -f` (finally); nothing else | same | identical |
+| Cleanup after a failure | only the guard and request `rm -f` (finally); nothing else | same, and the same `rm -f` when the guard or request upload, or the chmod, fails (the Mac leaves them there) | different: a guard cut short would hold most of the camera's 1 MiB `/tmp_bt` until a restart |
 | Unplugged or USB error mid-install | USB exception from PMCA | "The camera was unplugged during the install." then "Restart the camera: what was copied is in RAM only." or "Nothing was written." | different: phone-only wording for a phone-only cause |
 | The camera changed between Detect and Install | `start_install()` detects and plans again and runs the new plan | detects and plans again (same commands); runs only if the files to add, update and remove are the ones the user confirmed, else nothing is written | different: the go is for the plan that was explained |
 
@@ -225,18 +225,20 @@ that a Mac install would not write.
 
 The owner can reverse any of these. Each one only stops an install or asks
 more of the owner; none sends a command the Mac does not send, except the
-two read-only READs.
+two read-only READs (each sent twice) and, after a failed guard upload, the
+Mac's own guard `rm -f` (row 9).
 
 | # | Ruling | Mac | Phone | Where | Tests |
 |---|---|---|---|---|---|
 | 1 | Arrivederci is computer only for now: it can leave its colour matrix saved in Backup.bin, outside the rule that a phone install is RAM-only and undone by a restart | installable | "Computer only for now", not in the APK; its v5 pin stays documented. As a custom .mod it is refused too, whatever the file is called: the published files by SHA-256, and any SMOD whose own name says Arrivederci (not imported, not listed, not read for an install) | `tool/fetch_mods.py` `COMPUTER_ONLY`, `phone_mods.json`, `CustomModStore.computerOnlyReason()` | `PhoneModCatalogTest`, `phone_mods_test.dart`, `arrivederciUnderAnotherNameIsRefused` |
-| 2 | Never remove a staged mod while Mod Loader may have it on (an enabled mod whose file is gone stays `ERR`; switching it off then is unproven) | removes it | when the plan removes anything, READ `/tmp_bt/mods/mod_loader.log`; any mod on (`mod_on`, `auto_on`, `v1_import` less `mod_off`), or a log it cannot read whole, stops before any write: switch every mod OFF in MENU > Mods (the log names mods by address, not by file) or restart the camera | `PhoneChecks.kt:44`, `CameraScanner.kt` `installOn()` | `aRemovalWhileAModIsOnStopsBeforeAnyWrite` (`sync_remove_on.json`), `theLoaderLogSaysWhichModsAreOn` |
-| 3 | `/tmp_bt` must be tmpfs before the first file write | no check | the Mac's mkdir and mount fallback run, then READ `/proc/mounts`: `/tmp_bt` not tmpfs stops before the first file is copied | `PhoneChecks.kt:21`, `MacSync.kt:139` | `aTmpBtThatIsNotRamStopsBeforeTheFirstFile`, `aTmpBtMountedButNotTmpfsGetsNoFile`, `whenTheMountFallbackFailsNothingIsCopied`, `aMountFallbackThatIsStillNotTmpfsGetsNoFile`, `aMountFallbackOnTmpfsGoesOn` |
+| 2 | Never remove a staged mod while Mod Loader may have it on (an enabled mod whose file is gone stays `ERR`; switching it off then is unproven) | removes it | when the plan removes anything, READ `/tmp_bt/mods/mod_loader.log`; any mod on (`mod_on`, `auto_on`, `v1_import` less `mod_off`), or a log it cannot read whole, stops before any write: switch every mod OFF in MENU > Mods (the log names mods by address, not by file) or restart the camera. The log is read a second time just before the first `rm -f`, after Mod Loader and the new mods are copied (a minute or more): a mod switched on in between stops the install there, nothing is removed | `PhoneChecks.requireNoModOnBeforeRemoving()`, `CameraScanner.kt` `installOn()`, `MacSync.kt` `beforeRemove` | `aRemovalWhileAModIsOnStopsBeforeAnyWrite` (`sync_remove_on.json`), `theLoaderLogSaysWhichModsAreOn`, `aModSwitchedOnDuringTheInstallIsNotRemoved` |
+| 3 | `/tmp_bt` must be RAM before anything is written | no check | READ `/proc/mounts` before the Mac's mkdir: it is sent only when `/tmp_bt` is already a tmpfs, or is not mounted while `/` is read-only (the mkdir then fails and the Mac's tmpfs mount follows); else nothing is written. After the mkdir and mount fallback, READ `/proc/mounts` again: `/tmp_bt` not tmpfs stops before the first file is copied. A non-tmpfs mount inside `/tmp_bt`, or a `/proc/mounts` longer than 64 KiB, stops both | `PhoneChecks.requireStageInRam()`, `requireTmpBtInRam()`, `MacSync.kt` `beforeStage`, `beforeFirstWrite` | `aTmpBtThatIsNotRamStopsBeforeTheFirstFile`, `aTmpBtMountedButNotTmpfsGetsNoWriteAtAll`, `aTmpBtFolderOnAWritableRootGetsNoWriteAtAll`, `aTmpBtFolderOnAReadOnlyRootTakesTheMacsMountFallback`, `theCamerasOwnMountLinesAreRead`, `whenTheMountFallbackFailsNothingIsCopied`, `aMountFallbackThatIsStillNotTmpfsGetsNoFile`, `aMountFallbackOnTmpfsGoesOn` |
 | 4 | The MEM allow-list is an independent guard | none | im.elf's pid as detected, at most 16 bytes, inside a file-backed mapping of its maps or a reloaded mod's code, all from this session's reads | `DebuggerProtocol.kt:265` | `memReadsOutsideTheSessionsRangesAreRefusedAtTheGate` |
 | 5 | Custom .mod files always need the risky-mod acknowledgement | no warning (`_custom_entry()`) | warning "Not from the release: verify this file was built for ILCE-6400 firmware 2.00, build 8.2.5.7"; SMOD v1 and AUTO_ON shown on the entry | `PhoneModCatalog.kt:101`, `mods_phone_install.dart` | `thePlannerCatalogIsTheOneTheMacVectorsUse`, `phone_mods_test.dart` |
 | 6 | A file picked while the activity is recreated is not lost | n/a | imported anyway, Dart told with `customModsChanged()` and the next `catalogState()` | `ModsCatalogChannel.kt` | `phone_mods_test.dart` (model) |
 | 7 | MenuTouchFull pin checked against the release asset | `tools_bundle.py` pins the loader only | 3,016 bytes, SHA-256 `6abfd294...6ad5`, the asset of `mlv2-layout-build-5`, checked by `fetch_mlv2_release.py --download` and `fetch_mods.py --download` at build time | `ReleaseArtifacts.kt`, `fetch_mods.py` | the build log |
 | 8 | Scan time | `_inspect_debugger_state()` READs and hashes every staged `.mod` on each detect | the same, kept on purpose: it is what the Mac does | `MacDetect.kt` | `detectCameraMatchesTheMacFreshAndInstalled` |
+| 9 | A failed guard upload leaves no guard (proposed by the review of 30/11, not a controller ruling yet) | the guard, the request and the chmod come before its try/finally: a failure there leaves them in `/tmp_bt` | when one of the three fails and the camera still answers, the Mac's own `rm -f /tmp_bt/mlv2_guard /tmp_bt/mlv2.req` is sent before the failure is reported; nothing is sent after a USB failure | `MacSync.kt` `sync()` | `aFailedGuardUploadLeavesNoGuardBehind` |
 
 The updater INIT and QUERY_VERSION on Detect stay: the Mac sends them, and
 the phone's packets match its bytes.
