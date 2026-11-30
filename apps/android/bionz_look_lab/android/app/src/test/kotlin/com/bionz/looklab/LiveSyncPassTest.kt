@@ -64,6 +64,9 @@ private class FakeIo : LiveSyncIo {
     /** Byte ranges written into each file, attempt by attempt: never overlapping, never a gap. */
     val written = HashMap<String, MutableList<LongRange>>()
 
+    /** The record is saved and listed as soon as the ack is done. */
+    var landOnAck = false
+
     /** Chunks per file: each attempt writes from its partial file on, one chunk at a time. */
     var chunksPerFile = 2
 
@@ -135,6 +138,7 @@ private class FakeIo : LiveSyncIo {
         ack(entry, dl.sizeBytes, dl.crc32Hex, control.watermarkCap)
         parts.remove(entry.name)
         synced.add(entry.name) // recorded only after the ack
+        if (landOnAck) landedNames.add(entry.name)
         return TransferEnd.Done(dl)
     }
 
@@ -331,16 +335,14 @@ class LiveSyncPassTest {
     }
 
     @Test
-    fun aStopPausesTheTransferInFlightAndKeepsItsPartialFile() {
+    fun aStopLetsTheFileInFlightFinish() {
         val io = FakeIo().apply { stopDuringTransferOf = 1 }
         val outcome = pass(io, listOf(jpg(1), jpg(2), jpg(3))).run()
         assertEquals(LiveSyncPass.Outcome.STOPPED, outcome)
-        // The file in flight stops at the next chunk, unacked; nothing else is asked.
-        assertEquals(listOf("full 1", "pause 1"), io.calls)
-        assertTrue(io.acks.isEmpty())
-        assertEquals((9 * MB) / 2, io.parts["DSC00001.JPG"])
+        // Never closed mid-file: the file in flight finishes with its ack.
+        assertEquals(listOf("full 1", "ack 1"), io.calls)
+        assertTrue(io.parts.isEmpty())
     }
-
     @Test
     fun aRestartedCameraEndsThePassWithoutAnotherRequest() {
         val io = FakeIo().apply {
@@ -627,61 +629,29 @@ class LiveSyncPassTest {
         assertTrue(io.calls.none { it.startsWith("pause") })
     }
     @Test
-    fun aFileIsPausedAtMostOnce() {
-        val requests = PriorityRequests()
-        val io = FakeIo().apply {
-            chunksPerFile = 8
-            previewAnswer = { PreviewFetch.Unsupported }
-            afterChunk = { seq, at ->
-                if (seq == 1 && at == 3 * MB) requests.ask("DSC00004.ARW")
-                if (seq == 1 && at == 6 * MB) requests.ask("DSC00005.ARW")
-            }
-        }
-        // No time budget here: only the once-per-file rule holds file 1.
-        pass(
-            io, (1..5).map { arw(it) }, requests = requests, perFileAcks = true,
-            resumes = ResumeBudget(intervalNanos = 0L)
-        ).run()
-        assertEquals(
-            listOf(
-                "preview 5", "full 1", "pause 1", "full 4", "ack 4",
-                "full 1 from ${3 * MB}", "ack 1", "full 5", "ack 5",
-                "full 2", "ack 2", "full 3", "ack 3"
-            ),
-            io.calls
-        )
-        io.assertWrittenOnce("DSC00001.ARW", 24 * MB)
-    }
-
-    @Test
-    fun atMostOneRangeResumeAMinute() {
-        val requests = PriorityRequests()
+    fun bytesKeptAfterALostLinkAreResumedAtMostEveryFiveMinutes() {
         val resumes = ResumeBudget()
         val io = FakeIo().apply {
-            chunksPerFile = 4
-            previewAnswer = { PreviewFetch.Unsupported }
-            afterChunk = { seq, at ->
-                if (seq == 1 && at == 6 * MB) requests.ask("DSC00004.ARW")
-                if (seq == 2 && at == 6 * MB) requests.ask("DSC00005.ARW")
-            }
+            parts["DSC00001.ARW"] = 6 * MB
+            parts["DSC00002.ARW"] = 12 * MB
+            previewAnswer = { PreviewFetch.NotAvailable }
         }
-        pass(io, (1..5).map { arw(it) }, requests = requests, perFileAcks = true, resumes = resumes).run()
+        pass(io, listOf(arw(1), arw(2)), resumes = resumes).run()
         assertEquals(
             listOf(
-                "preview 5", "full 1", "pause 1", "full 4", "ack 4",
-                "full 1 from ${6 * MB}", "ack 1",
-                // The minute's resume is spent: file 2 is not paused.
-                "full 2", "ack 2", "full 5", "ack 5", "full 3", "ack 3"
+                "preview 2", "preview 1", "full 1 from ${6 * MB}", "ack 1",
+                // The budget is spent: file 2 comes again from its start.
+                "restart 2", "full 2", "ack 2"
             ),
             io.calls
         )
+        io.assertWrittenOnce("DSC00002.ARW", 24 * MB)
 
-        // A link lost within the minute: the file comes again from its start
-        // (one stream for the camera) rather than a second Range resume.
-        val io2 = FakeIo().apply { parts["DSC00007.ARW"] = 12 * MB }
-        pass(io2, listOf(arw(7)), resumes = resumes).run()
-        assertEquals(listOf("preview 7", "restart 7", "full 7", "ack 7"), io2.calls)
-        io2.assertWrittenOnce("DSC00007.ARW", 24 * MB)
+        // Five minutes later, a resume is allowed again.
+        now += 300_000_000_000L
+        val io2 = FakeIo().apply { parts["DSC00003.JPG"] = 6 * MB }
+        pass(io2, listOf(jpg(3)), resumes = resumes).run()
+        assertEquals(listOf("full 3 from ${6 * MB}", "ack 3"), io2.calls)
     }
     @Test
     fun withPerFileAcksANewShotJumpsWithItsFullFileEvenWithoutPreviews() {
@@ -715,41 +685,35 @@ class LiveSyncPassTest {
         )
     }
     @Test
-    fun getItNowPausesTheBacklogAndShowsOnTheTile() {
+    fun getItNowMakesThePhotoNextWithoutPausingTheFileInFlight() {
         val requests = PriorityRequests()
         val io = FakeIo().apply {
             chunksPerFile = 4
             previewAnswer = { PreviewFetch.Unsupported }
             afterChunk = { seq, at -> if (seq == 1 && at == 6 * MB) requests.ask("DSC00004.ARW") }
         }
-        pass(
-            io, (1..5).map { arw(it) }, requests = requests, perFileAcks = true
-        ).run()
+        pass(io, (1..5).map { arw(it) }, requests = requests, perFileAcks = true).run()
         assertEquals(
             listOf(
-                "preview 5", "full 1", "pause 1", "full 4", "ack 4",
-                "full 1 from ${6 * MB}", "ack 1",
+                "preview 5", "full 1", "ack 1", "full 4", "ack 4",
                 "full 2", "ack 2", "full 3", "ack 3", "full 5", "ack 5"
             ),
             io.calls
         )
-        assertEquals(listOf(0, 1, 2, 4, 5), io.caps)
-        assertTrue(io.logs.contains("Paused DSC00001.ARW for DSC00004.ARW"))
+        assertTrue(io.calls.none { it.startsWith("pause") })
+        assertEquals(listOf(1, 1, 2, 4, 5), io.caps)
 
-        // The tile: queued for priority, arriving with its share, then done.
+        // The tile says "Up next" as soon as it is asked for, while file 1 streams.
         val asked = io.views.first { v -> v.items.any { it.seqId == 4 && it.priority } }
-        val tile = asked.items.single { it.seqId == 4 }
-        assertEquals(LiveItemState.ON_CAMERA, tile.state)
-        assertFalse("already asked for", tile.canAsk)
+        assertEquals(LiveItemState.RECEIVING, asked.items.single { it.seqId == 1 }.state)
+        assertFalse("already asked for", asked.items.single { it.seqId == 4 }.canAsk)
         assertTrue(asked.items.single { it.seqId == 2 }.canAsk)
         assertEquals(1, asked.askedArriving)
         val arriving = io.progressViews.first { v -> v.items.any { it.seqId == 4 && it.state == LiveItemState.RECEIVING } }
         assertEquals(6 * MB, arriving.items.single { it.seqId == 4 }.receivedBytes)
         val done = io.views.first { v -> v.items.any { it.seqId == 4 && it.state == LiveItemState.SAVING } }
         assertFalse(done.items.single { it.seqId == 4 }.priority)
-        for (seq in 1..5) io.assertWrittenOnce(arw(seq).name, 24 * MB)
     }
-
     @Test
     fun withCumulativeAcksGetItNowOnlyBringsThePreviewForward() {
         val requests = PriorityRequests()
@@ -770,41 +734,6 @@ class LiveSyncPassTest {
         // Once every preview is in, asking cannot bring a full file sooner.
         val during = io.progressViews.first()
         assertTrue(during.items.none { it.canAsk || it.priority })
-    }
-
-    @Test
-    fun aStopDuringAPreemptionKeepsBothPartialFilesForNextTime() {
-        val requests = PriorityRequests()
-        val policy = PreviewPolicy()
-        val io = FakeIo().apply {
-            chunksPerFile = 4
-            previewAnswer = { PreviewFetch.Unsupported }
-            afterChunk = { seq, at ->
-                if (seq == 1 && at == 6 * MB) requests.ask("DSC00003.ARW")
-                if (seq == 3 && at == 6 * MB) running = false
-            }
-        }
-        val entries = (1..3).map { arw(it) }
-        val outcome = pass(io, entries, previews = policy, requests = requests, perFileAcks = true).run()
-        assertEquals(LiveSyncPass.Outcome.STOPPED, outcome)
-        assertEquals(listOf("preview 3", "full 1", "pause 1", "full 3", "pause 3"), io.calls)
-        assertTrue("nothing acked", io.acks.isEmpty())
-        assertEquals(mapOf("DSC00001.ARW" to 6 * MB, "DSC00003.ARW" to 6 * MB), io.parts.toMap())
-
-        // Sync again: the request still stands, both files resume where they stopped.
-        io.calls.clear()
-        io.running = true
-        io.afterChunk = { _, _ -> }
-        pass(io, entries, previews = policy, requests = requests, perFileAcks = true).run()
-        assertEquals(
-            listOf(
-                "full 3 from ${6 * MB}", "ack 3",
-                // One Range resume a minute: file 1 comes again from its start.
-                "restart 1", "full 1", "ack 1", "full 2", "ack 2"
-            ),
-            io.calls
-        )
-        for (seq in 1..3) io.assertWrittenOnce(arw(seq).name, 24 * MB)
     }
 
     @Test
@@ -839,11 +768,10 @@ class LiveSyncPassTest {
         val asked = io.progressViews.first { v -> v.items.any { it.seqId == 3 && it.state == LiveItemState.RECEIVING } }
         assertEquals(1, asked.askedArriving)
         assertEquals(0, asked.newArriving)
-        assertEquals(0, asked.olderDone)
+        assertEquals(1, asked.olderDone)
         assertEquals(2, asked.olderTotal)
-        // 2.5 MB of file 1 stay in its partial file: neither bar goes back.
-        assertEquals(10 * MB - (10 * MB) / 4 + 10 * MB, asked.olderBytesRemaining)
-        assertEquals((10 * MB) / 4 * 2, asked.bytesDone)
+        assertEquals(10 * MB, asked.olderBytesRemaining)
+        assertEquals(10 * MB + (10 * MB) / 4, asked.bytesDone)
 
         val end = io.views.last()
         assertEquals(0, end.askedArriving)
@@ -872,19 +800,36 @@ class LiveSyncPassTest {
     }
 
     @Test
-    fun aFileHalfInFinishesBeforeARequest() {
+    fun anAskedPhotoKeepsItsTileInPlaceUntilOlderPhotosArrive() {
+        // Sony names in Adobe RGB start with "_DSC": nothing assumes "DSC".
+        fun raw(n: Int) = ManifestEntry(n, "_DSC06%02d.ARW".format(n), "ARW", 24 * MB, 0L, "crc%05d".format(n))
         val requests = PriorityRequests()
         val io = FakeIo().apply {
             chunksPerFile = 4
+            landOnAck = true
             previewAnswer = { PreviewFetch.Unsupported }
-            // 12 of 24 MB in: half way.
-            afterChunk = { seq, at -> if (seq == 1 && at == 12 * MB) requests.ask("DSC00003.ARW") }
+            afterChunk = { seq, at -> if (seq == 1 && at == 6 * MB) requests.ask("_DSC0604.ARW") }
         }
-        pass(io, (1..3).map { arw(it) }, requests = requests, perFileAcks = true).run()
+        pass(io, (1..5).map { raw(it) }, requests = requests, perFileAcks = true).run()
         assertEquals(
-            listOf("preview 3", "full 1", "ack 1", "full 3", "ack 3", "full 2", "ack 2"),
+            listOf(
+                "preview 5", "full 1", "ack 1", "full 4", "ack 4",
+                "full 2", "ack 2", "full 3", "ack 3", "full 5", "ack 5"
+            ),
             io.calls
         )
+        // From the request on, the tile is in every view until the photos
+        // older than it are on the phone: up next, arriving, then the photo.
+        val fromAsk = io.views.dropWhile { v -> v.items.none { it.name == "_DSC0604.ARW" && it.priority } }
+        val states = fromAsk.map { v -> v.items.firstOrNull { it.name == "_DSC0604.ARW" }?.state }
+        val distinct = states.fold(listOf<LiveItemState?>()) { acc, st -> if (acc.lastOrNull() == st && acc.isNotEmpty()) acc else acc + st }
+        assertEquals(
+            listOf(LiveItemState.ON_CAMERA, LiveItemState.RECEIVING, LiveItemState.LANDED, null),
+            distinct
+        )
+        val gone = states.indexOf(null)
+        val olderIn = fromAsk.indexOfFirst { v -> v.items.none { it.name == "_DSC0603.ARW" } }
+        assertTrue("the tile goes only once 2 and 3 are in", gone >= olderIn)
     }
 
     @Test

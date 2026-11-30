@@ -258,7 +258,9 @@ class CameraTile extends StatelessWidget {
     final l = context.l10n;
     final preview = bytes;
     final arriving = item.state != CameraItemState.onCamera;
-    final done = item.state == CameraItemState.saving;
+    final done =
+        item.state == CameraItemState.saving ||
+        item.state == CameraItemState.landed;
     final photo = Stack(
       fit: StackFit.expand,
       children: [
@@ -436,25 +438,32 @@ class MasonryGallery extends StatelessWidget {
         // Row unit: 34 / 212 of the width in the mockup.
         final unit = c.maxWidth * 0.16;
         final columns = [<Widget>[], <Widget>[], <Widget>[]];
+        Widget photo(SyncedFile f) => PhotoTile(
+          key: ValueKey(f.dcfName),
+          heroTag: photoHeroTag(f.dcfName),
+          file: f,
+          bytes: thumbFor(f.dcfName),
+          graded: gradedNames.contains(f.dcfName),
+          onTap: () => onTap(f),
+          onLongPress: () => onLongPress(f),
+        );
+        // A photo that landed before older ones takes its tile's place.
+        final byName = {for (final f in files) f.dcfName: f};
+        final inPlace = photosInPlace(cameraItems, files);
         final tiles = <Widget>[
           for (final item in cameraItems)
-            CameraTile(
-              key: ValueKey('camera:${item.dcfName}'),
-              item: item,
-              bytes: item.hasPreview ? thumbFor(item.dcfName) : null,
-              onTap: () => onCameraItemTap?.call(item),
-              onLongPress: () => onCameraItemLongPress?.call(item),
-            ),
+            if (inPlace.contains(item.dcfName))
+              photo(byName[item.dcfName]!)
+            else
+              CameraTile(
+                key: ValueKey('camera:${item.dcfName}'),
+                item: item,
+                bytes: item.hasPreview ? thumbFor(item.dcfName) : null,
+                onTap: () => onCameraItemTap?.call(item),
+                onLongPress: () => onCameraItemLongPress?.call(item),
+              ),
           for (final f in files)
-            PhotoTile(
-              key: ValueKey(f.dcfName),
-              heroTag: photoHeroTag(f.dcfName),
-              file: f,
-              bytes: thumbFor(f.dcfName),
-              graded: gradedNames.contains(f.dcfName),
-              onTap: () => onTap(f),
-              onLongPress: () => onLongPress(f),
-            ),
+            if (!inPlace.contains(f.dcfName)) photo(f),
         ];
         for (var i = 0; i < tiles.length; i++) {
           final (col, rows) = _pattern[i % _pattern.length];

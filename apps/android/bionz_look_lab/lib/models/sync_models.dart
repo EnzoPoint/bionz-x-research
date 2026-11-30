@@ -189,8 +189,11 @@ class SyncSnapshot {
   List<CameraQueueItem> cameraTilesBeside(List<SyncedFile> files) {
     if (cameraQueue.isEmpty) return const [];
     final shown = {for (final f in files) f.dcfName};
+    // A landed tile stays: it shows the synced photo in its place.
     return cameraQueue
-        .where((c) => !shown.contains(c.dcfName))
+        .where(
+          (c) => c.state == CameraItemState.landed || !shown.contains(c.dcfName),
+        )
         .toList(growable: false);
   }
 
@@ -246,6 +249,10 @@ enum CameraItemState {
 
   /// Verified, being saved to the phone's gallery.
   saving,
+
+  /// On the phone and listed, while older photos still wait on the camera:
+  /// shown in place as the synced photo (a "Get it now" or a new shot).
+  landed,
 }
 
 /// A file of the camera's queue, shown as a tile until its full file arrives.
@@ -280,7 +287,9 @@ class CameraQueueItem {
 
   /// Share of the full file received, 0..1.
   double get progress {
-    if (state == CameraItemState.saving) return 1.0;
+    if (state == CameraItemState.saving || state == CameraItemState.landed) {
+      return 1.0;
+    }
     if (sizeBytes <= 0) return 0.0;
     return (receivedBytes / sizeBytes).clamp(0.0, 1.0);
   }
@@ -305,6 +314,7 @@ class CameraQueueItem {
       state: switch (map['state']) {
         'receiving' => CameraItemState.receiving,
         'saving' => CameraItemState.saving,
+        'landed' => CameraItemState.landed,
         _ => CameraItemState.onCamera,
       },
       hasPreview: (map['hasPreview'] as bool?) ?? false,
@@ -317,6 +327,20 @@ class CameraQueueItem {
 
 /// One sync session: from the first file waiting on the camera until the
 /// camera has nothing left. Counts survive a dropped connection.
+/// Names of the synced photos shown in place of their camera tile (landed
+/// before older photos): the synced list leaves them out.
+Set<String> photosInPlace(
+  List<CameraQueueItem> tiles,
+  Iterable<SyncedFile> files,
+) {
+  final names = {for (final f in files) f.dcfName};
+  return {
+    for (final t in tiles)
+      if (t.state == CameraItemState.landed && names.contains(t.dcfName))
+        t.dcfName,
+  };
+}
+
 class LiveSession {
   const LiveSession({
     this.filesDone = 0,
@@ -369,8 +393,10 @@ class LiveSession {
 
   /// Files still on the camera, for a label next to [tiles]: the session's
   /// count, since the service sends a capped list of tiles.
-  int waitingBeside(List<CameraQueueItem> tiles) =>
-      math.max(tiles.length, filesTotal - filesDone);
+  int waitingBeside(List<CameraQueueItem> tiles) => math.max(
+    tiles.where((t) => t.state != CameraItemState.landed).length,
+    filesTotal - filesDone,
+  );
 
   /// Share of the session done, by bytes (smooth while a RAW arrives); by
   /// files when sizes are unknown.

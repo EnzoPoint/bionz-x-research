@@ -849,4 +849,84 @@ void main() {
       expect(bridge.asked, ['DSC01848.JPG']);
     });
   });
+
+  group('a photo asked for keeps its place', () {
+    SyncSnapshot stage(CameraQueueItem asked, {bool synced = false}) =>
+        SyncSnapshot(
+          serviceRunning: true,
+          connectionState: 'Connected',
+          cameraId: 'a6c5b626',
+          activeFile: asked.state == CameraItemState.receiving
+              ? asked.dcfName
+              : 'DSC01850.ARW',
+          progress: 0.4,
+          speedMbps: 1.0,
+          syncedCount: synced ? 13 : 12,
+          recentFiles: [
+            if (synced) _synced('DSC01851.ARW', seq: 1851),
+            _synced('DSC01844.ARW'),
+          ],
+          cameraQueue: [
+            _item(1852, ext: 'JPG'),
+            asked,
+            _item(
+              1850,
+              state: asked.state == CameraItemState.receiving
+                  ? CameraItemState.onCamera
+                  : CameraItemState.receiving,
+              received: 0.3,
+            ),
+            _item(1849, ext: 'JPG'),
+          ],
+          live: const LiveSession(filesDone: 12, filesTotal: 16),
+        );
+
+    testWidgets('up next, arriving, then the synced photo in the same spot', (
+      tester,
+    ) async {
+      final bridge = await _pump(
+        tester,
+        stage(_item(1851, ext: 'ARW', priority: true)),
+      );
+      final camera = find.byKey(const ValueKey('camera:DSC01851.ARW'));
+      final photo = find.byKey(const ValueKey('DSC01851.ARW'));
+      expect(camera, findsOneWidget);
+      expect(
+        find.descendant(of: camera, matching: find.text('UP NEXT')),
+        findsOneWidget,
+      );
+      final spot = tester.getTopLeft(camera);
+
+      bridge.ctrl.add(
+        stage(
+          _item(1851, state: CameraItemState.receiving, received: 0.4),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(camera, findsOneWidget);
+      expect(
+        find.descendant(of: camera, matching: find.text('40%')),
+        findsOneWidget,
+      );
+      expect(tester.getTopLeft(camera), spot);
+
+      // On the phone while older photos are still on the camera: the synced
+      // photo takes the tile's place, once.
+      bridge.ctrl.add(
+        stage(_item(1851, state: CameraItemState.landed), synced: true),
+      );
+      await tester.pumpAndSettle();
+      expect(camera, findsNothing);
+      expect(photo, findsOneWidget);
+      expect(tester.getTopLeft(photo), spot);
+    });
+
+    test('the waiting count leaves the photo in place out', () {
+      final s = stage(_item(1851, state: CameraItemState.landed), synced: true);
+      final tiles = s.cameraTilesBeside(s.recentFiles);
+      expect(tiles.map((t) => t.dcfName), contains('DSC01851.ARW'));
+      expect(const LiveSession().waitingBeside(tiles), 3);
+      expect(photosInPlace(tiles, s.recentFiles), {'DSC01851.ARW'});
+    });
+  });
 }

@@ -82,4 +82,28 @@ class LiveServiceRulesTest {
         assertEquals(listOf("DSC00002.ARW"), slot.view.items.map { it.name })
         assertTrue(slot.isCurrent(run))
     }
+
+    @Test
+    fun aPhotoListedBeforeOlderOnesStaysInPlaceInTheShownView() {
+        val slot = LiveViewSlot()
+        val run = slot.open()
+        fun tile(seq: Int, state: LiveItemState) =
+            LiveQueueItem(seq, "_DSC060$seq.ARW", 10L, state, hasPreview = false, receivedBytes = 0L)
+        slot.write(
+            run,
+            LiveSyncView.EMPTY.copy(
+                items = listOf(
+                    tile(5, LiveItemState.ON_CAMERA),
+                    tile(4, LiveItemState.SAVING),
+                    tile(3, LiveItemState.RECEIVING)
+                )
+            )
+        )
+        slot.drop("_DSC0604.ARW")
+        assertEquals(listOf(5, 4, 3), slot.view.items.map { it.seqId })
+        assertEquals(LiveItemState.LANDED, slot.view.items[1].state)
+        // The oldest tile goes: the synced list starts right after the tiles.
+        slot.drop("_DSC0603.ARW")
+        assertEquals(listOf(5, 4), slot.view.items.map { it.seqId })
+    }
 }
