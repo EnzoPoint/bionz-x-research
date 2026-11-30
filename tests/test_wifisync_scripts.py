@@ -138,6 +138,13 @@ class WifiSyncAdapterLifecycleTest(unittest.TestCase):
         self.assertIn("ml_close(lfd);", worker)
         self.assertNotIn("ml_close(WS_STATE->listen_fd)", worker)
 
+    def test_state_region_is_word_aligned(self) -> None:
+        # Declared as bytes, every WS_STATE field was read and written byte
+        # by byte (ldrb/strb), so a word another thread writes could be seen
+        # half written.
+        text = (MOD / "wifisync_mod.c").read_text(encoding="utf-8")
+        self.assertIn('extern uint32_t __smod_bss[] __attribute__((visibility("hidden")));', text)
+        self.assertNotIn("extern uint8_t __smod_bss[]", text)
 
 
 class WifiSyncApBehaviourTest(unittest.TestCase):
