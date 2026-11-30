@@ -824,12 +824,21 @@ class _LookTile extends StatelessWidget {
 
 /// One line of the closing summary, with a way back to its step.
 class SummaryItem {
-  const SummaryItem(this.label, this.value, this.step, {this.warn = false});
+  const SummaryItem(
+    this.label,
+    this.value,
+    this.step, {
+    this.warn = false,
+    this.link,
+  });
 
   final String label;
   final String value;
   final SetupStep step;
   final bool warn;
+
+  /// The link's word; "Change" when null.
+  final String? link;
 }
 
 class DoneStep extends StatelessWidget {
@@ -839,11 +848,15 @@ class DoneStep extends StatelessWidget {
     required this.camera,
     required this.items,
     required this.onChange,
+    this.wifiLater = false,
   });
 
   final String eyebrow;
   final CameraModel camera;
   final List<SummaryItem> items;
+
+  /// The camera Wi-Fi was left for later.
+  final bool wifiLater;
   final ValueChanged<SetupStep> onChange;
 
   @override
@@ -852,9 +865,9 @@ class DoneStep extends StatelessWidget {
     return StepLayout(
       eyebrow: eyebrow,
       title: Text(l.obDoneTitle),
-      body: camera.supported
-          ? l.obDoneBody
-          : l.obDoneBodyUnsupported(camera.code),
+      body: !camera.supported
+          ? l.obDoneBodyUnsupported(camera.code)
+          : (wifiLater ? l.obDoneBodyWifiLater : l.obDoneBody),
       content: RowGroup(
         children: [
           for (final item in items)
@@ -862,7 +875,10 @@ class DoneStep extends StatelessWidget {
               title: item.label,
               subtitle: item.value,
               subtitleColor: item.warn ? LabColors.warning : null,
-              trailing: TextLink(l.obChange, onTap: () => onChange(item.step)),
+              trailing: TextLink(
+                item.link ?? l.obChange,
+                onTap: () => onChange(item.step),
+              ),
               onTap: () => onChange(item.step),
             ),
         ],

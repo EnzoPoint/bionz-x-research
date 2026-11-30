@@ -2107,6 +2107,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open the app'**
   String get obOpenApp;
+
+  /// No description provided for @obWifiLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up later'**
+  String get obWifiLater;
+
+  /// No description provided for @obSumWifiLater.
+  ///
+  /// In en, this message translates to:
+  /// **'To do later'**
+  String get obSumWifiLater;
+
+  /// No description provided for @obSetUpNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up'**
+  String get obSetUpNow;
+
+  /// No description provided for @obDoneBodyWifiLater.
+  ///
+  /// In en, this message translates to:
+  /// **'When the camera is on with WiFiSync, connect it from Home or Settings › Camera connection.'**
+  String get obDoneBodyWifiLater;
+
+  /// No description provided for @connectCameraHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect your camera'**
+  String get connectCameraHint;
 }
 
 class _AppLocalizationsDelegate

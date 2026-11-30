@@ -155,6 +155,27 @@ void main() {
       });
     }
 
+    testWidgets('${w.name} done_wifi_later', skip: _skip, (tester) async {
+      await _pumpSetup(tester, w);
+      await _advance(tester, 4);
+      await tester.tap(find.text('Set up later'));
+      await tester.pumpAndSettle();
+      await _advance(tester, 2);
+      await _expect(w, '08_done_wifi_later');
+    });
+
+    testWidgets('${w.name} home_connect_hint', skip: _skip, (tester) async {
+      await _pumpSetup(tester, w);
+      await _advance(tester, 4);
+      await tester.tap(find.text('Set up later'));
+      await tester.pumpAndSettle();
+      await _advance(tester, 2);
+      await tester.tap(find.text('Open the app'));
+      await tester.pumpAndSettle();
+      await _settleImages(tester);
+      await _expect(w, '09_home_connect_hint');
+    });
+
     testWidgets('${w.name} welcome_replay', skip: _skip, (tester) async {
       await _pumpSetup(tester, w, replay: true);
       await _expect(w, '01_welcome_replay');

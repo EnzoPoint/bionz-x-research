@@ -200,7 +200,7 @@ class MainActivity : FlutterActivity() {
                 edit.apply()
                 result.success(null)
             }
-            "getSetupState", "setOnboardingCompleted", "setCameraModel",
+            "getSetupState", "setOnboardingCompleted", "setCameraModel", "setWifiPending",
             "getPermissionStates", "requestPermission", "openPermissionSettings", "openUrl" -> {
                 setup.handle(call, result)
             }

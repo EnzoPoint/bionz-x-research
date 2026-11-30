@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../l10n/l10n.dart';
 import '../models/look_models.dart';
 import '../models/sync_models.dart';
+import '../onboarding/connect_camera_hint.dart';
 import '../onboarding/setup_store.dart';
 import '../ui/camera_art.dart';
 import '../ui/camera_status.dart';
@@ -38,6 +39,7 @@ class HomeTab extends StatelessWidget {
     required this.onSyncNow,
     this.cameraItems = const [],
     this.onCameraItemTap,
+    this.onConnectCamera,
   });
 
   final SyncSnapshot snapshot;
@@ -64,6 +66,9 @@ class HomeTab extends StatelessWidget {
   final VoidCallback onStartService;
   final VoidCallback onSyncNow;
 
+  /// Opens Settings > Camera connection (the "Connect your camera" hint).
+  final VoidCallback? onConnectCamera;
+
   int get _totalCount => totalCount;
 
   @override
@@ -88,6 +93,7 @@ class HomeTab extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _StateHeadline(snapshot: snapshot),
+            ConnectCameraHint(snapshot: snapshot, onTap: onConnectCamera),
             const SizedBox(height: Space.sm),
             ..._autoApply(l, wrap: false),
             const SizedBox(height: Space.md),
@@ -120,6 +126,10 @@ class HomeTab extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _StateHeadline(snapshot: snapshot),
+                  ConnectCameraHint(
+                    snapshot: snapshot,
+                    onTap: onConnectCamera,
+                  ),
                   const SizedBox(height: Space.sm),
                   ..._autoApply(l, wrap: true),
                   const SizedBox(height: Space.md),
