@@ -284,6 +284,13 @@ class CameraHttpClient(
             if (code != 200 && code != 206) {
                 throw CameraHttpException("/file/${entry.seqId} HTTP $code", code)
             }
+            // The seq must still mean the listed photo: the camera numbers its
+            // queue again from 1 after an OFF/ON, and says which file it sends.
+            // Checked before a byte is written; a partial file is kept as it is.
+            val servedName = headers["x-file-name"]
+            if (!servedName.isNullOrEmpty() && servedName != entry.name) {
+                throw CameraHttpException("/file/${entry.seqId} is now $servedName, not ${entry.name}")
+            }
             if (code == 200 && offset > 0L) {
                 offset = 0L
             }
