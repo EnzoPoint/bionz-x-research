@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
 import 'lab_icons.dart';
+import 'motion.dart';
 import 'tokens.dart';
 
 /// Pads a page section with the side gutter.
@@ -400,8 +403,9 @@ class LabNavItem {
 }
 
 /// Navigation icon with the mockup's active mark: a half ring drawn around
-/// the lower-left of the icon.
-class _NavIcon extends StatelessWidget {
+/// the lower-left of the icon. When the tab becomes active the ring spins
+/// into place around it; it unwinds quickly from the tab that was left.
+class _NavIcon extends StatefulWidget {
   const _NavIcon({
     required this.item,
     required this.selected,
@@ -413,7 +417,41 @@ class _NavIcon extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_NavIcon> createState() => _NavIconState();
+}
+
+class _NavIconState extends State<_NavIcon>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ring = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 420),
+    reverseDuration: Motion.fast,
+    value: widget.selected ? 1 : 0,
+  );
+
+  @override
+  void didUpdateWidget(_NavIcon old) {
+    super.didUpdateWidget(old);
+    if (widget.selected == old.selected) return;
+    if (Motion.still(context)) {
+      _ring.value = widget.selected ? 1 : 0;
+    } else if (widget.selected) {
+      _ring.forward(from: 0);
+    } else {
+      _ring.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ring.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final item = widget.item;
+    final selected = widget.selected;
     return Semantics(
       button: true,
       selected: selected,
@@ -423,12 +461,12 @@ class _NavIcon extends StatelessWidget {
         message: item.label,
         excludeFromSemantics: true,
         child: InkResponse(
-          onTap: onTap,
+          onTap: widget.onTap,
           radius: 28,
           child: SizedBox.square(
             dimension: 52,
             child: CustomPaint(
-              painter: selected ? const _HalfRingPainter() : null,
+              painter: _HalfRingPainter(_ring),
               child: Center(
                 child: LabIcon(
                   item.glyph,
@@ -445,28 +483,41 @@ class _NavIcon extends StatelessWidget {
   }
 }
 
+/// The active ring at [progress] 1: half a circle from the lower right,
+/// round the bottom and up the left side. Below 1 it is shorter, fainter
+/// and turned back, so animating 0 to 1 spins it into place.
 class _HalfRingPainter extends CustomPainter {
-  const _HalfRingPainter();
+  _HalfRingPainter(this.progress) : super(repaint: progress);
+
+  final Animation<double> progress;
+
+  // Resting arc, as drawn before the animation (45 degrees, half a turn).
+  static const double _rest = 0.785;
+  static const double _half = 3.1416;
 
   @override
   void paint(Canvas canvas, Size size) {
+    final v = progress.value;
+    if (v <= 0) return;
+    final t = Curves.easeOutQuart.transform(v);
     final r = Rect.fromCircle(center: size.center(Offset.zero), radius: 19);
     canvas.drawArc(
       r,
-      0.785, // 45 degrees: from lower right, round the bottom and left side
-      3.1416,
+      _rest - (1 - t) * math.pi * 0.9,
+      _half * (0.25 + 0.75 * t),
       false,
       Paint()
         ..isAntiAlias = true
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2
         ..strokeCap = StrokeCap.round
-        ..color = LabColors.ink,
+        ..color = LabColors.ink.withValues(alpha: (v * 2.5).clamp(0.0, 1.0)),
     );
   }
 
   @override
-  bool shouldRepaint(covariant _HalfRingPainter old) => false;
+  bool shouldRepaint(covariant _HalfRingPainter old) =>
+      old.progress != progress;
 }
 
 /// Bottom navigation for phones and portrait tablets: icons only, white bar,

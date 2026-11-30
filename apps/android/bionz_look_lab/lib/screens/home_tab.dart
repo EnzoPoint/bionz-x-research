@@ -6,6 +6,7 @@ import '../l10n/l10n.dart';
 import '../models/look_models.dart';
 import '../models/sync_models.dart';
 import '../ui/camera_art.dart';
+import '../ui/camera_status.dart';
 import '../ui/lab_icons.dart';
 import '../ui/lab_widgets.dart';
 import '../ui/motion.dart';
@@ -265,15 +266,10 @@ class _CameraCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final connected = snapshot.connectionState == 'Connected';
-    final line = !snapshot.serviceRunning
+    final phase = snapshot.phase;
+    final line = phase == CameraPhase.off
         ? context.l10n.cardTapToStart
-        : (connected && snapshot.chanspec != '-'
-              ? context.l10n.cardNetwork(snapshot.chanspec)
-              : snapshot.ssid);
-    final dot = connected
-        ? LabColors.live
-        : (snapshot.serviceRunning ? LabColors.warning : LabColors.tick);
+        : context.l10n.cameraState(snapshot);
     final transferring = snapshot.activeFile.isNotEmpty;
     final progress = snapshot.progress.clamp(0.0, 1.0);
 
@@ -296,8 +292,11 @@ class _CameraCard extends StatelessWidget {
                   Row(
                     children: [
                       Expanded(
+                        // Speed only while a photo is coming in.
                         child: Text(
-                          LabFormat.speed(context, snapshot.speedMbps),
+                          transferring
+                              ? LabFormat.speed(context, snapshot.speedMbps)
+                              : '',
                           maxLines: 1,
                           style: LabType.code.copyWith(
                             fontSize: 11,
@@ -334,7 +333,7 @@ class _CameraCard extends StatelessWidget {
                               const SizedBox(height: 6),
                               Row(
                                 children: [
-                                  StatusDot(color: dot, halo: connected),
+                                  CameraStatusDot(phase: phase),
                                   const SizedBox(width: 6),
                                   Flexible(
                                     child: Text(

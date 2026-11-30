@@ -323,7 +323,7 @@ abstract class AppLocalizations {
   /// No description provided for @syncWaitingWifi.
   ///
   /// In en, this message translates to:
-  /// **'Waiting for the camera Wi-Fi ({ssid})'**
+  /// **'Looking for {ssid}. Check that the camera is on and WiFiSync is running.'**
   String syncWaitingWifi(String ssid);
 
   /// No description provided for @syncRawJpegNote.
@@ -572,6 +572,138 @@ abstract class AppLocalizations {
   /// **'pending'**
   String get pendingLabel;
 
+  /// No description provided for @cameraBrand.
+  ///
+  /// In en, this message translates to:
+  /// **'Sony'**
+  String get cameraBrand;
+
+  /// No description provided for @cameraModel.
+  ///
+  /// In en, this message translates to:
+  /// **'a6400'**
+  String get cameraModel;
+
+  /// No description provided for @cameraSpecLine.
+  ///
+  /// In en, this message translates to:
+  /// **'ILCE-6400 · APS-C 24 MP · Wi-Fi 5 GHz'**
+  String get cameraSpecLine;
+
+  /// No description provided for @cameraStateOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Not connected · sync is off'**
+  String get cameraStateOff;
+
+  /// No description provided for @cameraStateReceiving.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{Connected · receiving {count} photo} other{Connected · receiving {count} photos}}'**
+  String cameraStateReceiving(int count);
+
+  /// No description provided for @searchingHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Check that the camera is on and WiFiSync is running.'**
+  String get searchingHint;
+
+  /// No description provided for @factWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting on the camera'**
+  String get factWaiting;
+
+  /// No description provided for @factLastPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Last photo'**
+  String get factLastPhoto;
+
+  /// No description provided for @factSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Transfer speed'**
+  String get factSpeed;
+
+  /// No description provided for @factNone.
+  ///
+  /// In en, this message translates to:
+  /// **'None yet'**
+  String get factNone;
+
+  /// No description provided for @sinceJustNow.
+  ///
+  /// In en, this message translates to:
+  /// **'just now'**
+  String get sinceJustNow;
+
+  /// No description provided for @sinceMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} min ago'**
+  String sinceMinutes(int minutes);
+
+  /// No description provided for @sinceHours.
+  ///
+  /// In en, this message translates to:
+  /// **'{hours} h ago'**
+  String sinceHours(int hours);
+
+  /// No description provided for @startSyncing.
+  ///
+  /// In en, this message translates to:
+  /// **'Start syncing'**
+  String get startSyncing;
+
+  /// No description provided for @syncNowButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync now'**
+  String get syncNowButton;
+
+  /// No description provided for @stopSyncing.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop syncing'**
+  String get stopSyncing;
+
+  /// No description provided for @techDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Technical details'**
+  String get techDetails;
+
+  /// No description provided for @kvNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Wi-Fi network'**
+  String get kvNetwork;
+
+  /// No description provided for @kvChannel.
+  ///
+  /// In en, this message translates to:
+  /// **'Channel'**
+  String get kvChannel;
+
+  /// No description provided for @kvAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Address'**
+  String get kvAddress;
+
+  /// No description provided for @kvCameraId.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera id'**
+  String get kvCameraId;
+
+  /// No description provided for @kvPower.
+  ///
+  /// In en, this message translates to:
+  /// **'Power'**
+  String get kvPower;
+
   /// No description provided for @settingsTitle.
   ///
   /// In en, this message translates to:
@@ -644,11 +776,11 @@ abstract class AppLocalizations {
   /// **'Stopped'**
   String get stateStopped;
 
-  /// The service waits before trying the camera again.
+  /// Sync is on and the camera is not reached yet (never show retry timings).
   ///
   /// In en, this message translates to:
-  /// **'Waiting ({seconds} s)'**
-  String stateWaiting(int seconds);
+  /// **'Looking for your camera…'**
+  String get stateWaiting;
 
   /// No description provided for @powerActive.
   ///
@@ -677,7 +809,7 @@ abstract class AppLocalizations {
   /// No description provided for @headWaitingLead.
   ///
   /// In en, this message translates to:
-  /// **'Waiting for '**
+  /// **'Looking for your '**
   String get headWaitingLead;
 
   /// No description provided for @connectionHelp.

@@ -50,15 +50,19 @@ void main() {
   final en = lookupAppLocalizations(const Locale('en'));
   final fr = lookupAppLocalizations(const Locale('fr'));
 
-  test('native sync states are translated, unknown ones kept', () {
+  test('native sync states read as words, never as retry timings', () {
     expect(fr.connectionState('Connected'), 'Connecté');
     expect(fr.connectionState('Connecting'), 'Connexion');
     expect(fr.connectionState('Stopped'), 'Arrêtée');
-    expect(fr.connectionState('Waiting (2000 ms)'), 'En attente (2\u00a0s)');
-    expect(en.connectionState('Waiting (1000 ms)'), 'Waiting (1 s)');
-    expect(fr.connectionState('Searching'), 'Searching');
+    // Retry timings and unknown states never reach the screen.
+    expect(
+      fr.connectionState('Waiting (2000 ms)'),
+      'Recherche de votre appareil…',
+    );
+    expect(en.connectionState('Waiting (10000 ms)'), 'Looking for your camera…');
+    expect(fr.connectionState('Searching'), 'Recherche de votre appareil…');
     expect(fr.headlineLead('Connecting'), 'Connexion à ');
-    expect(fr.headlineLead('Waiting (4000 ms)'), "En attente de l'");
+    expect(fr.headlineLead('Waiting (4000 ms)'), 'Recherche de votre ');
     expect(fr.powerState('STANDBY'), 'en veille');
     expect(fr.powerState('UNKNOWN(7)'), 'UNKNOWN(7)');
   });
