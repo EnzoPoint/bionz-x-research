@@ -280,7 +280,12 @@ class _StateLine extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(l.searchingHint, style: LabType.caption),
+                Text(
+                  snapshot.cameraMayBeAsleep
+                      ? l.cameraLinkAsleepHint
+                      : l.searchingHint,
+                  style: LabType.caption,
+                ),
                 TextLink(l.wifiSettings, onTap: onWifiSettings),
               ],
             ),
