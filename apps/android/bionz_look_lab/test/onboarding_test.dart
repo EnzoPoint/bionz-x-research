@@ -314,6 +314,10 @@ void main() {
   testWidgets('the Wi-Fi step can be set up later: nothing saved or joined', (
     tester,
   ) async {
+    // Home ends up looking for the camera: its status dot breathes forever.
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     final store = MemorySetupStore(SetupState.fresh);
     final bridge = SetupSyncBridge();
     await _pump(tester, store: store, bridge: bridge);
