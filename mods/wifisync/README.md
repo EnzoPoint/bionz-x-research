@@ -327,9 +327,22 @@ from 10 ms a lookup on (adapter shim, 3,000 listed stems at 30 ms a lookup:
 the sweep still on its first stem after 120 s; a stem a scan with the
 share, three at 10 ms). Each part ends after the lookup that passes its
 bound, so very slow lookups make a scan longer by one stem for each part.
-What a lookup costs on the camera is not measured, and at such costs the
-first sweep of a big folder takes minutes whatever the share: that is the
-price of the 150 ms a second.
+What a lookup costs on the camera is not measured.
+
+The window itself is cheap now: it looks up its first stem at every scan
+(where the next shot lands) and its whole width (`probe_forward`, 8 in folder
+mode) only after a capture the hook reported, or every 5 s as a net
+(`WS_WINDOW_NET_MS`); a whole pass cut by the scan's bound goes on at the
+next scan, so it still reaches 8 stems with slow lookups. Below the highest
+listed stem a photo the floor or the delivered bitmap covers costs no
+lookup, and only the extension the listing saw is looked up (the `.ARW`
+when one was listed, else the `.JPG`). Adapter shim, 3,000 listed photos, a
+missing name 2/10/30 ms to look up and a found one half that, no phone,
+about 2 minutes: 148/102/20 photos queued in the first 5 s, 1,024/1,024/566
+after 2 minutes, 1%/5%/14% of the time busy; steady state with nothing new,
+4 lookups a second (16 before). The idle rule (STANDBY after `idle_sec` with
+an empty queue) waits while the first sweep, the refused backfill or the
+check of a big listing is running.
 
 With a full ring (1,024 records) nothing more can be
 queued: past the first sweep the scan then does no card work until acks
@@ -420,15 +433,22 @@ power, and `standby=deep` (which is `ap.sh down` and `up` again) is refused
 At OFF, `ap.sh down` (`ifconfig`, `wl`, `rmmod`) runs only when no sleep can
 have happened since the worker's last look. The worker stamps the clocks at
 each look that saw no sleep (each maintenance pass, also inside long
-requests). OFF logs `off_no_chip_commands <why>`, marks the chip dead,
+requests, long sends and the worker's `ap.sh` calls, so a long transfer or a
+recovery is not a stalled worker). OFF logs `off_no_chip_commands <why>`, marks the chip dead,
 SIGKILLs our daemons by pidfile and leaves the modules (restart the camera
 to get Wi-Fi back) when: 2 the clocks that count a sleep (BOOTTIME,
 REALTIME) ran more than 5 s ahead of the monotonic one since the stamp; 1
 the kernel log shows a new SDIO failure; 4 the worker has not looked for more
-than 10 s, taken as the shortest power-save delay (`chip_dead` 4). A
+than 10 s on the monotonic clock, taken as the shortest power-save delay
+(`chip_dead` 4). During normal idle the worker looks every 200 ms, so rule 4
+only fires for a worker that is stuck. The worker's own wake test also takes
+REALTIME running ahead as a sleep on such a body: a date set forward while
+ON reads as one (Wi-Fi off until a restart); a date set back is ignored. A
 recovery (`ap_recover`) still runs `ap.sh down`, behind the kernel-log gate
-only. On such a body, turning WiFiSync OFF before the camera sleeps is
-still the safe order. Build `ac57a84f`, without probe or hook, came through the one
+only. None of these signs is proven on a camera (the one sleep logged with a
+mod showed no clock gap): on such a body turn WiFiSync OFF before the camera
+sleeps, and after a sleep with WiFiSync ON restart the camera instead of
+pressing OFF. Build `ac57a84f`, without probe or hook, came through the one
 sleep that was logged: a catch-up was under way and the AP at full power, so
 it ran no command on the chip after the wake.
 
