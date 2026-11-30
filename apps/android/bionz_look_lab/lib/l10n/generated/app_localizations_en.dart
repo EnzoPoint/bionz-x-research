@@ -25,6 +25,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get navGallery => 'Gallery';
 
   @override
+  String get navMods => 'Mods';
+
+  @override
   String get navSettings => 'Settings';
 
   @override
@@ -750,4 +753,363 @@ class AppLocalizationsEn extends AppLocalizations {
   String presetSaved(String name) {
     return 'Saved preset \"$name\".';
   }
+
+  @override
+  String get modsTitle => 'Mods';
+
+  @override
+  String get modsSubtitle => 'Add features to your Sony camera';
+
+  @override
+  String get modsSectionGuides => 'Guides';
+
+  @override
+  String get modsSectionSetup => 'Setup';
+
+  @override
+  String get modsSectionCatalog => 'Mods & Tweaks';
+
+  @override
+  String get modsSectionGuidesDetail => 'How it works, in plain words';
+
+  @override
+  String get modsSectionSetupDetail => 'Your camera, and the next step';
+
+  @override
+  String get modsSectionCatalogDetail => 'What you can add to the camera';
+
+  @override
+  String get modsSafeTitle => 'Safe by default';
+
+  @override
+  String get modsSafeBody =>
+      'Camera mods only live in the camera\'s memory: turn the camera off and it is back to normal. Anything saved in the camera asks you first and can be undone.';
+
+  @override
+  String get modsChecking => 'Checking the camera…';
+
+  @override
+  String get modsCheckAgain => 'Check again';
+
+  @override
+  String get modsUnknownModel => 'This camera';
+
+  @override
+  String get modsStateUnavailable => 'The phone cannot read the camera yet';
+
+  @override
+  String get modsStateUnavailableHint =>
+      'Reading the camera over USB from the phone is coming next.';
+
+  @override
+  String get modsStateOffline => 'No camera connected';
+
+  @override
+  String get modsStateOfflineHint =>
+      'Turn the camera on and plug in its USB cable.';
+
+  @override
+  String modsStateFound(String model) {
+    return '$model connected';
+  }
+
+  @override
+  String get modsStateFoundHint =>
+      'One step before mods: the one-time setup, from a computer.';
+
+  @override
+  String modsStateBlocked(String model) {
+    return '$model cannot be set up automatically';
+  }
+
+  @override
+  String get modsStateBlockedHint =>
+      'This camera and firmware cannot take the USB debugger. Nothing was changed.';
+
+  @override
+  String modsStateUnsupported(String model) {
+    return '$model is not supported yet';
+  }
+
+  @override
+  String get modsStateUnsupportedHint => 'Nothing was changed.';
+
+  @override
+  String modsStateHelper(String model) {
+    return '$model is set up';
+  }
+
+  @override
+  String get modsStateHelperHint =>
+      'The Mod Loader starts when mods are installed.';
+
+  @override
+  String modsStateReady(String model) {
+    return '$model is ready for mods';
+  }
+
+  @override
+  String get modsStateReadyHint =>
+      'Switch mods on or off on the camera: MENU → Mods.';
+
+  @override
+  String get modsFactCamera => 'Camera';
+
+  @override
+  String get modsFactModel => 'Model';
+
+  @override
+  String get modsFactFirmware => 'Firmware';
+
+  @override
+  String get modsFactDebugger => 'USB debugger';
+
+  @override
+  String get modsFactLoader => 'Mod Loader';
+
+  @override
+  String get modsValueConnected => 'Connected';
+
+  @override
+  String get modsValueNotConnected => 'Not connected';
+
+  @override
+  String get modsValueNotRead => 'Not read yet';
+
+  @override
+  String get modsValueInstalled => 'Installed';
+
+  @override
+  String get modsValueNotInstalled => 'Not installed';
+
+  @override
+  String get modsValueRunning => 'Running';
+
+  @override
+  String get modsValueStaged => 'Copied, not started';
+
+  @override
+  String get modsValueStopped => 'Not running';
+
+  @override
+  String get modsValueUnknown => 'Unknown';
+
+  @override
+  String get modsNextStep => 'Next step';
+
+  @override
+  String get modsNextUnavailable =>
+      'For now, install mods with the Mod Manager on a computer: Guided Setup.\nThis page will show your camera once the phone can read it.';
+
+  @override
+  String get modsNextOffline =>
+      'Charge the battery to at least half.\nOn the camera: MENU → Setup → USB Connection → Auto.\nTurn Airplane Mode off.\nTurn the camera on and plug in the USB cable.';
+
+  @override
+  String get modsNextFound =>
+      'On a computer, open the Mod Manager: Guided Setup, then Install on my camera.\nThe camera restarts once during that step. Follow what the computer says.\nThen plug the camera back into the phone and check again.';
+
+  @override
+  String get modsNextBlocked =>
+      'Mods cannot be installed on this camera and firmware for now.\nNothing was changed on the camera.';
+
+  @override
+  String get modsNextUnsupported =>
+      'Nothing was changed on the camera.\nOn a computer, the Mod Manager can export a read-only diagnostics file to help add this model.';
+
+  @override
+  String get modsNextHelper =>
+      'Choose your mods in Mods & Tweaks.\nInstalling from the phone is coming next. For now, use the Mod Manager on a computer.';
+
+  @override
+  String get modsNextReady =>
+      'On the camera, press MENU and open the Mods tab to switch features on or off.\nMemory-only mods go away when the camera turns off. Install them again next time.';
+
+  @override
+  String get modsComputerTitle => 'Done once, from a computer';
+
+  @override
+  String get modsComputerBody =>
+      'The first setup puts a small helper on the camera, the USB debugger. For now this one-time step is done from a computer, with the Mod Manager: Guided Setup, then Install on my camera.';
+
+  @override
+  String get modsComputerDone => 'Already done on this camera.';
+
+  @override
+  String get modsFirstOnPhone => 'First on the phone';
+
+  @override
+  String get modsInstall => 'Install';
+
+  @override
+  String get modsComingNext => 'Coming next';
+
+  @override
+  String get modsComputerOnly => 'Computer only for now';
+
+  @override
+  String get modsRuntimeTitle => 'Camera mods';
+
+  @override
+  String get modsRuntimeNote =>
+      'They live in the camera\'s memory. Turn the camera off and it is back to normal.';
+
+  @override
+  String modsForTarget(String model, String firmware, int count) {
+    return 'For $model · firmware $firmware · up to $count on at once';
+  }
+
+  @override
+  String get modsTweaksTitle => 'Permanent tweaks';
+
+  @override
+  String get modsTweaksNote =>
+      'Saved in the camera until you undo them. Each one asks you first.';
+
+  @override
+  String get modsBadgeVerified => 'VERIFIED';
+
+  @override
+  String get modsBadgeUsable => 'USABLE';
+
+  @override
+  String get modsBadgeExperimental => 'EXPERIMENTAL';
+
+  @override
+  String get modsBadgeRecommended => 'RECOMMENDED';
+
+  @override
+  String get modsBadgeMemory => 'MEMORY ONLY';
+
+  @override
+  String get modsBadgePermanent => 'PERMANENT';
+
+  @override
+  String get modsAsksFirst => 'Asks you to confirm before it is installed.';
+
+  @override
+  String modsExclusive(String group) {
+    return 'Only one $group mod can be on at a time.';
+  }
+
+  @override
+  String get modsUndoable =>
+      'Can be undone from the computer: Restore camera to stock.';
+
+  @override
+  String get modsWorksWith => 'Works with';
+
+  @override
+  String get modsFile => 'File';
+
+  @override
+  String get modsCatalogText => 'Mod Manager description';
+
+  @override
+  String get modsMoreDetails => 'Details';
+
+  @override
+  String get modPlainMenuTouchFull =>
+      'Use the touchscreen in the camera\'s menus: tabs, pages, pop-ups and scrolling.';
+
+  @override
+  String get modPlainArrivederci =>
+      'ARRI\'s classic film look for S-Log3 video.';
+
+  @override
+  String get modPlainRearLcd60fps =>
+      'Smoother live view on the rear screen: 60 frames per second instead of 30.';
+
+  @override
+  String get modPlainModsTabLook =>
+      'Gives the Mods tab of the camera menu its own icon.';
+
+  @override
+  String get modPlainOpenGateSensor =>
+      'Films with the whole 3:2 sensor, saved in the usual 16:9 video file. Test this stage first.';
+
+  @override
+  String get modPlainOpenGate32 =>
+      'Records 3:2 Open Gate video at 3240 × 2160.';
+
+  @override
+  String get modWarnArrivederci =>
+      'Turn it off in MENU → Mods before you power off the camera, or its colors stay saved in the camera.';
+
+  @override
+  String get modWarnOpenGateSensor =>
+      'Checked in emulators only. Test this stage before the full version.';
+
+  @override
+  String get modWarnOpenGate32 =>
+      'Checked in emulators only. Check the sensor stage first.';
+
+  @override
+  String get tweakPlainRecLimit =>
+      'Removes the 29 min 50 s limit on video recording.';
+
+  @override
+  String get tweakPlainRecLimit4k =>
+      'Extends the 4K recording time on older bodies capped at 5 minutes.';
+
+  @override
+  String get tweakPlainLanguage =>
+      'Shows all 35 menu languages on region-locked cameras.';
+
+  @override
+  String get tweakPlainPalNtsc =>
+      'Shows the PAL / NTSC choice in the camera\'s Setup menu.';
+
+  @override
+  String get modsGuideEyebrow => 'Guide';
+
+  @override
+  String get modsGuideSource =>
+      'From the Mod Manager\'s Guided Setup and user guide.';
+
+  @override
+  String get guideHowTitle => 'How mods work';
+
+  @override
+  String get guideHowSummary => 'What changes on the camera, and for how long.';
+
+  @override
+  String get guideHowBody =>
+      'Camera mods live in the camera\'s memory. Turn the camera off and it is back to normal.\nPermanent tweaks are saved in the camera. Each one asks you first and can be undone.\nYou switch mods on and off on the camera itself, in MENU → Mods.\nEverything the Mod Manager changes can be undone from the computer.';
+
+  @override
+  String get guideConnectTitle => 'Connect your camera';
+
+  @override
+  String get guideConnectSummary => 'Four things to check before you plug in.';
+
+  @override
+  String get guideNotFoundTitle => 'Camera not found?';
+
+  @override
+  String get guideNotFoundSummary => 'Cable, port and other apps.';
+
+  @override
+  String get guideNotFoundBody =>
+      'Use the cable that came with the camera. Some cables only charge and cannot carry data.\nPlug it straight in, not through a USB hub.\nClose other camera apps, such as Imaging Edge or a photo import.\nUnplug the cable, wait 5 seconds, and plug it back in.';
+
+  @override
+  String get guideSwitchTitle => 'Switch mods on and off';
+
+  @override
+  String get guideSwitchSummary => 'On the camera, in MENU → Mods.';
+
+  @override
+  String get guideSwitchBody =>
+      'On the camera, press MENU and open the Mods tab to switch features on or off.\nMemory-only mods go away when the camera turns off. Install them again next time.\nArrivederci: always turn it off in MENU → Mods before you power off, or its color change is saved in the camera.';
+
+  @override
+  String get guideUndoTitle => 'Undo and restore';
+
+  @override
+  String get guideUndoSummary => 'From the computer, for now.';
+
+  @override
+  String get guideUndoBody =>
+      'In the Mod Manager, What changed & undo lists every saved change it made on your camera.\nUndo last install reverts the most recent install.\nRestore camera to stock reverts all of them: tweaks go back to their earlier values and the USB debugger is removed.\nMemory-only mods need nothing: turning the camera off clears them.\nA color change saved by Arrivederci (camera turned off with it on) cannot be undone automatically yet.';
 }
