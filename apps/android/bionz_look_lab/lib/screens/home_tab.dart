@@ -250,7 +250,7 @@ class HomeTab extends StatelessWidget {
 }
 
 /// "Connected to a6400", "Sync stopped": the old header label as the page
-/// headline, last word in bold (the mockup's "Hey Enzo" slot).
+/// headline, last word in bold (where the mockup greets the user).
 class _StateHeadline extends StatelessWidget {
   const _StateHeadline({required this.snapshot});
 
