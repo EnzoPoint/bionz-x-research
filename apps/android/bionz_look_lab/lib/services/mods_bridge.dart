@@ -3,15 +3,15 @@ import '../models/mods_models.dart';
 /// What the Mods tab asks of the camera.
 ///
 /// On the phone this is [UsbModsBridge] (usb_mods_bridge.dart): the Kotlin
-/// method channel `com.bionz.looklab/mods`, read-only, its answer mapped
-/// to the keys of the Mod Manager's CameraService.detect_camera(), which
-/// [ModsCameraStatus.fromMap] reads. Elsewhere (tests, previews) the app
+/// method channel `com.bionz.looklab/mods`, whose scan is the Mod Manager's
+/// own CameraService.detect_camera() dict, which [ModsCameraStatus.fromMap]
+/// reads. Elsewhere (tests, previews) the app
 /// runs on [FakeModsBridge].
 abstract class ModsBridge {
   const ModsBridge();
 
-  /// Reads where the camera stands ("Detect camera"). Read-only: never
-  /// writes to the camera.
+  /// Reads where the camera stands ("Detect camera"). Read-only: sends
+  /// only the Mac's read-only detect_camera() commands.
   Future<ModsCameraStatus> scanCamera();
 
   /// What can be known without reading the camera, when the tab opens or a
@@ -22,11 +22,18 @@ abstract class ModsBridge {
   /// Fires when a USB device is plugged in or out.
   Stream<void> get changes => const Stream.empty();
 
-  /// Installs Mod Loader v2 and MenuTouchFull.mod into the camera's RAM.
-  /// Only offered after a read that says it can be (CameraScan.installReady).
+  /// The Mac's execute_install() of the last scan's plan: Mod Loader v2 and
+  /// MenuTouchFull.mod into the camera's RAM. Only offered after a read
+  /// that says it can be (CameraScan.installReady).
   Future<ModInstallResult> installTouchMod(
     void Function(ModInstallProgress) onProgress,
   ) async => ModInstallResult.failed('Installing is not available here.');
+
+  /// The phone keeps install receipts that [exportReceipts] can share.
+  bool get keepsReceipts => false;
+
+  /// Shares the install receipts and logs kept on the phone; how many files.
+  Future<int> exportReceipts() async => 0;
 }
 
 /// Answers every scan with [status]. The phone uses it (as "cannot read

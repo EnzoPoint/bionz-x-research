@@ -85,13 +85,16 @@ class ModsController extends ChangeNotifier {
       );
     }
     installing = true;
-    installProgress = const ModInstallProgress(ModInstallStep.checkFiles);
+    installProgress = const ModInstallProgress(step: 'scan');
     installResult = null;
     _notify();
     ModInstallResult result;
     try {
       result = await bridge.installTouchMod((p) {
-        installProgress = p;
+        // An upload count keeps the Mac's step message it belongs to.
+        installProgress = p.isUpload
+            ? (installProgress?.withUpload(p) ?? p)
+            : p;
         _notify();
       });
     } catch (e) {
@@ -103,6 +106,9 @@ class ModsController extends ChangeNotifier {
     await scan();
     return result;
   }
+
+  /// "Export receipts": shares what the phone kept; how many files.
+  Future<int> exportReceipts() => bridge.exportReceipts();
 
   /// A failed read reads as "no camera", as the Mod Manager's
   /// detect_camera() does.
@@ -268,6 +274,7 @@ class _ModsTabState extends State<ModsTab> {
         status: _c.status,
         scanning: _c.scanning,
         onCheckAgain: _c.scan,
+        onExportReceipts: _c.bridge.keepsReceipts ? _c.exportReceipts : null,
       ),
       ModsSection.catalog => ModsCatalogSection(
         target: _c.target,

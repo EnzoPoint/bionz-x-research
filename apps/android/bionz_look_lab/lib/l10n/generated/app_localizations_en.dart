@@ -1816,40 +1816,13 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get modsOffsets => 'Library offsets';
-
-  @override
-  String get modsRamFolder => '/tmp_bt folder';
-
-  @override
-  String get modsRamYes => 'In RAM, erased at power off';
-
-  @override
-  String get modsRamNo => 'Not in RAM: install nothing';
-
-  @override
-  String get modsLoader => 'Mod Loader';
-
-  @override
-  String get modsPresent => 'Present in camera memory';
-
-  @override
   String get modsAbsent => 'Not present';
-
-  @override
-  String get modsPocMatches => 'Present, same file as the release';
-
-  @override
-  String get modsPocDiffers => 'Present, different file';
 
   @override
   String get modsHooks => 'Menu hooks';
 
   @override
   String get modsFirmware => 'Firmware';
-
-  @override
-  String get modsNotRead => 'Not read in this step';
 
   @override
   String get modsUnknown => 'Unknown';
@@ -1914,24 +1887,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get modsValuePlugged => 'Plugged in';
 
   @override
-  String get modsValueAnswers => 'Answers';
-
-  @override
-  String get modsValueNoAnswer => 'No answer';
-
-  @override
-  String get modsValueInMemory => 'In memory, not checked';
-
-  @override
-  String get modsValueLoaderSeen => 'Running (seen in its log)';
-
-  @override
-  String get modsValueNoTrace => 'Unknown: no trace found';
-
-  @override
-  String get modsFactModsOn => 'Mods switched on';
-
-  @override
   String get modsFactModFiles => 'Mod files';
 
   @override
@@ -1951,7 +1906,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get installChecked =>
-      'Checked before writing: the fingerprints (SHA-256) of the release files, the camera model and its software layout. The installer then checks the camera program\'s exact bytes and stops if anything differs.';
+      'Checked before writing, as on the computer: the release files against their build.json and SHA-256, the mod file\'s header, the camera model and firmware. The installer on the camera (mlv2_guard) then checks the camera program\'s exact bytes and stops if anything differs.';
 
   @override
   String get installRules =>
@@ -1980,19 +1935,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String installStep(String step) {
     String _temp0 = intl.Intl.selectLogic(step, {
-      'check_files': 'Checking the release files',
-      'preflight': 'Reading the camera',
-      'stage': 'Preparing the camera\'s memory',
-      'push_guard': 'Copying the installer',
-      'push_request': 'Copying its request',
-      'guard_check': 'Checking the camera program',
-      'push_core': 'Copying Mod Loader',
-      'guard_install': 'Switching Mod Loader on',
-      'verify_hooks': 'Checking Mod Loader',
-      'cleanup': 'Removing the installer',
-      'push_mod': 'Copying Menu Touch Full',
-      'verify': 'Checking the result',
-      'done': 'Done',
+      'scan': 'Reading the camera',
+      'verify': 'Checking the files',
+      'mlv2_sync': 'Writing to the camera\'s RAM',
+      'receipt': 'Saving the receipt',
       'other': 'Working',
     });
     return '$_temp0';
@@ -2010,15 +1956,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get installFailedRam =>
-      'Nothing permanent was changed. Restart the camera to clear what was copied.';
-
-  @override
-  String get installFailedNothing => 'Nothing was written to the camera.';
-
-  @override
-  String installCleanup(String status) {
-    return 'Cleanup: $status';
-  }
+      'Nothing permanent was changed. Whatever was copied is in the camera\'s RAM: turn the camera off and on to clear it.';
 
   @override
   String get installNeedsScan => 'Detect the camera in Setup first.';
@@ -2027,6 +1965,48 @@ class AppLocalizationsEn extends AppLocalizations {
   String installBlocked(String reason) {
     return 'Not possible now: $reason';
   }
+
+  @override
+  String installPlanAdd(String files) {
+    return 'Mods to add: $files';
+  }
+
+  @override
+  String installPlanUpdate(String files) {
+    return 'Mods to update: $files';
+  }
+
+  @override
+  String installPlanRemove(String files) {
+    return 'Mods to remove: $files';
+  }
+
+  @override
+  String installUploaded(String path, int done, int total) {
+    return '$path: block $done of $total';
+  }
+
+  @override
+  String get installReceiptSaved =>
+      'The receipt is saved on the phone, as the computer saves it. Setup → Export receipts sends it to the computer.';
+
+  @override
+  String get modsExportReceipts => 'Export receipts';
+
+  @override
+  String modsExportedReceipts(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count files ready to share.',
+      one: '1 file ready to share.',
+      zero: 'No receipts or logs to export yet.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get modsUptime => 'Uptime';
 
   @override
   String get installReadyNote =>

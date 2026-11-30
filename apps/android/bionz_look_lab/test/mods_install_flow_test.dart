@@ -8,15 +8,37 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+/// The Mac's detect_camera() for an A6400 whose debugger answers, before
+/// Mod Loader (shape from test/resources/parity/sync_install.json).
+const _detect = <String, dynamic>{
+  'connected': true,
+  'state': 'debugger_ready',
+  'transport': 'native_debugger',
+  'debugger_active': true,
+  'model_name': 'ILCE-6400',
+  'firmware_version': '2.00',
+  'mlv2_hook_state': 'unknown',
+  'staged_mods': <Object>[],
+  'uptime': '512.04',
+  'im_pid': 152,
+  'im_comm': 'im.elf',
+  'detail': 'Native USB debugger active in normal Mass Storage mode.',
+};
+
 CameraScan _read({bool ready = true, List<String> blockers = const []}) =>
     CameraScan(
       stage: 'done',
       usbVendorId: 0x054C,
       usbProductId: 0x0CA8,
-      model: 'ILCE-6400',
-      debuggerReachable: true,
-      imElfPid: 152,
-      tmpBtIsRam: true,
+      detect: _detect,
+      plan: const {
+        'mods_to_add': [
+          {'filename': 'MenuTouchFull.mod'},
+        ],
+        'mods_to_update': <Object>[],
+        'mods_to_remove': <Object>[],
+        'has_changes': true,
+      },
       installReady: ready,
       installBlockers: blockers,
     );
@@ -41,20 +63,33 @@ class _InstallBridge extends ModsBridge {
     void Function(ModInstallProgress) onProgress,
   ) async {
     installs++;
-    onProgress(const ModInstallProgress(ModInstallStep.pushGuard, 451, 902));
+    onProgress(
+      const ModInstallProgress(
+        step: 'mlv2_sync',
+        message: 'Running mlv2_guard check against live firmware hooks...',
+      ),
+    );
+    onProgress(
+      const ModInstallProgress(
+        step: 'upload',
+        path: '/tmp_bt/mlv2_guard',
+        done: 451,
+        total: 902,
+      ),
+    );
     await Future<void>.delayed(const Duration(milliseconds: 10));
-    onProgress(const ModInstallProgress(ModInstallStep.done));
+    onProgress(const ModInstallProgress(step: 'receipt', status: 'done'));
     return result;
   }
 }
 
 const _ok = ModInstallResult(
   success: true,
-  step: ModInstallStep.done,
   message: 'Installed',
-  wrote: true,
-  cleanup: 'done',
-  log: ['+    0 ms  Install of Mod Loader v2'],
+  receipt: {'success': true},
+  receiptPath: '/data/user/0/com.bionz.looklab/files/mod-manager/receipts/install-receipt-20261130-045101.json',
+  logs: ['[verify] Verifying local mod binaries and checksums...'],
+  log: ['+    0 ms  USB debugger session'],
 );
 
 Future<ModsController> _openCatalog(
@@ -115,13 +150,18 @@ void main() {
     tester,
   ) async {
     final bridge = _InstallBridge(
-      _read(ready: false, blockers: ['/tmp_bt is not in RAM']),
+      _read(
+        ready: false,
+        blockers: ['Nothing to install: the selection matches the camera.'],
+      ),
       _ok,
     );
     await _openCatalog(tester, bridge);
     expect(_enabled(tester), isFalse);
     expect(
-      find.text('Not possible now: /tmp_bt is not in RAM'),
+      find.text(
+        'Not possible now: Nothing to install: the selection matches the camera.',
+      ),
       findsOneWidget,
     );
   });
@@ -144,6 +184,8 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('in the camera\'s RAM'), findsOneWidget);
+    // The Mac's plan_install(), in plain words.
+    expect(find.text('Mods to add: MenuTouchFull.mod'), findsOneWidget);
     // Continue needs the battery check.
     expect(
       tester
@@ -159,10 +201,13 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('installConfirm')));
     await tester.pump();
     expect(find.text('Installing Menu Touch Full'), findsOneWidget);
+    // The Mac's own step message, with the upload count under it.
+    expect(find.text('Writing to the camera\'s RAM'), findsOneWidget);
     expect(
-      find.textContaining('Copying the installer (451/902)'),
+      find.text('Running mlv2_guard check against live firmware hooks...'),
       findsOneWidget,
     );
+    expect(find.text('/tmp_bt/mlv2_guard: block 451 of 902'), findsOneWidget);
     expect(
       find.text('Do not unplug the camera. Keep this screen open.'),
       findsOneWidget,
@@ -173,6 +218,10 @@ void main() {
     expect(find.text('Installed'), findsOneWidget);
     expect(
       find.textContaining('MENU → Mods → Menu Touch Full → ON'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('Setup → Export receipts sends it'),
       findsOneWidget,
     );
     // The camera is read again after the install.
@@ -197,10 +246,7 @@ void main() {
       _read(),
       const ModInstallResult(
         success: false,
-        step: ModInstallStep.cleanup,
         message: 'mlv2_guard install failed: GUARD_EXIT=1',
-        wrote: true,
-        cleanup: 'done',
       ),
     );
     await _openCatalog(tester, bridge, language: 'fr');
@@ -220,11 +266,12 @@ void main() {
     );
     expect(
       find.text(
-        'Rien de permanent n\'a été modifié. Redémarrez l\'appareil pour effacer ce qui a été copié.',
+        'Rien de permanent n\'a été modifié. Ce qui a été copié est en mémoire vive : éteignez puis rallumez l\'appareil pour l\'effacer.',
       ),
       findsOneWidget,
     );
-    expect(find.text('Nettoyage : done'), findsOneWidget);
+    // No receipt on failure, as on the Mac.
+    expect(find.textContaining('reçu est enregistré'), findsNothing);
   });
 
   // Plain async test: platform messages need the real event loop.
@@ -240,7 +287,8 @@ void main() {
         channel.name,
         const StandardMethodCodec().encodeMethodCall(
           const MethodCall('installProgress', {
-            'step': 'push_core',
+            'step': 'upload',
+            'path': '/tmp_bt/mlv2/core.bin.tmp',
             'done': 2,
             'total': 15,
           }),
@@ -249,12 +297,11 @@ void main() {
       );
       return {
         'success': true,
-        'step': 'done',
         'message': 'Installed',
-        'wrote': true,
-        'cleanup': 'done',
+        'receipt': {'mods_installed': <Object>[]},
+        'receipt_path': '/data/install-receipt-20261130-045101.json',
+        'logs': ['[receipt] Receipt saved to /data/x.json'],
         'log': ['a', 'b'],
-        'receipt': '/data/receipt.json',
       };
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
@@ -262,16 +309,44 @@ void main() {
     final result = await UsbModsBridge().installTouchMod(seen.add);
     expect(calls.single.method, 'installTouchMod');
     expect(result.success, isTrue);
-    expect(result.receipt, '/data/receipt.json');
-    expect(seen.single.step, ModInstallStep.pushCore);
+    expect(result.receiptPath, '/data/install-receipt-20261130-045101.json');
+    expect(result.receipt, {'mods_installed': <Object>[]});
+    expect(result.logs.single, startsWith('[receipt]'));
+    expect(seen.single.isUpload, isTrue);
+    expect(seen.single.path, '/tmp_bt/mlv2/core.bin.tmp');
     expect(seen.single.done, 2);
   });
 
-  test('progress runs from 0 to 1 over the steps', () {
-    expect(const ModInstallProgress(ModInstallStep.checkFiles).overall, 0);
-    expect(const ModInstallProgress(ModInstallStep.done).overall, 1);
-    final half = const ModInstallProgress(ModInstallStep.pushGuard, 451, 902);
-    expect(half.overall, greaterThan(0.2));
-    expect(half.overall, lessThan(0.4));
+  test('the USB bridge exports receipts and answers how many', () async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const channel = MethodChannel('com.bionz.looklab/mods');
+    final calls = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      return 3;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final bridge = UsbModsBridge();
+    expect(bridge.keepsReceipts, isTrue);
+    expect(await bridge.exportReceipts(), 3);
+    expect(calls, ['exportReceipts']);
+    expect(FakeModsBridge().keepsReceipts, isFalse);
+  });
+
+  test('an upload count keeps its step message', () {
+    const step = ModInstallProgress(step: 'mlv2_sync', message: 'Pushing');
+    const up = ModInstallProgress(
+      step: 'upload',
+      path: '/tmp_bt/mods/.MenuTouchFull.mod.part',
+      done: 1,
+      total: 2,
+    );
+    final merged = step.withUpload(up);
+    expect(merged.step, 'mlv2_sync');
+    expect(merged.message, 'Pushing');
+    expect(merged.done, 1);
+    expect(merged.total, 2);
+    expect(merged.isUpload, isFalse);
   });
 }

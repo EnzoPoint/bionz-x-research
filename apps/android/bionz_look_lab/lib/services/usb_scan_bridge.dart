@@ -19,11 +19,13 @@ abstract class UsbScanBridge {
   /// Fires when a USB device is plugged in or out.
   Stream<void> get changes => const Stream.empty();
 
-  /// Installs Mod Loader v2 and MenuTouchFull.mod into the camera's RAM.
+  /// The Mac's execute_install() of the last scan's plan.
   Future<ModInstallResult> installTouchMod({
-    String? fallbackModel,
     void Function(ModInstallProgress)? onProgress,
   }) async => ModInstallResult.failed('Installing is not available here.');
+
+  /// Shares the receipts and logs kept on the phone; how many files.
+  Future<int> exportReceipts() async => 0;
 }
 
 class PlatformUsbScanBridge extends UsbScanBridge {
@@ -54,14 +56,12 @@ class PlatformUsbScanBridge extends UsbScanBridge {
 
   @override
   Future<ModInstallResult> installTouchMod({
-    String? fallbackModel,
     void Function(ModInstallProgress)? onProgress,
   }) async {
     final sub = _progress.stream.listen(onProgress);
     try {
       final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
         'installTouchMod',
-        {'fallbackModel': fallbackModel},
       );
       return raw == null
           ? ModInstallResult.failed('No answer from the USB layer.')
@@ -74,6 +74,15 @@ class PlatformUsbScanBridge extends UsbScanBridge {
       return ModInstallResult.failed('${e.code}: ${e.message ?? ''}');
     } finally {
       await sub.cancel();
+    }
+  }
+
+  @override
+  Future<int> exportReceipts() async {
+    try {
+      return await _channel.invokeMethod<int>('exportReceipts') ?? 0;
+    } on MissingPluginException {
+      return 0;
     }
   }
 

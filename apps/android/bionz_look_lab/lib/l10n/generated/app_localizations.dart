@@ -3032,59 +3032,11 @@ abstract class AppLocalizations {
   /// **'Running, process {pid}'**
   String modsRunning(int pid);
 
-  /// No description provided for @modsOffsets.
-  ///
-  /// In en, this message translates to:
-  /// **'Library offsets'**
-  String get modsOffsets;
-
-  /// No description provided for @modsRamFolder.
-  ///
-  /// In en, this message translates to:
-  /// **'/tmp_bt folder'**
-  String get modsRamFolder;
-
-  /// No description provided for @modsRamYes.
-  ///
-  /// In en, this message translates to:
-  /// **'In RAM, erased at power off'**
-  String get modsRamYes;
-
-  /// No description provided for @modsRamNo.
-  ///
-  /// In en, this message translates to:
-  /// **'Not in RAM: install nothing'**
-  String get modsRamNo;
-
-  /// No description provided for @modsLoader.
-  ///
-  /// In en, this message translates to:
-  /// **'Mod Loader'**
-  String get modsLoader;
-
-  /// No description provided for @modsPresent.
-  ///
-  /// In en, this message translates to:
-  /// **'Present in camera memory'**
-  String get modsPresent;
-
   /// No description provided for @modsAbsent.
   ///
   /// In en, this message translates to:
   /// **'Not present'**
   String get modsAbsent;
-
-  /// No description provided for @modsPocMatches.
-  ///
-  /// In en, this message translates to:
-  /// **'Present, same file as the release'**
-  String get modsPocMatches;
-
-  /// No description provided for @modsPocDiffers.
-  ///
-  /// In en, this message translates to:
-  /// **'Present, different file'**
-  String get modsPocDiffers;
 
   /// No description provided for @modsHooks.
   ///
@@ -3097,12 +3049,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Firmware'**
   String get modsFirmware;
-
-  /// No description provided for @modsNotRead.
-  ///
-  /// In en, this message translates to:
-  /// **'Not read in this step'**
-  String get modsNotRead;
 
   /// No description provided for @modsUnknown.
   ///
@@ -3212,42 +3158,6 @@ abstract class AppLocalizations {
   /// **'Plugged in'**
   String get modsValuePlugged;
 
-  /// No description provided for @modsValueAnswers.
-  ///
-  /// In en, this message translates to:
-  /// **'Answers'**
-  String get modsValueAnswers;
-
-  /// No description provided for @modsValueNoAnswer.
-  ///
-  /// In en, this message translates to:
-  /// **'No answer'**
-  String get modsValueNoAnswer;
-
-  /// No description provided for @modsValueInMemory.
-  ///
-  /// In en, this message translates to:
-  /// **'In memory, not checked'**
-  String get modsValueInMemory;
-
-  /// No description provided for @modsValueLoaderSeen.
-  ///
-  /// In en, this message translates to:
-  /// **'Running (seen in its log)'**
-  String get modsValueLoaderSeen;
-
-  /// No description provided for @modsValueNoTrace.
-  ///
-  /// In en, this message translates to:
-  /// **'Unknown: no trace found'**
-  String get modsValueNoTrace;
-
-  /// No description provided for @modsFactModsOn.
-  ///
-  /// In en, this message translates to:
-  /// **'Mods switched on'**
-  String get modsFactModsOn;
-
   /// No description provided for @modsFactModFiles.
   ///
   /// In en, this message translates to:
@@ -3281,7 +3191,7 @@ abstract class AppLocalizations {
   /// No description provided for @installChecked.
   ///
   /// In en, this message translates to:
-  /// **'Checked before writing: the fingerprints (SHA-256) of the release files, the camera model and its software layout. The installer then checks the camera program\'s exact bytes and stops if anything differs.'**
+  /// **'Checked before writing, as on the computer: the release files against their build.json and SHA-256, the mod file\'s header, the camera model and firmware. The installer on the camera (mlv2_guard) then checks the camera program\'s exact bytes and stops if anything differs.'**
   String get installChecked;
 
   /// No description provided for @installRules.
@@ -3329,7 +3239,7 @@ abstract class AppLocalizations {
   /// No description provided for @installStep.
   ///
   /// In en, this message translates to:
-  /// **'{step, select, check_files{Checking the release files} preflight{Reading the camera} stage{Preparing the camera\'s memory} push_guard{Copying the installer} push_request{Copying its request} guard_check{Checking the camera program} push_core{Copying Mod Loader} guard_install{Switching Mod Loader on} verify_hooks{Checking Mod Loader} cleanup{Removing the installer} push_mod{Copying Menu Touch Full} verify{Checking the result} done{Done} other{Working}}'**
+  /// **'{step, select, scan{Reading the camera} verify{Checking the files} mlv2_sync{Writing to the camera\'s RAM} receipt{Saving the receipt} other{Working}}'**
   String installStep(String step);
 
   /// No description provided for @installDoneTitle.
@@ -3353,20 +3263,8 @@ abstract class AppLocalizations {
   /// No description provided for @installFailedRam.
   ///
   /// In en, this message translates to:
-  /// **'Nothing permanent was changed. Restart the camera to clear what was copied.'**
+  /// **'Nothing permanent was changed. Whatever was copied is in the camera\'s RAM: turn the camera off and on to clear it.'**
   String get installFailedRam;
-
-  /// No description provided for @installFailedNothing.
-  ///
-  /// In en, this message translates to:
-  /// **'Nothing was written to the camera.'**
-  String get installFailedNothing;
-
-  /// No description provided for @installCleanup.
-  ///
-  /// In en, this message translates to:
-  /// **'Cleanup: {status}'**
-  String installCleanup(String status);
 
   /// No description provided for @installNeedsScan.
   ///
@@ -3379,6 +3277,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Not possible now: {reason}'**
   String installBlocked(String reason);
+
+  /// No description provided for @installPlanAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Mods to add: {files}'**
+  String installPlanAdd(String files);
+
+  /// No description provided for @installPlanUpdate.
+  ///
+  /// In en, this message translates to:
+  /// **'Mods to update: {files}'**
+  String installPlanUpdate(String files);
+
+  /// No description provided for @installPlanRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Mods to remove: {files}'**
+  String installPlanRemove(String files);
+
+  /// No description provided for @installUploaded.
+  ///
+  /// In en, this message translates to:
+  /// **'{path}: block {done} of {total}'**
+  String installUploaded(String path, int done, int total);
+
+  /// No description provided for @installReceiptSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'The receipt is saved on the phone, as the computer saves it. Setup → Export receipts sends it to the computer.'**
+  String get installReceiptSaved;
+
+  /// No description provided for @modsExportReceipts.
+  ///
+  /// In en, this message translates to:
+  /// **'Export receipts'**
+  String get modsExportReceipts;
+
+  /// No description provided for @modsExportedReceipts.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No receipts or logs to export yet.} =1{1 file ready to share.} other{{count} files ready to share.}}'**
+  String modsExportedReceipts(int count);
+
+  /// No description provided for @modsUptime.
+  ///
+  /// In en, this message translates to:
+  /// **'Uptime'**
+  String get modsUptime;
 
   /// No description provided for @installReadyNote.
   ///

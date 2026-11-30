@@ -4,8 +4,7 @@ import 'package:flutter/services.dart';
 
 import 'usb_scan.dart';
 
-export 'usb_scan.dart'
-    show CameraScan, ModInstallProgress, ModInstallResult, ModInstallStep;
+export 'usb_scan.dart' show CameraScan, ModInstallProgress, ModInstallResult;
 
 /// How long a change stays on the camera. The catalog says it in its own
 /// words ("ram_only" for runtime mods, "permanent_flash" for PMCA tweaks,
@@ -279,7 +278,7 @@ class ModsCameraStatus {
       state != ModsCameraState.unavailable && state != ModsCameraState.offline;
 
   /// The camera was read over USB (not only seen on the cable).
-  bool get readOverUsb => usb?.done ?? false;
+  bool get readOverUsb => (usb?.done ?? false) && usb?.detect != null;
   bool get debuggerInstalled => state == ModsCameraState.ready;
   bool get loaderRunning => loader == ModLoaderState.running;
 
