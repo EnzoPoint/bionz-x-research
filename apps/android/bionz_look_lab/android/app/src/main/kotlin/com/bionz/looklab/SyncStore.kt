@@ -104,22 +104,61 @@ class SyncStore(context: Context) :
      * date then decide, and rows saved before version 5 (no date) by size.
      *
      * A row of unknown folder (saved before folders, or from a camera that
-     * does not send them) counts with the same name, size and CRC-32; with the
-     * manifest's CRC still unknown, the file is downloaded.
+     * does not send them) counts with the same name, size and CRC-32, and so
+     * does a row of any folder for a camera that sends none. Once the
+     * camera sends folders, such a row also counts for an entry of a folder
+     * with the same name and size, and the same CRC-32 and date wherever both
+     * sides know them (the camera lists a card without CRC-32 at first, so
+     * the CRC alone would download the whole card again); the row then takes
+     * that folder ([adoptLegacyRow]), so it never counts for a second folder.
      */
     @Synchronized
     fun isSynced(cameraId: String, entry: ManifestEntry): Boolean {
         if (entry.sizeBytes <= 0L) return false
         val crc = entry.crc32Hex.lowercase(Locale.US)
         val crcKnown = KNOWN_CRC.matches(crc)
-        if (entry.folder.isNotEmpty() && sameFolderRowMatches(cameraId, entry, if (crcKnown) crc else null)) {
-            return true
+        if (entry.folder.isNotEmpty()) {
+            if (sameFolderRowMatches(cameraId, entry, if (crcKnown) crc else null)) return true
+            if (adoptLegacyRow(cameraId, entry, if (crcKnown) crc else null)) return true
         }
         if (!crcKnown) return false
+        // A camera that sends no folder (back to such a build included) cannot
+        // tell folders apart: a row of any folder with these bytes counts.
+        val rowFolder = if (entry.folder.isEmpty()) "" else "AND folder = ''"
         return hasRow(
-            "camera_id = ? AND dcf_name = ? AND folder = '' AND size_bytes = ? AND crc32 = ?",
+            "camera_id = ? AND dcf_name = ? $rowFolder AND size_bytes = ? AND crc32 = ?",
             arrayOf(cameraId, entry.name, entry.sizeBytes.toString(), crc)
         )
+    }
+
+    /**
+     * A row of unknown folder holding [entry]'s file, as far as both sides can
+     * tell (same name and size; same CRC-32 and date where both know them),
+     * takes [entry]'s folder and date. True when one did.
+     */
+    private fun adoptLegacyRow(cameraId: String, entry: ManifestEntry, knownCrc: String?): Boolean {
+        var rowId = -1L
+        readableDatabase.rawQuery(
+            "SELECT rowid, crc32, mtime FROM synced_files " +
+                "WHERE camera_id = ? AND dcf_name = ? AND folder = '' AND size_bytes = ?",
+            arrayOf(cameraId, entry.name, entry.sizeBytes.toString())
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val rowCrc = cursor.getString(1).lowercase(Locale.US)
+                val rowMtime = cursor.getLong(2)
+                if (knownCrc != null && KNOWN_CRC.matches(rowCrc) && rowCrc != knownCrc) continue
+                if (entry.mtime != 0L && rowMtime != 0L && rowMtime != entry.mtime) continue
+                rowId = cursor.getLong(0)
+                break
+            }
+        }
+        if (rowId < 0L) return false
+        writableDatabase.execSQL(
+            "UPDATE OR IGNORE synced_files SET folder = ?, " +
+                "mtime = CASE WHEN mtime = 0 THEN ? ELSE mtime END WHERE rowid = ?",
+            arrayOf<Any>(entry.folder, entry.mtime, rowId)
+        )
+        return true
     }
 
     /** The row of [entry]'s folder and name holds the same file, as far as both sides can tell. */
