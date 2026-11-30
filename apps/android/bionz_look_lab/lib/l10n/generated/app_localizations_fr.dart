@@ -1907,23 +1907,8 @@ class AppLocalizationsFr extends AppLocalizations {
   String get modsFactModFiles => 'Fichiers de mods';
 
   @override
-  String get installTitle => 'Installer Menu Touch Full depuis le téléphone';
-
-  @override
-  String get installWhat =>
-      'Le téléphone copie Mod Loader v2 et Menu Touch Full dans la mémoire de l\'appareil, puis active Mod Loader dans le programme de l\'appareil en marche. Cela prend environ une minute.';
-
-  @override
   String get installWhere =>
       'Ce qui est écrit : des fichiers dans /tmp_bt et quelques modifications dans le programme de l\'appareil en marche, tous deux en mémoire vive. Rien sur la carte mémoire, rien dans la mémoire permanente de l\'appareil.';
-
-  @override
-  String get installUndo =>
-      'Pour revenir en arrière : éteignez l\'appareil. Tout disparaît, rien à restaurer. Le débogueur USB installé une fois depuis l\'ordinateur reste en place.';
-
-  @override
-  String get installChecked =>
-      'Vérifié avant d\'écrire, comme sur l\'ordinateur : les fichiers de la version contre leur build.json et leurs SHA-256, l\'en-tête du fichier de mod, le modèle et le firmware de l\'appareil. L\'installateur sur l\'appareil (mlv2_guard) vérifie ensuite les octets exacts du programme de l\'appareil et s\'arrête si quelque chose diffère.';
 
   @override
   String get installRules =>
@@ -1938,13 +1923,6 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get installConfirmTitle => 'Écrire sur l\'appareil maintenant ?';
-
-  @override
-  String get installConfirmBody =>
-      'Mod Loader v2 et Menu Touch Full vont dans la mémoire vive de l\'appareil. Éteindre l\'appareil les retire.';
-
-  @override
-  String get installProgressTitle => 'Installation de Menu Touch Full';
 
   @override
   String get installDoNotUnplug =>
@@ -1966,39 +1944,11 @@ class AppLocalizationsFr extends AppLocalizations {
   String get installDoneTitle => 'Installé';
 
   @override
-  String get installDoneBody =>
-      'Sur l\'appareil : MENU → Mods → Menu Touch Full → ON. Éteindre l\'appareil le retire.';
-
-  @override
   String get installFailedTitle => 'Installation arrêtée';
 
   @override
   String get installFailedRam =>
       'Rien de permanent n\'a été modifié. Ce qui a été copié est en mémoire vive : éteignez puis rallumez l\'appareil pour l\'effacer.';
-
-  @override
-  String get installNeedsScan =>
-      'Détectez d\'abord l\'appareil dans Mise en route.';
-
-  @override
-  String installBlocked(String reason) {
-    return 'Impossible pour l\'instant : $reason';
-  }
-
-  @override
-  String installPlanAdd(String files) {
-    return 'Mods à ajouter : $files';
-  }
-
-  @override
-  String installPlanUpdate(String files) {
-    return 'Mods à mettre à jour : $files';
-  }
-
-  @override
-  String installPlanRemove(String files) {
-    return 'Mods à retirer : $files';
-  }
 
   @override
   String installUploaded(String path, int done, int total) {
@@ -2026,10 +1976,6 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get modsUptime => 'Allumé depuis';
-
-  @override
-  String get installReadyNote =>
-      'Prêt : l\'appareil a été lu et correspond à la version.';
 
   @override
   String get phoneModsTitle => 'Installer depuis le téléphone';
@@ -2107,10 +2053,6 @@ class AppLocalizationsFr extends AppLocalizations {
       'Déjà dans la mémoire de l\'appareil, laissés tels quels';
 
   @override
-  String get phoneModsRemove =>
-      'Retirés de la mémoire de l\'appareil (décochés ici)';
-
-  @override
   String get phoneModsWhat =>
       'Le téléphone copie Mod Loader v2 dans la mémoire de l\'appareil et l\'active dans le programme en marche, puis copie et retire les mods listés plus haut. Comptez environ une minute, plus pour les gros mods.';
 
@@ -2132,9 +2074,6 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get phoneModsProgressTitle => 'Installation des mods';
-
-  @override
-  String get phoneModsStepMods => 'Copie et retrait des mods';
 
   @override
   String get phoneModsDoneBody =>
@@ -2162,4 +2101,37 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get phoneModsReadyNote => 'Prêt à installer les mods cochés.';
+
+  @override
+  String get phoneModsAutoOn => 'S\'active tout seul';
+
+  @override
+  String get phoneModsCustomCheck =>
+      'Ne vient pas de la version publiée : vérifiez qu\'il a été fait pour l\'ILCE-6400, firmware 2.00, build 8.2.5.7.';
+
+  @override
+  String phoneModsRemoveTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Ces $count mods sont effacés de la mémoire de l\'appareil',
+      one: 'Effacé de la mémoire de l\'appareil',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get phoneModsRemoveExplain =>
+      'Ils sont dans la mémoire de l\'appareil mais pas cochés ici. Cochez-les pour les garder. Si l\'un est activé dans MENU → Mods, désactivez-le d\'abord : sinon le téléphone s\'arrête avant d\'écrire quoi que ce soit.';
+
+  @override
+  String get phoneModsAcknowledge => 'J\'ai lu les avertissements ci-dessus';
+
+  @override
+  String installStoppedAt(String step) {
+    return 'Arrêté à : $step';
+  }
+
+  @override
+  String get installFailedNothing => 'Rien n\'a été écrit sur l\'appareil.';
 }

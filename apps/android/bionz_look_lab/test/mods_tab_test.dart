@@ -123,58 +123,66 @@ void main() {
     expect(find.text('Undo and restore'), findsOneWidget);
   });
 
-  testWidgets('Mods & Tweaks: the touch mod first, Install off until a USB read', (
-    tester,
-  ) async {
-    await _pumpMods(tester, bridge: FakeModsBridge.ready());
-    await _openSection(tester, 'Mods & Tweaks');
-    expect(find.text('First on the phone'), findsOneWidget);
-    expect(find.text('Menu Touch Full (MTF2)'), findsOneWidget);
-    expect(find.text('RECOMMENDED'), findsOneWidget);
+  testWidgets(
+    'Mods & Tweaks: the touch mod first, Install off until a USB read',
+    (tester) async {
+      await _pumpMods(tester, bridge: FakeModsBridge.ready());
+      await _openSection(tester, 'Mods & Tweaks');
+      expect(find.text('First on the phone'), findsOneWidget);
+      expect(find.text('Menu Touch Full (MTF2)'), findsOneWidget);
+      expect(find.text('RECOMMENDED'), findsOneWidget);
 
-    final install = find.widgetWithText(FilledButton, 'Install');
-    expect(install, findsOneWidget);
-    expect(tester.widget<FilledButton>(install).onPressed, isNull);
-    expect(find.text('Detect the camera in Setup first.'), findsOneWidget);
-    expect(
-      tester.getSemantics(install),
-      matchesSemantics(
-        isButton: true,
-        hasEnabledState: true,
-        isEnabled: false,
-        label: 'Install',
-        isFocusable: false,
-      ),
-    );
+      // One install for every mod, from "Install from the phone", off until a USB read.
+      final install = find.byKey(const ValueKey('installMods'));
+      await tester.ensureVisible(install);
+      expect(tester.widget<FilledButton>(install).onPressed, isNull);
+      expect(
+        find.text('Needs a camera read first: Setup, then Detect camera.'),
+        findsOneWidget,
+      );
+      expect(
+        tester.getSemantics(install),
+        matchesSemantics(
+          isButton: true,
+          hasEnabledState: true,
+          isEnabled: false,
+          label: 'Install (1)',
+          isFocusable: false,
+        ),
+      );
 
-    // The other mods of the catalog, by their Mod Manager names.
-    for (final title in [
-      'Arrivederci (ARRI Classic Look)',
-      'Rear LCD 60fps (High Quality)',
-      'Mods Tab Icon (ModsTabLook)',
-      'Open Gate 3:2 (Sensor Stage)',
-    ]) {
-      expect(find.text(title), findsOneWidget);
-    }
-    expect(find.text('Camera mods'), findsOneWidget);
-    expect(
-      find.text('For ILCE-6400 · firmware 2.00 · up to 12 on at once'),
-      findsOneWidget,
-    );
-    // Arrivederci's power-off warning stays visible.
-    expect(
-      _inRow(
-        'mod-arrivederci',
-        find.textContaining('before you power off the camera'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      _inRow('mod-open_gate_sensor', find.text('EXPERIMENTAL')),
-      findsOneWidget,
-    );
-    expect(_inRow('mod-arrivederci', find.text('MEMORY ONLY')), findsOneWidget);
-  });
+      // The other mods of the catalog, by their Mod Manager names.
+      for (final title in [
+        'Arrivederci (ARRI Classic Look)',
+        'Rear LCD 60fps (High Quality)',
+        'Mods Tab Icon (ModsTabLook)',
+        'Open Gate 3:2 (Sensor Stage)',
+      ]) {
+        expect(find.text(title), findsOneWidget);
+      }
+      expect(find.text('Camera mods'), findsOneWidget);
+      expect(
+        find.text('For ILCE-6400 · firmware 2.00 · up to 12 on at once'),
+        findsOneWidget,
+      );
+      // Arrivederci's power-off warning stays visible.
+      expect(
+        _inRow(
+          'mod-arrivederci',
+          find.textContaining('before you power off the camera'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        _inRow('mod-open_gate_sensor', find.text('EXPERIMENTAL')),
+        findsOneWidget,
+      );
+      expect(
+        _inRow('mod-arrivederci', find.text('MEMORY ONLY')),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('Persistent tweaks are shown as computer only for now', (
     tester,
@@ -195,8 +203,13 @@ void main() {
     }
     // Runtime mods say where they install from (phone_mods.json): the phone
     // when a file is published for build 8.2.5.7, else not yet.
-    expect(find.text('Computer only for now'), findsNWidgets(4));
-    for (final id in ['arrivederci', 'open_gate_sensor', 'open_gate_32']) {
+    // The four tweaks, and Arrivederci (controller ruling) in the catalog and in the phone's list.
+    expect(find.text('Computer only for now'), findsNWidgets(6));
+    expect(
+      _inRow('mod-arrivederci', find.text('Computer only for now')),
+      findsOneWidget,
+    );
+    for (final id in ['open_gate_sensor', 'open_gate_32']) {
       expect(_inRow('mod-$id', find.text('Phone or computer')), findsOneWidget);
     }
     for (final id in ['rear_lcd_60fps', 'mods_tab_look']) {
@@ -333,12 +346,14 @@ void main() {
     await _pumpMods(tester, language: 'fr', bridge: FakeModsBridge.ready());
     expect(find.text('Mise en route'), findsOneWidget);
     await _openSection(tester, 'Mods et ajustements');
-    expect(find.text('Installer'), findsOneWidget);
+    expect(find.text('Installer (1)'), findsOneWidget);
     expect(
-      find.text("Détectez d'abord l'appareil dans Mise en route."),
+      find.text(
+        "Lisez d'abord l'appareil : Mise en route, puis Détecter l'appareil.",
+      ),
       findsOneWidget,
     );
-    expect(find.text("Sur ordinateur pour l'instant"), findsNWidgets(4));
+    expect(find.text("Sur ordinateur pour l'instant"), findsNWidgets(6));
     expect(
       find.text(
         "Utilisez l'écran tactile dans les menus de l'appareil : "

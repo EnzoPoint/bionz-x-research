@@ -34,16 +34,6 @@ class UsbModsBridge extends ModsBridge {
   }
 
   @override
-  Future<ModInstallResult> installTouchMod(
-    void Function(ModInstallProgress) onProgress,
-  ) async {
-    final result = await usb.installTouchMod(onProgress: onProgress);
-    // The camera changed: read it again before offering anything else.
-    _lastRead = null;
-    return result;
-  }
-
-  @override
   bool get keepsReceipts => true;
 
   @override

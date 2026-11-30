@@ -8,7 +8,6 @@ import '../ui/mods_labels.dart';
 import '../ui/motion.dart';
 import '../ui/photo_widgets.dart';
 import '../ui/tokens.dart';
-import 'mods_install_flow.dart';
 import 'mods_phone_install.dart';
 import 'mods_tab.dart';
 
@@ -50,7 +49,7 @@ class _ModsCatalogSectionState extends State<ModsCatalogSection> {
         if (first != null) ...[
           Eyebrow(l.modsFirstOnPhone),
           const SizedBox(height: Space.xs),
-          _FirstMod(mod: first, controller: widget.controller),
+          _FirstMod(mod: first),
           const SizedBox(height: Space.xl),
         ],
         if (widget.controller case final c?) ...[
@@ -122,29 +121,18 @@ class _ModsCatalogSectionState extends State<ModsCatalogSection> {
     if (phone == null || pin == null || phone.manifest?.model != t.model) {
       return null;
     }
+    if (pin.computerOnly) return l.modsComputerOnly;
     if (!pin.available) return l.phoneModsNotForCamera;
     return phone.installable(id) ? l.phoneModsOnPhone : l.phoneModsNotInBuild;
   }
 }
 
-/// The touch mod on its own: what it does, its badges, and the Install
-/// button, on only after a read-only scan of an ILCE-6400 that matches the
-/// release (CameraScan.installReady).
+/// The recommended mod on its own: what it does and its badges. It is
+/// installed with the others, from "Install from the phone" below.
 class _FirstMod extends StatelessWidget {
-  const _FirstMod({required this.mod, required this.controller});
+  const _FirstMod({required this.mod});
 
   final CatalogMod mod;
-  final ModsController? controller;
-
-  /// Why the button is off, or the ready note.
-  String _note(AppLocalizations l) {
-    final c = controller;
-    final usb = c?.status?.usb;
-    if (c == null || usb == null || !usb.done) return l.installNeedsScan;
-    if (c.canInstallTouchMod) return l.installReadyNote;
-    if (usb.installBlockers.isEmpty) return l.installNeedsScan;
-    return l.installBlocked(usb.installBlockers.first);
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -176,29 +164,6 @@ class _FirstMod extends StatelessWidget {
           ),
           const SizedBox(height: Space.xs),
           Text('${l.modsWorksWith} ${mod.targetNote}', style: LabType.caption),
-          const SizedBox(height: Space.md),
-          Row(
-            children: [
-              FilledButton(
-                key: const ValueKey('installTouchMod'),
-                onPressed: controller?.canInstallTouchMod ?? false
-                    ? () => startTouchModInstall(context, controller!)
-                    : null,
-                child: Text(l.modsInstall),
-              ),
-              const SizedBox(width: Space.sm),
-              Expanded(
-                child: Text(
-                  _note(l),
-                  style: LabType.label.copyWith(
-                    color: controller?.canInstallTouchMod ?? false
-                        ? LabColors.live
-                        : LabColors.muted,
-                  ),
-                ),
-              ),
-            ],
-          ),
         ],
       ),
     );

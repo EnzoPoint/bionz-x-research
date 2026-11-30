@@ -3164,35 +3164,11 @@ abstract class AppLocalizations {
   /// **'Mod files'**
   String get modsFactModFiles;
 
-  /// No description provided for @installTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Install Menu Touch Full from the phone'**
-  String get installTitle;
-
-  /// No description provided for @installWhat.
-  ///
-  /// In en, this message translates to:
-  /// **'The phone copies Mod Loader v2 and Menu Touch Full into the camera\'s memory, then switches Mod Loader on in the running camera program. It takes about a minute.'**
-  String get installWhat;
-
   /// No description provided for @installWhere.
   ///
   /// In en, this message translates to:
   /// **'What is written: files in /tmp_bt and a few patches in the running camera program, both in the camera\'s RAM. Nothing goes on the memory card or into the camera\'s permanent memory.'**
   String get installWhere;
-
-  /// No description provided for @installUndo.
-  ///
-  /// In en, this message translates to:
-  /// **'To undo: turn the camera off. Everything goes away and nothing needs restoring. The one-time USB debugger installed from the computer stays.'**
-  String get installUndo;
-
-  /// No description provided for @installChecked.
-  ///
-  /// In en, this message translates to:
-  /// **'Checked before writing, as on the computer: the release files against their build.json and SHA-256, the mod file\'s header, the camera model and firmware. The installer on the camera (mlv2_guard) then checks the camera program\'s exact bytes and stops if anything differs.'**
-  String get installChecked;
 
   /// No description provided for @installRules.
   ///
@@ -3218,18 +3194,6 @@ abstract class AppLocalizations {
   /// **'Write to the camera now?'**
   String get installConfirmTitle;
 
-  /// No description provided for @installConfirmBody.
-  ///
-  /// In en, this message translates to:
-  /// **'Mod Loader v2 and Menu Touch Full go into the camera\'s RAM. Turning the camera off removes them.'**
-  String get installConfirmBody;
-
-  /// No description provided for @installProgressTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Installing Menu Touch Full'**
-  String get installProgressTitle;
-
   /// No description provided for @installDoNotUnplug.
   ///
   /// In en, this message translates to:
@@ -3248,12 +3212,6 @@ abstract class AppLocalizations {
   /// **'Installed'**
   String get installDoneTitle;
 
-  /// No description provided for @installDoneBody.
-  ///
-  /// In en, this message translates to:
-  /// **'On the camera: MENU → Mods → Menu Touch Full → ON. Turning the camera off removes it.'**
-  String get installDoneBody;
-
   /// No description provided for @installFailedTitle.
   ///
   /// In en, this message translates to:
@@ -3265,36 +3223,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Nothing permanent was changed. Whatever was copied is in the camera\'s RAM: turn the camera off and on to clear it.'**
   String get installFailedRam;
-
-  /// No description provided for @installNeedsScan.
-  ///
-  /// In en, this message translates to:
-  /// **'Detect the camera in Setup first.'**
-  String get installNeedsScan;
-
-  /// No description provided for @installBlocked.
-  ///
-  /// In en, this message translates to:
-  /// **'Not possible now: {reason}'**
-  String installBlocked(String reason);
-
-  /// No description provided for @installPlanAdd.
-  ///
-  /// In en, this message translates to:
-  /// **'Mods to add: {files}'**
-  String installPlanAdd(String files);
-
-  /// No description provided for @installPlanUpdate.
-  ///
-  /// In en, this message translates to:
-  /// **'Mods to update: {files}'**
-  String installPlanUpdate(String files);
-
-  /// No description provided for @installPlanRemove.
-  ///
-  /// In en, this message translates to:
-  /// **'Mods to remove: {files}'**
-  String installPlanRemove(String files);
 
   /// No description provided for @installUploaded.
   ///
@@ -3325,12 +3253,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Uptime'**
   String get modsUptime;
-
-  /// No description provided for @installReadyNote.
-  ///
-  /// In en, this message translates to:
-  /// **'Ready: the camera was read and matches the release.'**
-  String get installReadyNote;
 
   /// No description provided for @phoneModsTitle.
   ///
@@ -3452,12 +3374,6 @@ abstract class AppLocalizations {
   /// **'Already in the camera\'s memory, left as is'**
   String get phoneModsKeep;
 
-  /// No description provided for @phoneModsRemove.
-  ///
-  /// In en, this message translates to:
-  /// **'Removed from the camera\'s memory (unticked here)'**
-  String get phoneModsRemove;
-
   /// No description provided for @phoneModsWhat.
   ///
   /// In en, this message translates to:
@@ -3494,12 +3410,6 @@ abstract class AppLocalizations {
   /// **'Installing mods'**
   String get phoneModsProgressTitle;
 
-  /// No description provided for @phoneModsStepMods.
-  ///
-  /// In en, this message translates to:
-  /// **'Copying and removing mods'**
-  String get phoneModsStepMods;
-
   /// No description provided for @phoneModsDoneBody.
   ///
   /// In en, this message translates to:
@@ -3529,6 +3439,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Ready to install the ticked mods.'**
   String get phoneModsReadyNote;
+
+  /// No description provided for @phoneModsAutoOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Switches on by itself'**
+  String get phoneModsAutoOn;
+
+  /// No description provided for @phoneModsCustomCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Not from the release: check it was built for the ILCE-6400, firmware 2.00, build 8.2.5.7.'**
+  String get phoneModsCustomCheck;
+
+  /// No description provided for @phoneModsRemoveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Deleted from the camera\'s memory} other{These {count} mods are deleted from the camera\'s memory}}'**
+  String phoneModsRemoveTitle(int count);
+
+  /// No description provided for @phoneModsRemoveExplain.
+  ///
+  /// In en, this message translates to:
+  /// **'They are in the camera\'s memory but not ticked here. Tick them to keep them. If one is switched on in MENU → Mods, switch it off first: otherwise the phone stops before writing anything.'**
+  String get phoneModsRemoveExplain;
+
+  /// No description provided for @phoneModsAcknowledge.
+  ///
+  /// In en, this message translates to:
+  /// **'I have read the warnings above'**
+  String get phoneModsAcknowledge;
+
+  /// No description provided for @installStoppedAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped at: {step}'**
+  String installStoppedAt(String step);
+
+  /// No description provided for @installFailedNothing.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was written to the camera.'**
+  String get installFailedNothing;
 }
 
 class _AppLocalizationsDelegate
