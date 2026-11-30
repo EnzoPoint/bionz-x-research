@@ -29,6 +29,9 @@ class MainActivity : FlutterActivity() {
 
     // "Test connection" waits on the network (about 3 s at most).
     private val connectionTestExecutor = Executors.newSingleThreadExecutor()
+
+    // Settings › Storage: the folder photos are saved to (SaveFolder.kt).
+    private val saveFolder = SaveFolderChannel(this)
     private val previewGen = AtomicLong(0L)
 
     // First-run setup: its saved answers and the runtime permissions.
@@ -367,7 +370,13 @@ class MainActivity : FlutterActivity() {
                     }
                 }
             }
-            else -> result.notImplemented()
+            else -> if (!saveFolder.handle(call, result)) result.notImplemented()
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (!saveFolder.onActivityResult(requestCode, resultCode, data)) {
+            super.onActivityResult(requestCode, resultCode, data)
         }
     }
 

@@ -14,12 +14,14 @@ import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.provider.DocumentsContract
 import java.io.File
 import java.io.IOException
 import java.net.Inet4Address
@@ -639,10 +641,12 @@ class WifiSyncForegroundService : Service() {
                 postProcessExecutor.execute {
                     // Still owned by a post-process or grade task: leave it.
                     if (!stagedInUse.add(vf.path)) return@execute
+                    var keep = false
                     try {
                         if (!store.isSynced(camId, vf.name)) {
                             val t0 = System.nanoTime()
-                            val savedPath = CameraHttpClient.publishToMediaStore(this, vf, vf.name)
+                            val savedPath = SaveFolder.saverFor(this, ::log)?.save(vf, vf.name)?.location
+                                ?: CameraHttpClient.publishToMediaStore(this, vf, vf.name)
                             val pubMs = (System.nanoTime() - t0) / 1_000_000L
                             val crcHex = CameraHttpClient.computeFileCrc32Hex(vf)
                             val record = SyncedFileRecord(
@@ -665,9 +669,12 @@ class WifiSyncForegroundService : Service() {
                             log("Recovered ${vf.name} (pub=${pubMs}ms) -> $savedPath")
                         }
                     } catch (t: Throwable) {
+                        // Acked already: kept for the next start rather than lost
+                        // (once recorded, that start just deletes it).
+                        keep = true
                         log("Recovery failed (${vf.name}): ${t.message}")
                     } finally {
-                        releaseStaged(vf)
+                        if (keep) keepStaged(vf) else releaseStaged(vf)
                     }
                 }
             }
@@ -788,9 +795,10 @@ class WifiSyncForegroundService : Service() {
     }
 
     /**
-     * Downloads, verifies, acks and saves one full file, as the sync always did:
-     * the ack follows the verified download and the record follows the ack. Its
-     * preview, if any, was fetched by the live pass beforehand. [onProgress]
+     * Downloads, verifies, saves, acks and records one full file: the photo is
+     * in its final place (the chosen folder or the gallery) before the ack, and
+     * the record follows the ack. Its preview, if any, was fetched by the live
+     * pass beforehand. [onProgress]
      * gets the bytes received, the share of the file and the speed in MB/s.
      *
      * The download goes into a partial file, kept when it pauses for the
@@ -806,6 +814,8 @@ class WifiSyncForegroundService : Service() {
         watermarkCap: Int
     ): DownloadResult? {
         val partFile = partFileOf(cameraId, entry.name)
+        // A folder chosen in Settings (null: the gallery). See SaveFolder.kt.
+        val folderSaver = SaveFolder.saverFor(this, ::log)
         val startedNs = System.nanoTime()
         var lastProgressNs = 0L
         var firstRx = -1L
@@ -844,24 +854,57 @@ class WifiSyncForegroundService : Service() {
             throw IOException("Failed to stage verified file ${entry.name}")
         }
 
-        val nextAck = try {
-            client.postAck(entry.seqId, dl.sizeBytes, dl.crc32Hex)
-        } catch (e: CameraHttpException) {
-            // The camera refused this copy (409): it is downloaded again, and
-            // never recovered from the staging folder as synced.
-            if (e.httpCode == 409) verifiedFile.delete()
+        // The photo goes to its final place first: the chosen folder (the gallery
+        // if the folder fails) or the gallery. Only then is it acked, in both
+        // lanes and both ack modes; one saved nowhere is not acked, so the
+        // camera offers it again.
+        val pubT0 = System.nanoTime()
+        val saved = try {
+            folderSaver?.save(verifiedFile, entry.name)
+                ?: SavedPhoto(CameraHttpClient.publishToMediaStore(this, verifiedFile, entry.name), inChosenFolder = false)
+        } catch (t: Throwable) {
+            verifiedFile.delete()
+            throw t
+        }
+        val pubMs = (System.nanoTime() - pubT0) / 1_000_000L
+        try {
+            val nextAck = client.postAck(entry.seqId, dl.sizeBytes, dl.crc32Hex)
+            store.updateWatermark(cameraId, minOf(nextAck, watermarkCap))
+        } catch (e: IOException) {
+            if (e is CameraHttpException && e.httpCode == 409) {
+                // The camera refused this copy: removed, and downloaded again.
+                discardSaved(saved.location, entry.name)
+                verifiedFile.delete()
+                throw e
+            }
+            // Saved, but the ack's answer was lost: recorded anyway, so the next
+            // pass acks it as a photo the phone keeps, not saved a second time.
+            recordReceived(cameraId, entry, dl, saved.location, verifiedFile, finalMbs, dlMs, pubMs)
             throw e
         }
-        store.updateWatermark(cameraId, minOf(nextAck, watermarkCap))
+        recordReceived(cameraId, entry, dl, saved.location, verifiedFile, finalMbs, dlMs, pubMs)
+        return dl
+    }
 
+    /**
+     * Records a saved photo, shows it, and hands it to the grader (which then
+     * frees its staged copy). The photo is already in its final place.
+     */
+    private fun recordReceived(
+        cameraId: String,
+        entry: ManifestEntry,
+        dl: DownloadResult,
+        savedPath: String,
+        verifiedFile: File,
+        finalMbs: Double,
+        dlMs: Long,
+        pubMs: Long
+    ) {
         val receivedNs = System.nanoTime()
         stagedInUse.add(verifiedFile.path)
         postProcessExecutor.execute {
             var handedToGrader = false
             try {
-                val pubT0 = System.nanoTime()
-                val savedPath = CameraHttpClient.publishToMediaStore(this, verifiedFile, entry.name)
-                val pubMs = (System.nanoTime() - pubT0) / 1_000_000L
                 val record = SyncedFileRecord(
                     cameraId = cameraId,
                     dcfName = entry.name,
@@ -915,7 +958,19 @@ class WifiSyncForegroundService : Service() {
                 if (!handedToGrader) releaseStaged(verifiedFile)
             }
         }
-        return dl
+    }
+
+    /** Removes a copy saved before the camera refused its ack (a bad copy). */
+    private fun discardSaved(location: String, name: String) {
+        try {
+            if (location.startsWith("content://")) {
+                DocumentsContract.deleteDocument(contentResolver, Uri.parse(location))
+            } else {
+                CameraHttpClient.deleteFromMediaStore(this, location)
+            }
+        } catch (t: Throwable) {
+            log("Could not remove the refused copy of $name: ${t.message}")
+        }
     }
 
     /** Answers the latest "Sync now" with the number of files the camera will send. */
@@ -1105,6 +1160,12 @@ class WifiSyncForegroundService : Service() {
     private fun releaseStaged(file: File) {
         file.delete()
         stagedInUse.remove(file.path)
+    }
+
+    /** A staged photo whose save failed after its ack: the next start saves it again. */
+    private fun keepStaged(file: File) {
+        stagedInUse.remove(file.path)
+        log("Kept ${file.name} in app storage; it will be saved at the next start")
     }
 
     private fun log(message: String) {

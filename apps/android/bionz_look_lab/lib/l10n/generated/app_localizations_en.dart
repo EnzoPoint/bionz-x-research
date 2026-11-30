@@ -637,11 +637,51 @@ class AppLocalizationsEn extends AppLocalizations {
       'Android may pause transfers to save battery. Tap Configure and allow unrestricted battery use.';
 
   @override
-  String get storageTitle => 'In your phone\'s gallery, BionzLookLab album';
+  String get storageNow => 'Photos are saved in';
 
   @override
-  String get storageDetail =>
-      'Folder DCIM/BionzLookLab. RAW files are kept exactly as the camera made them; photos you give a look are saved as extra JPEGs next to them.';
+  String get storageGalleryDetail =>
+      'Your phone\'s gallery, as the BionzLookLab album. RAW files are kept exactly as the camera made them; photos you give a look are saved as extra JPEGs next to them.';
+
+  @override
+  String storageFolderDetail(String gallery) {
+    return 'The folder you chose, also visible in Files. RAW files are kept exactly as the camera made them; photos you give a look are saved as JPEGs in $gallery.';
+  }
+
+  @override
+  String storageUnavailable(String gallery) {
+    return 'Folder not available, photos go to $gallery. Choose it again, or another folder.';
+  }
+
+  @override
+  String get storageChoose => 'Choose a folder';
+
+  @override
+  String get storageOpenInFiles => 'Open in Files';
+
+  @override
+  String get storageUseGallery => 'Use the gallery again';
+
+  @override
+  String storageSavedIn(String place) {
+    return 'Photos will be saved in $place.';
+  }
+
+  @override
+  String get storageRefused =>
+      'This folder cannot be used. Choose another one.';
+
+  @override
+  String get storageOpenFailed => 'No app can open this folder.';
+
+  @override
+  String get storageSdCard => 'SD card';
+
+  @override
+  String get storagePhoneRoot => 'Phone storage';
+
+  @override
+  String get storageChosenFolder => 'Chosen folder';
 
   @override
   String get editorCancel => 'Cancel';

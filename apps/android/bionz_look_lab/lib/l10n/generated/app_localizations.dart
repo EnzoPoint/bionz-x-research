@@ -1118,17 +1118,83 @@ abstract class AppLocalizations {
   /// **'Android may pause transfers to save battery. Tap Configure and allow unrestricted battery use.'**
   String get batteryOff;
 
-  /// No description provided for @storageTitle.
+  /// No description provided for @storageNow.
   ///
   /// In en, this message translates to:
-  /// **'In your phone\'s gallery, BionzLookLab album'**
-  String get storageTitle;
+  /// **'Photos are saved in'**
+  String get storageNow;
 
-  /// No description provided for @storageDetail.
+  /// No description provided for @storageGalleryDetail.
   ///
   /// In en, this message translates to:
-  /// **'Folder DCIM/BionzLookLab. RAW files are kept exactly as the camera made them; photos you give a look are saved as extra JPEGs next to them.'**
-  String get storageDetail;
+  /// **'Your phone\'s gallery, as the BionzLookLab album. RAW files are kept exactly as the camera made them; photos you give a look are saved as extra JPEGs next to them.'**
+  String get storageGalleryDetail;
+
+  /// No description provided for @storageFolderDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'The folder you chose, also visible in Files. RAW files are kept exactly as the camera made them; photos you give a look are saved as JPEGs in {gallery}.'**
+  String storageFolderDetail(String gallery);
+
+  /// The chosen folder was removed, its permission revoked, or a save failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Folder not available, photos go to {gallery}. Choose it again, or another folder.'**
+  String storageUnavailable(String gallery);
+
+  /// No description provided for @storageChoose.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a folder'**
+  String get storageChoose;
+
+  /// No description provided for @storageOpenInFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in Files'**
+  String get storageOpenInFiles;
+
+  /// No description provided for @storageUseGallery.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the gallery again'**
+  String get storageUseGallery;
+
+  /// No description provided for @storageSavedIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Photos will be saved in {place}.'**
+  String storageSavedIn(String place);
+
+  /// No description provided for @storageRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'This folder cannot be used. Choose another one.'**
+  String get storageRefused;
+
+  /// No description provided for @storageOpenFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'No app can open this folder.'**
+  String get storageOpenFailed;
+
+  /// No description provided for @storageSdCard.
+  ///
+  /// In en, this message translates to:
+  /// **'SD card'**
+  String get storageSdCard;
+
+  /// No description provided for @storagePhoneRoot.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone storage'**
+  String get storagePhoneRoot;
+
+  /// No description provided for @storageChosenFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Chosen folder'**
+  String get storageChosenFolder;
 
   /// No description provided for @editorCancel.
   ///

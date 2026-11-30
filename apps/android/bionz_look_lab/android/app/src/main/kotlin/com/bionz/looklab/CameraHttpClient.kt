@@ -455,6 +455,23 @@ class CameraHttpClient(
             }
         }
 
+        /** Deletes the gallery item saved at [location] ("DCIM/BionzLookLab/DSC00001.ARW"). */
+        fun deleteFromMediaStore(context: Context, location: String) {
+            val slash = location.lastIndexOf('/')
+            if (slash <= 0) return
+            val args = arrayOf(location.substring(0, slash + 1), location.substring(slash + 1))
+            for (col in listOf(
+                MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            )) {
+                context.contentResolver.delete(
+                    col,
+                    "${MediaStore.MediaColumns.RELATIVE_PATH} = ? AND ${MediaStore.MediaColumns.DISPLAY_NAME} = ?",
+                    args
+                )
+            }
+        }
+
         fun publishToMediaStore(context: Context, verifiedFile: File, dcfName: String): String {
             return publishStreamToMediaStore(context, dcfName, "BionzLookLab") { out ->
                 val buf = ByteArray(IO_CHUNK)

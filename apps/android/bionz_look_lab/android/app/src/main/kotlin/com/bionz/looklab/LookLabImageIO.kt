@@ -117,6 +117,9 @@ object LookLabImageIO {
         dcfName: String,
         maxDim: Int
     ): NativeRawProxyResult? {
+        SaveFolder.savedDocument(context, dcfName)?.let { doc ->
+            readFd(context, doc) { NativeRawDecoder.decodeProxyFromFd(it, maxDim) }?.let { return it }
+        }
         val directPublic = File(
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM),
             "BionzLookLab/$dcfName"
@@ -143,6 +146,9 @@ object LookLabImageIO {
         if (directFile != null && directFile.isFile) {
             NativeRawDecoder.decodeFullResLinearFromFile(directFile, maxDim)?.let { return it }
         }
+        SaveFolder.savedDocument(context, dcfName)?.let { doc ->
+            readFd(context, doc) { NativeRawDecoder.decodeFullResLinearFromFd(it, maxDim) }?.let { return it }
+        }
         val directPublic = File(
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM),
             "BionzLookLab/$dcfName"
@@ -158,6 +164,13 @@ object LookLabImageIO {
         } catch (_: Throwable) {
             null
         }
+    }
+
+    /** [decode] on a read descriptor of [uri]; null when it cannot be opened. */
+    private fun <T> readFd(context: Context, uri: Uri, decode: (Int) -> T?): T? = try {
+        context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd -> decode(pfd.fd) }
+    } catch (_: Throwable) {
+        null
     }
 
     private fun bitmapToEditorSession(bmp: Bitmap, isTrueRaw: Boolean): EditorSessionData {
@@ -356,6 +369,16 @@ object LookLabImageIO {
     ): Bitmap? {
         if (directFile != null && directFile.isFile) {
             decodeFileOrArw(directFile, maxDim)?.let { return it }
+        }
+        // Saved to the folder chosen in Settings: read it there, not a gallery
+        // file that happens to have the same name. A folder no longer readable
+        // (permission revoked, SD card out) falls through to the lookups below.
+        SaveFolder.savedDocument(context, dcfName)?.let { doc ->
+            try {
+                decodeUriOrArw(context, doc, dcfName, maxDim)
+            } catch (_: Exception) {
+                null
+            }?.let { return it }
         }
         val directPublic = File(
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM),
