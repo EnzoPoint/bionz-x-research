@@ -40,6 +40,8 @@ class CameraScan {
     this.modsSwitchedOn,
     this.loaderLogProblems = const [],
     this.interfaceHeld = false,
+    this.installReady = false,
+    this.installBlockers = const [],
     this.storageVolumes = const [],
     this.commandsSent = const {},
     this.log = const [],
@@ -100,6 +102,12 @@ class CameraScan {
   /// is kept off the card).
   final bool interfaceHeld;
 
+  /// The touch-mod install from the phone can be offered for this read.
+  final bool installReady;
+
+  /// Why not, in English from the native side.
+  final List<String> installBlockers;
+
   /// Android's removable volumes, "description: state", as logged.
   final List<String> storageVolumes;
 
@@ -149,6 +157,8 @@ class CameraScan {
       modsSwitchedOn: i('modsSwitchedOn'),
       loaderLogProblems: l('loaderLogProblems'),
       interfaceHeld: b('interfaceHeld') ?? false,
+      installReady: b('installReady') ?? false,
+      installBlockers: l('installBlockers'),
       storageVolumes: l('storageVolumes'),
       commandsSent: {
         for (final e in ((m['commandsSent'] as Map?) ?? const {}).entries)
@@ -168,4 +178,94 @@ class CameraScan {
       ? null
       : '${usbVendorId!.toRadixString(16).padLeft(4, '0')}:'
             '${usbProductId!.toRadixString(16).padLeft(4, '0')}';
+}
+
+/// The install steps, as installProgress() names them (InstallStep.kt).
+enum ModInstallStep {
+  checkFiles('check_files'),
+  preflight('preflight'),
+  stage('stage'),
+  pushGuard('push_guard'),
+  pushRequest('push_request'),
+  guardCheck('guard_check'),
+  pushCore('push_core'),
+  guardInstall('guard_install'),
+  verifyHooks('verify_hooks'),
+  cleanup('cleanup'),
+  pushMod('push_mod'),
+  verify('verify'),
+  done('done');
+
+  const ModInstallStep(this.wire);
+  final String wire;
+
+  static ModInstallStep parse(Object? wire) => values.firstWhere(
+    (s) => s.wire == wire,
+    orElse: () => ModInstallStep.preflight,
+  );
+}
+
+/// One installProgress() event: [done] of [total] inside [step].
+class ModInstallProgress {
+  const ModInstallProgress(this.step, [this.done = 0, this.total = 1]);
+
+  final ModInstallStep step;
+  final int done;
+  final int total;
+
+  /// The whole install, 0 to 1.
+  double get overall {
+    final steps = ModInstallStep.values.length - 1;
+    final inside = total <= 0 ? 0.0 : (done / total).clamp(0.0, 1.0);
+    return ((step.index + inside) / steps).clamp(0.0, 1.0);
+  }
+
+  factory ModInstallProgress.fromMap(Map<dynamic, dynamic> m) =>
+      ModInstallProgress(
+        ModInstallStep.parse(m['step']),
+        (m['done'] as num?)?.toInt() ?? 0,
+        (m['total'] as num?)?.toInt() ?? 1,
+      );
+}
+
+/// What installTouchMod() did (InstallResult.toMap() and the receipt path).
+class ModInstallResult {
+  const ModInstallResult({
+    required this.success,
+    required this.step,
+    required this.message,
+    this.wrote = false,
+    this.cleanup = 'not needed',
+    this.log = const [],
+    this.receipt,
+  });
+
+  final bool success;
+  final ModInstallStep step;
+  final String message;
+
+  /// Something was written to the camera's RAM.
+  final bool wrote;
+
+  /// "done", "not needed", or "failed: ...".
+  final String cleanup;
+  final List<String> log;
+  final String? receipt;
+
+  factory ModInstallResult.fromMap(Map<dynamic, dynamic> m) => ModInstallResult(
+    success: m['success'] == true,
+    step: ModInstallStep.parse(m['step']),
+    message: '${m['message'] ?? ''}',
+    wrote: m['wrote'] == true,
+    cleanup: '${m['cleanup'] ?? 'not needed'}',
+    log: (m['log'] as List?)?.map((e) => '$e').toList() ?? const [],
+    receipt: m['receipt'] as String?,
+  );
+
+  factory ModInstallResult.failed(String message) => ModInstallResult(
+    success: false,
+    step: ModInstallStep.checkFiles,
+    message: message,
+    log: [message],
+  );
 }

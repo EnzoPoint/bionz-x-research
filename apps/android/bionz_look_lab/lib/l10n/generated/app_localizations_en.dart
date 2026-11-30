@@ -1580,9 +1580,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get modsInstall => 'Install';
 
   @override
-  String get modsComingNext => 'Coming next';
-
-  @override
   String get modsComputerOnly => 'Computer only for now';
 
   @override
@@ -1936,4 +1933,102 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get modsFactModFiles => 'Mod files';
+
+  @override
+  String get installTitle => 'Install Menu Touch Full from the phone';
+
+  @override
+  String get installWhat =>
+      'The phone copies Mod Loader v2 and Menu Touch Full into the camera\'s memory, then switches Mod Loader on in the running camera program. It takes about a minute.';
+
+  @override
+  String get installWhere =>
+      'What is written: files in /tmp_bt and a few patches in the running camera program, both in the camera\'s RAM. Nothing goes on the memory card or into the camera\'s permanent memory.';
+
+  @override
+  String get installUndo =>
+      'To undo: turn the camera off. Everything goes away and nothing needs restoring. The one-time USB debugger installed from the computer stays.';
+
+  @override
+  String get installChecked =>
+      'Checked before writing: the fingerprints (SHA-256) of the release files, the camera model and its software layout. The installer then checks the camera program\'s exact bytes and stops if anything differs.';
+
+  @override
+  String get installRules =>
+      'Battery above half. Do not unplug the camera and keep this screen open until it says Done.';
+
+  @override
+  String get installBatteryOk => 'The camera battery is above half';
+
+  @override
+  String get installContinue => 'Continue';
+
+  @override
+  String get installConfirmTitle => 'Write to the camera now?';
+
+  @override
+  String get installConfirmBody =>
+      'Mod Loader v2 and Menu Touch Full go into the camera\'s RAM. Turning the camera off removes them.';
+
+  @override
+  String get installProgressTitle => 'Installing Menu Touch Full';
+
+  @override
+  String get installDoNotUnplug =>
+      'Do not unplug the camera. Keep this screen open.';
+
+  @override
+  String installStep(String step) {
+    String _temp0 = intl.Intl.selectLogic(step, {
+      'check_files': 'Checking the release files',
+      'preflight': 'Reading the camera',
+      'stage': 'Preparing the camera\'s memory',
+      'push_guard': 'Copying the installer',
+      'push_request': 'Copying its request',
+      'guard_check': 'Checking the camera program',
+      'push_core': 'Copying Mod Loader',
+      'guard_install': 'Switching Mod Loader on',
+      'verify_hooks': 'Checking Mod Loader',
+      'cleanup': 'Removing the installer',
+      'push_mod': 'Copying Menu Touch Full',
+      'verify': 'Checking the result',
+      'done': 'Done',
+      'other': 'Working',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get installDoneTitle => 'Installed';
+
+  @override
+  String get installDoneBody =>
+      'On the camera: MENU → Mods → Menu Touch Full → ON. Turning the camera off removes it.';
+
+  @override
+  String get installFailedTitle => 'Install stopped';
+
+  @override
+  String get installFailedRam =>
+      'Nothing permanent was changed. Restart the camera to clear what was copied.';
+
+  @override
+  String get installFailedNothing => 'Nothing was written to the camera.';
+
+  @override
+  String installCleanup(String status) {
+    return 'Cleanup: $status';
+  }
+
+  @override
+  String get installNeedsScan => 'Detect the camera in Setup first.';
+
+  @override
+  String installBlocked(String reason) {
+    return 'Not possible now: $reason';
+  }
+
+  @override
+  String get installReadyNote =>
+      'Ready: the camera was read and matches the release.';
 }

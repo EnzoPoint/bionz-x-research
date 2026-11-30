@@ -33,6 +33,15 @@ class ModsController extends ChangeNotifier {
   ModsCameraStatus? status;
   bool scanning = false;
 
+  /// Touch-mod install from the phone: running, its progress, its result.
+  bool installing = false;
+  ModInstallProgress? installProgress;
+  ModInstallResult? installResult;
+
+  /// The last read says the install can be offered (see CameraScan).
+  bool get canInstallTouchMod =>
+      !scanning && !installing && (status?.usb?.installReady ?? false);
+
   /// Opens on Setup, as the Mod Manager opens on its Guided Setup.
   ModsSection section = ModsSection.setup;
 
@@ -65,6 +74,35 @@ class ModsController extends ChangeNotifier {
 
   /// "Detect camera": the read-only camera scan.
   Future<void> scan() => _read(bridge.scanCamera);
+
+  /// Writes Mod Loader v2 and MenuTouchFull.mod to the camera's RAM, then
+  /// reads the camera again. Only after the explanation and the confirm
+  /// dialog (mods_install_flow.dart).
+  Future<ModInstallResult> installTouchMod() async {
+    if (!canInstallTouchMod) {
+      return ModInstallResult.failed(
+        'The camera was not read, or cannot take the install.',
+      );
+    }
+    installing = true;
+    installProgress = const ModInstallProgress(ModInstallStep.checkFiles);
+    installResult = null;
+    _notify();
+    ModInstallResult result;
+    try {
+      result = await bridge.installTouchMod((p) {
+        installProgress = p;
+        _notify();
+      });
+    } catch (e) {
+      result = ModInstallResult.failed('$e');
+    }
+    installing = false;
+    installResult = result;
+    _notify();
+    await scan();
+    return result;
+  }
 
   /// A failed read reads as "no camera", as the Mod Manager's
   /// detect_camera() does.
@@ -231,7 +269,10 @@ class _ModsTabState extends State<ModsTab> {
         scanning: _c.scanning,
         onCheckAgain: _c.scan,
       ),
-      ModsSection.catalog => ModsCatalogSection(target: _c.target),
+      ModsSection.catalog => ModsCatalogSection(
+        target: _c.target,
+        controller: _c,
+      ),
     };
     return AnimatedSwitcher(
       duration: Motion.of(context, Motion.base),

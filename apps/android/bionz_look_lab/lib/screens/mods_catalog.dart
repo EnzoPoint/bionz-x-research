@@ -8,6 +8,8 @@ import '../ui/mods_labels.dart';
 import '../ui/motion.dart';
 import '../ui/photo_widgets.dart';
 import '../ui/tokens.dart';
+import 'mods_install_flow.dart';
+import 'mods_tab.dart';
 
 /// Mods & Tweaks, grouped as on the Mod Manager's page of that name:
 /// "Runtime Camera Mods" (RAM-only) then "Permanent Firmware Tweaks" (PMCA
@@ -15,10 +17,13 @@ import '../ui/tokens.dart';
 /// phone will install; its Install button stays off until then. Everything
 /// else is installed from the computer for now.
 class ModsCatalogSection extends StatefulWidget {
-  const ModsCatalogSection({super.key, required this.target});
+  const ModsCatalogSection({super.key, required this.target, this.controller});
 
   /// The catalog of the connected camera, null while it loads.
   final ModsTarget? target;
+
+  /// For the touch mod's Install button; without it the button stays off.
+  final ModsController? controller;
 
   @override
   State<ModsCatalogSection> createState() => _ModsCatalogSectionState();
@@ -44,7 +49,7 @@ class _ModsCatalogSectionState extends State<ModsCatalogSection> {
         if (first != null) ...[
           Eyebrow(l.modsFirstOnPhone),
           const SizedBox(height: Space.xs),
-          _FirstMod(mod: first),
+          _FirstMod(mod: first, controller: widget.controller),
           const SizedBox(height: Space.xl),
         ],
         SectionHeader(
@@ -104,11 +109,23 @@ class _ModsCatalogSectionState extends State<ModsCatalogSection> {
 }
 
 /// The touch mod on its own: what it does, its badges, and the Install
-/// button that the phone cannot use yet.
+/// button, on only after a read-only scan of an ILCE-6400 that matches the
+/// release (CameraScan.installReady).
 class _FirstMod extends StatelessWidget {
-  const _FirstMod({required this.mod});
+  const _FirstMod({required this.mod, required this.controller});
 
   final CatalogMod mod;
+  final ModsController? controller;
+
+  /// Why the button is off, or the ready note.
+  String _note(AppLocalizations l) {
+    final c = controller;
+    final usb = c?.status?.usb;
+    if (c == null || usb == null || !usb.done) return l.installNeedsScan;
+    if (c.canInstallTouchMod) return l.installReadyNote;
+    if (usb.installBlockers.isEmpty) return l.installNeedsScan;
+    return l.installBlocked(usb.installBlockers.first);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -143,13 +160,22 @@ class _FirstMod extends StatelessWidget {
           const SizedBox(height: Space.md),
           Row(
             children: [
-              // Installing from the phone is the next step of the project.
-              FilledButton(onPressed: null, child: Text(l.modsInstall)),
+              FilledButton(
+                key: const ValueKey('installTouchMod'),
+                onPressed: controller?.canInstallTouchMod ?? false
+                    ? () => startTouchModInstall(context, controller!)
+                    : null,
+                child: Text(l.modsInstall),
+              ),
               const SizedBox(width: Space.sm),
               Expanded(
                 child: Text(
-                  l.modsComingNext,
-                  style: LabType.label.copyWith(color: LabColors.muted),
+                  _note(l),
+                  style: LabType.label.copyWith(
+                    color: controller?.canInstallTouchMod ?? false
+                        ? LabColors.live
+                        : LabColors.muted,
+                  ),
                 ),
               ),
             ],

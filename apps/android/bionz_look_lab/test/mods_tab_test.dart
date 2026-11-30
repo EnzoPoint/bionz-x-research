@@ -123,7 +123,7 @@ void main() {
     expect(find.text('Undo and restore'), findsOneWidget);
   });
 
-  testWidgets('Mods & Tweaks: the touch mod first, Install off for now', (
+  testWidgets('Mods & Tweaks: the touch mod first, Install off until a USB read', (
     tester,
   ) async {
     await _pumpMods(tester, bridge: FakeModsBridge.ready());
@@ -135,7 +135,7 @@ void main() {
     final install = find.widgetWithText(FilledButton, 'Install');
     expect(install, findsOneWidget);
     expect(tester.widget<FilledButton>(install).onPressed, isNull);
-    expect(find.text('Coming next'), findsOneWidget);
+    expect(find.text('Detect the camera in Setup first.'), findsOneWidget);
     expect(
       tester.getSemantics(install),
       matchesSemantics(
@@ -324,7 +324,10 @@ void main() {
     expect(find.text('Mise en route'), findsOneWidget);
     await _openSection(tester, 'Mods et ajustements');
     expect(find.text('Installer'), findsOneWidget);
-    expect(find.text('Bientôt'), findsOneWidget);
+    expect(
+      find.text("Détectez d'abord l'appareil dans Mise en route."),
+      findsOneWidget,
+    );
     expect(find.text("Sur ordinateur pour l'instant"), findsNWidgets(9));
     expect(
       find.text(
