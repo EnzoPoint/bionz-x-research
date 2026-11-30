@@ -42,6 +42,10 @@ SCHEMA = "wifisync-camera-profile/1"
 RANGE_NAMES = ("suspend_fn", "path", "open_plt", "close_plt")
 FSYS_KEYS = ("open", "read", "close", "stat", "find_first", "find_next")
 FSYS_SYMBOLS = ("Fsys_Open", "Fsys_Read", "Fsys_Close", "Fsys_Stat", "Fsys_FindFirst", "Fsys_FindNext")
+# Site names shared with tools/fw_profiles (profiles/<id>.json, "sites").
+FSYS_SITES = ("WiFiSync.FSYS_OPEN", "WiFiSync.FSYS_READ", "WiFiSync.FSYS_CLOSE", "WiFiSync.FSYS_STAT",
+              "WiFiSync.FSYS_FINDFIRST", "WiFiSync.FSYS_FINDNEXT")
+CON_PUT_SITE = "WiFiSync.CON_PUT"
 CON_PUT = "_ZNK10MprMonCtrl16ConPutWriteStillEPN5MprIf13Cb_WriteStillE"
 # The 12 bytes wifisync_hook.S replays (tools/wifisync_hook_profile.py CON_PUT_REPLAY): every
 # profile's capture site must hash to this, or its trampoline would replay other instructions.
@@ -49,6 +53,7 @@ CON_PUT_REPLAY = bytes.fromhex("2de9f0410d4600af04464049")
 RESUME_FROM_HOOK = 0x0C            # the trampoline resumes after the 12 replaced bytes
 MAX_RANGE = 4096
 IM_ADDR_LIMIT = 0x04000000         # below the lowest library of the reference layouts
+# The C table's strings and their sizes; "model" is the profile's identity.body.
 STRINGS = (("id", 24), ("target", 16), ("build", 8), ("model", 12), ("firmware", 8))
 PROFILE_BYTES = sum(n for _, n in STRINGS) + 4 * (2 + 3 + 3 + 4 + 4 * len(FSYS_KEYS) + 1 + 20)
 SUSPEND_OFFSET = PROFILE_BYTES - 4 * 20
@@ -57,7 +62,7 @@ TARGET_RE = re.compile(r"^[a-z0-9_]{1,15}$")
 HEX32_RE = re.compile(r"^0x[0-9a-f]{8}$")
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 LONG_HEX_RE = re.compile(r"[0-9a-fA-F]{24,}")
-TOP_KEYS = {"schema", "id", "label", "status", "camera_id", "libraries", "capture_hook", "fsys",
+TOP_KEYS = {"schema", "id", "label", "identity", "camera_id", "files", "sites",
             "suspend_hook", "notes", "also_seen_on", "tool", "method"}
 SUSPEND_KEYS = {"im_elf", "log_id", "ranges", "got", "evidence"}
 
@@ -108,15 +113,23 @@ def _dict(value, where: str, keys: set, optional: set = frozenset()) -> dict:
     return value
 
 
-def _code(value, where: str, limit: int) -> tuple[int, int, int]:
-    v = _dict(value, where, {"symbol", "found_by", "offset", "len", "fnv1a32"}, {"literal_word"})
-    off = _hex32(v["offset"], f"{where}.offset")
-    n = v["len"]
+def _site(value, where: str, lib: str, symbol: str, limit: int, part: str) -> tuple[int, int, int]:
+    """One site of the profile: (offset, length, FNV-1a) of the bytes checked there."""
+    extra = {"literal_word"} if part == "patch" else set()
+    v = _dict(value, where, {"lib", "value", "found_by", "symbol", part} | extra)
+    if v["lib"] != lib or v["symbol"] != symbol:
+        raise ProfileError(f"{where}: lib must be {lib} and symbol {symbol}")
+    if not isinstance(v["found_by"], list) or not v["found_by"] or not all(
+            isinstance(x, str) and x for x in v["found_by"]):
+        raise ProfileError(f"{where}.found_by: a list of methods (name, signature, pinned...)")
+    off = _hex32(v["value"], f"{where}.value")
+    c = _dict(v[part], f"{where}.{part}", {"len", "fnv1a32"})
+    n = c["len"]
     if not isinstance(n, int) or not 0 < n <= 64:
-        raise ProfileError(f"{where}.len: 1..64")
+        raise ProfileError(f"{where}.{part}.len: 1..64")
     if off + n > limit:
-        raise ProfileError(f"{where}: offset {off:#x} + {n} is past the end of the library ({limit} bytes)")
-    return off, n, _hex32(v["fnv1a32"], f"{where}.fnv1a32")
+        raise ProfileError(f"{where}: offset {off:#x} + {n} is past the end of {lib} ({limit} bytes)")
+    return off, n, _hex32(c["fnv1a32"], f"{where}.{part}.fnv1a32")
 
 
 def validate_suspend(s, name: str) -> dict:
@@ -172,34 +185,39 @@ def validate(p: dict, name: str) -> dict:
             continue
         if LONG_HEX_RE.search(s):
             raise ProfileError(f"{name}{where}: long hex run: a profile carries no firmware bytes")
-    st = _dict(p["status"], f"{name} status", {"target", "model", "firmware", "build"})
-    status = {k: _text(st[k], f"{name} status.{k}", n - 1) for k, n in STRINGS if k != "id"}
+    ident = _dict(p["identity"], f"{name} identity", {"body", "firmware", "build", "target"},
+                  {"system_version"})
+    status = {"model": _text(ident["body"], f"{name} identity.body", 11),
+              "firmware": _text(ident["firmware"], f"{name} identity.firmware", 7),
+              "build": _text(ident["build"], f"{name} identity.build", 7),
+              "target": _text(ident["target"], f"{name} identity.target", 15)}
     if not TARGET_RE.match(status["target"]):
-        raise ProfileError(f"{name} status.target: lowercase letters, digits and '_'")
+        raise ProfileError(f"{name} identity.target: lowercase letters, digits and '_'")
     camera_id = _hex32(p["camera_id"], f"{name} camera_id")
-    libs = _dict(p["libraries"], f"{name} libraries", {"libmpr.so", "libInfraFsys.so"})
+    files = p["files"]
+    if not isinstance(files, dict) or not {"libmpr.so", "libInfraFsys.so"} <= set(files):
+        raise ProfileError(f"{name} files: needs libmpr.so and libInfraFsys.so")
     prints = {}
-    for lib, v in libs.items():
-        v = _dict(v, f"{name} {lib}", {"size", "sha256", "fnv1a32_first_4096"})
-        if not isinstance(v["size"], int) or not 4096 <= v["size"] < IM_ADDR_LIMIT:
-            raise ProfileError(f"{name} {lib}.size: 4096 bytes at least, below {IM_ADDR_LIMIT:#x}")
+    for lib, v in files.items():
+        need = {"size", "sha256", "fnv1a32_first_4096"} if lib in ("libmpr.so", "libInfraFsys.so") else {"size", "sha256"}
+        v = _dict(v, f"{name} files.{lib}", need)
+        if not isinstance(v["size"], int) or not 0 < v["size"] < IM_ADDR_LIMIT:
+            raise ProfileError(f"{name} files.{lib}.size: a size below {IM_ADDR_LIMIT:#x}")
         if v["sha256"] is not None and not SHA_RE.match(str(v["sha256"])):
-            raise ProfileError(f"{name} {lib}.sha256: 64 lowercase hex digits, or null when the file is not at hand")
-        prints[lib] = (v["size"], _hex32(v["fnv1a32_first_4096"], f"{name} {lib}.fnv1a32_first_4096"))
-    cap = p["capture_hook"]
-    capture = _code(cap, f"{name} capture_hook", prints["libmpr.so"][0])
-    if cap.get("symbol") != CON_PUT:
-        raise ProfileError(f"{name} capture_hook.symbol must be {CON_PUT}")
+            raise ProfileError(f"{name} files.{lib}.sha256: 64 lowercase hex digits, or null when the file is not at hand")
+        if "fnv1a32_first_4096" in need:
+            if v["size"] < 4096:
+                raise ProfileError(f"{name} files.{lib}.size: 4096 bytes at least")
+            prints[lib] = (v["size"], _hex32(v["fnv1a32_first_4096"], f"{name} files.{lib}.fnv1a32_first_4096"))
+    sites = _dict(p["sites"], f"{name} sites", {CON_PUT_SITE, *FSYS_SITES})
+    cap = sites[CON_PUT_SITE]
+    capture = _site(cap, f"{name} {CON_PUT_SITE}", "libmpr.so", CON_PUT, prints["libmpr.so"][0], "patch")
     if capture[0] & 3 or capture[1] != 12 or capture[2] != fnv1a32(CON_PUT_REPLAY):
-        raise ProfileError(f"{name} capture_hook: 12 bytes at a 4-byte aligned offset, hashing as the "
+        raise ProfileError(f"{name} {CON_PUT_SITE}: 12 bytes at a 4-byte aligned offset, hashing as the "
                            "instructions wifisync_hook.S replays (another start needs its own trampoline)")
-    literal = _hex32(cap.get("literal_word"), f"{name} capture_hook.literal_word")
-    fsys = _dict(p["fsys"], f"{name} fsys", set(FSYS_KEYS))
-    fns = []
-    for k, sym in zip(FSYS_KEYS, FSYS_SYMBOLS):
-        if fsys[k].get("symbol") != sym:
-            raise ProfileError(f"{name} fsys.{k}.symbol must be {sym}")
-        fns.append(_code(fsys[k], f"{name} fsys.{k}", prints["libInfraFsys.so"][0]))
+    literal = _hex32(cap.get("literal_word"), f"{name} {CON_PUT_SITE}.literal_word")
+    fns = [_site(sites[site], f"{name} {site}", "libInfraFsys.so", sym, prints["libInfraFsys.so"][0], "identity")
+           for site, sym in zip(FSYS_SITES, FSYS_SYMBOLS)]
     suspend = None if p["suspend_hook"] is None else validate_suspend(p["suspend_hook"], name)
     return {"id": p["id"], "label": p["label"], **status, "camera_id": camera_id,
             "mpr": prints["libmpr.so"], "fsys_print": prints["libInfraFsys.so"],

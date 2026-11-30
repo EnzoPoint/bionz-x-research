@@ -1189,9 +1189,23 @@ def library_print(data: bytes) -> dict:
             "fnv1a32_first_4096": hx(fnv1a32(data[:4096]))}
 
 
+# Site names and fields shared with tools/fw_profiles (profiles/<id>.json, "sites"): the lib,
+# the value (offset from the library's load base, no Thumb bit) and how it was found.
+CON_PUT_SITE = "WiFiSync.CON_PUT"
+FSYS_SITES = {"open": "WiFiSync.FSYS_OPEN", "read": "WiFiSync.FSYS_READ", "close": "WiFiSync.FSYS_CLOSE",
+              "stat": "WiFiSync.FSYS_STAT", "find_first": "WiFiSync.FSYS_FINDFIRST",
+              "find_next": "WiFiSync.FSYS_FINDNEXT"}
+CAMERA_SITES = (CON_PUT_SITE, *FSYS_SITES.values())
+
+
+def _found_by(r: dict) -> list[str]:
+    """resolve()'s method in tools/fw_profiles' words: "name" (exported symbol) or "signature"."""
+    return ["name"] if r["found_by"] == "exported name" else ["signature"]
+
+
 def capture_hook_of(path: Path) -> tuple[dict, list[str]]:
     """MprMonCtrl::ConPutWriteStill in a libmpr.so: by its exported name, then by the masked
-    replay pattern. Returns the capture_hook section and the points a person must review."""
+    replay pattern. Returns its site (WiFiSync.CON_PUT) and the points a person must review."""
     data, elf, dyn = _open_lib(path)
     r = resolve(elf, data, dyn, CON_PUT, CON_PUT_REPLAY, CON_PUT_WILD)
     review = [f"libmpr.so ConPutWriteStill: {r['review']}"] if "review" in r else []
@@ -1208,18 +1222,20 @@ def capture_hook_of(path: Path) -> tuple[dict, list[str]]:
     if head != CON_PUT_REPLAY:
         review.append("libmpr.so ConPutWriteStill does not start with the 12 bytes the trampoline "
                       "replays: this build needs its own trampoline (wifisync_hook.S)")
-    lit_at = ((off + 0x0A + 4) & ~3) + head[10] * 4 if len(head) == 12 else None
-    lfo = elf.va_to_offset(lit_at) if lit_at is not None else None
+    lit_at = ((off + 0x0A + 4) & ~3) + head[10] * 4
+    lfo = elf.va_to_offset(lit_at)
     if lfo is None or lfo + 4 > len(data):
         raise AnalysisError("libmpr.so: the literal word of ConPutWriteStill's ldr r1 is not file-backed")
-    section = {"symbol": CON_PUT, "found_by": r["found_by"], "offset": hx(off), "len": 12,
-               "fnv1a32": hx(fnv1a32(head)), "literal_word": hx(struct.unpack_from("<I", data, lfo)[0])}
-    return section, review
+    site = {"lib": "libmpr.so", "value": hx(off), "found_by": _found_by(r), "symbol": CON_PUT,
+            "patch": {"len": 12, "fnv1a32": hx(fnv1a32(head))},
+            "literal_word": hx(struct.unpack_from("<I", data, lfo)[0])}
+    return site, review
 
 
 def fsys_of(path: Path) -> tuple[dict, list[str]]:
-    """The six Fsys entry points of a libInfraFsys.so, by exported name (then by their identity
-    bytes, unique matches only), with the length and FNV-1a of the bytes the mod checks."""
+    """The six Fsys entry points of a libInfraFsys.so (sites WiFiSync.FSYS_*), by exported name
+    (then by their identity bytes, unique matches only), with the length and FNV-1a of the
+    bytes the mod checks at each (identity)."""
     data, elf, dyn = _open_lib(path)
     out, review, missing = {}, [], []
     for key, sym in FSYS.items():
@@ -1236,8 +1252,8 @@ def fsys_of(path: Path) -> tuple[dict, list[str]]:
         if len(head) != n:
             missing.append(sym)
             continue
-        out[key] = {"symbol": sym, "found_by": r["found_by"], "offset": hx(off), "len": n,
-                    "fnv1a32": hx(fnv1a32(head))}
+        out[FSYS_SITES[key]] = {"lib": "libInfraFsys.so", "value": hx(off), "found_by": _found_by(r),
+                                "symbol": sym, "identity": {"len": n, "fnv1a32": hx(fnv1a32(head))}}
     if missing:
         raise AnalysisError("libInfraFsys.so: not found: " + ", ".join(missing) + "; " + "; ".join(review))
     return out, review
@@ -1255,7 +1271,7 @@ def library_match(profiles: list[dict], mpr: dict | None, fsys: dict | None) -> 
     if not mpr or not fsys:
         return None
     for p in profiles:
-        lm, lf = p["libraries"]["libmpr.so"], p["libraries"]["libInfraFsys.so"]
+        lm, lf = p["files"]["libmpr.so"], p["files"]["libInfraFsys.so"]
         if (lm["size"], lm["fnv1a32_first_4096"], lf["size"], lf["fnv1a32_first_4096"]) == (
                 mpr["size"], mpr["fnv1a32_first_4096"], fsys["size"], fsys["fnv1a32_first_4096"]):
             return p["id"]
@@ -1263,70 +1279,70 @@ def library_match(profiles: list[dict], mpr: dict | None, fsys: dict | None) -> 
 
 
 CAMERA_METHOD = (
-    "libmpr.so and libInfraFsys.so: file size and 32-bit FNV-1a of the first 4096 bytes, the "
-    "fingerprint the mod reads from /usr/lib at ON. The first profile with both fingerprints "
-    "is used; with none, ON is refused.",
-    "MprMonCtrl::ConPutWriteStill: the exported .dynsym symbol, else the 12 replayed bytes as "
-    "a pattern with byte 10 (the ldr offset) wild, unique match only. Its 12 bytes must be the "
-    "ones the trampoline replays; literal_word is the raw file word its 'ldr r1, [pc, #imm]' "
-    "reads, which the trampoline loads in its place.",
-    "Fsys_Open, Fsys_Read, Fsys_Close, Fsys_Stat, Fsys_FindFirst, Fsys_FindNext: exported "
-    ".dynsym symbols, else their identity bytes as a pattern, unique match only. len and "
-    "fnv1a32 cover the bytes the mod hashes at each entry before calling it.",
-    "Offsets are from the library's load base (first PT_LOAD at 0). The profile holds sizes, "
-    "offsets, one pointer-sized literal and hashes, never code bytes.",
+    "files: libmpr.so and libInfraFsys.so, size, SHA-256 and 32-bit FNV-1a of the first 4096 "
+    "bytes, the fingerprint the mod reads from /usr/lib at ON. The first profile with both "
+    "fingerprints is used; with none, ON is refused.",
+    "sites, WiFiSync.CON_PUT: MprMonCtrl::ConPutWriteStill, the exported .dynsym symbol, else "
+    "the 12 replayed bytes as a pattern with byte 10 (the ldr offset) wild, unique match only. "
+    "patch: its 12 bytes, which must be the ones the trampoline replays; literal_word: the raw "
+    "file word its 'ldr r1, [pc, #imm]' reads, which the trampoline loads in its place.",
+    "sites, WiFiSync.FSYS_*: Fsys_Open, Fsys_Read, Fsys_Close, Fsys_Stat, Fsys_FindFirst, "
+    "Fsys_FindNext, exported .dynsym symbols, else their identity bytes as a pattern, unique "
+    "match only. identity: the bytes the mod hashes at each entry before calling it.",
+    "Site values are offsets from the library's load base (first PT_LOAD at 0), without the "
+    "Thumb bit. The profile holds sizes, offsets, one pointer-sized literal and hashes, never "
+    "code bytes. Field names follow tools/fw_profiles where both describe the same thing.",
 )
-STRING_LIMITS = {"target": 15, "model": 11, "firmware": 7, "build": 7}
+STRING_LIMITS = {"target": 15, "body": 11, "firmware": 7, "build": 7}
 
 
-def analyze_camera(files: dict[str, Path | None], ident: str, label: str, status: dict) -> Analysis:
-    """A full camera profile from one firmware's im.elf, libmpr.so and libInfraFsys.so."""
+def analyze_camera(files: dict[str, Path | None], ident: str, label: str, identity: dict) -> Analysis:
+    """A full camera profile from one firmware's im.elf, libmpr.so and libInfraFsys.so.
+    ``identity``: body, firmware, build (as tools/fw_profiles names them) and target."""
     if not ID_RE.match(ident) or len(ident) > 23:
         raise AnalysisError(f"--id {ident!r}: letters, digits, '.', '_' or '-', 23 at most")
     for k, n in STRING_LIMITS.items():
-        v = status.get(k) or ""
+        v = identity.get(k) or ""
         if not v or len(v) > n or not v.isprintable() or '"' in v or "\\" in v:
             raise AnalysisError(f"--{k} {v!r}: 1 to {n} printable characters (it goes to /status)")
-    if not TARGET_RE.match(status["target"]):
-        raise AnalysisError(f"--target {status['target']!r}: expected a name such as ilce_6400a")
+    if not TARGET_RE.match(identity["target"]):
+        raise AnalysisError(f"--target {identity['target']!r}: expected a name such as ilce_6400a")
     for lib in ("libmpr.so", "libInfraFsys.so"):
         if files.get(lib) is None:
             raise AnalysisError(f"{lib} not found: a camera profile needs both libraries "
                                 "(--firmware-dir, --libs or --from-dump)")
     rep: list[str] = []
-    mpr_data = files["libmpr.so"].read_bytes()
-    fsys_data = files["libInfraFsys.so"].read_bytes()
-    libs = {"libmpr.so": library_print(mpr_data), "libInfraFsys.so": library_print(fsys_data)}
-    for name, v in libs.items():
+    prints = {lib: library_print(files[lib].read_bytes()) for lib in ("libmpr.so", "libInfraFsys.so")}
+    for name, v in prints.items():
         rep.append(f"{name}: {v['size']} bytes, SHA-256 {v['sha256']}, FNV-1a 4096 {v['fnv1a32_first_4096']}")
     capture, review = capture_hook_of(files["libmpr.so"])
     fsys, fsys_review = fsys_of(files["libInfraFsys.so"])
     review += fsys_review
-    rep.append(f"ConPutWriteStill {capture['offset']} ({capture['found_by']}), 12 bytes FNV-1a "
-               f"{capture['fnv1a32']}, literal word {capture['literal_word']}")
-    for key, v in fsys.items():
-        rep.append(f"{v['symbol']:<15} {v['offset']} ({v['found_by']}), {v['len']} bytes FNV-1a {v['fnv1a32']}")
+    rep.append(f"ConPutWriteStill {capture['value']} (found by {', '.join(capture['found_by'])}), 12 bytes "
+               f"FNV-1a {capture['patch']['fnv1a32']}, literal word {capture['literal_word']}")
+    for v in fsys.values():
+        rep.append(f"{v['symbol']:<15} {v['value']} (found by {', '.join(v['found_by'])}), "
+                   f"{v['identity']['len']} bytes FNV-1a {v['identity']['fnv1a32']}")
     suspend, notes = None, []
     if files.get("im.elf") is None:
         notes.append("im.elf not given: no suspend-hook section, the mod runs without the suspend hook "
                      "on this build unless another profile's section matches its im.elf")
     else:
         try:
-            res = analyze(Image.from_file(files["im.elf"]), ident, label, [status["target"]])
+            res = analyze(Image.from_file(files["im.elf"]), ident, label, [identity["target"]])
             suspend = {k: res.profile[k] for k in SUSPEND_KEYS}
             rep += res.report
         except AnalysisError as exc:
             notes.append(f"no suspend-hook section: {exc}")
-    fsys_fnv = int(libs["libInfraFsys.so"]["fnv1a32_first_4096"], 16)
+    fsys_fnv = int(prints["libInfraFsys.so"]["fnv1a32_first_4096"], 16)
     profile = {
         "schema": CAMERA_SCHEMA,
         "id": ident,
         "label": label,
-        "status": {k: status[k] for k in ("target", "model", "firmware", "build")},
+        "identity": {k: identity[k] for k in ("body", "firmware", "build", "target")},
         "camera_id": hx(camera_id_of(fsys_fnv)),
-        "libraries": libs,
-        "capture_hook": capture,
-        "fsys": fsys,
+        "files": prints,
+        "sites": {CON_PUT_SITE: capture, **fsys},
         "suspend_hook": suspend,
     }
     if notes:
@@ -1346,17 +1362,18 @@ def verify_camera(profile: dict, files: dict[str, Path | None]) -> list[tuple[st
             continue
         got = library_print(path.read_bytes())
         for k, v in got.items():
-            want = profile["libraries"][lib][k]
+            want = profile["files"][lib][k]
             out.append((f"{lib}_{k}", want == v, f"{v} != {want}"))
     if all(files.get(lib) for lib in ("libmpr.so", "libInfraFsys.so")):
         try:
             cap, _ = capture_hook_of(files["libmpr.so"])
-            out.append(("capture_hook", cap == profile["capture_hook"], json.dumps(cap)))
+            want = profile["sites"][CON_PUT_SITE]
+            out.append(("capture_hook", cap == want, json.dumps(cap)))
             fs, _ = fsys_of(files["libInfraFsys.so"])
-            out.append(("fsys", fs == profile["fsys"], json.dumps(fs)))
+            out.append(("fsys", fs == {k: profile["sites"][k] for k in FSYS_SITES.values()}, json.dumps(fs)))
         except AnalysisError as exc:
             out.append(("libraries_analysis", False, str(exc)))
-        fnv = int(profile["libraries"]["libInfraFsys.so"]["fnv1a32_first_4096"], 16)
+        fnv = int(profile["files"]["libInfraFsys.so"]["fnv1a32_first_4096"], 16)
         out.append(("camera_id", profile["camera_id"] == hx(camera_id_of(fnv)), profile["camera_id"]))
     sec = profile.get("suspend_hook")
     if sec and files.get("im.elf") is not None:
@@ -1373,17 +1390,18 @@ def fingerprint_libs(directory: Path, layout: Path | None = None, root: Path | N
     found: dict[str, dict] = {}
     review: list[str] = []
     prints: dict[str, dict] = {}
-    sections: dict[str, dict] = {}           # capture_hook (libmpr.so), fsys (libInfraFsys.so)
-    for lib, key, finder in (("libmpr.so", "capture_hook", capture_hook_of),
-                             ("libInfraFsys.so", "fsys", fsys_of)):
+    sites: dict[str, dict] = {}
+    for lib, finder in (("libmpr.so", capture_hook_of), ("libInfraFsys.so", fsys_of)):
         path = files[lib]
         if path is None:
             found[lib] = {"missing": f"{directory}/lib/{lib}"}
             continue
         try:
             prints[lib] = library_print(path.read_bytes())
-            sections[key], rev = finder(path)
-            found[lib] = {"file": str(path), **prints[lib], key: sections[key]}
+            sec, rev = finder(path)
+            mine = {CON_PUT_SITE: sec} if lib == "libmpr.so" else sec
+            sites.update(mine)
+            found[lib] = {"file": str(path), **prints[lib], "sites": mine}
             review += rev
         except AnalysisError as exc:
             found[lib] = {"file": str(path), **prints.get(lib, {}), "error": str(exc)}
@@ -1391,10 +1409,9 @@ def fingerprint_libs(directory: Path, layout: Path | None = None, root: Path | N
     profiles = load_camera_profiles()
     match = library_match(profiles, prints.get("libmpr.so"), prints.get("libInfraFsys.so"))
     notes = []
-    fs = sections.get("fsys")
-    if fs:
+    if all(k in sites for k in FSYS_SITES.values()):
         for p in profiles:
-            shifts = {int(fs[k]["offset"], 16) - int(p["fsys"][k]["offset"], 16) for k in FSYS}
+            shifts = {int(sites[k]["value"], 16) - int(p["sites"][k]["value"], 16) for k in FSYS_SITES.values()}
             if len(shifts) == 1:
                 d = shifts.pop()
                 notes.append(f"the six Fsys entries are at the {p['id']} offsets" if d == 0 else
@@ -1410,9 +1427,9 @@ def fingerprint_libs(directory: Path, layout: Path | None = None, root: Path | N
         mpr = bases.get("libmpr.so")
         draft = {"libmpr.so": hx(mpr) if mpr is not None else None,
                  "libInfraFsys.so": hx(bases["libInfraFsys.so"]) if "libInfraFsys.so" in bases else None}
-        cap = sections.get("capture_hook")
+        cap = sites.get(CON_PUT_SITE)
         if mpr is not None and cap:
-            off = int(cap["offset"], 16)
+            off = int(cap["value"], 16)
             draft["ConPutWriteStill"] = hx(mpr + off)
             draft["trampoline resume"] = hx(mpr + off + 0x0C | 1)
         report["layout"] = {"file": str(layout), **draft}
@@ -1427,6 +1444,35 @@ def fingerprint_libs(directory: Path, layout: Path | None = None, root: Path | N
                       "wlan0's operstate, no_wpa_cli lines in ap.log), not yet seen on a camera")
     report["notes"], report["review"] = notes, review
     return report
+
+
+# Before camera profiles these values were #defines and literals in wifisync_mod.c and the
+# --hook record of build_wsl.sh; tools/fw_profiles read them there. They now come from the
+# camera profiles and the constants above, under the former names.
+BUILD_SCRIPT = ROOT / "mods" / "wifisync" / "build_wsl.sh"
+FSY_MACRO = {"open": "FSY_OPEN_OFF", "read": "FSY_READ_OFF", "close": "FSY_CLOSE_OFF", "stat": "FSY_STAT_OFF",
+             "find_first": "FSY_FINDFIRST_OFF", "find_next": "FSY_FINDNEXT_OFF"}
+
+
+def pinned_targets(src: str | None = None, directory: Path = CAMERA_DIR) -> dict[str, dict[str, int]]:
+    """{target: {LIBMPR_LEN, LIBMPR_FNV4096, LIBFSYS_LEN, LIBFSYS_FNV4096, MPR_CON_PUT_WS_OFF,
+    FSY_*_OFF}} of every camera profile (``src`` is ignored: the values left wifisync_mod.c)."""
+    out = {}
+    for p in load_camera_profiles(directory):
+        lm, lf = p["files"]["libmpr.so"], p["files"]["libInfraFsys.so"]
+        vals = {"LIBMPR_LEN": lm["size"], "LIBMPR_FNV4096": int(lm["fnv1a32_first_4096"], 16),
+                "LIBFSYS_LEN": lf["size"], "LIBFSYS_FNV4096": int(lf["fnv1a32_first_4096"], 16),
+                "MPR_CON_PUT_WS_OFF": int(p["sites"][CON_PUT_SITE]["value"], 16)}
+        for key, site in FSYS_SITES.items():
+            vals[FSY_MACRO[key]] = int(p["sites"][site]["value"], 16)
+        out[p["identity"]["target"]] = vals
+    return out
+
+
+def pinned_prologues(src: str | None = None) -> dict[str, bytes]:
+    """The identity bytes the mod checks at each Fsys entry, and the first 8 of the 12 bytes
+    at ConPutWriteStill (``src`` is ignored: they are FSYS_IDENTITY and CON_PUT_REPLAY)."""
+    return {**FSYS_IDENTITY, "con_put": CON_PUT_REPLAY[:8]}
 
 
 def wifi_files(usr: Path) -> dict:
@@ -1538,7 +1584,7 @@ def main(argv: list[str] | None = None) -> int:
         if name == "analyze":
             p.add_argument("--id", required=True, help="profile id, also its file name (e.g. ilce6400-fw200-8260)")
             p.add_argument("--label", required=True, help="body, firmware and build, in words")
-            p.add_argument("--model", help="/status model, e.g. ILCE-6400A")
+            p.add_argument("--body", "--model", dest="body", help="the body (/status model), e.g. ILCE-6400A")
             p.add_argument("--firmware", help="/status firmware (the menu version), e.g. 1.01")
             p.add_argument("--build", help="/status build (Sony CE Linux), e.g. 8.2.7.6")
             p.add_argument("--target", help="/status target name, e.g. ilce_6400a")
@@ -1586,9 +1632,9 @@ def _run(args, files: dict[str, Path | None], source: str) -> int:
         bad = [r for r in results if not r[1]]
         print(f"{len(results) - len(bad)}/{len(results)} checks pass for {profile['id']} on {source}")
         return 1 if bad else 0
-    status = {"target": args.target, "model": args.model, "firmware": args.firmware, "build": args.build}
+    identity = {"body": args.body, "firmware": args.firmware, "build": args.build, "target": args.target}
     try:
-        res = analyze_camera(files, args.id, args.label, status)
+        res = analyze_camera(files, args.id, args.label, identity)
     except AnalysisError as exc:
         print(f"input: {source}")
         print(f"NO PROFILE: {exc}")
