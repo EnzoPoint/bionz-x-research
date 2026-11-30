@@ -72,6 +72,8 @@ class _FakeSyncBridge implements SyncBridge {
 
   @override
   Future<void> syncNow() async {}
+  @override
+  Future<void> getItNow(String dcfName) async {}
 
   @override
   Future<LookCatalog> getLookCatalog() async => _catalog;

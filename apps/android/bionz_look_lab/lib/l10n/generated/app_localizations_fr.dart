@@ -732,6 +732,53 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String liveLaneNew(int count) {
+    return 'Nouvelles photos : $count en route';
+  }
+
+  @override
+  String liveLaneAsked(int count) {
+    return 'Demandées : $count en route';
+  }
+
+  @override
+  String liveLaneOlder(int done, int total, String size) {
+    final intl.NumberFormat doneNumberFormat = intl.NumberFormat.decimalPattern(
+      localeName,
+    );
+    final String doneString = doneNumberFormat.format(done);
+    final intl.NumberFormat totalNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String totalString = totalNumberFormat.format(total);
+
+    return 'Photos plus anciennes : $doneString sur $totalString · $size restants';
+  }
+
+  @override
+  String get liveTileNext => 'À SUIVRE';
+
+  @override
+  String get liveTileDone => 'REÇUE';
+
+  @override
+  String liveTileUpNext(String name) {
+    return '$name, à suivre';
+  }
+
+  @override
+  String get liveGetItNow => 'Récupérer maintenant';
+
+  @override
+  String liveGetItNowQueued(String name) {
+    return 'La photo $name arrive juste après.';
+  }
+
+  @override
+  String liveInOrder(String name) {
+    return 'La photo $name arrive à son tour : cet appareil envoie les photos dans l\'ordre.';
+  }
+
+  @override
   String liveStillOnCamera(String name) {
     return 'La photo $name est encore sur l\'appareil. Vous pourrez l\'ouvrir dès son arrivée.';
   }

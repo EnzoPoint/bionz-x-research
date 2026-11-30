@@ -214,6 +214,8 @@ class CameraQueueItem {
     this.state = CameraItemState.onCamera,
     this.hasPreview = false,
     this.receivedBytes = 0,
+    this.priority = false,
+    this.canAsk = false,
   });
 
   final int seqId;
@@ -224,6 +226,12 @@ class CameraQueueItem {
   /// The camera's embedded preview has arrived (thumbnail available).
   final bool hasPreview;
   final int receivedBytes;
+
+  /// Still on the camera, next in the priority lane ("Up next").
+  final bool priority;
+
+  /// "Get it now" would bring it sooner.
+  final bool canAsk;
 
   bool get isRaw => dcfName.toUpperCase().endsWith('.ARW');
 
@@ -257,6 +265,8 @@ class CameraQueueItem {
         _ => CameraItemState.onCamera,
       },
       hasPreview: (map['hasPreview'] as bool?) ?? false,
+      priority: (map['priority'] as bool?) ?? false,
+      canAsk: (map['canAsk'] as bool?) ?? false,
       receivedBytes: (map['receivedBytes'] as num?)?.toInt() ?? 0,
     );
   }
@@ -274,6 +284,11 @@ class LiveSession {
     this.previewsDone = 0,
     this.previewsTotal = 0,
     this.previewsSupported,
+    this.newArriving = 0,
+    this.askedArriving = 0,
+    this.olderDone = 0,
+    this.olderTotal = 0,
+    this.olderBytesRemaining = 0,
   });
 
   final int filesDone;
@@ -292,6 +307,19 @@ class LiveSession {
 
   /// null until the camera answers; false when it has no previews.
   final bool? previewsSupported;
+
+  /// The priority lane: new shots, and photos asked for ("Get it now"),
+  /// still to come.
+  final int newArriving;
+  final int askedArriving;
+
+  /// The background lane: the older photos done, in all, and the bytes left.
+  final int olderDone;
+  final int olderTotal;
+  final int olderBytesRemaining;
+
+  /// The priority lane has something: the bar shows both lanes.
+  bool get twoLanes => newArriving + askedArriving > 0;
 
   /// Files are still waiting.
   bool get active => filesTotal > filesDone;
@@ -330,6 +358,11 @@ class LiveSession {
       previewsDone: i('previewsDone'),
       previewsTotal: i('previewsTotal'),
       previewsSupported: map['previewsSupported'] as bool?,
+      newArriving: i('newArriving'),
+      askedArriving: i('askedArriving'),
+      olderDone: i('olderDone'),
+      olderTotal: i('olderTotal'),
+      olderBytesRemaining: i('olderBytesRemaining'),
     );
   }
 }

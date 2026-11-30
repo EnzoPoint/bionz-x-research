@@ -36,6 +36,7 @@ class HomeTab extends StatelessWidget {
     required this.onSyncNow,
     this.cameraItems = const [],
     this.onCameraItemTap,
+    this.onCameraItemLongPress,
   });
 
   final SyncSnapshot snapshot;
@@ -46,6 +47,7 @@ class HomeTab extends StatelessWidget {
   /// Files still on the connected camera, shown first (live gallery).
   final List<CameraQueueItem> cameraItems;
   final ValueChanged<CameraQueueItem>? onCameraItemTap;
+  final ValueChanged<CameraQueueItem>? onCameraItemLongPress;
   final int totalCount;
 
   /// How many other cameras have photos in the app (shown in Gallery).
@@ -223,6 +225,7 @@ class HomeTab extends StatelessWidget {
         MasonryGallery(
           cameraItems: cameraShown,
           onCameraItemTap: onCameraItemTap,
+          onCameraItemLongPress: onCameraItemLongPress,
           files: filesShown,
           thumbFor: thumbFor,
           gradedNames: gradedNames,

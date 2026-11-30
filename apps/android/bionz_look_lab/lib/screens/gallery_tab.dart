@@ -29,12 +29,14 @@ class GalleryTab extends StatelessWidget {
     required this.onSyncNow,
     this.cameraItems = const [],
     this.onCameraItemTap,
+    this.onCameraItemLongPress,
   });
 
   final SyncSnapshot snapshot;
   final List<SyncedFile> files;
   final List<CameraQueueItem> cameraItems;
   final ValueChanged<CameraQueueItem>? onCameraItemTap;
+  final ValueChanged<CameraQueueItem>? onCameraItemLongPress;
   final int totalCount;
   final List<CameraHistory> history;
   final String? currentCameraId;
@@ -148,6 +150,7 @@ class GalleryTab extends StatelessWidget {
                         aspectRatio: 1,
                         caption: fileStem(item.dcfName),
                         onTap: () => onCameraItemTap?.call(item),
+                        onLongPress: () => onCameraItemLongPress?.call(item),
                       );
                     },
                   ),

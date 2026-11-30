@@ -149,10 +149,13 @@ class _LiveProgress extends StatelessWidget {
           dot: connected ? LabColors.live : LabColors.warning,
           halo: connected,
           text: connected ? l.liveSyncing : l.livePaused,
-          trailing: AnimatedValueText(
-            l.liveCount(live.filesDone, live.filesTotal),
-            style: LabType.code.copyWith(color: LabColors.ink),
-          ),
+          // With two lanes, each lane line carries its own count.
+          trailing: live.twoLanes
+              ? null
+              : AnimatedValueText(
+                  l.liveCount(live.filesDone, live.filesTotal),
+                  style: LabType.code.copyWith(color: LabColors.ink),
+                ),
         ),
         const SizedBox(height: Space.xs),
         EasedProgress(
@@ -160,12 +163,15 @@ class _LiveProgress extends StatelessWidget {
           builder: (_, v) => LinearProgressIndicator(value: v, minHeight: 4),
         ),
         const SizedBox(height: 6),
-        Text(
-          eta == null
-              ? l.liveRemaining(left)
-              : l.liveRemainingEta(left, LabFormat.eta(context, eta)),
-          style: code,
-        ),
+        if (live.twoLanes)
+          _Lanes(live: live, style: code)
+        else
+          Text(
+            eta == null
+                ? l.liveRemaining(left)
+                : l.liveRemainingEta(left, LabFormat.eta(context, eta)),
+            style: code,
+          ),
         if (s.activeFile.isNotEmpty) ...[
           const SizedBox(height: Space.sm),
           _Receiving(snapshot: s, compact: true),
@@ -184,6 +190,39 @@ class _LiveProgress extends StatelessWidget {
             ],
           ),
         ],
+      ],
+    );
+  }
+}
+
+/// The two lanes in plain words: "New photos: 1 arriving", then "Older
+/// photos: 2,431 of 3,080 · 6.8 GB left".
+class _Lanes extends StatelessWidget {
+  const _Lanes({required this.live, required this.style});
+
+  final LiveSession live;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final ink = style.copyWith(color: LabColors.ink);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (live.newArriving > 0)
+          Text(l.liveLaneNew(live.newArriving), style: ink),
+        if (live.askedArriving > 0)
+          Text(l.liveLaneAsked(live.askedArriving), style: ink),
+        if (live.olderTotal > live.olderDone)
+          Text(
+            l.liveLaneOlder(
+              live.olderDone,
+              live.olderTotal,
+              LabFormat.bytes(context, live.olderBytesRemaining),
+            ),
+            style: style,
+          ),
       ],
     );
   }
