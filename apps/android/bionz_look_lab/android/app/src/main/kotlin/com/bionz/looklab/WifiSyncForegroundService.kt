@@ -136,6 +136,11 @@ class WifiSyncForegroundService : Service() {
     @Volatile
     private var waitingClient: CameraHttpClient? = null
 
+    // The camera's own log, kept on the phone (CameraLog.kt). Worker thread only.
+    private val cameraLog by lazy { CameraLogBook(cameraLogDir(this)) }
+    private val logSchedule = CameraLogSchedule()
+    private var cameraHasLog = true
+
     private val postTransferHook: PostTransferHook by lazy {
         object : PostTransferHook {
             override val name: String
@@ -756,6 +761,7 @@ class WifiSyncForegroundService : Service() {
             try {
                 val status = client.fetchStatus()
                 noteCameraSession(status)
+                captureCameraLog(client, status)
                 backoffMs = 1000L
                 val chLabel = if (status.apChanspec > 0) {
                     "Ch ${status.apChanspec} (${status.apWidth} MHz)"
@@ -1073,6 +1079,7 @@ class WifiSyncForegroundService : Service() {
     private fun noteCameraSession(st: CameraStatus): Boolean {
         val change = cameraSessions.note(st)
         if (change == CameraSessionTracker.Change.SAME) return false
+        cameraHasLog = true
         previewPolicy.forgetAnswer()
         seenMaxSeq = 0
         if (change == CameraSessionTracker.Change.OTHER_CAMERA) {
@@ -1113,6 +1120,22 @@ class WifiSyncForegroundService : Service() {
             if (outcome != LiveSyncPass.Outcome.CAMERA_RESTARTED) {
                 seenMaxSeq = maxOf(seenMaxSeq, pass.maxSeq)
             }
+        }
+    }
+
+    /**
+     * Keeps the camera's own log on the phone: its status at every check, its
+     * last lines at most every 10 s. Only called between files (status checks),
+     * never during a download.
+     */
+    private fun captureCameraLog(client: CameraHttpClient, st: CameraStatus) {
+        try {
+            cameraLog.noteStatus(st.cameraId, st.uptimeMs)
+            if (!cameraHasLog || !logSchedule.due(System.nanoTime())) return
+            val text = client.fetchLog()
+            if (text == null) cameraHasLog = false else cameraLog.addLines(text)
+        } catch (_: IOException) {
+            // A help, not the sync: the next status check reports the link.
         }
     }
 
@@ -1205,6 +1228,7 @@ class WifiSyncForegroundService : Service() {
 
         override fun pollNew(afterSeq: Int): List<ManifestEntry>? {
             val st = client.fetchStatus()
+            captureCameraLog(client, st)
             if (noteCameraSession(st)) return null
             bytesPending = st.bytesPending
             ringFree = st.ringFree
@@ -1275,6 +1299,9 @@ class WifiSyncForegroundService : Service() {
 
         /** Longest wait for the camera link before looking again (it wakes the worker). */
         private const val LINK_WAIT_MS = 30_000L
+        /** The camera log's folder, the only one "Share log" can hand out. */
+        fun cameraLogDir(context: Context) = File(context.filesDir, "camera-log")
+
         private const val CHANNEL_ID = "bionz_wifisync_channel"
         internal const val NOTIFICATION_ID = 4339
         private val CONFIG_KEYS = setOf("host", "port", "ssid", "psk", "autoSuggestWifi")

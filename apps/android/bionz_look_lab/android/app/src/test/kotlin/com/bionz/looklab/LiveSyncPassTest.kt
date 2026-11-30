@@ -88,7 +88,20 @@ private class FakeIo : LiveSyncIo {
 
     override fun keptBytes(entry: ManifestEntry) = parts[entry.name] ?: 0L
 
+    /** A download is running: no /status (nor camera log) request may happen now. */
+    var inTransfer = false
+    var statusDuringTransfer = 0
+
     override fun transfer(entry: ManifestEntry, control: TransferControl): TransferEnd {
+        inTransfer = true
+        try {
+            return transferChunks(entry, control)
+        } finally {
+            inTransfer = false
+        }
+    }
+
+    private fun transferChunks(entry: ManifestEntry, control: TransferControl): TransferEnd {
         if (!control.mayResume && parts.remove(entry.name) != null) {
             calls.add("restart ${entry.seqId}")
             written.remove(entry.name)
@@ -146,6 +159,7 @@ private class FakeIo : LiveSyncIo {
 
     override fun pollNew(afterSeq: Int): List<ManifestEntry>? {
         statusChecks++
+        if (inTransfer) statusDuringTransfer++
         ringFrees.removeFirstOrNull()?.let { ringFree = it }
         return if (polls.isEmpty()) emptyList() else polls.removeFirst()
     }
@@ -816,5 +830,19 @@ class LiveSyncPassTest {
         val gone = states.indexOf(null)
         val olderIn = fromAsk.indexOfFirst { v -> v.items.none { it.name == "_DSC0603.ARW" } }
         assertTrue("the tile goes only once 2 and 3 are in", gone >= olderIn)
+    }
+
+    @Test
+    fun statusAndCameraLogChecksOnlyHappenBetweenFiles() {
+        // Checks as often as possible, a long file, a new shot arriving: the
+        // camera is never asked anything while a file streams.
+        val io = FakeIo().apply {
+            chunksPerFile = 8
+            polls.addAll(listOf(emptyList(), listOf(arw(3)), emptyList()))
+        }
+        pass(io, listOf(arw(1), arw(2)), pollEveryStep = true).run()
+        assertTrue(io.statusChecks >= 4)
+        assertEquals(0, io.statusDuringTransfer)
+        assertTrue(io.calls.none { it.startsWith("pause") })
     }
 }
