@@ -339,11 +339,12 @@ other reasons:
 - a code range past the end of its library; a suspend-hook section whose `log_id` is not
   the first 4 bytes of its `im.elf` SHA-256, whose path range is not 17 bytes, or whose two
   GOT words are the same;
-- a trampoline resume word (the `libmpr.so` base of
+- a trampoline word (the `libmpr.so` base of
   `tools/native_camera/mlv2/reference_layout_ilce6400.txt`, plus the capture offset, plus
-  `0x0C`, Thumb bit set) outside `libmpr.so` in that layout, or any other table word,
-  strings included, that falls inside a library of that layout: `pack_mod_v2` would
-  relocate it;
+  `0x0C` with the Thumb bit set for the resume word, plus `0x10C` for the address of the
+  literal word) outside `libmpr.so` in that layout, a literal word past the end of the
+  library, or any table word, strings included, that falls inside a library of that layout:
+  `pack_mod_v2` would relocate it;
 - the same libraries as another profile (size and FNV-1a of both): the first would always
   win. Add your build to that profile's `also_seen_on` list instead. If that profile's
   section does not fit your `im.elf`, open an issue with the output of `check`.
@@ -374,8 +375,8 @@ docker run --rm -v "$PWD":/repo -w /repo wifisync-build:24.04 \
 One package holds every profile, so there is no target to choose (`--target ilce_6400`,
 `ilce_6400_8257` and `ilce_6400a` are still accepted and build the same file). The build
 runs the generator's `--check`, and stops on a package that has a hook record or relocated
-words other than one `libmpr.so` resume word per profile; it prints `profiles=N
-reloc_words=N (libmpr.so resume words)`. The output is
+words other than the two `libmpr.so` words of each profile's trampoline; it prints
+`profiles=N reloc_words=2N (libmpr.so: a literal address and a resume word each)`. The output is
 `artifacts/tests/wifisync-build/WiFiSync.mod` and its `.sha256`. Build twice: the two
 SHA-256 must be equal. On Windows with WSL, `wsl.exe --exec bash mods/wifisync/build_wsl.sh
 artifacts/tests/wifisync-build` does the same ([README, Build](../mods/wifisync/README.md#build)).
@@ -400,7 +401,9 @@ runs the mod's `camera_profile_pick()`, `camera_code_check()` and `hook_ranges_m
 Unicorn on those files, mapped as data. For your profile it must print `PASS
 profile_<id>:...` lines, among them `mod_picks_it_from_its_libraries`,
 `mod_accepts_its_code`, `mod_accepts_its_own_jump`,
-`mod_refuses_a_changed_byte_in_each_fsys_entry` and `literal_is_the_file_word`; with a
+`mod_refuses_a_changed_byte_in_each_fsys_entry`, `literal_is_the_file_word` and
+`trampoline_arrives_as_the_original_code` (the start of your `ConPutWriteStill` run as it is
+and through the jump and trampoline: same registers and stack at `+0x0E`); with a
 suspend-hook section also `PASS profile_<id>_suspend:mod_accepts_it` and
 `mod_refuses_a_changed_byte_in_each_range`; and end with `failures=0`.
 
@@ -516,7 +519,7 @@ tool never picks one candidate among several.
 | Piece | Profile field | How the tool finds it | What the mod does with it at ON |
 | --- | --- | --- | --- |
 | `libmpr.so` and `libInfraFsys.so`: size, SHA-256, FNV-1a of the first 4096 bytes | `files` | file read | size and FNV-1a choose the profile; with no match, ON is refused |
-| `MprMonCtrl::ConPutWriteStill`: offset, FNV-1a of its first 12 bytes, the raw word its `ldr r1, [pc, #0x100]` reads | `sites`, `WiFiSync.CON_PUT` (`value`, `patch`, `literal_word`) | exported name, else masked pattern | checks the 12 bytes, then writes its jump there; the trampoline loads the word in place of that `ldr` |
+| `MprMonCtrl::ConPutWriteStill`: offset, FNV-1a of its first 12 bytes, the raw word its `ldr r1, [pc, #0x100]` reads | `sites`, `WiFiSync.CON_PUT` (`value`, `patch`, `literal_word`) | exported name, else masked pattern | checks the 12 bytes, then writes its jump there; the trampoline loads the word at `+0x10C` of the running library in place of that `ldr` (`literal_word` is for the offline checks) |
 | Six Fsys entry points (`Open`, `Read`, `Close`, `Stat`, `FindFirst`, `FindNext`): offset, length and FNV-1a of the bytes checked | `sites`, `WiFiSync.FSYS_OPEN` ... `WiFiSync.FSYS_FINDNEXT` (`value`, `identity`) | exported name, else identity bytes as a pattern | hashes each entry before any call |
 | Suspend hook: function, path, PLT stubs, GOT words | `suspend_hook`, or `null` | Part 1 | hashes the four ranges, then redirects the two GOT words |
 | `camera_id` in `/status` | `camera_id` | `0xA6400000` OR the low 24 bits of `libInfraFsys.so`'s FNV-1a, as before camera profiles | reports it (`/status` in hex, the log in decimal) |
@@ -534,13 +537,14 @@ back), and OFF writes the original bytes back, only over its own jump.
 
 The profile table holds no word that looks like a library address (hashes and the
 `camera_id` are stored as two 16-bit halves, and the generator checks every word), so the
-only words the loader relocates are the trampolines' resume words, one per profile, all in
+only words the loader relocates are the two of each profile's trampoline (the address of
+`ConPutWriteStill`'s literal word and the resume address), all in
 `libmpr.so`. The relocation table (RLC1) names the library, and the loader takes its running
 base from `/proc/self/maps` by name. So the same file loads on every body's Mod Loader v2
-build. The resume words are computed on `tools/native_camera/mlv2/reference_layout_ilce6400.txt`
+build. Those words are computed on `tools/native_camera/mlv2/reference_layout_ilce6400.txt`
 for every profile: WiFiSync needs no reference layout of the new body.
-`libs --layout <layout>` prints the `ConPutWriteStill` and `trampoline resume` addresses in
-any layout, for comparison with a `/proc/<pid>/maps` of `im.elf`.
+`libs --layout <layout>` prints the `ConPutWriteStill`, `trampoline literal` and
+`trampoline resume` addresses in any layout, for comparison with a `/proc/<pid>/maps` of `im.elf`.
 
 ### What stays manual
 
@@ -597,8 +601,8 @@ unpacked updater (add `--root path/to/root` to look for the AP programs in `/bin
 `/sbin` too). It prints a JSON report: for each library its size, SHA-256, FNV-1a of the
 first 4096 bytes, and the `sites` a profile would hold (offsets,
 how each was found, hashes; never bytes); `profile_match`, the existing profile with these
-libraries; with `--layout`, the library bases of that layout and the `ConPutWriteStill` and
-`trampoline resume` addresses in it; the Wi-Fi files and AP programs found. Then come the
+libraries; with `--layout`, the library bases of that layout and the `ConPutWriteStill`,
+`trampoline literal` and `trampoline resume` addresses in it; the Wi-Fi files and AP programs found. Then come the
 lines `libraries match the camera profile: <id>` (or `none: a new camera profile is
 needed`), `note:` lines (such as `the six Fsys entries are those of <id> shifted by
 +0x60`) and `REVIEW:` lines.
@@ -635,7 +639,7 @@ before relying on it; the files themselves are not in the repository.
 | `camera_id` (log `camera_profile`) | `0xA6E41F02` (2799968002) | `0xA6FB59F6` (2801490422) |
 | `ConPutWriteStill` | exported, `+0x008791A4`; literal word `0x00B2D17C` | exported, `+0x00869F18`; the same 12 bytes (FNV-1a `0x955CB16F`); literal word `0x00B1B8CC` |
 | Six Fsys entries | exported, `+0x0001BF84` (Open) ... | exported, each `+0x60` from the ILCE-6400 offsets (`+0x0001BFE4` for Open); same lengths and FNV-1a |
-| Trampoline resume word (`reference_layout_ilce6400.txt`) | `0x079BD1B1` | `0x079ADF25` |
+| Trampoline literal address and resume word (`reference_layout_ilce6400.txt`) | `0x079BD2B0`, `0x079BD1B1` | `0x079AE024`, `0x079ADF25` |
 | Suspend writer in `im.elf` | `0x93D8` (`0x5C` bytes), path `0xBF5E` | `0x9548` (`0x5C` bytes), path `0xC22E`; one caller, after the upm `0x0092014F` compare |
 | `open@plt` / GOT, `close@plt` / GOT | `0x8E6C` / `0x14C20`, `0x9024` / `0x14CAC` | `0x912C` / `0x151E8`, `0x90E4` / `0x151D0` |
 | `hook_profile` in the log | 2254907883 | 3727082674 |
@@ -653,8 +657,9 @@ holds this profile. Still unverified on a real ILCE-6400A:
   (`ap_seen()`: `wpa.log` and `wlan0`'s operstate, `no_wpa_cli` lines in `ap.log`), not
   yet seen on a camera;
 - Mod Loader v2 has never run on a physical ILCE-6400A (previous section);
-- the trampoline passes the raw literal word `0x00B1B8CC`, as the single-build packages did
-  on the ILCE-6400. In this `libmpr.so` the word carries `R_ARM_RELATIVE`, so the original
-  instruction loads it plus the library base
-  ([README, Camera profiles](../mods/wifisync/README.md#camera-profiles)); what the 6400A
-  callee does with the raw value has not been checked on a camera.
+- a call through the trampoline: none was seen in the emulator (it delivered no still
+  capture). Offline, the start of this `libmpr.so`'s `ConPutWriteStill` reaches `+0x0E` with
+  the same registers and stack through the jump and trampoline as on its own (Unicorn,
+  `trampoline_arrives_as_the_original_code`), the literal word included: in this file it
+  carries `R_ARM_RELATIVE` and the trampoline reads it from the running library
+  ([README, Camera profiles](../mods/wifisync/README.md#camera-profiles)).

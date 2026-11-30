@@ -15,7 +15,7 @@ Related: [mod README](../mods/wifisync/README.md),
 
 ```text
 im.elf (ILCE-6400 2.00)
-├── WiFiSync.mod (SMOD v2, 69,716 B, 315,392 B bss, no hook record, 3 camera profiles)
+├── WiFiSync.mod (SMOD v2, 69,740 B, 315,392 B bss, no hook record, 3 camera profiles)
 │   ├── ConPutWriteStill hook ──► capture counter + timestamp (O(1))
 │   ├── HTTP :8765 ◄── worker thread (SYS_clone, 64 KiB mmap stack)
 │   │     ├── /status /events /manifest /file /ack /preview
@@ -65,8 +65,8 @@ trampoline:
 1. saves `r0-r3,r12,lr`,
 2. calls `ws_hook_note()` (`capture_count++`, `last_capture_ms = now`, `events++`),
 3. replays `push.w {r4-r8,lr}` / `mov r5,r1` / `add r7,sp,#0` / `mov r4,r0`, and
-   loads its profile's literal word into `r1` in place of the PC-relative
-   `ldr r1,[pc,#0x100]`,
+   loads into `r1` the word that the PC-relative `ldr r1,[pc,#0x100]` reads, from
+   the running `libmpr.so` (through the word's address, at `+0x10C`),
 4. resumes at `+0x0C`.
 
 The hook carries no file name; discovery is driven by the counter plus the

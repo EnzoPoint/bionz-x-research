@@ -2,7 +2,7 @@
 
 | | |
 | :--- | :--- |
-| **Status** | **Proof of concept.** Earlier builds of this branch ran on one ILCE-6400 (`8.2.5.7`) in supervised sessions (AP up on 36/80, `ap_health` 15; a camera suspend with the driver loaded rebooted the camera, which the suspend handling below addresses). This build (one package for the ILCE-6400 `8.2.5.7` and `8.2.6.0` and the ILCE-6400A 1.01) has run on no camera; it is verified offline (369 host checks, 485 Unicorn checks with the `8.2.5.7`, `8.2.6.0` and ILCE-6400A files, 168 end-to-end TCP checks, 131 adapter-shim checks, 41 profile-tool tests) and was switched ON in the ILCE-6400A 1.01 emulator (see [Camera profiles](#camera-profiles)); [E0698](../../docs/evidence/0698-wifisync-camera-side-mod.md) for the first version) |
+| **Status** | **Proof of concept.** Earlier builds of this branch ran on one ILCE-6400 (`8.2.5.7`) in supervised sessions (AP up on 36/80, `ap_health` 15; a camera suspend with the driver loaded rebooted the camera, which the suspend handling below addresses). This build (one package for the ILCE-6400 `8.2.5.7` and `8.2.6.0` and the ILCE-6400A 1.01) has run on no camera; it is verified offline (369 host checks, 491 Unicorn checks with the `8.2.5.7`, `8.2.6.0` and ILCE-6400A files, 168 end-to-end TCP checks, 131 adapter-shim checks, 41 profile-tool tests), and an earlier package of it (`e739244b`) was switched ON in the ILCE-6400A 1.01 emulator (see [Camera profiles](#camera-profiles)); [E0698](../../docs/evidence/0698-wifisync-camera-side-mod.md) for the first version) |
 | **Tested on** | Earlier POC builds only, on one ILCE-6400 `8.2.5.7`; not this build |
 | **Known issues** | None reported; the physical 5 GHz AP gate is open |
 | **Not tested yet** | The 5 GHz access point on a camera, transfer speed, battery drain |
@@ -62,13 +62,13 @@ One package for every camera profile in `camera_profiles/` (see
 `ilce_6400a` (and `MOD_TARGET`) are still accepted and build the same file, so
 older commands keep working.
 
-The output is `artifacts/tests/wifisync-build/WiFiSync.mod` (69,716 bytes at
-this revision, SHA-256 `c03bb2db0c3207d3dc994fb26835ded9fbc85ed9645becbc27bcf66b94a2af65`,
-reproduced by two builds and by each target name) plus
+The output is `artifacts/tests/wifisync-build/WiFiSync.mod` (69,740 bytes at
+this revision, SHA-256 `fb09aa32f4daea7996b042e89c52ca662544dc291005f40caeb7557382f88464`,
+reproduced by two builds) plus
 `pack.json`, the disassembly and the symbol map. The build enforces: no
 absolute/GOT relocations, no libc/`__aeabi_*` helpers, no TBB/TBH jump table,
-no hook record and exactly one RLC1 word per profile (each trampoline's resume
-address, in `libmpr.so`), the profile table up to date with the JSON files, and
+no hook record and exactly two RLC1 words per profile (each trampoline's literal
+address and resume address, in `libmpr.so`), the profile table up to date with the JSON files, and
 an exact `--bss` derived from `sizeof(struct ws_mod_state)` (312,856 bytes,
 315,392 page-aligned). Mod Loader v2 bounds an SMOD v2 file by code + bss <= 1 MiB
 (`tools/native_camera/mlv2/core.c`); the Unicorn packaging check keeps the
@@ -98,7 +98,8 @@ describe the same thing):
   `libInfraFsys.so`;
 * `sites`: `WiFiSync.CON_PUT`, `MprMonCtrl::ConPutWriteStill` (`value`, the offset; `patch`,
   the length and FNV-1a of its 12 first bytes, which must be the ones the trampolines
-  replay; `literal_word`, the raw word its `ldr r1, [pc, #0x100]` reads), and
+  replay; `literal_word`, the raw word its `ldr r1, [pc, #0x100]` reads in the file, kept
+  for the offline checks: the trampoline reads the word from the running library), and
   `WiFiSync.FSYS_OPEN` ... `WiFiSync.FSYS_FINDNEXT`, the six Fsys entry points (`value`;
   `identity`, the length and FNV-1a of the bytes checked at each); each with `lib`,
   `symbol` and `found_by` (`name`, `signature`, or `pinned` for values kept from the
@@ -132,20 +133,26 @@ ON whose OFF did not run; `capture_hook_refused <1|2|3>` and
 `on_refused_capture_hook` otherwise). OFF writes the original bytes back, last,
 and only over our own jump (`capture_hook_removed`; `capture_hook_lost` when
 something else is there, which is then left alone). Each trampoline replays
-the 12 bytes with its profile's literal word and resumes at `+0x0C`; its
-resume address is the only word the loader relocates (RLC1, `libmpr.so`
+the 12 bytes and resumes at `+0x0C`; the address of the literal word and the
+resume address are the only words the loader relocates (RLC1, `libmpr.so`
 found by name), so the same file loads on the ILCE-6400 and the ILCE-6400A
 builds of Mod Loader v2.
 
-The literal word is passed raw, as the single-build packages did: in the
-`8.2.5.7` and ILCE-6400A `libmpr.so` it carries `R_ARM_RELATIVE`, so the
-original instruction loads it plus the library base; the callee reads it as a
-string only when the `MprMonCtrl` byte at `[this+8]` is non-zero
-(`wifisync_hook.S`).
+The replayed `ldr r1, [pc, #0x100]` reads its word (at `+0x10C`) from the
+running `libmpr.so`, through that word's address. In the three `libmpr.so`
+files the word carries `R_ARM_RELATIVE`: the dynamic linker added the library
+base to it, and it points at a log string that the callee reads when the
+`MprMonCtrl` byte at `[this+8]` is non-zero. The single-build packages and the
+first multi-profile package (`c03bb2db`) passed the raw file word instead
+(`0x00B2D17C` on `8.2.5.7`), a wrong pointer in that case; no camera run showed
+it, which fits that byte being 0 there. The Unicorn suite now runs the start of
+each firmware's `ConPutWriteStill` as it is and through the jump and
+trampoline, and compares every register and the stack at `+0x0E`.
 
 In the ILCE-6400A 1.01 emulator (QEMU `sony-a6400a` with the BCM4339 model and that
-body's Mod Loader v2 build, 2026-11-30, package `e739244b`: the same code, before the
-`8.2.6.0` profile got its suspend-hook section), ON logged
+body's Mod Loader v2 build, 2026-11-30, package `e739244b`: before the `8.2.6.0` profile
+got its suspend-hook section and before the trampolines read the literal word from the
+running library; this revision's package has not been in an emulator), ON logged
 `camera_profile 2801490422`, `capture_hook 1`, `wlan_power_on 1`, `ap_rc 0`,
 `hook_profile 3727082674`, `suspend_hook 1`, `mod_active 0` and `ap_health 15`; the 12
 bytes at `libmpr.so + 0x869F18` read back as the jump to the third trampoline; `ap.log`
@@ -745,7 +752,7 @@ wsl.exe --exec bash -lc "cd '/mnt/c/.../a6400 project' && python3 mods/wifisync/
 # test_wifisync_host.py on Linux and by `python -m unittest discover -s tests`
 python3 -m unittest tests.test_wifisync_adapter_shim
 
-# Cortex-A5 Thumb + packaging + every camera profile against its firmware files (485 checks with
+# Cortex-A5 Thumb + packaging + every camera profile against its firmware files (491 checks with
 # the 8.2.5.7 updater tree, an 8.2.6.0 dump's /usr tree and the ILCE-6400A 1.01 files; a profile
 # whose files are not given is a skip, which fails the run unless --allow-skip)
 # -> artifacts/tests/wifisync-unicorn/receipt.json
