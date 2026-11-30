@@ -464,6 +464,7 @@
   "connectCameraHint": "Connect your camera",
   "liveUnreadable": "{count, plural, =1{1 photo could not be read from the camera: the others keep coming, and it is asked for again later.} other{{count} photos could not be read from the camera: the others keep coming, and they are asked for again later.}}",
   "@liveUnreadable": {"placeholders": {"count": {"type": "int"}}},
+  "syncSuspendUnprotected": "WiFiSync's sleep protection isn't available for this camera's internal build: if the camera goes to sleep, WiFiSync may stop. Set the camera's power save to the longest time, or turn the camera off and on after it sleeps.",
   "obGroupModsOnly": "Mods only, from a computer",
   "obModsOnlyDetail": "WiFiSync is not built for this camera yet, but the Mod Manager on a computer has mods for it.",
   "obCameraModsFirmware": "Mods for firmware {firmware}, from a computer",

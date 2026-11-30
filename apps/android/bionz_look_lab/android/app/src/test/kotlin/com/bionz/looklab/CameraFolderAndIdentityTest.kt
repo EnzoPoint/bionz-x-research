@@ -133,10 +133,26 @@ class CameraFolderAndIdentityTest {
                 "cameraBuild" to "8.2.5.7",
                 "cameraTarget" to "ilce_6400_8257",
                 "cardFolder" to "102MSDCF",
-                "allFolders" to true
+                "allFolders" to true,
+                "suspendProtection" to ""
             ),
             st.factsMap()
         )
+    }
+
+    /** How WiFiSync survives a camera sleep, as /status says it, or nothing. */
+    @Test
+    fun theSuspendProtectionIsReadAsTheModSaysIt() {
+        fun of(fields: String) = statusFrom("""{"camera_id":"a6c5b626","queue_len":0$fields}""").suspendProtection
+        assertEquals("hook", of(""","suspend_hook":1,"suspend_protection":"hook""""))
+        assertEquals(
+            "unavailable for this firmware build",
+            of(""","suspend_hook":0,"suspend_protection":"unavailable for this firmware build""""),
+        )
+        // An older mod: only the hook flag.
+        assertEquals("none", of(""","suspend_hook":0"""))
+        assertEquals("hook", of(""","suspend_hook":1"""))
+        assertEquals("", of(""))
     }
 
     @Test

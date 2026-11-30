@@ -1383,6 +1383,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get syncSuspendUnprotected =>
+      'WiFiSync\'s sleep protection isn\'t available for this camera\'s internal build: if the camera goes to sleep, WiFiSync may stop. Set the camera\'s power save to the longest time, or turn the camera off and on after it sleeps.';
+
+  @override
   String get obGroupModsOnly => 'Mods only, from a computer';
 
   @override
