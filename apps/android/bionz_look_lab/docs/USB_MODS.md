@@ -191,7 +191,8 @@ Mac GUI does; before a read, `usb_attached` says a camera is on the cable.
 Mods & Tweaks > Install from the phone: the owner ticks catalog mods (only
 those with a file published for build 8.2.5.7 and carried by this APK;
 Arrivederci is computer only for now) and custom .mod files (checked as the
-Mod Manager's "+ Add Custom .mod"). Install is on only after a scan that
+Mod Manager's "+ Add Custom .mod"; an Arrivederci file is refused under any
+file name). Install is on only after a scan that
 says the phone can install on this camera. Then:
 
 1. The preview: `plan_install()` of the ticked mods on the last read

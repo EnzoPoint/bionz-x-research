@@ -3,6 +3,7 @@ package com.bionz.looklab.mods
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -79,5 +80,34 @@ class CustomModStoreTest {
         assertEquals("SMOD file exceeds 1 MiB loader bound", big?.message)
         assertTrue("stopped reading early", huge.read <= Smod.MAX_TOTAL_BYTES + 1 + 64 * 1024)
         assertEquals("WiFiSync.mod", store.import("WiFiSync.mod", ByteArrayInputStream(good)).filename)
+    }
+
+    /**
+     * Arrivederci is computer only (it can leave its colour matrix in Backup.bin):
+     * a copy under another file name is refused as a custom mod too.
+     */
+    @Test
+    fun arrivederciUnderAnotherNameIsRefused() {
+        val dir = tmp.newFolder()
+        val store = CustomModStore(dir)
+        // The SMOD header's own name (bytes 12..43) is outside the code checksum.
+        val renamed = good.copyOf().also {
+            it.fill(0, 12, 44)
+            "Arrivederci".toByteArray().copyInto(it, 12)
+        }
+        assertEquals("Arrivederci", Smod.parse(renamed).name)
+        val e = runCatching { store.import("MyLook.mod", renamed) }.exceptionOrNull()
+        assertTrue("$e", e is SmodError)
+        assertTrue(e!!.message, e.message!!.contains("computer only"))
+        assertTrue("nothing saved", dir.listFiles()!!.isEmpty())
+        // A copy already in the app's storage is neither listed nor read for an install.
+        File(dir, "MyLook.mod").writeBytes(renamed)
+        assertTrue(store.list().isEmpty())
+        assertNull(store.read("MyLook.mod"))
+        // By content too: the release's Arrivederci v5, whatever its header says.
+        val v5 = "46c41981e7b37231a6cadb0d033f514c5b05a17ecb38c85f68d909d64a0b64b7"
+        assertNotNull(CustomModStore.computerOnlyReason("Some Look", v5))
+        assertNotNull(CustomModStore.computerOnlyReason("ARRIVEDERCI v5 (hot)", "00"))
+        assertNull(CustomModStore.computerOnlyReason("Menu Touch Full", VerifiedArtifacts.sha256(good)))
     }
 }
