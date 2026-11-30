@@ -452,6 +452,9 @@ typedef struct ws_child_ops {
     /* Non-zero to give up now (OFF while the worker waits): the group is
      * killed and WS_WAIT_STOPPED returned. May be NULL. */
     int  (*stop)(void *ctx);
+    /* A clock (ms) for the cap. May be NULL: the cap then counts the sleeps
+     * asked for, which overruns when a sleep lasts longer than asked. */
+    uint32_t (*now_ms)(void *ctx);
 } ws_child_ops;
 /* Wait at most cap_ms (polling every step_ms) for child `pid`. Returns its
  * exit code 0..255 (128 + signal when killed by a signal) from wait4, or

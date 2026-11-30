@@ -875,6 +875,7 @@ static int run_ap(const char *action) {
     ops.sleep_ms = child_sleep_ms;
     ops.read_rc = child_read_rc;
     ops.stop = child_stop;
+    ops.now_ms = platform_now_cb;            /* the cap is time, whatever a sleep lasts */
     rc = ws_wait_bounded(&ops, pid, ap_cap_ms(action), 20u, &wait_err);
     /* Killed or lost: a child in D state may outlive the kill. Track the group
      * so nothing new is spawned until it is gone. */

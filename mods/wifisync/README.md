@@ -207,11 +207,14 @@ still pending.
   acknowledged as the legacy `acked_index` floor, used only when
   `delivered.bin` is unusable.
 
-## Discovery model (no directory API)
+## Discovery model
 
 The mod reads the card through Sony's **read-only Fsys API** (`Fsys_Open` flag
-`1`, `Fsys_Read`, `Fsys_Close`, `Fsys_Stat`) and therefore does not enumerate
-directories in v1. Instead it probes `DSC0<index>.ARW`/`.JPG` with `Fsys_Stat`:
+`1`, `Fsys_Read`, `Fsys_Close`, `Fsys_Stat`). It lists directories with
+`Fsys_FindFirst`/`Fsys_FindNext` only to find the newest DCF folder, its
+filename prefix and highest number (default mode), and to list the folder at
+ON (`folder=`); see [Card listings](#card-listings). The queue itself comes
+from probing `DSC0<index>.ARW`/`.JPG` with `Fsys_Stat`:
 
 * first sweep: `first_index` (default 1) + `discover_span` (9999), 128 probes
   per maintenance tick, stopped after 512 consecutive misses once a run was
@@ -256,9 +259,23 @@ and a CRC-32). `/tmp_bt` is a tmpfs, so both live until the camera powers off.
 [Per-file acknowledgements](#per-file-acknowledgements)); the photos below it
 that the phone has not acknowledged stay queued in the current session too.
 
-Directory enumeration through `Fsys_FindFirst/Next` is the next contract to
-verify; the DTA layout and the third argument are not qualified yet, so v1 does
-not guess them.
+### Card listings
+
+`Fsys_FindFirst(pattern, 0x80, buffer)` clears 2,088 bytes of its buffer and
+leaves a pointer to the entry name in its first word; `Fsys_FindNext(buffer)`
+moves to the next entry. This layout was read from the code and works on the
+earlier POC builds; it is not a verified contract of Sony's (no struct
+definition was found). Every walk:
+
+* uses a buffer on its own thread's stack (never in the mod's state, which
+  Mod Loader v2 zeroes at every ON);
+* looks at 12,000 entries at most (256 for `A:/DCIM`);
+* stops when OFF or a suspend is asked, and at a deadline: 3 s for all the
+  listing of one ON on the menu thread, and for one rediscovery on the
+  worker;
+* is used whole or not at all: a walk cut part way changes no folder, prefix
+  or number (`dcim_listing_abandoned`); in folder mode the capped blind
+  sweep applies.
 
 ### ON after OFF
 
@@ -271,17 +288,70 @@ thread id is in `/tmp_bt/wifisync/worker`, and it is taken as alive while
 later.
 
 Mod Loader v2 zeroes the mod's whole state before the mod can refuse
-(`load_code()` runs at every ON). The refused ON therefore gives the old
-worker back what it calls through (the Fsys callbacks, the streaming buffer,
-the clock, `should_stop`), and that worker, whose session no longer matches,
-ends at its next check without scanning the card. Not covered: a worker that
-comes back in the few milliseconds between the loader's zeroing and that, and
-one inside a folder listing (`FindFirst`/`FindNext`), whose buffer is zeroed
-too; both can still crash `im.elf`. **Wait about ten seconds between OFF and
-the next ON.**
+(`load_code()` runs at every ON), also under a worker that outlived OFF. What
+keeps that worker from crashing `im.elf`:
+
+* the refused ON gives it back what it calls through (the Fsys callbacks, the
+  streaming buffer, the clock, `should_stop`), and its session no longer
+  matches, so it ends at its next check without scanning the card;
+* before that, and on any path ON does not reach, every callback is read once
+  and called only when not 0, the file loops keep the buffer they started
+  with, and a zeroed server (`live` 0) asks every loop to stop: the worker's
+  calls fail instead of jumping to address 0 (checked by zeroing the state
+  inside `Fsys_Read` in the host shim);
+* a folder listing keeps its find buffer on the worker's own stack.
+
+Not covered: Sony's own code called with arguments the worker read just
+before the zeroing (an Fsys call in progress finishes on valid memory; what
+it returns lands in a buffer whose content may now be zero, and the client's
+CRC check rejects such a copy). Keeping the whole state out of the loader's
+reach would need every access to go through a pointer held outside both the
+bss and the code (the loader rewrites both at ON) and outside the thread's
+TLS (Sony's Fsys uses it): not done. **Wait about ten seconds between OFF and
+the next ON** still applies.
+
+The worker's 64 KiB stack is mapped once per camera session: its address is
+in `/tmp_bt/wifisync/stack`, and an ON reuses it when `/proc/self/maps` still
+shows it read-write and its lowest word holds the cookie the mod wrote there
+(`stack_reused`).
 
 An ON that cannot start its worker after the AP came up (`stack_mmap_failed`,
 `clone_failed`) takes the AP down again and frees port 8765.
+
+## Suspend hook required
+
+ON is refused (`on_refused_hook <why>` in `/tmp_bt/mods/wifisync.log`) when
+the suspend hook cannot go in: 1 `im.elf` is not the pinned `8.2.5.7` one
+(function, PLT stubs or path differ), 2 one of the two GOT words is already
+ours, 3 a word was not ours at the read-back (the ON is then undone as OFF
+does it). Without the hook a camera sleep leaves our driver loaded on a chip
+that loses power, the crash already captured. The menu still shows ON after
+a refused ON; there is no `/status` then. The pinned bytes are those of the
+public updater's `im.elf`: on a body whose `im.elf` differs (possibly the
+default `8.2.6.0` target), ON is always refused.
+
+## How long ON, OFF and a suspend can hold Sony's threads
+
+Every wait is bounded by the clock (the `ap.sh` caps too: a sleep that lasts
+longer than asked no longer stretches them). Worst cases, from the code; the
+typical times are readings of the script, not measurements:
+
+| Where | Steps | Worst case | Typical |
+| --- | --- | --- | --- |
+| ON, camera's menu thread | card listing 3 s, `ap.sh up` 30 s, then on failure `ap.sh down` 10 s | about 43 s | 8 to 10 s |
+| OFF, camera's menu thread | worker 4 s, a cut `ap.sh` call 3 s, `ap.sh down` 10 s | about 17 s | 1 to 2 s |
+| Camera suspend, im.elf's thread | the worker's `ap.sh` call and a cut call, 3 s in all; `ap.sh suspend` 4 s; 0.2 s | about 7.2 s | 1 to 2 s |
+
+`ap.sh down` stops both daemons with one shared 1 s pause. Whether Sony has a
+watchdog on the menu thread or on the suspend sequence is not known; earlier
+builds ran multi-second ON and OFF on the camera.
+
+**Do not let the camera sleep during ON or OFF.** The suspend hook is
+installed at the very end of ON and removed at the very start of OFF: a
+camera sleep while `ap.sh up` or `down` runs on the menu thread is not torn
+down (the hook cannot cut a call of the menu thread, and moving it earlier
+would run `ap.sh suspend` next to that call). Set the camera's power-save
+start time to one minute or more for a session.
 
 ## Power states
 

@@ -217,6 +217,20 @@ rmmod() {{ echo "rmmod $*" >> "$T/calls"; }}
         self.assertFalse((d / "wpa.pid").exists())
         self.assertFalse((d / "dhcpd.pid").exists())
 
+    def test_stop_user_pauses_once_for_both(self) -> None:
+        # At OFF this runs on the camera's menu thread: one pause, not one
+        # per daemon.
+        self.proc(200, "wpa_supplicant")
+        self.proc(201, "dhcpd")
+        d = self.root / "dir"
+        (d / "owned").write_text("", encoding="utf-8")
+        (d / "wpa.pid").write_text("200\n", encoding="utf-8")
+        (d / "dhcpd.pid").write_text("201\n", encoding="utf-8")
+        calls = self.run_ap("down", modules="")
+        self.assertEqual([c for c in calls if c.startswith("sleep")], ["sleep 1"])
+        self.assertEqual(sorted(c for c in calls if c.startswith("kill")),
+                         ["kill -9 200", "kill -9 201", "kill 200", "kill 201"])
+
     def test_owned_kept_when_rmmod_fails(self) -> None:
         # rmmod failed: the driver still loaded is ours. Dropping `owned` would
         # make it look like Sony's Wi-Fi, and `up` would refuse until a restart.
