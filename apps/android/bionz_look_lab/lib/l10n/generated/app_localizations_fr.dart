@@ -458,11 +458,12 @@ class AppLocalizationsFr extends AppLocalizations {
   String get hidePassword => 'Masquer le mot de passe';
 
   @override
-  String get suggestNetwork => 'Proposer ce réseau à Android';
+  String get suggestNetwork =>
+      'Rejoindre le Wi-Fi de l\'appareil automatiquement';
 
   @override
   String get suggestNetworkDetail =>
-      'Votre téléphone rejoint tout seul le Wi-Fi de l\'appareil quand il est à portée.';
+      'Pendant la synchro, et à nouveau quand l\'appareil revient. Le reste du téléphone garde les données mobiles pour internet.';
 
   @override
   String get advanced => 'Avancé';
@@ -941,4 +942,70 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get exportNeedsFullPhoto =>
       'La photo complète n\'est pas encore arrivée. Vous pourrez l\'exporter dès son arrivée.';
+
+  @override
+  String get cameraLinkAction => 'Se connecter au Wi-Fi de l\'appareil';
+
+  @override
+  String get cameraLinkConnecting => 'Connexion…';
+
+  @override
+  String get cameraLinkHelp =>
+      'L\'application demande à Android le réseau de l\'appareil et ne s\'en sert que pour les photos ; le reste du téléphone garde les données mobiles.';
+
+  @override
+  String cameraLinkJoining(String ssid) {
+    return 'Demande de $ssid à Android. La première fois, Android vous demande de confirmer dans sa propre fenêtre.';
+  }
+
+  @override
+  String cameraLinkConnected(String ssid) {
+    return 'Connecté à $ssid, pour les photos seulement. Internet reste sur les données mobiles.';
+  }
+
+  @override
+  String cameraLinkSearching(String ssid) {
+    return 'Recherche de votre appareil… Le téléphone rejoint $ssid tout seul dès que l\'appareil revient.';
+  }
+
+  @override
+  String cameraLinkNotFound(String ssid) {
+    return '$ssid est introuvable. L\'appareil est-il allumé, avec WiFiSync activé dans MENU → Mods ?';
+  }
+
+  @override
+  String cameraLinkNotJoined(String ssid) {
+    return 'Le téléphone n\'a pas rejoint $ssid : la fenêtre d\'Android a été fermée, ou le mot de passe ne correspond pas à wifisync.cfg. Vérifiez le mot de passe, puis touchez Se connecter.';
+  }
+
+  @override
+  String cameraLinkRefused(String ssid) {
+    return 'Android a redemandé et la demande a été refusée, ou le mot de passe est faux. Touchez Se connecter, puis choisissez $ssid dans la fenêtre d\'Android.';
+  }
+
+  @override
+  String cameraLinkTimeout(String ssid) {
+    return 'Pas de réponse de $ssid à temps. Rapprochez-vous de l\'appareil, puis touchez Se connecter.';
+  }
+
+  @override
+  String get cameraLinkBadPassword =>
+      'Ce mot de passe ne peut pas marcher : un mot de passe Wi-Fi compte de 8 à 63 caractères, sans lettres accentuées.';
+
+  @override
+  String get cameraLinkNeedsPermission =>
+      'Android demande l\'autorisation Appareils Wi-Fi à proximité (Position jusqu\'à Android 12). Autorisez-la dans les réglages de l\'application, puis touchez Se connecter.';
+
+  @override
+  String get cameraLinkLost =>
+      'Le Wi-Fi de l\'appareil a disparu. Touchez Se connecter quand l\'appareil est de retour.';
+
+  @override
+  String cameraLinkError(String error) {
+    return 'Impossible de demander le Wi-Fi de l\'appareil à Android : $error';
+  }
+
+  @override
+  String get cameraLinkSavedTip =>
+      'Vous aviez rejoint le réseau de l\'appareil à la main ? Oubliez-le dans les réglages Wi-Fi d\'Android : Android peut réutiliser ce réseau enregistré, et l\'avoir marqué « sans internet ».';
 }

@@ -63,11 +63,7 @@ class MainActivity : FlutterActivity() {
     private fun handleMethod(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "startService" -> {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                ) {
-                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1001)
-                }
+                requestNotificationPermissionIfNeeded()
                 val intent = Intent(this, WifiSyncForegroundService::class.java).apply {
                     action = WifiSyncForegroundService.ACTION_START
                 }
@@ -76,6 +72,17 @@ class MainActivity : FlutterActivity() {
                 } else {
                     startService(intent)
                 }
+                result.success(true)
+            }
+            "joinCameraWifi" -> {
+                // Asks Android for the camera network (CameraLink) inside the
+                // sync service, which holds it while sync runs. The outcome
+                // comes back in the snapshot ("cameraLink").
+                requestNotificationPermissionIfNeeded()
+                val intent = Intent(this, WifiSyncForegroundService::class.java).apply {
+                    action = WifiSyncForegroundService.ACTION_JOIN_WIFI
+                }
+                startForegroundService(intent)
                 result.success(true)
             }
             "stopService" -> {
@@ -343,6 +350,15 @@ class MainActivity : FlutterActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (!saveFolder.onActivityResult(requestCode, resultCode, data)) {
             super.onActivityResult(requestCode, resultCode, data)
+        }
+    }
+
+    /** The sync's notification needs this from Android 13; asked on start. */
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1001)
         }
     }
 

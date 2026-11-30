@@ -129,8 +129,8 @@
   "fieldWifiPassword": "Mot de passe Wi-Fi",
   "showPassword": "Afficher le mot de passe",
   "hidePassword": "Masquer le mot de passe",
-  "suggestNetwork": "Proposer ce réseau à Android",
-  "suggestNetworkDetail": "Votre téléphone rejoint tout seul le Wi-Fi de l'appareil quand il est à portée.",
+  "suggestNetwork": "Rejoindre le Wi-Fi de l'appareil automatiquement",
+  "suggestNetworkDetail": "Pendant la synchro, et à nouveau quand l'appareil revient. Le reste du téléphone garde les données mobiles pour internet.",
   "advanced": "Avancé",
   "advancedHelp": "À modifier seulement si votre appareil utilise une autre adresse. Par défaut\u00a0: 192.168.122.1, port 8765.",
   "fieldCameraAddress": "Adresse de l'appareil",
@@ -256,5 +256,21 @@
   "sizeGb": "{value}\u00a0Go",
   "etaHoursOnly": "environ {hours}\u00a0h",
   "livePhotosHeader": "Photos ({camera} sur l'appareil, {synced, plural, one{{synced} synchronisée} other{{synced} synchronisées}})",
-  "exportNeedsFullPhoto": "La photo complète n'est pas encore arrivée. Vous pourrez l'exporter dès son arrivée."
+  "exportNeedsFullPhoto": "La photo complète n'est pas encore arrivée. Vous pourrez l'exporter dès son arrivée.",
+
+  "cameraLinkAction": "Se connecter au Wi-Fi de l'appareil",
+  "cameraLinkConnecting": "Connexion…",
+  "cameraLinkHelp": "L'application demande à Android le réseau de l'appareil et ne s'en sert que pour les photos\u00a0; le reste du téléphone garde les données mobiles.",
+  "cameraLinkJoining": "Demande de {ssid} à Android. La première fois, Android vous demande de confirmer dans sa propre fenêtre.",
+  "cameraLinkConnected": "Connecté à {ssid}, pour les photos seulement. Internet reste sur les données mobiles.",
+  "cameraLinkSearching": "Recherche de votre appareil… Le téléphone rejoint {ssid} tout seul dès que l'appareil revient.",
+  "cameraLinkNotFound": "{ssid} est introuvable. L'appareil est-il allumé, avec WiFiSync activé dans MENU → Mods\u00a0?",
+  "cameraLinkNotJoined": "Le téléphone n'a pas rejoint {ssid}\u00a0: la fenêtre d'Android a été fermée, ou le mot de passe ne correspond pas à wifisync.cfg. Vérifiez le mot de passe, puis touchez Se connecter.",
+  "cameraLinkRefused": "Android a redemandé et la demande a été refusée, ou le mot de passe est faux. Touchez Se connecter, puis choisissez {ssid} dans la fenêtre d'Android.",
+  "cameraLinkTimeout": "Pas de réponse de {ssid} à temps. Rapprochez-vous de l'appareil, puis touchez Se connecter.",
+  "cameraLinkBadPassword": "Ce mot de passe ne peut pas marcher\u00a0: un mot de passe Wi-Fi compte de 8 à 63 caractères, sans lettres accentuées.",
+  "cameraLinkNeedsPermission": "Android demande l'autorisation Appareils Wi-Fi à proximité (Position jusqu'à Android 12). Autorisez-la dans les réglages de l'application, puis touchez Se connecter.",
+  "cameraLinkLost": "Le Wi-Fi de l'appareil a disparu. Touchez Se connecter quand l'appareil est de retour.",
+  "cameraLinkError": "Impossible de demander le Wi-Fi de l'appareil à Android\u00a0: {error}",
+  "cameraLinkSavedTip": "Vous aviez rejoint le réseau de l'appareil à la main\u00a0? Oubliez-le dans les réglages Wi-Fi d'Android\u00a0: Android peut réutiliser ce réseau enregistré, et l'avoir marqué «\u00a0sans internet\u00a0»."
 }
