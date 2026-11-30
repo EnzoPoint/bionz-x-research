@@ -61,13 +61,12 @@ class UsbRawLog extends StatelessWidget {
     ...scan.log,
     if (scan.commandsSent.isNotEmpty)
       'Commands sent: ${scan.commandsSent.entries.map((e) => '${e.key} ${e.value}').join(', ')}',
-    if (scan.firmwareNote != null) 'Firmware: ${scan.firmwareNote}',
-    if (scan.hookStateNote != null) 'Hooks: ${scan.hookStateNote}',
-    if (scan.usbStateNote != null) 'usb-state: ${scan.usbStateNote}',
-    if (scan.tmpBtMount != null) '/tmp_bt: ${scan.tmpBtMount}',
     'Interface held by the app: ${scan.interfaceHeld ? 'yes' : 'no'}',
-    if (scan.modLoaderLogTail != null)
-      'mod_loader.log (last lines):\n${scan.modLoaderLogTail}',
+    if (scan.detail != null) 'detect_camera: ${scan.detail}',
+    if (scan.hookState != null) 'mlv2_hook_state: ${scan.hookState}',
+    if (scan.installBlockers.isNotEmpty)
+      'Install blocked: ${scan.installBlockers.join('; ')}',
+    if (scan.logTail != null) 'mod_loader.log (last lines):\n${scan.logTail}',
   ].join('\n');
 
   @override

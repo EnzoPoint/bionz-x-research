@@ -7,9 +7,10 @@ import '../ui/tokens.dart';
 import 'mods_tab.dart';
 
 /// Install Menu Touch Full from the phone: an explanation (what happens,
-/// what is written where, how to undo), a confirm dialog, then a progress
-/// view that cannot be dismissed while the camera is being written, and
-/// the result.
+/// what is written where, how to undo, and the plan the Mac's
+/// plan_install() made), a confirm dialog, then a progress view that cannot
+/// be dismissed while the camera is being written (the Mac's own step
+/// messages), and the result with the Mac's receipt and logs.
 Future<void> startTouchModInstall(
   BuildContext context,
   ModsController controller,
@@ -18,7 +19,7 @@ Future<void> startTouchModInstall(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (_) => const _Explanation(),
+    builder: (_) => _Explanation(plan: controller.status?.usb),
   );
   if (go != true || !context.mounted) return;
   final l = context.l10n;
@@ -51,7 +52,10 @@ Future<void> startTouchModInstall(
 }
 
 class _Explanation extends StatefulWidget {
-  const _Explanation();
+  const _Explanation({required this.plan});
+
+  /// The scan whose plan is about to run.
+  final CameraScan? plan;
 
   @override
   State<_Explanation> createState() => _ExplanationState();
@@ -63,8 +67,16 @@ class _ExplanationState extends State<_Explanation> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    final scan = widget.plan;
+    String files(String key) => scan?.planFiles(key).join(', ') ?? '';
+    final add = files('mods_to_add');
+    final update = files('mods_to_update');
+    final remove = files('mods_to_remove');
     final blocks = [
       l.installWhat,
+      if (add.isNotEmpty) l.installPlanAdd(add),
+      if (update.isNotEmpty) l.installPlanUpdate(update),
+      if (remove.isNotEmpty) l.installPlanRemove(remove),
       l.installWhere,
       l.installUndo,
       l.installChecked,
@@ -162,16 +174,25 @@ class _Progress extends StatelessWidget {
   Widget _running(BuildContext context) {
     final l = context.l10n;
     final p =
-        controller.installProgress ??
-        const ModInstallProgress(ModInstallStep.checkFiles);
-    final detail = p.total > 1 ? ' (${p.done}/${p.total})' : '';
+        controller.installProgress ?? const ModInstallProgress(step: 'scan');
+    final upload = p.total > 0;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('${l.installStep(p.step.wire)}$detail', style: LabType.label),
+        Text(l.installStep(p.step), style: LabType.label),
+        if (p.message.isNotEmpty) ...[
+          const SizedBox(height: Space.xxs),
+          // The Mac's own step message, as its Guided Setup shows it.
+          Text(p.message, style: LabType.caption),
+        ],
+        if (upload)
+          Text(
+            l.installUploaded(p.path ?? '', p.done, p.total),
+            style: LabType.caption,
+          ),
         const SizedBox(height: Space.sm),
-        LinearProgressIndicator(value: p.overall),
+        LinearProgressIndicator(value: upload ? p.done / p.total : null),
         const SizedBox(height: Space.sm),
         Text(
           l.installDoNotUnplug,
@@ -186,7 +207,7 @@ class _Progress extends StatelessWidget {
 
   Widget _result(BuildContext context, ModInstallResult r) {
     final l = context.l10n;
-    final log = r.log.join('\n');
+    final log = [...r.logs, if (r.logs.isNotEmpty) '', ...r.log].join('\n');
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -196,12 +217,11 @@ class _Progress extends StatelessWidget {
         else ...[
           Text(r.message, style: LabType.body),
           const SizedBox(height: Space.xs),
-          Text(
-            r.wrote ? l.installFailedRam : l.installFailedNothing,
-            style: LabType.caption,
-          ),
-          if (r.cleanup != 'not needed')
-            Text(l.installCleanup(r.cleanup), style: LabType.caption),
+          Text(l.installFailedRam, style: LabType.caption),
+        ],
+        if (r.receiptPath != null) ...[
+          const SizedBox(height: Space.xs),
+          Text(l.installReceiptSaved, style: LabType.caption),
         ],
         const SizedBox(height: Space.sm),
         ExpansionTile(

@@ -1833,40 +1833,13 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
-  String get modsOffsets => 'Décalages des bibliothèques';
-
-  @override
-  String get modsRamFolder => 'Dossier /tmp_bt';
-
-  @override
-  String get modsRamYes => 'En mémoire vive, effacé à l\'extinction';
-
-  @override
-  String get modsRamNo => 'Pas en mémoire vive : ne rien installer';
-
-  @override
-  String get modsLoader => 'Chargeur de mods';
-
-  @override
-  String get modsPresent => 'Présent dans la mémoire de l\'appareil';
-
-  @override
   String get modsAbsent => 'Absent';
-
-  @override
-  String get modsPocMatches => 'Présent, même fichier que la version publiée';
-
-  @override
-  String get modsPocDiffers => 'Présent, fichier différent';
 
   @override
   String get modsHooks => 'Accroches du menu';
 
   @override
   String get modsFirmware => 'Micrologiciel';
-
-  @override
-  String get modsNotRead => 'Non lu à cette étape';
 
   @override
   String get modsUnknown => 'Inconnu';
@@ -1931,24 +1904,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get modsValuePlugged => 'Branché';
 
   @override
-  String get modsValueAnswers => 'Répond';
-
-  @override
-  String get modsValueNoAnswer => 'Ne répond pas';
-
-  @override
-  String get modsValueInMemory => 'En mémoire, non vérifié';
-
-  @override
-  String get modsValueLoaderSeen => 'En marche (vu dans son journal)';
-
-  @override
-  String get modsValueNoTrace => 'Inconnu : aucune trace';
-
-  @override
-  String get modsFactModsOn => 'Mods activés';
-
-  @override
   String get modsFactModFiles => 'Fichiers de mods';
 
   @override
@@ -1968,7 +1923,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get installChecked =>
-      'Vérifié avant d\'écrire : les empreintes (SHA-256) des fichiers de la version, le modèle et l\'organisation de son logiciel. L\'installateur vérifie ensuite les octets exacts du programme de l\'appareil et s\'arrête si quelque chose diffère.';
+      'Vérifié avant d\'écrire, comme sur l\'ordinateur : les fichiers de la version contre leur build.json et leurs SHA-256, l\'en-tête du fichier de mod, le modèle et le firmware de l\'appareil. L\'installateur sur l\'appareil (mlv2_guard) vérifie ensuite les octets exacts du programme de l\'appareil et s\'arrête si quelque chose diffère.';
 
   @override
   String get installRules =>
@@ -1998,19 +1953,10 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String installStep(String step) {
     String _temp0 = intl.Intl.selectLogic(step, {
-      'check_files': 'Vérification des fichiers de la version',
-      'preflight': 'Lecture de l\'appareil',
-      'stage': 'Préparation de la mémoire de l\'appareil',
-      'push_guard': 'Copie de l\'installateur',
-      'push_request': 'Copie de sa requête',
-      'guard_check': 'Vérification du programme de l\'appareil',
-      'push_core': 'Copie de Mod Loader',
-      'guard_install': 'Activation de Mod Loader',
-      'verify_hooks': 'Vérification de Mod Loader',
-      'cleanup': 'Retrait de l\'installateur',
-      'push_mod': 'Copie de Menu Touch Full',
-      'verify': 'Vérification du résultat',
-      'done': 'Terminé',
+      'scan': 'Lecture de l\'appareil',
+      'verify': 'Vérification des fichiers',
+      'mlv2_sync': 'Écriture dans la mémoire vive de l\'appareil',
+      'receipt': 'Enregistrement du reçu',
       'other': 'En cours',
     });
     return '$_temp0';
@@ -2028,15 +1974,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get installFailedRam =>
-      'Rien de permanent n\'a été modifié. Redémarrez l\'appareil pour effacer ce qui a été copié.';
-
-  @override
-  String get installFailedNothing => 'Rien n\'a été écrit sur l\'appareil.';
-
-  @override
-  String installCleanup(String status) {
-    return 'Nettoyage : $status';
-  }
+      'Rien de permanent n\'a été modifié. Ce qui a été copié est en mémoire vive : éteignez puis rallumez l\'appareil pour l\'effacer.';
 
   @override
   String get installNeedsScan =>
@@ -2046,6 +1984,48 @@ class AppLocalizationsFr extends AppLocalizations {
   String installBlocked(String reason) {
     return 'Impossible pour l\'instant : $reason';
   }
+
+  @override
+  String installPlanAdd(String files) {
+    return 'Mods à ajouter : $files';
+  }
+
+  @override
+  String installPlanUpdate(String files) {
+    return 'Mods à mettre à jour : $files';
+  }
+
+  @override
+  String installPlanRemove(String files) {
+    return 'Mods à retirer : $files';
+  }
+
+  @override
+  String installUploaded(String path, int done, int total) {
+    return '$path : bloc $done sur $total';
+  }
+
+  @override
+  String get installReceiptSaved =>
+      'Le reçu est enregistré sur le téléphone, comme l\'ordinateur l\'enregistre. Mise en route → Exporter les reçus l\'envoie vers l\'ordinateur.';
+
+  @override
+  String get modsExportReceipts => 'Exporter les reçus';
+
+  @override
+  String modsExportedReceipts(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count fichiers prêts à partager.',
+      one: '1 fichier prêt à partager.',
+      zero: 'Aucun reçu ni journal à exporter pour l\'instant.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get modsUptime => 'Allumé depuis';
 
   @override
   String get installReadyNote =>
