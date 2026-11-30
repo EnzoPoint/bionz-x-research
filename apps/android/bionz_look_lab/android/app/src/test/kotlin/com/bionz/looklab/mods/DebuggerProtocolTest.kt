@@ -185,12 +185,12 @@ class DebuggerProtocolTest {
     }
 
     @Test
-    fun writeExecAndMemoryOpsAreNotImplemented() {
+    fun aReadOnlyClientRefusesExecPushAndMemory() {
         var calls = 0
         val client = DebuggerClient({ calls++; ByteArray(0) })
         val attempts = listOf<() -> Unit>(
-            { client.exec("id") },
-            { client.push("/tmp_bt/mods/x.mod", byteArrayOf(1)) },
+            { client.exec(ExecCommand.MakeStage) },
+            { client.push(UploadPath.GUARD, byteArrayOf(1)) },
             { client.memory(149, 0x1000, 4) },
             { client.recover() },
             { client.stop() },
@@ -213,6 +213,8 @@ class DebuggerProtocolTest {
         val allowed = listOf(
             "/proc/uptime", "/proc/mounts", "/proc/152/comm", "/proc/152/maps",
             "/tmp_bt/mlv2/core.bin", "/tmp_bt/mods/mod_loader.log", "/tmp_bt/mods/MenuTouchFull.mod",
+            // Upload read-back (install sessions).
+            "/tmp_bt/mlv2_guard", "/tmp_bt/mlv2.req", "/tmp_bt/mlv2/core.bin.tmp", "/tmp_bt/mods/.MenuTouchFull.mod.part",
         )
         for (ok in allowed) {
             assertTrue(ok, ReadablePaths.isAllowed(ok))
@@ -221,7 +223,7 @@ class DebuggerProtocolTest {
         val refused = listOf(
             "/dev/stream", "/dev/mem", "/dev/nflasha5", "/proc/self/maps", "/proc/0/comm", "/proc/152/mem",
             "/proc/152/environ", "/setting/a6400_usb_debugd.log", "/etc/ld.so.preload", "/tmp/x",
-            "/tmp_bt/mods/.MenuTouchFull.mod.part", "/tmp_bt/mods/x.bin", "/tmp_bt/mlv2_guard",
+            "/tmp_bt/mods/x.bin", "/tmp_bt/mods/.x.bin.part", "/tmp_bt/mlv2/receipt",
             "/tmp_bt/mods/" + "a".repeat(44) + ".mod",
         )
         var calls = 0
