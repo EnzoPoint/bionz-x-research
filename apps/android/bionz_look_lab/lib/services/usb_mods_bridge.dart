@@ -51,12 +51,15 @@ ModsCameraStatus statusFromUsbScan(CameraScan scan) =>
 ///   "unavailable" when this build cannot use USB.
 /// - firmware_version: always empty. The Mac reads it with the updater
 ///   command set, which the phone does not use.
-/// - mlv2_hook_state: never "v2". The hook bytes need a memory read the
-///   phone does not do, so with the debugger it is "v2_core_staged" when
-///   /tmp_bt/mlv2/core.bin is there and "unknown" otherwise, the same rule
-///   as detect_camera() when the hooks cannot be confirmed.
-/// - staged_mods: only MenuTouchFull.mod, the one file the phone checks;
-///   listing /tmp_bt/mods needs a shell command the phone does not run.
+/// - mlv2_hook_state: the Mac says "v2" only after reading the hook bytes,
+///   a memory read the phone does not do. The phone says "v2" when Mod
+///   Loader's own log in /tmp_bt (RAM, so this boot) shows the core loaded:
+///   the shim loads it only from the hooks (hook_evidence says so). Else
+///   "v2_core_staged" when /tmp_bt/mlv2/core.bin is there, as on the Mac,
+///   and "unknown" otherwise: no trace is not proof of absence, since the
+///   loaded core lives in anonymous memory.
+/// - staged_mods: the catalog's mod files found by name in /tmp_bt/mods;
+///   listing the folder needs a shell command the phone does not run.
 Map<String, dynamic> detectCameraMap(CameraScan s) {
   final state = switch (s.stage) {
     'done' when s.debuggerReachable => 'debugger_ready',
@@ -66,9 +69,13 @@ Map<String, dynamic> detectCameraMap(CameraScan s) {
     'no_camera' || 'unplugged' || 'not_a_camera' => 'offline',
     _ => 'usb_attached',
   };
-  final hookState = !s.debuggerReachable
-      ? 'none'
-      : (s.modLoaderStaged == true ? 'v2_core_staged' : 'unknown');
+  final seenInLog = s.loaderSeenInLog == true && s.tmpBtIsRam == true;
+  final hookState = switch (s) {
+    _ when !s.debuggerReachable => 'none',
+    _ when seenInLog => 'v2',
+    _ when s.modLoaderStaged == true => 'v2_core_staged',
+    _ => 'unknown',
+  };
   return {
     'connected': state != 'offline' && state != 'unavailable',
     'state': state,
@@ -80,13 +87,15 @@ Map<String, dynamic> detectCameraMap(CameraScan s) {
     'model_code': s.productCode,
     'firmware_version': '',
     'mlv2_hook_state': hookState,
+    'hook_evidence': seenInLog ? 'mod_loader.log' : null,
     'staged_mods': [
-      if (s.pocModStaged == true)
+      for (final name in s.stagedModFiles)
         {
-          'filename': s.pocModName ?? 'MenuTouchFull.mod',
-          'matches_release': s.pocModMatchesRelease,
+          'filename': name,
+          if (name == s.pocModName) 'matches_release': s.pocModMatchesRelease,
         },
     ],
+    'mods_switched_on': s.modsSwitchedOn,
     'im_pid': s.imElfPid,
     'uptime': s.uptimeSeconds,
     'debugger_info': s.debuggerVersion,

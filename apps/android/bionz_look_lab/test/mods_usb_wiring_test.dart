@@ -19,6 +19,8 @@ Map<String, Object?> _read({
   bool? core = true,
   String? model = 'ILCE-6400',
   bool? poc = false,
+  bool? logLoaded,
+  int? modsOn,
 }) => {
   'stage': 'done',
   'usbVendorId': 0x054C,
@@ -37,6 +39,10 @@ Map<String, Object?> _read({
   'pocModName': 'MenuTouchFull.mod',
   'pocModStaged': debugger ? poc : null,
   'pocModMatchesRelease': poc == true ? true : null,
+  'stagedModFiles': [if (poc == true) 'MenuTouchFull.mod'],
+  'loaderLogSeen': logLoaded != null,
+  'loaderSeenInLog': logLoaded,
+  'modsSwitchedOn': modsOn,
   'interfaceHeld': true,
   'commandsSent': {'scsi_inquiry': 1},
   'log': ['+    0 ms  Read-only scan', '+   12 ms  Debugger INFO'],
@@ -112,7 +118,7 @@ Future<void> _tapDetect(WidgetTester tester) async {
 
 void main() {
   group('detectCameraMap says only what the phone read', () {
-    test('debugger answering, core copied: set up, hooks never "v2"', () {
+    test('debugger answering, core copied, no log: staged, not "v2"', () {
       final m = detectCameraMap(_scan(_read(poc: true)));
       expect(m['state'], 'debugger_ready');
       expect(m['model_name'], 'ILCE-6400');
@@ -131,6 +137,32 @@ void main() {
       expect(status.loaderRunning, isFalse);
       expect(status.stagedMods, ['MenuTouchFull.mod']);
       expect(status.readOverUsb, isTrue);
+    });
+
+    test('the loader\'s own log in RAM shows it ran: "v2", from the log', () {
+      final m = detectCameraMap(
+        _scan(_read(core: false, logLoaded: true, modsOn: 2)),
+      );
+      expect(m['mlv2_hook_state'], 'v2');
+      expect(m['hook_evidence'], 'mod_loader.log');
+      expect(m['mods_switched_on'], 2);
+      expect(
+        statusFromUsbScan(_scan(_read(core: false, logLoaded: true)))
+            .loaderRunning,
+        isTrue,
+      );
+
+      // A log outside a RAM /tmp_bt could be from another boot: not proof.
+      final notRam = _read(core: false, logLoaded: true)
+        ..['tmpBtIsRam'] = false;
+      expect(detectCameraMap(_scan(notRam))['mlv2_hook_state'], 'unknown');
+      // A log without core_load / core_init proves nothing either.
+      expect(
+        detectCameraMap(
+          _scan(_read(core: false, logLoaded: false)),
+        )['mlv2_hook_state'],
+        'unknown',
+      );
     });
 
     test('debugger answering without the core: hook state unknown', () {
@@ -280,6 +312,34 @@ void main() {
         ),
         findsNothing,
       );
+    });
+
+    testWidgets('a running loader, seen in its log', (tester) async {
+      final native = _FakeNative(
+        _stage('not_read'),
+        _read(core: false, poc: true, logLoaded: true, modsOn: 2),
+      );
+      await _pumpSetup(tester, native);
+      await _tapDetect(tester);
+      expect(find.text('ILCE-6400 is ready for mods'), findsOneWidget);
+      expect(find.text('Running (seen in its log)'), findsOneWidget);
+      final modsOnRow = find.ancestor(
+        of: find.text('Mods switched on'),
+        matching: find.byType(Row),
+      );
+      expect(
+        find.descendant(of: modsOnRow.first, matching: find.text('2')),
+        findsOneWidget,
+      );
+      expect(find.text('MenuTouchFull.mod'), findsOneWidget);
+    });
+
+    testWidgets('no trace of the loader reads as unknown', (tester) async {
+      final native = _FakeNative(_stage('not_read'), _read(core: false));
+      await _pumpSetup(tester, native);
+      await _tapDetect(tester);
+      expect(find.text('Unknown: no trace found'), findsOneWidget);
+      expect(find.text('Not in memory'), findsNothing);
     });
 
     testWidgets('USB access refused', (tester) async {
