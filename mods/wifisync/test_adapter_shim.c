@@ -26,6 +26,7 @@ static uint8_t  shim_im_fn[0x5C];
 static uint8_t  shim_open_plt[12], shim_close_plt[12];
 static char     shim_power_path[17];
 static uint32_t shim_got[2] __attribute__((aligned(4)));
+#define WS_AP_LOG_MAX   4096u
 #define IM_SUSPEND_FN   ((uint32_t)(uintptr_t)shim_im_fn)
 #define IM_SUSPEND_PATH ((uint32_t)(uintptr_t)shim_power_path)
 #define IM_OPEN_PLT     ((uint32_t)(uintptr_t)shim_open_plt)
@@ -734,6 +735,23 @@ static void t_hook_fail_closed(void) {
                                           WS_STATE->ready == 0u && WS_STATE->srv.suspend_hook == 0u);
 }
 
+/* ---- the AP's logs on the 1 MiB tmpfs are emptied past their cap ------- */
+static void t_ap_logs_capped(void) {
+    static char big[5000];
+    fresh();
+    server_up();
+    memset(big, 'x', sizeof(big) - 1u);
+    shim_file_put("/tmp_bt/wifisync/ap.log", big);
+    shim_file_put("/tmp_bt/wifisync/wpa.log", "assoc\n");
+    WS_STATE->listen_fd = 50;
+    g_stop_after_polls = 1;
+    g_sh.on_poll = stop_after_polls;
+    g_sh.poll_default = SHIM_POLL_TIMEOUT;
+    ws_worker();
+    chk("ap_log_emptied_past_cap", shim_file_get("/tmp_bt/wifisync/ap.log")->len < 100u &&
+                                   shim_file_get("/tmp_bt/wifisync/wpa.log")->len == 6u);
+}
+
 int shim_run_all(void) {
     t_run_ap();
     t_sock_send();
@@ -760,6 +778,7 @@ int shim_run_all(void) {
     t_listings();
     t_stack_reused();
     t_hook_fail_closed();
+    t_ap_logs_capped();
     printf("checks=%d failures=%d\n", g_checks, g_fail);
     return g_fail;
 }

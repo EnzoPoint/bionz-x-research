@@ -267,6 +267,18 @@ up; echo "rc=$?" >> "$T/calls"
 """)
         return int([c for c in calls if c.startswith("rc=")][-1][3:]), calls
 
+    def test_up_starts_new_logs(self) -> None:
+        # /tmp_bt is a 1 MiB tmpfs: each `up` keeps one previous ap.log and
+        # wpa.log, never more.
+        d = self.root / "dir"
+        (d / "ap.log").write_text("old ap\n", encoding="utf-8")
+        (d / "ap.log.1").write_text("older ap\n", encoding="utf-8")
+        (d / "wpa.log").write_text("old wpa\n", encoding="utf-8")
+        self.run_up(wpa_starts=True)
+        self.assertEqual((d / "ap.log.1").read_text(encoding="utf-8"), "old ap\n")
+        self.assertEqual((d / "wpa.log.1").read_text(encoding="utf-8"), "old wpa\n")
+        self.assertNotIn("old ap", (d / "ap.log").read_text(encoding="utf-8"))
+
     def test_up_fails_without_wpa_supplicant(self) -> None:
         rc, _ = self.run_up(wpa_starts=False)
         self.assertEqual(rc, 5)
