@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
 import '../models/sync_models.dart';
+import '../onboarding/onboarding_widgets.dart' show ReplaySetupRow;
 import '../services/camera_wifi.dart';
 import '../services/connection_test.dart';
 import '../services/storage_bridge.dart';
@@ -168,12 +169,12 @@ class _SettingsTabState extends State<SettingsTab> {
   Future<void> _saveNetworkFields({bool announce = true}) async {
     if (_saving) return;
     setState(() => _saving = true);
-    final port = int.tryParse(_portCtrl.text.trim()) ?? _cfg.port;
-    final next = _cfg.copyWith(
-      ssid: _ssidCtrl.text.trim().isEmpty ? _cfg.ssid : _ssidCtrl.text.trim(),
-      psk: _pskCtrl.text.trim().isEmpty ? _cfg.psk : _pskCtrl.text.trim(),
-      host: _hostCtrl.text.trim().isEmpty ? _cfg.host : _hostCtrl.text.trim(),
-      port: port.clamp(1024, 65535),
+    // Same rules as the setup's Wi-Fi step (SyncConfig.withTypedFields).
+    final next = _cfg.withTypedFields(
+      ssid: _ssidCtrl.text,
+      psk: _pskCtrl.text,
+      host: _hostCtrl.text,
+      port: _portCtrl.text,
     );
     final saved = await widget.bridge.saveConfig(next);
     if (!mounted) return;
@@ -351,6 +352,9 @@ class _SettingsTabState extends State<SettingsTab> {
               const SizedBox(height: Space.lg),
               _GroupLabel(l.groupLanguage),
               _language(),
+              const SizedBox(height: Space.lg),
+              _GroupLabel(l.groupSetup),
+              const ReplaySetupRow(),
             ],
           ),
         ),

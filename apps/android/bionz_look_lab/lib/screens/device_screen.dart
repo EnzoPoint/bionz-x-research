@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
 import '../models/sync_models.dart';
+import '../onboarding/camera_catalog.dart';
+import '../onboarding/setup_store.dart';
 import '../services/sync_bridge.dart';
 import '../ui/camera_art.dart';
 import '../ui/camera_status.dart';
@@ -143,7 +145,13 @@ class _DeviceScreenState extends State<DeviceScreen> {
           _backButton(),
           Padding(
             padding: const EdgeInsets.fromLTRB(0, Space.xs, 0, Space.lg),
-            child: Center(child: CameraArt(width: art)),
+            child: Center(
+              child: CameraArt(
+                width: art,
+                asset: SetupScope.cameraOf(context).localAsset,
+                prism: SetupScope.cameraOf(context).prism,
+              ),
+            ),
           ),
           Gutter(
             child: Column(
@@ -172,6 +180,8 @@ class _DeviceScreenState extends State<DeviceScreen> {
                   builder: (ctx, left) => Center(
                     child: CameraArt(
                       width: math.min(left.maxWidth * 0.86, 600),
+                      asset: SetupScope.cameraOf(context).localAsset,
+                      prism: SetupScope.cameraOf(context).prism,
                     ),
                   ),
                 ),
@@ -202,6 +212,8 @@ class _NameBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    final camera = SetupScope.cameraOf(context);
+    final isDefault = camera.code == CameraCatalog.defaultModel.code;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -215,7 +227,7 @@ class _NameBlock extends StatelessWidget {
         ),
         const SizedBox(height: 2),
         Text(
-          l.cameraModel,
+          isDefault ? l.cameraModel : camera.shortName,
           style: LabType.product.copyWith(
             fontSize: 64,
             height: 1.0,
@@ -223,7 +235,10 @@ class _NameBlock extends StatelessWidget {
           ),
         ),
         const SizedBox(height: Space.xs),
-        Text(l.cameraSpecLine, style: LabType.body.copyWith(fontSize: 13)),
+        Text(
+          isDefault ? l.cameraSpecLine : camera.code,
+          style: LabType.body.copyWith(fontSize: 13),
+        ),
       ],
     );
   }
