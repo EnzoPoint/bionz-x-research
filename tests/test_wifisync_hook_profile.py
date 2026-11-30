@@ -503,7 +503,18 @@ class TestCommittedProfiles(unittest.TestCase):
         self.assertEqual(p["suspend_hook"]["got"], {"open": "0x000151e8", "close": "0x000151d0"})
         self.assertEqual(p["identity"], {"body": "ILCE-6400A", "firmware": "1.01", "build": "8.2.7.6",
                                          "target": "ilce_6400a", "system_version": "38117_03.2026041003"})
-        self.assertEqual(p["camera_id"], hp.hx(hp.camera_id_of(0x70BB59F6)))
+        self.assertEqual(p["camera_id"], hp.hx(hp.camera_id_of(0x70BB59F6, 38117)))
+        self.assertEqual(p["camera_id"], "0xa67af9ef")
+        self.assertEqual(p["radio"], {"nvram": "high/bcm4339_H_14.txt"})
+
+    def test_camera_id_tells_bodies_apart(self):
+        # The ILCE-6400 values stay those of the single-build packages; bodies that share its
+        # libInfraFsys.so (the ILCE-6100 and ILCE-7RM3A have the 8.2.6.0 one) get their own.
+        fnv = 0xE1C5B626
+        ids = {b: hp.camera_id_of(fnv, b) for b in (38111, 38115, 37161, 38117)}
+        self.assertEqual(ids[38111], 0xA6C5B626)
+        self.assertEqual(hp.camera_id_of(0x61E41F02), 0xA6E41F02)
+        self.assertEqual(len(set(ids.values())), len(ids), {b: hex(v) for b, v in ids.items()})
 
     def test_library_match_is_first_match(self):
         profiles = hp.load_camera_profiles()
@@ -741,6 +752,7 @@ class TestHeaderGenerator(unittest.TestCase):
             q = json.loads(json.dumps(p))
             q["id"] = "ilce6100-test"
             q["identity"].update(body="ILCE-6100", target="ilce_6100", system_version="38115_03.2021040601")
+            q["camera_id"] = hp.hx(hp.camera_id_of(int(p["files"]["libInfraFsys.so"]["fnv1a32_first_4096"], 16), 38115))
             (Path(tmp) / "ilce6100-test.json").write_text(json.dumps(q))
             vals = hh.load_profiles(Path(tmp))
         self.assertEqual([v["body_code"] for v in vals], [38115, 38111])
@@ -749,6 +761,25 @@ class TestHeaderGenerator(unittest.TestCase):
         self.assertEqual(hp.library_match([q, p], p["files"]["libmpr.so"], p["files"]["libInfraFsys.so"], 38115),
                          "ilce6100-test")
         self.assertIsNone(hp.library_match([p], p["files"]["libmpr.so"], p["files"]["libInfraFsys.so"], 38115))
+
+    def test_camera_id_and_radio_checked(self):
+        p = json.loads(PROFILE_8257.read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / f"{p['id']}.json").write_text(json.dumps(p))
+            q = json.loads(json.dumps(p))
+            q["id"] = "other-body"
+            q["identity"]["system_version"] = "38115_03.2021040601"
+            (Path(tmp) / "other-body.json").write_text(json.dumps(q))
+            with self.assertRaisesRegex(hh.ProfileError, "camera_id"):
+                hh.load_profiles(Path(tmp))
+        self.assertIn("radio.nvram", self._bad(lambda p: p.update(radio={"nvram": "../../etc/x"})))
+        self.assertIn("radio.nvram", self._bad(lambda p: p.update(radio={"nvram": "/usr/x"})))
+        self.assertIn("radio.nvram", self._bad(lambda p: p.update(radio={"nvram": "a b"})))
+        q = json.loads(PROFILE_8257.read_text(encoding="utf-8"))
+        q.pop("radio")
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / f"{q['id']}.json").write_text(json.dumps(q))
+            self.assertEqual(hh.load_profiles(Path(tmp))[0]["nvram"], "high/bcm4339_H_14.txt")
 
     def test_system_version_is_required_and_parsed(self):
         self.assertIn("system_version", self._bad(lambda p: p["identity"].pop("system_version")))
