@@ -100,5 +100,40 @@ class WifiSyncScriptTest(unittest.TestCase):
         self.assertEqual(values["standby"], "low")
 
 
+class WifiSyncAdapterLifecycleTest(unittest.TestCase):
+    """No suite executes wifisync_mod.c (raw ARM syscalls), so the ON gate is
+    guarded on the source: ws_on() must refuse while the previous worker
+    thread is still alive, before it touches the shared state."""
+
+    def _on_path(self) -> str:
+        text = (MOD / "wifisync_mod.c").read_text(encoding="utf-8")
+        body = text[text.index("void ws_on(int on)"):]
+        body = body[:body.index("void ws_cfg(int reason)")]
+        return body[body.index('platform_log("mod_on", 0);'):]
+
+    def test_on_refuses_while_the_old_worker_is_alive(self) -> None:
+        on = self._on_path()
+        self.assertIn("ws_on_gate(WS_STATE->ready, WS_STATE->worker_running)", on)
+        self.assertIn('platform_log("on_refused_worker"', on)
+        gate = on.index("ws_on_gate(")
+        # ws_init() zeroes ws_server (fs and platform callbacks included) and
+        # bind_listener()/ml_clone() replace the listener and reuse the stack:
+        # none of them may run before the gate.
+        for later in ("fsys_resolve()", "ws_init(&WS_STATE->srv", "bind_listener(8765)",
+                      "WS_STATE->stop_flag = 0", "ml_clone(ws_worker"):
+            self.assertLess(gate, on.index(later), later)
+        # The flag is raised before the clone, so an OFF/ON pressed before the
+        # new thread has run still sees it.
+        self.assertLess(on.index("WS_STATE->worker_running = 1;"), on.index("ml_clone(ws_worker"))
+
+    def test_worker_closes_the_listener_it_was_started_with(self) -> None:
+        text = (MOD / "wifisync_mod.c").read_text(encoding="utf-8")
+        worker = text[text.index("static void ws_worker(void)"):]
+        worker = worker[:worker.index("/* -------------------------------------------------------------- config */")]
+        self.assertIn("int lfd = WS_STATE->listen_fd;", worker)
+        self.assertIn("ml_close(lfd);", worker)
+        self.assertNotIn("ml_close(WS_STATE->listen_fd)", worker)
+
+
 if __name__ == "__main__":
     unittest.main()

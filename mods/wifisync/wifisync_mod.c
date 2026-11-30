@@ -1527,6 +1527,9 @@ static void dead_chip_cold_start(void) {
 }
 
 static void ws_worker(void) {
+    /* The listener this thread was started with: it polls, accepts on and
+     * closes this one, whatever WS_STATE->listen_fd holds later. */
+    int lfd = WS_STATE->listen_fd;
     uint32_t last_health_ms = 0, last_mono = platform_now(), last_wall = platform_sleep_clock_ms();
     WS_STATE->worker_tid = (uint32_t)sc3(224 /*SYS_gettid*/, 0, 0, 0);
     WS_STATE->worker_running = 1;
@@ -1610,14 +1613,14 @@ static void ws_worker(void) {
             }
         }
         struct pollfd_ p;
-        p.fd = WS_STATE->listen_fd;
+        p.fd = lfd;
         p.events = POLLIN;
         p.revents = 0;
         int pr = sc3(SYS_poll, (int)&p, 1, 200);
         int step = ws_poll_step(pr, (uint32_t)(uint16_t)p.revents);
         if (step == WS_POLL_BACKOFF) delay_ms(100);   /* poll did not wait: do not spin */
         if (step == WS_POLL_ACCEPT) {
-            int fd = sc3(SYS_accept, WS_STATE->listen_fd, 0, 0);
+            int fd = sc3(SYS_accept, lfd, 0, 0);
             if (fd < 0) delay_ms(100);     /* a pending connection accept refuses would spin */
             if (fd >= 0) {
                 ws_conn k;
@@ -1656,8 +1659,8 @@ static void ws_worker(void) {
         }
     }
     platform_log("worker_stop", 0);
-    if (WS_STATE->listen_fd >= 0) ml_close(WS_STATE->listen_fd);
-    WS_STATE->listen_fd = -1;
+    if (lfd >= 0) ml_close(lfd);
+    if (WS_STATE->listen_fd == lfd) WS_STATE->listen_fd = -1;
     WS_STATE->worker_running = 0;
 }
 
@@ -1853,9 +1856,19 @@ __attribute__((used)) void ws_on(int on) {
     }
 
     platform_log("mod_on", 0);
-    if (WS_STATE->ready) {
+    switch (ws_on_gate(WS_STATE->ready, WS_STATE->worker_running)) {
+    case WS_ON_ALREADY:
         platform_log("on_already_active", 0);
         return;
+    case WS_ON_WORKER_ALIVE:
+        /* OFF gave up waiting (worker_stop_timeout) and that thread is still
+         * in a socket call or an Fsys read. It uses srv, the listener and the
+         * worker stack: setting them up again under it crashes im.elf. Leave
+         * everything as it is; the next ON press works once it has ended. */
+        platform_log("on_refused_worker", WS_STATE->worker_tid);
+        return;
+    default:
+        break;
     }
     {
         /* A chip found dead before the last OFF: start only once its modules
@@ -1987,8 +2000,12 @@ __attribute__((used)) void ws_on(int on) {
             return;
         }
     }
+    /* Set here, not only by the thread itself: an OFF and ON pressed before
+     * it has run its first instruction must already see a live worker. */
+    WS_STATE->worker_running = 1;
     if (ml_clone(ws_worker, WS_STATE->worker_stack + 64u * 1024u - 8u) < 0) {
         platform_log("clone_failed", 0);
+        WS_STATE->worker_running = 0;
         WS_STATE->ready = 0;
         return;
     }

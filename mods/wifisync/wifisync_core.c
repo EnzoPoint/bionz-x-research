@@ -2113,6 +2113,12 @@ int ws_poll_step(int poll_rc, uint32_t revents) {
     return WS_POLL_BACKOFF;
 }
 
+int ws_on_gate(uint32_t ready, uint32_t worker_running) {
+    if (ready) return WS_ON_ALREADY;
+    if (worker_running) return WS_ON_WORKER_ALIVE;
+    return WS_ON_START;
+}
+
 /* ---------------------------------------------------------------- AP watch */
 
 uint32_t ws_ap_backoff_ms(uint32_t attempts_done) {

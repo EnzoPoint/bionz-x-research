@@ -470,6 +470,17 @@ enum ws_poll_step {
 };
 int ws_poll_step(int poll_rc, uint32_t revents);
 
+/* What the adapter's ON may do, from its own flags. The worker can outlive
+ * the bounded OFF wait (a socket timeout is longer, a slow client keeps a
+ * send going), and it works on the same ws_server, listener and stack that
+ * ON sets up again: ON must refuse until that thread has really ended. */
+enum ws_on_gate {
+    WS_ON_START        = 0,   /* nothing running: set up and start */
+    WS_ON_ALREADY      = 1,   /* already ON */
+    WS_ON_WORKER_ALIVE = 2    /* OFF was pressed, the old worker has not ended yet */
+};
+int ws_on_gate(uint32_t ready, uint32_t worker_running);
+
 /* ---- AP watch: detect a lost AP, pace the recoveries ------------------ */
 #define WS_AP_RECOVER  1u      /* run one recovery now */
 #define WS_AP_LOST     2u      /* the AP was just found gone (log ap_lost) */
