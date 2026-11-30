@@ -210,19 +210,9 @@ class CameraHttpClient(
             if (files.length() == 0) break
             var lastSeq = cur
             for (i in 0 until files.length()) {
-                val item = files.getJSONObject(i)
-                val seq = item.getInt("seq_id")
-                entries.add(
-                    ManifestEntry(
-                        seqId = seq,
-                        name = item.getString("name"),
-                        ext = item.optString("ext", ""),
-                        sizeBytes = item.optLong("size", 0L),
-                        mtime = item.optLong("mtime", 0L),
-                        crc32Hex = item.optString("crc32", "").lowercase(Locale.US)
-                    )
-                )
-                lastSeq = seq
+                val entry = manifestEntryOf(files.getJSONObject(i))
+                entries.add(entry)
+                lastSeq = entry.seqId
             }
             if (lastSeq <= cur) break
             cur = lastSeq
@@ -372,6 +362,17 @@ class CameraHttpClient(
         private const val STREAM_READ_TIMEOUT_MS = 15000
         private const val EVENT_READ_TIMEOUT_MS = 28000
         private const val MAX_HEADER_BYTES = 8192
+
+        /** One /manifest file; "folder" is absent on cameras before folder=auto. */
+        fun manifestEntryOf(item: JSONObject) = ManifestEntry(
+            seqId = item.getInt("seq_id"),
+            name = item.getString("name"),
+            ext = item.optString("ext", ""),
+            sizeBytes = item.optLong("size", 0L),
+            mtime = item.optLong("mtime", 0L),
+            crc32Hex = item.optString("crc32", "").lowercase(Locale.US),
+            folder = if (item.isNull("folder")) "" else item.getString("folder")
+        )
 
         fun computeFileCrc32Hex(file: File): String {
             val crc = CRC32()

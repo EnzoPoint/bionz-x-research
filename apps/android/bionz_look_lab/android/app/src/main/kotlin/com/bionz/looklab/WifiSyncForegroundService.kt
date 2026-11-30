@@ -643,12 +643,14 @@ class WifiSyncForegroundService : Service() {
                     if (!stagedInUse.add(vf.path)) return@execute
                     var keep = false
                     try {
-                        if (!store.isSynced(camId, vf.name)) {
+                        // Acked already: saved again unless a row holds these very
+                        // bytes (the name alone may be another folder's photo).
+                        val crcHex = CameraHttpClient.computeFileCrc32Hex(vf)
+                        if (!store.hasSameFile(camId, vf.name, vf.length(), crcHex)) {
                             val t0 = System.nanoTime()
                             val savedPath = SaveFolder.saverFor(this, ::log)?.save(vf, vf.name)?.location
                                 ?: CameraHttpClient.publishToMediaStore(this, vf, vf.name)
                             val pubMs = (System.nanoTime() - t0) / 1_000_000L
-                            val crcHex = CameraHttpClient.computeFileCrc32Hex(vf)
                             val record = SyncedFileRecord(
                                 cameraId = camId,
                                 dcfName = vf.name,
@@ -816,6 +818,8 @@ class WifiSyncForegroundService : Service() {
         val partFile = partFileOf(cameraId, entry.name)
         // A folder chosen in Settings (null: the gallery). See SaveFolder.kt.
         val folderSaver = SaveFolder.saverFor(this, ::log)
+        // Another folder's photo of the same name gets its folder number.
+        val shownName = store.publishName(cameraId, entry)
         val startedNs = System.nanoTime()
         var lastProgressNs = 0L
         var firstRx = -1L
@@ -860,8 +864,8 @@ class WifiSyncForegroundService : Service() {
         // camera offers it again.
         val pubT0 = System.nanoTime()
         val saved = try {
-            folderSaver?.save(verifiedFile, entry.name)
-                ?: SavedPhoto(CameraHttpClient.publishToMediaStore(this, verifiedFile, entry.name), inChosenFolder = false)
+            folderSaver?.save(verifiedFile, shownName)
+                ?: SavedPhoto(CameraHttpClient.publishToMediaStore(this, verifiedFile, shownName), inChosenFolder = false)
         } catch (t: Throwable) {
             verifiedFile.delete()
             throw t
@@ -912,7 +916,8 @@ class WifiSyncForegroundService : Service() {
                     sizeBytes = dl.sizeBytes,
                     crc32Hex = dl.crc32Hex,
                     localPath = savedPath,
-                    syncedAtMs = System.currentTimeMillis()
+                    syncedAtMs = System.currentTimeMillis(),
+                    folder = entry.folder
                 )
                 LookLabImageIO.invalidateCache(entry.name)
                 store.recordSynced(record)
@@ -978,7 +983,7 @@ class WifiSyncForegroundService : Service() {
         val asked = manualSyncs.get()
         if (asked <= manualAnswered) return
         manualAnswered = asked
-        val coming = entries.count { !store.isSynced(cameraId, it.name) }
+        val coming = entries.count { !store.isSynced(cameraId, it) }
         updateState {
             syncNowAnswered = asked
             syncNowComing = coming
@@ -1082,7 +1087,7 @@ class WifiSyncForegroundService : Service() {
         private val cameraId = status.cameraId
         private var bytesPending = status.bytesPending
 
-        override fun isSynced(entry: ManifestEntry) = store.isSynced(cameraId, entry.name)
+        override fun isSynced(entry: ManifestEntry) = store.isSynced(cameraId, entry)
 
         override fun hasCachedPreview(entry: ManifestEntry) = livePreviews.has(entry.name)
 
