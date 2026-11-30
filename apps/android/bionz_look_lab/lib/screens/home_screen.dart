@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../l10n/l10n.dart';
 import '../models/look_models.dart';
 import '../models/sync_models.dart';
+import '../services/mods_bridge.dart';
 import '../services/sync_bridge.dart';
 import '../ui/lab_icons.dart';
 import '../ui/lab_widgets.dart';
@@ -16,16 +17,21 @@ import 'device_screen.dart';
 import 'gallery_tab.dart';
 import 'home_tab.dart';
 import 'looks_tab.dart';
+import 'mods_tab.dart';
 import 'settings_tab.dart';
 import 'snapseed_editor_screen.dart';
 
-/// App shell: owns the sync state and hands it to four tabs
-/// (Home, Looks, Gallery, Settings). The data flow is the one the single
-/// screen had before; the tabs only re-arrange it.
+/// App shell: owns the sync state and hands it to five tabs
+/// (Home, Looks, Gallery, Mods, Settings). The data flow is the one the
+/// single screen had before; the tabs only re-arrange it.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.bridge});
+  const HomeScreen({super.key, required this.bridge, this.modsBridge});
 
   final SyncBridge bridge;
+
+  /// The camera for the Mods tab; a [FakeModsBridge] until the USB
+  /// transport exists.
+  final ModsBridge? modsBridge;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -36,8 +42,14 @@ class _HomeScreenState extends State<HomeScreen> {
     LabNavItem(l.navHome, LabGlyph.home),
     LabNavItem(l.navLooks, LabGlyph.canister),
     LabNavItem(l.navGallery, LabGlyph.gallery),
+    LabNavItem(l.navMods, LabGlyph.mods),
     LabNavItem(l.navSettings, LabGlyph.settings),
   ];
+
+  /// Kept here so the Mods tab keeps its catalog and section between visits.
+  late final ModsController _mods = ModsController(
+    widget.modsBridge ?? FakeModsBridge(),
+  );
 
   SyncSnapshot _snapshot = const SyncSnapshot();
   SyncConfig _config = const SyncConfig();
@@ -85,6 +97,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _sub?.cancel();
+    _mods.dispose();
     super.dispose();
   }
 
@@ -476,6 +489,8 @@ class _HomeScreenState extends State<HomeScreen> {
           onSyncNow: widget.bridge.syncNow,
         );
       case 3:
+        return ModsTab(controller: _mods);
+      case 4:
         return SettingsTab(
           bridge: widget.bridge,
           config: _config,

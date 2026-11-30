@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'l10n/l10n.dart';
 import 'screens/home_screen.dart';
+import 'services/mods_bridge.dart';
 import 'services/sync_bridge.dart';
 import 'ui/theme.dart';
 
@@ -22,11 +23,15 @@ class BionzLookLabApp extends StatefulWidget {
   const BionzLookLabApp({
     super.key,
     required this.bridge,
+    this.modsBridge,
     this.languageStore,
     this.initialLanguage,
   });
 
   final SyncBridge bridge;
+
+  /// The camera for the Mods tab (a fake until the USB transport exists).
+  final ModsBridge? modsBridge;
 
   /// Where the language choice is saved (memory only when null).
   final LanguageStore? languageStore;
@@ -59,7 +64,7 @@ class _BionzLookLabAppState extends State<BionzLookLabApp> {
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       builder: (ctx, child) =>
           AppLanguage(code: _language, onChanged: _setLanguage, child: child!),
-      home: HomeScreen(bridge: widget.bridge),
+      home: HomeScreen(bridge: widget.bridge, modsBridge: widget.modsBridge),
     );
   }
 }
