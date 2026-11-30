@@ -80,6 +80,8 @@ class AndroidUsbHost(context: Context) : UsbHost {
             name = usb.deviceName,
             vendorId = usb.vendorId,
             productId = usb.productId,
+            manufacturerName = usb.manufacturerName,
+            productName = usb.productName,
             interfaces = (0 until usb.interfaceCount).map { index ->
                 val intf = usb.getInterface(index)
                 InterfaceInfo(

@@ -26,8 +26,12 @@ data class DeviceInfo(
     val vendorId: Int,
     val productId: Int,
     val interfaces: List<InterfaceInfo>,
+    /** USB string descriptors as Android read them at enumeration, if any. */
+    val manufacturerName: String? = null,
+    val productName: String? = null,
 ) {
     fun describe(): String = "%04x:%04x %s".format(vendorId, productId, name) +
+        (if (manufacturerName != null || productName != null) " \"${manufacturerName.orEmpty()}\" \"${productName.orEmpty()}\"" else "") +
         interfaces.joinToString("") { i ->
             "\n  interface ${i.id}: class %02x/%02x/%02x, endpoints %s".format(
                 i.interfaceClass, i.subclass, i.protocol,

@@ -232,6 +232,32 @@ class CameraScannerTest {
     }
 
     @Test
+    fun aBrokenModelReplyFallsBackToAModelLikeUsbProductName() {
+        val named = a6400.copy(productName = "ILCE-6400")
+        val host = FakeHost(listOf(named))
+        host.camera.modelReplyOverride = ByteArray(8192) // size 0: unreadable
+        val report = CameraScanner(host, FakeClock()).scan()
+        val map = report.toMap()
+        assertEquals("done", map["stage"])
+        assertEquals("ILCE-6400", map["model"])
+        assertEquals("usb_product_name", map["modelSource"])
+        assertTrue(map["modelError"].toString(), map["modelError"].toString().startsWith("ModelInfoException"))
+        assertTrue(report.log.any { it.contains("Model info failed") })
+        assertEquals(true, map["debuggerReachable"])
+
+        val dsc = FakeHost(listOf(a6400.copy(productName = "DSC")))
+        dsc.camera.modelReplyOverride = ByteArray(8192)
+        val noModel = CameraScanner(dsc, FakeClock()).scan()
+        assertNull(noModel.toMap()["model"])
+        assertTrue(noModel.log.any { it.contains("USB product string is \"DSC\"") })
+    }
+
+    @Test
+    fun modelSourceIsSonyModelInfoWhenItWorks() {
+        assertEquals("sony_model_info", scan(FakeHost(listOf(a6400))).toMap()["modelSource"])
+    }
+
+    @Test
     fun peekClaimsAtOnceWhenAllowedAndSendsNothing() {
         val host = FakeHost(listOf(a6400))
         val scanner = CameraScanner(host, FakeClock())
