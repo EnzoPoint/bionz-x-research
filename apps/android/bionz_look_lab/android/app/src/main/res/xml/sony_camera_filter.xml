@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ILCE-6400 on USB, for the Mods (lab) read-only scan. Mirrors
+     UsbSelection.KNOWN_PIDS. The debugger answers only in Mass Storage mode
+     (interface 08/06/50); the app checks the interface itself. Service (02a9,
+     0336) and updater (033a, 03e2) modes are deliberately absent.
+     Decimal values: 1356 = 0x054C, 3240 = 0x0CA8 (Mass Storage, E0152),
+     3239 = 0x0CA7 (seen by the Mac on 30/11). -->
+<resources>
+    <usb-device vendor-id="1356" product-id="3240" />
+    <usb-device vendor-id="1356" product-id="3239" />
+</resources>
