@@ -845,13 +845,13 @@ abstract class AppLocalizations {
   /// No description provided for @suggestNetwork.
   ///
   /// In en, this message translates to:
-  /// **'Suggest this network to Android'**
+  /// **'Join the camera Wi-Fi automatically'**
   String get suggestNetwork;
 
   /// No description provided for @suggestNetworkDetail.
   ///
   /// In en, this message translates to:
-  /// **'Your phone joins the camera Wi-Fi by itself when it is nearby.'**
+  /// **'While sync runs, and again when the camera comes back. The rest of the phone keeps mobile data for the internet.'**
   String get suggestNetworkDetail;
 
   /// No description provided for @advanced.
@@ -1447,6 +1447,96 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Saved preset \"{name}\".'**
   String presetSaved(String name);
+
+  /// No description provided for @cameraLinkAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to the camera\'s Wi-Fi'**
+  String get cameraLinkAction;
+
+  /// No description provided for @cameraLinkConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting…'**
+  String get cameraLinkConnecting;
+
+  /// No description provided for @cameraLinkHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'The app asks Android for the camera\'s network and uses it for photos only; the rest of the phone keeps mobile data.'**
+  String get cameraLinkHelp;
+
+  /// No description provided for @cameraLinkJoining.
+  ///
+  /// In en, this message translates to:
+  /// **'Asking Android for {ssid}. The first time, Android asks you to confirm in its own window.'**
+  String cameraLinkJoining(String ssid);
+
+  /// No description provided for @cameraLinkConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected to {ssid}, for photos only. The internet stays on mobile data.'**
+  String cameraLinkConnected(String ssid);
+
+  /// No description provided for @cameraLinkSearching.
+  ///
+  /// In en, this message translates to:
+  /// **'Looking for your camera… The phone rejoins {ssid} by itself when the camera is back.'**
+  String cameraLinkSearching(String ssid);
+
+  /// No description provided for @cameraLinkNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'{ssid} was not found. Is the camera on, with WiFiSync switched on in MENU → Mods?'**
+  String cameraLinkNotFound(String ssid);
+
+  /// No description provided for @cameraLinkNotJoined.
+  ///
+  /// In en, this message translates to:
+  /// **'The phone did not join {ssid}: Android\'s window was closed, or the password does not match wifisync.cfg. Check the password, then tap Connect again.'**
+  String cameraLinkNotJoined(String ssid);
+
+  /// No description provided for @cameraLinkRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'Android asked again and the request was refused, or the password is wrong. Tap Connect, then choose {ssid} in Android\'s window.'**
+  String cameraLinkRefused(String ssid);
+
+  /// No description provided for @cameraLinkTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'No answer from {ssid} in time. Move closer to the camera, then tap Connect again.'**
+  String cameraLinkTimeout(String ssid);
+
+  /// No description provided for @cameraLinkBadPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'This password can\'t work: a Wi-Fi password has 8 to 63 characters, without accented letters.'**
+  String get cameraLinkBadPassword;
+
+  /// No description provided for @cameraLinkNeedsPermission.
+  ///
+  /// In en, this message translates to:
+  /// **'Android needs the Nearby Wi-Fi devices permission for this (Location on Android 12 and lower). Allow it in the app\'s settings, then tap Connect again.'**
+  String get cameraLinkNeedsPermission;
+
+  /// No description provided for @cameraLinkLost.
+  ///
+  /// In en, this message translates to:
+  /// **'The camera\'s Wi-Fi went away. Tap Connect when the camera is back.'**
+  String get cameraLinkLost;
+
+  /// No description provided for @cameraLinkError.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t ask Android for the camera\'s Wi-Fi: {error}'**
+  String cameraLinkError(String error);
+
+  /// No description provided for @cameraLinkSavedTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Did you join the camera network by hand before? Forget it in Android\'s Wi-Fi settings: Android may reuse that saved network, and may have marked it as having no internet.'**
+  String get cameraLinkSavedTip;
 }
 
 class _AppLocalizationsDelegate

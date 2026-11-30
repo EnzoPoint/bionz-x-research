@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
 import '../models/sync_models.dart';
+import '../services/camera_wifi.dart';
 import '../services/connection_test.dart';
 import '../services/sync_bridge.dart';
 import '../ui/camera_status.dart';
+import '../ui/camera_wifi_join.dart';
 import '../ui/lab_icons.dart';
 import '../ui/lab_widgets.dart';
 import '../ui/motion.dart';
@@ -207,6 +209,14 @@ class _SettingsTabState extends State<SettingsTab> {
       _testing = false;
       _testResult = result;
     });
+  }
+
+  /// A name or password typed but not saved yet is saved first, so Android
+  /// is asked for what the fields show.
+  Future<void> _joinCameraWifi(CameraWifiJoining joiner) async {
+    if (_dirty) await _saveNetworkFields();
+    if (!mounted) return;
+    await joiner.joinCameraWifi();
   }
 
   @override
@@ -518,6 +528,15 @@ class _SettingsTabState extends State<SettingsTab> {
                           _cfg.copyWith(autoSuggestWifi: !_cfg.autoSuggestWifi),
                         ),
                       ),
+                      if (widget.bridge case final CameraWifiJoining joiner) ...[
+                        CameraWifiJoinPanel(
+                          state: CameraLinkState.parse(widget.snapshot.cameraLink),
+                          detail: widget.snapshot.cameraLinkDetail,
+                          ssid: _cfg.ssid,
+                          onJoin: () => _joinCameraWifi(joiner),
+                        ),
+                        const SizedBox(height: Space.xs),
+                      ],
                       Text(l.advancedHelp, style: LabType.caption),
                       const SizedBox(height: Space.sm),
                       Row(

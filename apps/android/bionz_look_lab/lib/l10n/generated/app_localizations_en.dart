@@ -463,11 +463,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hidePassword => 'Hide password';
 
   @override
-  String get suggestNetwork => 'Suggest this network to Android';
+  String get suggestNetwork => 'Join the camera Wi-Fi automatically';
 
   @override
   String get suggestNetworkDetail =>
-      'Your phone joins the camera Wi-Fi by itself when it is nearby.';
+      'While sync runs, and again when the camera comes back. The rest of the phone keeps mobile data for the internet.';
 
   @override
   String get advanced => 'Advanced';
@@ -810,4 +810,70 @@ class AppLocalizationsEn extends AppLocalizations {
   String presetSaved(String name) {
     return 'Saved preset \"$name\".';
   }
+
+  @override
+  String get cameraLinkAction => 'Connect to the camera\'s Wi-Fi';
+
+  @override
+  String get cameraLinkConnecting => 'Connecting…';
+
+  @override
+  String get cameraLinkHelp =>
+      'The app asks Android for the camera\'s network and uses it for photos only; the rest of the phone keeps mobile data.';
+
+  @override
+  String cameraLinkJoining(String ssid) {
+    return 'Asking Android for $ssid. The first time, Android asks you to confirm in its own window.';
+  }
+
+  @override
+  String cameraLinkConnected(String ssid) {
+    return 'Connected to $ssid, for photos only. The internet stays on mobile data.';
+  }
+
+  @override
+  String cameraLinkSearching(String ssid) {
+    return 'Looking for your camera… The phone rejoins $ssid by itself when the camera is back.';
+  }
+
+  @override
+  String cameraLinkNotFound(String ssid) {
+    return '$ssid was not found. Is the camera on, with WiFiSync switched on in MENU → Mods?';
+  }
+
+  @override
+  String cameraLinkNotJoined(String ssid) {
+    return 'The phone did not join $ssid: Android\'s window was closed, or the password does not match wifisync.cfg. Check the password, then tap Connect again.';
+  }
+
+  @override
+  String cameraLinkRefused(String ssid) {
+    return 'Android asked again and the request was refused, or the password is wrong. Tap Connect, then choose $ssid in Android\'s window.';
+  }
+
+  @override
+  String cameraLinkTimeout(String ssid) {
+    return 'No answer from $ssid in time. Move closer to the camera, then tap Connect again.';
+  }
+
+  @override
+  String get cameraLinkBadPassword =>
+      'This password can\'t work: a Wi-Fi password has 8 to 63 characters, without accented letters.';
+
+  @override
+  String get cameraLinkNeedsPermission =>
+      'Android needs the Nearby Wi-Fi devices permission for this (Location on Android 12 and lower). Allow it in the app\'s settings, then tap Connect again.';
+
+  @override
+  String get cameraLinkLost =>
+      'The camera\'s Wi-Fi went away. Tap Connect when the camera is back.';
+
+  @override
+  String cameraLinkError(String error) {
+    return 'Couldn\'t ask Android for the camera\'s Wi-Fi: $error';
+  }
+
+  @override
+  String get cameraLinkSavedTip =>
+      'Did you join the camera network by hand before? Forget it in Android\'s Wi-Fi settings: Android may reuse that saved network, and may have marked it as having no internet.';
 }

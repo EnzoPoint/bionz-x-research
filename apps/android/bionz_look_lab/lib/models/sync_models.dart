@@ -110,6 +110,8 @@ class SyncSnapshot {
     this.gradedCount = 0,
     this.lastError = '',
     this.hookName = 'NoOpPostTransferHook (Transfer-only v1)',
+    this.cameraLink = 'idle',
+    this.cameraLinkDetail = '',
     this.recentFiles = const [],
     this.logs = const [],
   });
@@ -133,6 +135,11 @@ class SyncSnapshot {
   final int gradedCount;
   final String lastError;
   final String hookName;
+
+  /// The app's request for the camera Wi-Fi (CameraLink.kt): idle, joining,
+  /// connected, searching, or why it did not work. See CameraLinkState.
+  final String cameraLink;
+  final String cameraLinkDetail;
   final List<SyncedFile> recentFiles;
   final List<String> logs;
 
@@ -157,6 +164,8 @@ class SyncSnapshot {
       lastError: (map['lastError'] as String?) ?? '',
       hookName:
           (map['hookName'] as String?) ?? 'NoOpPostTransferHook (Transfer-only v1)',
+      cameraLink: (map['cameraLink'] as String?) ?? 'idle',
+      cameraLinkDetail: (map['cameraLinkDetail'] as String?) ?? '',
       recentFiles: rawFiles
           .whereType<Map<dynamic, dynamic>>()
           .map(SyncedFile.fromMap)

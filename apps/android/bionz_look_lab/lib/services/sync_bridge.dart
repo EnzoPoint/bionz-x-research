@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 
 import '../models/look_models.dart';
 import '../models/sync_models.dart';
+import 'camera_wifi.dart';
 import 'connection_test.dart';
 
 abstract class SyncBridge {
@@ -46,7 +47,8 @@ abstract class SyncBridge {
   Future<List<CameraHistory>> clearSyncHistory();
 }
 
-class PlatformSyncBridge implements SyncBridge, ConnectionTesting {
+class PlatformSyncBridge
+    implements SyncBridge, ConnectionTesting, CameraWifiJoining {
   static const MethodChannel _method = MethodChannel('com.bionz.looklab/sync');
   static const EventChannel _event = EventChannel('com.bionz.looklab/events');
 
@@ -137,6 +139,9 @@ class PlatformSyncBridge implements SyncBridge, ConnectionTesting {
 
   @override
   Future<void> openWifiSettings() => _invokeVoid('openWifiSettings');
+
+  @override
+  Future<void> joinCameraWifi() => _invokeVoid('joinCameraWifi');
 
   @override
   Future<void> clearLogs() => _invokeVoid('clearLogs');
