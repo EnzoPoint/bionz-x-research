@@ -105,6 +105,12 @@ class WifiSyncForegroundService : Service() {
     @Volatile
     private var linkNetwork: Network? = null
 
+    // The camera link is the active mode: the sync binds only to the network
+    // it provides, never to another Wi-Fi (the home network would get every
+    // request). Off when the user joins the camera Wi-Fi by hand.
+    @Volatile
+    private var linkMode = false
+
     // Last retry reason written to the log, so a long wait is one line.
     // Written by the worker and the main thread.
     @Volatile
@@ -309,8 +315,9 @@ class WifiSyncForegroundService : Service() {
         appliedCfg = cfg
         SyncConfig.preferences(this).registerOnSharedPreferenceChangeListener(prefsListener)
         removeWifiSuggestions()
+        linkMode = cfg.autoSuggestWifi || forceLink
         registerNetworkCallback()
-        if (cfg.autoSuggestWifi || forceLink) startLink(cfg, userAsked)
+        if (linkMode) startLink(cfg, userAsked)
         acquireWifiLock()
 
         updateState {
@@ -332,6 +339,7 @@ class WifiSyncForegroundService : Service() {
         wakeWorker()
         SyncConfig.preferences(this).unregisterOnSharedPreferenceChangeListener(prefsListener)
         cameraLink.stop()
+        linkMode = false
         linkNetwork = null
         unregisterNetworkCallback()
         try {
@@ -396,7 +404,7 @@ class WifiSyncForegroundService : Service() {
     // and the file would be downloaded twice).
     @Suppress("DEPRECATION")
     private fun rebindForConfig(cfg: SyncConfig) {
-        if (linkNetwork != null) return
+        if (linkMode) return
         val current = boundCameraNetwork
         if (current != null && isCameraWifiNetwork(current, cfg)) return
         val replacement = connectivityManager.allNetworks.firstOrNull { isCameraWifiNetwork(it, cfg) }
@@ -438,6 +446,9 @@ class WifiSyncForegroundService : Service() {
      * autoSuggestWifi setting) also makes the link come back by itself.
      */
     private fun startLink(cfg: SyncConfig, userAsked: Boolean) {
+        linkMode = true
+        // A network bound before the link (another Wi-Fi) is let go.
+        if (boundCameraNetwork != linkNetwork) boundCameraNetwork = linkNetwork
         cameraLink.start(cfg.ssid, cfg.psk, userAsked, autoReconnect = cfg.autoSuggestWifi)
     }
 
@@ -512,9 +523,8 @@ class WifiSyncForegroundService : Service() {
         lp: LinkProperties? = connectivityManager.getLinkProperties(network),
         caps: NetworkCapabilities? = connectivityManager.getNetworkCapabilities(network)
     ) {
-        // The requested camera network, when there is one, wins.
-        val requested = linkNetwork
-        if (requested != null && network != requested) return
+        // With the camera link on, only the network it provides is bound.
+        if (linkMode && network != linkNetwork) return
         // Read the config at call time: the host can change in Settings while the service runs.
         val cfg = SyncConfig.load(this)
         if (!isCameraWifiNetwork(network, cfg, lp, caps)) return
@@ -675,6 +685,19 @@ class WifiSyncForegroundService : Service() {
         drainVerifiedStaging()
         var backoffMs = 1000L
         while (running.get()) {
+            // The camera link has no network yet: wait for its callback
+            // (onLinkNetwork wakes the worker) instead of trying the camera,
+            // with no retry line in the log.
+            if (linkMode && linkNetwork == null) {
+                updateState {
+                    connectionState = "Searching"
+                    activeFile = ""
+                    progress = 0.0
+                    speedMbps = 0.0
+                }
+                sleepWithSignal(LINK_WAIT_MS)
+                continue
+            }
             val cfg = SyncConfig.load(this)
             val client = CameraHttpClient(cfg.host, cfg.port, requireBoundNetwork = true) { boundCameraNetwork }
             try {
@@ -1155,6 +1178,9 @@ class WifiSyncForegroundService : Service() {
         const val ACTION_GET_NOW = "com.bionz.looklab.GET_NOW"
         const val EXTRA_DCF_NAME = "dcfName"
         const val ACTION_JOIN_WIFI = "com.bionz.looklab.JOIN_WIFI"
+
+        /** Longest wait for the camera link before looking again (it wakes the worker). */
+        private const val LINK_WAIT_MS = 30_000L
         private const val CHANNEL_ID = "bionz_wifisync_channel"
         internal const val NOTIFICATION_ID = 4339
         private val CONFIG_KEYS = setOf("host", "port", "ssid", "psk", "autoSuggestWifi")
