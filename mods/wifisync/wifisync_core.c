@@ -936,7 +936,7 @@ static uint64_t ready_bytes(const ws_server *s) {
 }
 
 static int send_status(ws_server *s, ws_conn *c) {
-    char b[1280];     /* every field at its widest is about 1000 bytes */
+    char b[WS_STATUS_MAX];   /* the widest body is checked (status_widest_has_margin) */
     ws_buf o;
     ws_buf *w = &o;
     buf_init(w, b, sizeof(b));

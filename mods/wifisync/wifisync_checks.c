@@ -1477,6 +1477,50 @@ static void run_wait_checks(void) {
                                         ws_on_refused_needs_down(WS_WAIT_TIMED_OUT));
 }
 
+/* /status with every field at its widest: a full ring of 4 GiB files,
+ * every counter at 4294967295, the longest folder, fw string and action.
+ * It must be served, with WS_STATUS_MARGIN bytes to spare for new fields. */
+static void run_status_widest_checks(void) {
+    ws_conn k;
+    uint32_t i, body;
+    reset_all();
+    for (i = 1; i <= WS_QUEUE_CAP; i++) {
+        char name[WS_NAME_MAX];
+        (void)ws_build_name(i, WS_EXT_ARW, name);
+        (void)ws_queue_push(&g_srv, i, WS_EXT_ARW, name, 0xFFFFFFFFu, 1);
+    }
+    g_srv.cfg.camera_id = 0xFFFFFFFFu;
+    g_srv.power = 0xFFFFFFFFu;
+    g_srv.cfg.channel = g_srv.cfg.width = g_srv.discovering = 0xFFu;
+    g_srv.capture_count = g_srv.next_index = 0xFFFFFFFFu;
+    g_srv.cfg.first_index = g_srv.scan_end = g_srv.present_hi = 0xFFFFFFFFu;
+    g_srv.files_served = g_srv.errors = g_srv.previews_served = 0xFFFFFFFFu;
+    g_srv.start_ms = g_fs.now + 1u;                     /* uptime 4294967295 */
+    g_srv.ap_up = g_srv.ap_rc = g_srv.standby_deep = g_srv.weak_passphrase = 0xFFFFFFFFu;
+    g_srv.ap_health = g_srv.last_ap_ms = g_srv.worker_beat_ms = 0xFFFFFFFFu;
+    g_srv.worker_policy = g_srv.worker_policy_was = g_srv.worker_prio_was = 0xFFFFFFFFu;
+    g_srv.client_gone = 0xFFFFFFFFu;
+    g_srv.xfer_bytes = 0xFFFFFFFFFFFFFFFFull;
+    g_srv.xfer_read_ms = g_srv.xfer_crc_ms = g_srv.xfer_send_ms = 0xFFFFFFFFu;
+    g_srv.xfer_reads = g_srv.xfer_read_max_ms = g_srv.xfer_skip_ms = 0xFFFFFFFFu;
+    g_srv.xfer_precrc_ms = g_srv.tcp_sndbuf = 0xFFFFFFFFu;
+    g_srv.ap_recoveries = g_srv.last_recover_rc = 0xFFFFFFFFu;
+    g_srv.chip_dead = 1;
+    g_srv.chip_dead_why = g_srv.restart_needed = g_srv.wakes = 0xFFFFFFFFu;
+    g_srv.suspend_hook = g_srv.presuspends = g_srv.last_presuspend_rc = 0xFFFFFFFFu;
+    g_srv.last_ap_action = "standby";
+    for (i = 0; i + 1u < sizeof(g_srv.cfg.dcim_dir); i++) g_srv.cfg.dcim_dir[i] = 'D';
+    g_srv.cfg.dcim_dir[i] = 0;
+    for (i = 0; i + 1u < sizeof(g_srv.fw); i++) g_srv.fw[i] = 'F';
+    g_srv.fw[i] = 0;
+    conn_init(&g_conn, &g_srv, "GET /status HTTP/1.1\r\n\r\n");
+    k = conn_ops(&g_conn);
+    body = (ws_http_serve(&g_srv, &k) == 0) ? resp_content_length(g_conn.resp) : 0xFFFFFFFFu;
+    chk("status_widest_served", body != 0xFFFFFFFFu && contains(g_conn.resp, "\"bytes_pending\":4398046510080,") &&
+                                contains(g_conn.resp, "\"last_presuspend_rc\":4294967295}"));
+    chk("status_widest_has_margin", body != 0xFFFFFFFFu && body + WS_STATUS_MARGIN <= WS_STATUS_MAX);
+}
+
 /* RAM log ring and GET /log. */
 static void run_log_checks(void) {
     ws_conn k;
@@ -2396,6 +2440,7 @@ int ws_run_checks(void) {
     run_ap_watch_checks();
     run_dead_chip_checks();
     run_log_checks();
+    run_status_widest_checks();
 
     return (int)g_check_fail;
 }
