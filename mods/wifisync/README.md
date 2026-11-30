@@ -259,6 +259,9 @@ not guess them.
 `ACTIVE -> STANDBY` after `idle_sec` (default 45 s) with an empty queue.
 
 Every `ap.sh` call is capped: `up` 30 s, `down` 10 s, `standby`/`active` 4 s.
+Inside `up`, the waits for `wlan0` (3 s) and for the AP (5 s) are bounded by
+time: without `usleep` in the camera's BusyBox they pause in whole seconds
+and count each one as a second (8 pauses at most, not 30 + 25).
 Past the cap the script's process group is killed, `ap_timeout` is logged and
 `ap_rc` reads 124. ON and OFF run on the camera's menu thread, so an `ap.sh`
 blocked in the Wi-Fi driver (`ifconfig`, `wl`, `rmmod` on a wedged chip) used

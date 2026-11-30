@@ -205,6 +205,22 @@ rmmod() {{ echo "rmmod $*" >> "$T/calls"; }}
         self.assertFalse((d / "wpa.pid").exists())
         self.assertFalse((d / "dhcpd.pid").exists())
 
+    def test_waits_stay_bounded_without_usleep(self) -> None:
+        # `up` waits 3 s for wlan0 and 5 s for the AP: 30 + 25 pauses with
+        # usleep, and whole seconds (3 + 5) without it, never 30 + 25 s.
+        calls = self.run_ap("retry_ms 3000 100 false; retry_ms 5000 200 false; true", usleep=False)
+        self.assertEqual(calls, ["sleep 1"] * 8)
+        calls = self.run_ap("retry_ms 3000 100 false; retry_ms 5000 200 false; true")
+        self.assertEqual(calls, ["usleep 100000"] * 30 + ["usleep 200000"] * 25)
+        calls = self.run_ap("retry_ms 3000 100 true")
+        self.assertEqual(calls, [])
+
+    def test_up_uses_the_bounded_waits(self) -> None:
+        text = SCRIPT.read_text(encoding="utf-8")
+        self.assertIn("retry_ms 3000 100 wlan_present", text)
+        self.assertIn("retry_ms 5000 200 ap_completed", text)
+        self.assertNotIn("|| sleep 1; i=$((i+1))", text)
+
 
 if __name__ == "__main__":
     unittest.main()
