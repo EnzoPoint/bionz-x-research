@@ -1,0 +1,1766 @@
+{
+ "generator": "apps/android/bionz_look_lab/tool/gen_mod_vectors.py",
+ "source": "src/a6400/mod_manager/camera_service.py CameraService.plan_install()",
+ "catalogs": {
+  "phone": {
+   "target_id": "ilce_6400",
+   "max_active_runtime_mods": 12,
+   "runtime_mods": [
+    {
+     "id": "menu_touch_full",
+     "title": "Menu Touch Full (MTF2)",
+     "filename": "MenuTouchFull.mod",
+     "exclusive_group": null,
+     "requires_ack": false,
+     "warning": null,
+     "available": true,
+     "unavailable_reason": null,
+     "path": "mods/MenuTouchFull.mod",
+     "smod": {
+      "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
+     }
+    },
+    {
+     "id": "arrivederci",
+     "title": "Arrivederci (ARRI Classic Look)",
+     "filename": "Arrivederci.mod",
+     "exclusive_group": null,
+     "requires_ack": true,
+     "warning": "Turn Arrivederci OFF in camera MENU -> Mods before power-off (color matrix persists in Backup.bin).",
+     "available": false,
+     "unavailable_reason": "Computer only for now: Arrivederci can leave its colour matrix saved in the camera's settings (Backup.bin), and a phone install must be undone by a restart.",
+     "path": null,
+     "smod": null
+    },
+    {
+     "id": "rear_lcd_60fps",
+     "title": "Rear LCD 60fps (High Quality)",
+     "filename": "RearLcd60fps.mod",
+     "exclusive_group": null,
+     "requires_ack": false,
+     "warning": null,
+     "available": false,
+     "unavailable_reason": "No RearLcd60fps.mod is published for build 8.2.5.7: the repository's mods/rear_lcd_60fps/RearLcd60fps.mod is the captured 8.2.6.0 build.",
+     "path": null,
+     "smod": null
+    },
+    {
+     "id": "mods_tab_look",
+     "title": "Mods Tab Icon (ModsTabLook)",
+     "filename": "ModsTabLook.mod",
+     "exclusive_group": null,
+     "requires_ack": false,
+     "warning": null,
+     "available": false,
+     "unavailable_reason": "No ModsTabLook.mod is published: the repository and its releases have none, for any build.",
+     "path": null,
+     "smod": null
+    },
+    {
+     "id": "open_gate_sensor",
+     "title": "Open Gate 3:2 (Sensor Stage)",
+     "filename": "OpenGateSensor.mod",
+     "exclusive_group": "open_gate",
+     "requires_ack": true,
+     "warning": "Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 unbinned 3:2 in stock 16:9 container). Test this stage before Full.",
+     "available": true,
+     "unavailable_reason": null,
+     "path": "mods/OpenGateSensor.mod",
+     "smod": {
+      "sha256": "ae4d498b4f628db50e9a1478136d8a1d97393ca4a2f25f8928391509fbd57ee6"
+     }
+    },
+    {
+     "id": "open_gate_32",
+     "title": "Open Gate 3:2 (5.1K / 6K / Full-FOV -> 3240x2160 + Submenu)",
+     "filename": "OpenGate32.mod",
+     "exclusive_group": "open_gate",
+     "requires_ack": true,
+     "warning": "Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 -> 3240x2160 3:2). Verify Sensor Stage first.",
+     "available": true,
+     "unavailable_reason": null,
+     "path": "mods/OpenGate32.mod",
+     "smod": {
+      "sha256": "dd06fa2671da5d7b1c4693f9d18e4b12a659aeee40b514f54a26f33b46af2de4"
+     }
+    }
+   ],
+   "pmca_tweaks": []
+  },
+  "phone_with_custom": {
+   "target_id": "ilce_6400",
+   "max_active_runtime_mods": 12,
+   "runtime_mods": [
+    {
+     "id": "menu_touch_full",
+     "title": "Menu Touch Full (MTF2)",
+     "filename": "MenuTouchFull.mod",
+     "exclusive_group": null,
+     "requires_ack": false,
+     "warning": null,
+     "available": true,
+     "unavailable_reason": null,
+     "path": "mods/MenuTouchFull.mod",
+     "smod": {
+      "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
+     }
+    },
+    {
+     "id": "arrivederci",
+     "title": "Arrivederci (ARRI Classic Look)",
+     "filename": "Arrivederci.mod",
+     "exclusive_group": null,
+     "requires_ack": true,
+     "warning": "Turn Arrivederci OFF in camera MENU -> Mods before power-off (color matrix persists in Backup.bin).",
+     "available": false,
+     "unavailable_reason": "Computer only for now: Arrivederci can leave its colour matrix saved in the camera's settings (Backup.bin), and a phone install must be undone by a restart.",
+     "path": null,
+     "smod": null
+    },
+    {
+     "id": "rear_lcd_60fps",
+     "title": "Rear LCD 60fps (High Quality)",
+     "filename": "RearLcd60fps.mod",
+     "exclusive_group": null,
+     "requires_ack": false,
+     "warning": null,
+     "available": false,
+     "unavailable_reason": "No RearLcd60fps.mod is published for build 8.2.5.7: the repository's mods/rear_lcd_60fps/RearLcd60fps.mod is the captured 8.2.6.0 build.",
+     "path": null,
+     "smod": null
+    },
+    {
+     "id": "mods_tab_look",
+     "title": "Mods Tab Icon (ModsTabLook)",
+     "filename": "ModsTabLook.mod",
+     "exclusive_group": null,
+     "requires_ack": false,
+     "warning": null,
+     "available": false,
+     "unavailable_reason": "No ModsTabLook.mod is published: the repository and its releases have none, for any build.",
+     "path": null,
+     "smod": null
+    },
+    {
+     "id": "open_gate_sensor",
+     "title": "Open Gate 3:2 (Sensor Stage)",
+     "filename": "OpenGateSensor.mod",
+     "exclusive_group": "open_gate",
+     "requires_ack": true,
+     "warning": "Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 unbinned 3:2 in stock 16:9 container). Test this stage before Full.",
+     "available": true,
+     "unavailable_reason": null,
+     "path": "mods/OpenGateSensor.mod",
+     "smod": {
+      "sha256": "ae4d498b4f628db50e9a1478136d8a1d97393ca4a2f25f8928391509fbd57ee6"
+     }
+    },
+    {
+     "id": "open_gate_32",
+     "title": "Open Gate 3:2 (5.1K / 6K / Full-FOV -> 3240x2160 + Submenu)",
+     "filename": "OpenGate32.mod",
+     "exclusive_group": "open_gate",
+     "requires_ack": true,
+     "warning": "Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 -> 3240x2160 3:2). Verify Sensor Stage first.",
+     "available": true,
+     "unavailable_reason": null,
+     "path": "mods/OpenGate32.mod",
+     "smod": {
+      "sha256": "dd06fa2671da5d7b1c4693f9d18e4b12a659aeee40b514f54a26f33b46af2de4"
+     }
+    },
+    {
+     "id": "custom:WiFiSyncTest.mod",
+     "title": "Test Mod",
+     "filename": "WiFiSyncTest.mod",
+     "exclusive_group": null,
+     "requires_ack": false,
+     "warning": null,
+     "available": true,
+     "unavailable_reason": null,
+     "path": "custom_mods/WiFiSyncTest.mod",
+     "smod": {
+      "sha256": "846ede5fd08dd5810b50886b4dbc4d9ba4941bdad6910fac460e1ecbcae3fbd4"
+     }
+    },
+    {
+     "id": "custom:LegacyV1.mod",
+     "title": "Legacy Mod",
+     "filename": "LegacyV1.mod",
+     "exclusive_group": null,
+     "requires_ack": false,
+     "warning": null,
+     "available": true,
+     "unavailable_reason": null,
+     "path": "custom_mods/LegacyV1.mod",
+     "smod": {
+      "sha256": "bea7fee8fa0b3825ce407b55405b30d81318497d17f8a282be7d2c52bc1d0cfe"
+     }
+    }
+   ],
+   "pmca_tweaks": []
+  },
+  "phone_max_2": {
+   "target_id": "ilce_6400",
+   "max_active_runtime_mods": 2,
+   "runtime_mods": [
+    {
+     "id": "menu_touch_full",
+     "title": "Menu Touch Full (MTF2)",
+     "filename": "MenuTouchFull.mod",
+     "exclusive_group": null,
+     "requires_ack": false,
+     "warning": null,
+     "available": true,
+     "unavailable_reason": null,
+     "path": "mods/MenuTouchFull.mod",
+     "smod": {
+      "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
+     }
+    },
+    {
+     "id": "arrivederci",
+     "title": "Arrivederci (ARRI Classic Look)",
+     "filename": "Arrivederci.mod",
+     "exclusive_group": null,
+     "requires_ack": true,
+     "warning": "Turn Arrivederci OFF in camera MENU -> Mods before power-off (color matrix persists in Backup.bin).",
+     "available": false,
+     "unavailable_reason": "Computer only for now: Arrivederci can leave its colour matrix saved in the camera's settings (Backup.bin), and a phone install must be undone by a restart.",
+     "path": null,
+     "smod": null
+    },
+    {
+     "id": "rear_lcd_60fps",
+     "title": "Rear LCD 60fps (High Quality)",
+     "filename": "RearLcd60fps.mod",
+     "exclusive_group": null,
+     "requires_ack": false,
+     "warning": null,
+     "available": false,
+     "unavailable_reason": "No RearLcd60fps.mod is published for build 8.2.5.7: the repository's mods/rear_lcd_60fps/RearLcd60fps.mod is the captured 8.2.6.0 build.",
+     "path": null,
+     "smod": null
+    },
+    {
+     "id": "mods_tab_look",
+     "title": "Mods Tab Icon (ModsTabLook)",
+     "filename": "ModsTabLook.mod",
+     "exclusive_group": null,
+     "requires_ack": false,
+     "warning": null,
+     "available": false,
+     "unavailable_reason": "No ModsTabLook.mod is published: the repository and its releases have none, for any build.",
+     "path": null,
+     "smod": null
+    },
+    {
+     "id": "open_gate_sensor",
+     "title": "Open Gate 3:2 (Sensor Stage)",
+     "filename": "OpenGateSensor.mod",
+     "exclusive_group": "open_gate",
+     "requires_ack": true,
+     "warning": "Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 unbinned 3:2 in stock 16:9 container). Test this stage before Full.",
+     "available": true,
+     "unavailable_reason": null,
+     "path": "mods/OpenGateSensor.mod",
+     "smod": {
+      "sha256": "ae4d498b4f628db50e9a1478136d8a1d97393ca4a2f25f8928391509fbd57ee6"
+     }
+    },
+    {
+     "id": "open_gate_32",
+     "title": "Open Gate 3:2 (5.1K / 6K / Full-FOV -> 3240x2160 + Submenu)",
+     "filename": "OpenGate32.mod",
+     "exclusive_group": "open_gate",
+     "requires_ack": true,
+     "warning": "Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 -> 3240x2160 3:2). Verify Sensor Stage first.",
+     "available": true,
+     "unavailable_reason": null,
+     "path": "mods/OpenGate32.mod",
+     "smod": {
+      "sha256": "dd06fa2671da5d7b1c4693f9d18e4b12a659aeee40b514f54a26f33b46af2de4"
+     }
+    }
+   ],
+   "pmca_tweaks": []
+  }
+ },
+ "cases": [
+  {
+   "case": "fresh_touch_only",
+   "selection": {
+    "runtime_mods": {
+     "menu_touch_full": true
+    }
+   },
+   "catalog": "phone",
+   "camera": {
+    "connected": true,
+    "state": "debugger_ready",
+    "model_name": "ILCE-6400",
+    "firmware_version": "2.00",
+    "debugger_active": true,
+    "mlv2_hook_state": "unknown",
+    "staged_mods": []
+   },
+   "mlv2_status": {
+    "available": true,
+    "target_id": "ilce_6400",
+    "error": null
+   },
+   "mac_plan": {
+    "has_changes": true,
+    "blocking_errors": [],
+    "warnings": [],
+    "requires_confirmation": false,
+    "confirmation_items": [],
+    "needs_debugger_bootstrap": false,
+    "needs_runtime_sync": true,
+    "mods_to_add": [
+     {
+      "id": "menu_touch_full",
+      "title": "Menu Touch Full (MTF2)",
+      "filename": "MenuTouchFull.mod",
+      "path": "mods/MenuTouchFull.mod",
+      "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
+     }
+    ],
+    "mods_to_update": [],
+    "mods_to_keep": [],
+    "mods_to_remove": [],
+    "camera_model": "ILCE-6400",
+    "camera_state": "debugger_ready"
+   }
+  },
+  {
+   "case": "fresh_three_mods",
+   "selection": {
+    "runtime_mods": {
+     "menu_touch_full": true,
+     "arrivederci": true,
+     "open_gate_sensor": true
+    }
+   },
+   "catalog": "phone",
+   "camera": {
+    "connected": true,
+    "state": "debugger_ready",
+    "model_name": "ILCE-6400",
+    "firmware_version": "2.00",
+    "debugger_active": true,
+    "mlv2_hook_state": "unknown",
+    "staged_mods": []
+   },
+   "mlv2_status": {
+    "available": true,
+    "target_id": "ilce_6400",
+    "error": null
+   },
+   "mac_plan": {
+    "has_changes": true,
+    "blocking_errors": [
+     "Computer only for now: Arrivederci can leave its colour matrix saved in the camera's settings (Backup.bin), and a phone install must be undone by a restart."
+    ],
+    "warnings": [
+     "Open Gate 3:2 (Sensor Stage): Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 unbinned 3:2 in stock 16:9 container). Test this stage before Full."
+    ],
+    "requires_confirmation": true,
+    "confirmation_items": [
+     {
+      "kind": "mod_warning",
+      "title": "Open Gate 3:2 (Sensor Stage)",
+      "message": "Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 unbinned 3:2 in stock 16:9 container). Test this stage before Full."
+     }
+    ],
+    "needs_debugger_bootstrap": false,
+    "needs_runtime_sync": true,
+    "mods_to_add": [
+     {
+      "id": "menu_touch_full",
+      "title": "Menu Touch Full (MTF2)",
+      "filename": "MenuTouchFull.mod",
+      "path": "mods/MenuTouchFull.mod",
+      "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
+     },
+     {
+      "id": "open_gate_sensor",
+      "title": "Open Gate 3:2 (Sensor Stage)",
+      "filename": "OpenGateSensor.mod",
+      "path": "mods/OpenGateSensor.mod",
+      "sha256": "ae4d498b4f628db50e9a1478136d8a1d97393ca4a2f25f8928391509fbd57ee6"
+     }
+    ],
+    "mods_to_update": [],
+    "mods_to_keep": [],
+    "mods_to_remove": [],
+    "camera_model": "ILCE-6400",
+    "camera_state": "debugger_ready"
+   }
+  },
+  {
+   "case": "off_entries_ignored",
+   "selection": {
+    "runtime_mods": {
+     "menu_touch_full": true,
+     "arrivederci": false
+    }
+   },
+   "catalog": "phone",
+   "camera": {
+    "connected": true,
+    "state": "debugger_ready",
+    "model_name": "ILCE-6400",
+    "firmware_version": "2.00",
+    "debugger_active": true,
+    "mlv2_hook_state": "unknown",
+    "staged_mods": []
+   },
+   "mlv2_status": {
+    "available": true,
+    "target_id": "ilce_6400",
+    "error": null
+   },
+   "mac_plan": {
+    "has_changes": true,
+    "blocking_errors": [],
+    "warnings": [],
+    "requires_confirmation": false,
+    "confirmation_items": [],
+    "needs_debugger_bootstrap": false,
+    "needs_runtime_sync": true,
+    "mods_to_add": [
+     {
+      "id": "menu_touch_full",
+      "title": "Menu Touch Full (MTF2)",
+      "filename": "MenuTouchFull.mod",
+      "path": "mods/MenuTouchFull.mod",
+      "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
+     }
+    ],
+    "mods_to_update": [],
+    "mods_to_keep": [],
+    "mods_to_remove": [],
+    "camera_model": "ILCE-6400",
+    "camera_state": "debugger_ready"
+   }
+  },
+  {
+   "case": "keep_same_sha",
+   "selection": {
+    "runtime_mods": {
+     "menu_touch_full": true,
+     "arrivederci": true
+    }
+   },
+   "catalog": "phone",
+   "camera": {
+    "connected": true,
+    "state": "debugger_ready",
+    "model_name": "ILCE-6400",
+    "firmware_version": "2.00",
+    "debugger_active": true,
+    "mlv2_hook_state": "unknown",
+    "staged_mods": [
+     {
+      "filename": "MenuTouchFull.mod",
+      "remote_path": "/tmp_bt/mods/MenuTouchFull.mod",
+      "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
+     }
+    ]
+   },
+   "mlv2_status": {
+    "available": true,
+    "target_id": "ilce_6400",
+    "error": null
+   },
+   "mac_plan": {
+    "has_changes": true,
+    "blocking_errors": [
+     "Computer only for now: Arrivederci can leave its colour matrix saved in the camera's settings (Backup.bin), and a phone install must be undone by a restart."
+    ],
+    "warnings": [],
+    "requires_confirmation": false,
+    "confirmation_items": [],
+    "needs_debugger_bootstrap": false,
+    "needs_runtime_sync": true,
+    "mods_to_add": [],
+    "mods_to_update": [],
+    "mods_to_keep": [
+     {
+      "id": "menu_touch_full",
+      "title": "Menu Touch Full (MTF2)",
+      "filename": "MenuTouchFull.mod",
+      "path": "mods/MenuTouchFull.mod",
+      "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
+     }
+    ],
+    "mods_to_remove": [],
+    "camera_model": "ILCE-6400",
+    "camera_state": "debugger_ready"
+   }
+  },
+  {
+   "case": "update_other_sha",
+   "selection": {
+    "runtime_mods": {
+     "menu_touch_full": true
+    }
+   },
+   "catalog": "phone",
+   "camera": {
+    "connected": true,
+    "state": "debugger_ready",
+    "model_name": "ILCE-6400",
+    "firmware_version": "2.00",
+    "debugger_active": true,
+    "mlv2_hook_state": "unknown",
+    "staged_mods": [
+     {
+      "filename": "MenuTouchFull.mod",
+      "remote_path": "/tmp_bt/mods/MenuTouchFull.mod",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+     }
+    ]
+   },
+   "mlv2_status": {
+    "available": true,
+    "target_id": "ilce_6400",
+    "error": null
+   },
+   "mac_plan": {
+    "has_changes": true,
+    "blocking_errors": [],
+    "warnings": [],
+    "requires_confirmation": false,
+    "confirmation_items": [],
+    "needs_debugger_bootstrap": false,
+    "needs_runtime_sync": true,
+    "mods_to_add": [],
+    "mods_to_update": [
+     {
+      "id": "menu_touch_full",
+      "title": "Menu Touch Full (MTF2)",
+      "filename": "MenuTouchFull.mod",
+      "path": "mods/MenuTouchFull.mod",
+      "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
+     }
+    ],
+    "mods_to_keep": [],
+    "mods_to_remove": [],
+    "camera_model": "ILCE-6400",
+    "camera_state": "debugger_ready"
+   }
+  },
+  {
+   "case": "update_sha_unknown",
+   "selection": {
+    "runtime_mods": {
+     "arrivederci": true
+    }
+   },
+   "catalog": "phone",
+   "camera": {
+    "connected": true,
+    "state": "debugger_ready",
+    "model_name": "ILCE-6400",
+    "firmware_version": "2.00",
+    "debugger_active": true,
+    "mlv2_hook_state": "unknown",
+    "staged_mods": [
+     {
+      "filename": "Arrivederci.mod",
+      "remote_path": "/tmp_bt/mods/Arrivederci.mod"
+     }
+    ]
+   },
+   "mlv2_status": {
+    "available": true,
+    "target_id": "ilce_6400",
+    "error": null
+   },
+   "mac_plan": {
+    "has_changes": true,
+    "blocking_errors": [
+     "Computer only for now: Arrivederci can leave its colour matrix saved in the camera's settings (Backup.bin), and a phone install must be undone by a restart."
+    ],
+    "warnings": [],
+    "requires_confirmation": false,
+    "confirmation_items": [],
+    "needs_debugger_bootstrap": false,
+    "needs_runtime_sync": true,
+    "mods_to_add": [],
+    "mods_to_update": [],
+    "mods_to_keep": [],
+    "mods_to_remove": [
+     {
+      "filename": "Arrivederci.mod",
+      "remote_path": "/tmp_bt/mods/Arrivederci.mod"
+     }
+    ],
+    "camera_model": "ILCE-6400",
+    "camera_state": "debugger_ready"
+   }
+  },
+  {
+   "case": "remove_unselected_managed",
+   "selection": {
+    "runtime_mods": {
+     "arrivederci": true
+    }
+   },
+   "catalog": "phone",
+   "camera": {
+    "connected": true,
+    "state": "debugger_ready",
+    "model_name": "ILCE-6400",
+    "firmware_version": "2.00",
+    "debugger_active": true,
+    "mlv2_hook_state": "unknown",
+    "staged_mods": [
+     {
+      "filename": "MenuTouchFull.mod",
+      "remote_path": "/tmp_bt/mods/MenuTouchFull.mod",
+      "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
+     },
+     {
+      "filename": "Arrivederci.mod",
+      "remote_path": "/tmp_bt/mods/Arrivederci.mod",
+      "sha256": "46c41981e7b37231a6cadb0d033f514c5b05a17ecb38c85f68d909d64a0b64b7"
+     }
+    ]
+   },
+   "mlv2_status": {
+    "available": true,
+    "target_id": "ilce_6400",
+    "error": null
+   },
+   "mac_plan": {
+    "has_changes": true,
+    "blocking_errors": [
+     "Computer only for now: Arrivederci can leave its colour matrix saved in the camera's settings (Backup.bin), and a phone install must be undone by a restart."
+    ],
+    "warnings": [],
+    "requires_confirmation": false,
+    "confirmation_items": [],
+    "needs_debugger_bootstrap": false,
+    "needs_runtime_sync": true,
+    "mods_to_add": [],
+    "mods_to_update": [],
+    "mods_to_keep": [],
+    "mods_to_remove": [
+     {
+      "filename": "MenuTouchFull.mod",
+      "remote_path": "/tmp_bt/mods/MenuTouchFull.mod"
+     },
+     {
+      "filename": "Arrivederci.mod",
+      "remote_path": "/tmp_bt/mods/Arrivederci.mod"
+     }
+    ],
+    "camera_model": "ILCE-6400",
+    "camera_state": "debugger_ready"
+   }
+  },
+  {
+   "case": "unmanaged_staged_left",
+   "selection": {
+    "runtime_mods": {
+     "menu_touch_full": true
+    }
+   },
+   "catalog": "phone",
+   "camera": {
+    "connected": true,
+    "state": "debugger_ready",
+    "model_name": "ILCE-6400",
+    "firmware_version": "2.00",
+    "debugger_active": true,
+    "mlv2_hook_state": "unknown",
+    "staged_mods": [
+     {
+      "filename": "Foreign.mod",
+      "remote_path": "/tmp_bt/mods/Foreign.mod",
+      "sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+     }
+    ]
+   },
+   "mlv2_status": {
+    "available": true,
+    "target_id": "ilce_6400",
+    "error": null
+   },
+   "mac_plan": {
+    "has_changes": true,
+    "blocking_errors": [],
+    "warnings": [],
+    "requires_confirmation": false,
+    "confirmation_items": [],
+    "needs_debugger_bootstrap": false,
+    "needs_runtime_sync": true,
+    "mods_to_add": [
+     {
+      "id": "menu_touch_full",
+      "title": "Menu Touch Full (MTF2)",
+      "filename": "MenuTouchFull.mod",
+      "path": "mods/MenuTouchFull.mod",
+      "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
+     }
+    ],
+    "mods_to_update": [],
+    "mods_to_keep": [],
+    "mods_to_remove": [],
+    "camera_model": "ILCE-6400",
+    "camera_state": "debugger_ready"
+   }
+  },
+  {
+   "case": "staged_case_insensitive",
+   "selection": {
+    "runtime_mods": {
+     "menu_touch_full": true
+    }
+   },
+   "catalog": "phone",
+   "camera": {
+    "connected": true,
+    "state": "debugger_ready",
+    "model_name": "ILCE-6400",
+    "firmware_version": "2.00",
+    "debugger_active": true,
+    "mlv2_hook_state": "unknown",
+    "staged_mods": [
+     {
+      "filename": "menutouchfull.MOD",
+      "remote_path": "/tmp_bt/mods/menutouchfull.MOD",
+      "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
+     }
+    ]
+   },
+   "mlv2_status": {
+    "available": true,
+    "target_id": "ilce_6400",
+    "error": null
+   },
+   "mac_plan": {
+    "has_changes": true,
+    "blocking_errors": [],
+    "warnings": [],
+    "requires_confirmation": false,
+    "confirmation_items": [],
+    "needs_debugger_bootstrap": false,
+    "needs_runtime_sync": true,
+    "mods_to_add": [],
+    "mods_to_update": [],
+    "mods_to_keep": [
+     {
+      "id": "menu_touch_full",
+      "title": "Menu Touch Full (MTF2)",
+      "filename": "MenuTouchFull.mod",
+      "path": "mods/MenuTouchFull.mod",
+      "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
+     }
+    ],
+    "mods_to_remove": [],
+    "camera_model": "ILCE-6400",
+    "camera_state": "debugger_ready"
+   }
+  },
+  {
+   "case": "nothing_selected_removes",
+   "selection": {
+    "runtime_mods": {}
+   },
+   "catalog": "phone",
+   "camera": {
+    "connected": true,
+    "state": "debugger_ready",
+    "model_name": "ILCE-6400",
+    "firmware_version": "2.00",
+    "debugger_active": true,
+    "mlv2_hook_state": "unknown",
+    "staged_mods": [
+     {
+      "filename": "OpenGate32.mod",
+      "remote_path": "/tmp_bt/mods/OpenGate32.mod",
+      "sha256": "2222222222222222222222222222222222222222222222222222222222222222"
+     }
+    ]
+   },
+   "mlv2_status": {
+    "available": true,
+    "target_id": "ilce_6400",
+    "error": null
+   },
+   "mac_plan": {
+    "has_changes": true,
+    "blocking_errors": [],
+    "warnings": [],
+    "requires_confirmation": false,
+    "confirmation_items": [],
+    "needs_debugger_bootstrap": false,
+    "needs_runtime_sync": true,
+    "mods_to_add": [],
+    "mods_to_update": [],
+    "mods_to_keep": [],
+    "mods_to_remove": [
+     {
+      "filename": "OpenGate32.mod",
+      "remote_path": "/tmp_bt/mods/OpenGate32.mod"
+     }
+    ],
+    "camera_model": "ILCE-6400",
+    "camera_state": "debugger_ready"
+   }
+  },
+  {
+   "case": "loader_running_no_change",
+   "selection": {
+    "runtime_mods": {
+     "menu_touch_full": true
+    }
+   },
+   "catalog": "phone",
+   "camera": {
+    "connected": true,
+    "state": "debugger_ready",
+    "model_name": "ILCE-6400",
+    "firmware_version": "2.00",
+    "debugger_active": true,
+    "mlv2_hook_state": "v2",
+    "staged_mods": [
+     {
+      "filename": "MenuTouchFull.mod",
+      "remote_path": "/tmp_bt/mods/MenuTouchFull.mod",
+      "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
+     }
+    ]
+   },
+   "mlv2_status": {
+    "available": true,
+    "target_id": "ilce_6400",
+    "error": null
+   },
+   "mac_plan": {
+    "has_changes": false,
+    "blocking_errors": [],
+    "warnings": [],
+    "requires_confirmation": false,
+    "confirmation_items": [],
+    "needs_debugger_bootstrap": false,
+    "needs_runtime_sync": false,
+    "mods_to_add": [],
+    "mods_to_update": [],
+    "mods_to_keep": [
+     {
+      "id": "menu_touch_full",
+      "title": "Menu Touch Full (MTF2)",
+      "filename": "MenuTouchFull.mod",
+      "path": "mods/MenuTouchFull.mod",
+      "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
+     }
+    ],
+    "mods_to_remove": [],
+    "camera_model": "ILCE-6400",
+    "camera_state": "debugger_ready"
+   }
+  },
+  {
+   "case": "exclusive_open_gate",
+   "selection": {
+    "runtime_mods": {
+     "open_gate_sensor": true,
+     "open_gate_32": true
+    }
+   },
+   "catalog": "phone",
+   "camera": {
+    "connected": true,
+    "state": "debugger_ready",
+    "model_name": "ILCE-6400",
+    "firmware_version": "2.00",
+    "debugger_active": true,
+    "mlv2_hook_state": "unknown",
+    "staged_mods": []
+   },
+   "mlv2_status": {
+    "available": true,
+    "target_id": "ilce_6400",
+    "error": null
+   },
+   "mac_plan": {
+    "has_changes": true,
+    "blocking_errors": [
+     "Mutually exclusive mods cannot both be ON: Open Gate 3:2 (Sensor Stage) and Open Gate 3:2 (5.1K / 6K / Full-FOV -> 3240x2160 + Submenu)"
+    ],
+    "warnings": [
+     "Open Gate 3:2 (Sensor Stage): Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 unbinned 3:2 in stock 16:9 container). Test this stage before Full.",
+     "Open Gate 3:2 (5.1K / 6K / Full-FOV -> 3240x2160 + Submenu): Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 -> 3240x2160 3:2). Verify Sensor Stage first."
+    ],
+    "requires_confirmation": true,
+    "confirmation_items": [
+     {
+      "kind": "mod_warning",
+      "title": "Open Gate 3:2 (Sensor Stage)",
+      "message": "Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 unbinned 3:2 in stock 16:9 container). Test this stage before Full."
+     },
+     {
+      "kind": "mod_warning",
+      "title": "Open Gate 3:2 (5.1K / 6K / Full-FOV -> 3240x2160 + Submenu)",
+      "message": "Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 -> 3240x2160 3:2). Verify Sensor Stage first."
+     }
+    ],
+    "needs_debugger_bootstrap": false,
+    "needs_runtime_sync": true,
+    "mods_to_add": [
+     {
+      "id": "open_gate_sensor",
+      "title": "Open Gate 3:2 (Sensor Stage)",
+      "filename": "OpenGateSensor.mod",
+      "path": "mods/OpenGateSensor.mod",
+      "sha256": "ae4d498b4f628db50e9a1478136d8a1d97393ca4a2f25f8928391509fbd57ee6"
+     },
+     {
+      "id": "open_gate_32",
+      "title": "Open Gate 3:2 (5.1K / 6K / Full-FOV -> 3240x2160 + Submenu)",
+      "filename": "OpenGate32.mod",
+      "path": "mods/OpenGate32.mod",
+      "sha256": "dd06fa2671da5d7b1c4693f9d18e4b12a659aeee40b514f54a26f33b46af2de4"
+     }
+    ],
+    "mods_to_update": [],
+    "mods_to_keep": [],
+    "mods_to_remove": [],
+    "camera_model": "ILCE-6400",
+    "camera_state": "debugger_ready"
+   }
+  },
+  {
+   "case": "unavailable_selected",
+   "selection": {
+    "runtime_mods": {
+     "menu_touch_full": true,
+     "rear_lcd_60fps": true,
+     "mods_tab_look": true
+    }
+   },
+   "catalog": "phone",
+   "camera": {
+    "connected": true,
+    "state": "debugger_ready",
+    "model_name": "ILCE-6400",
+    "firmware_version": "2.00",
+    "debugger_active": true,
+    "mlv2_hook_state": "unknown",
+    "staged_mods": []
+   },
+   "mlv2_status": {
+    "available": true,
+    "target_id": "ilce_6400",
+    "error": null
+   },
+   "mac_plan": {
+    "has_changes": true,
+    "blocking_errors": [
+     "No RearLcd60fps.mod is published for build 8.2.5.7: the repository's mods/rear_lcd_60fps/RearLcd60fps.mod is the captured 8.2.6.0 build.",
+     "No ModsTabLook.mod is published: the repository and its releases have none, for any build."
+    ],
+    "warnings": [],
+    "requires_confirmation": false,
+    "confirmation_items": [],
+    "needs_debugger_bootstrap": false,
+    "needs_runtime_sync": true,
+    "mods_to_add": [
+     {
+      "id": "menu_touch_full",
+      "title": "Menu Touch Full (MTF2)",
+      "filename": "MenuTouchFull.mod",
+      "path": "mods/MenuTouchFull.mod",
+      "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
+     }
+    ],
+    "mods_to_update": [],
+    "mods_to_keep": [],
+    "mods_to_remove": [],
+    "camera_model": "ILCE-6400",
+    "camera_state": "debugger_ready"
+   }
+  },
+  {
+   "case": "unknown_id",
+   "selection": {
+    "runtime_mods": {
+     "menu_touch_full": true,
+     "custom:Nope.mod": true
+    }
+   },
+   "catalog": "phone",
+   "camera": {
+    "connected": true,
+    "state": "debugger_ready",
+    "model_name": "ILCE-6400",
+    "firmware_version": "2.00",
+    "debugger_active": true,
+    "mlv2_hook_state": "unknown",
+    "staged_mods": []
+   },
+   "mlv2_status": {
+    "available": true,
+    "target_id": "ilce_6400",
+    "error": null
+   },
+   "mac_plan": {
+    "has_changes": true,
+    "blocking_errors": [
+     "Unknown mod ID selected: custom:Nope.mod"
+    ],
+    "warnings": [],
+    "requires_confirmation": false,
+    "confirmation_items": [],
+    "needs_debugger_bootstrap": false,
+    "needs_runtime_sync": true,
+    "mods_to_add": [
+     {
+      "id": "menu_touch_full",
+      "title": "Menu Touch Full (MTF2)",
+      "filename": "MenuTouchFull.mod",
+      "path": "mods/MenuTouchFull.mod",
+      "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
+     }
+    ],
+    "mods_to_update": [],
+    "mods_to_keep": [],
+    "mods_to_remove": [],
+    "camera_model": "ILCE-6400",
+    "camera_state": "debugger_ready"
+   }
+  },
+  {
+   "case": "too_many",
+   "selection": {
+    "runtime_mods": {
+     "menu_touch_full": true,
+     "arrivederci": true,
+     "open_gate_32": true
+    }
+   },
+   "catalog": "phone_max_2",
+   "camera": {
+    "connected": true,
+    "state": "debugger_ready",
+    "model_name": "ILCE-6400",
+    "firmware_version": "2.00",
+    "debugger_active": true,
+    "mlv2_hook_state": "unknown",
+    "staged_mods": []
+   },
+   "mlv2_status": {
+    "available": true,
+    "target_id": "ilce_6400",
+    "error": null
+   },
+   "mac_plan": {
+    "has_changes": true,
+    "blocking_errors": [
+     "Computer only for now: Arrivederci can leave its colour matrix saved in the camera's settings (Backup.bin), and a phone install must be undone by a restart."
+    ],
+    "warnings": [
+     "Open Gate 3:2 (5.1K / 6K / Full-FOV -> 3240x2160 + Submenu): Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 -> 3240x2160 3:2). Verify Sensor Stage first."
+    ],
+    "requires_confirmation": true,
+    "confirmation_items": [
+     {
+      "kind": "mod_warning",
+      "title": "Open Gate 3:2 (5.1K / 6K / Full-FOV -> 3240x2160 + Submenu)",
+      "message": "Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 -> 3240x2160 3:2). Verify Sensor Stage first."
+     }
+    ],
+    "needs_debugger_bootstrap": false,
+    "needs_runtime_sync": true,
+    "mods_to_add": [
+     {
+      "id": "menu_touch_full",
+      "title": "Menu Touch Full (MTF2)",
+      "filename": "MenuTouchFull.mod",
+      "path": "mods/MenuTouchFull.mod",
+      "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
+     },
+     {
+      "id": "open_gate_32",
+      "title": "Open Gate 3:2 (5.1K / 6K / Full-FOV -> 3240x2160 + Submenu)",
+      "filename": "OpenGate32.mod",
+      "path": "mods/OpenGate32.mod",
+      "sha256": "dd06fa2671da5d7b1c4693f9d18e4b12a659aeee40b514f54a26f33b46af2de4"
+     }
+    ],
+    "mods_to_update": [],
+    "mods_to_keep": [],
+    "mods_to_remove": [],
+    "camera_model": "ILCE-6400",
+    "camera_state": "debugger_ready"
+   }
+  },
+  {
+   "case": "warnings_need_confirmation",
+   "selection": {
+    "runtime_mods": {
+     "arrivederci": true,
+     "open_gate_32": true
+    }
+   },
+   "catalog": "phone",
+   "camera": {
+    "connected": true,
+    "state": "debugger_ready",
+    "model_name": "ILCE-6400",
+    "firmware_version": "2.00",
+    "debugger_active": true,
+    "mlv2_hook_state": "unknown",
+    "staged_mods": []
+   },
+   "mlv2_status": {
+    "available": true,
+    "target_id": "ilce_6400",
+    "error": null
+   },
+   "mac_plan": {
+    "has_changes": true,
+    "blocking_errors": [
+     "Computer only for now: Arrivederci can leave its colour matrix saved in the camera's settings (Backup.bin), and a phone install must be undone by a restart."
+    ],
+    "warnings": [
+     "Open Gate 3:2 (5.1K / 6K / Full-FOV -> 3240x2160 + Submenu): Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 -> 3240x2160 3:2). Verify Sensor Stage first."
+    ],
+    "requires_confirmation": true,
+    "confirmation_items": [
+     {
+      "kind": "mod_warning",
+      "title": "Open Gate 3:2 (5.1K / 6K / Full-FOV -> 3240x2160 + Submenu)",
+      "message": "Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 -> 3240x2160 3:2). Verify Sensor Stage first."
+     }
+    ],
+    "needs_debugger_bootstrap": false,
+    "needs_runtime_sync": true,
+    "mods_to_add": [
+     {
+      "id": "open_gate_32",
+      "title": "Open Gate 3:2 (5.1K / 6K / Full-FOV -> 3240x2160 + Submenu)",
+      "filename": "OpenGate32.mod",
+      "path": "mods/OpenGate32.mod",
+      "sha256": "dd06fa2671da5d7b1c4693f9d18e4b12a659aeee40b514f54a26f33b46af2de4"
+     }
+    ],
+    "mods_to_update": [],
+    "mods_to_keep": [],
+    "mods_to_remove": [],
+    "camera_model": "ILCE-6400",
+    "camera_state": "debugger_ready"
+   }
+  },
+  {
+   "case": "custom_mods",
+   "selection": {
+    "runtime_mods": {
+     "menu_touch_full": true,
+     "custom:WiFiSyncTest.mod": true,
+     "custom:LegacyV1.mod": true
+    }
+   },
+   "catalog": "phone_with_custom",
+   "camera": {
+    "connected": true,
+    "state": "debugger_ready",
+    "model_name": "ILCE-6400",
+    "firmware_version": "2.00",
+    "debugger_active": true,
+    "mlv2_hook_state": "unknown",
+    "staged_mods": []
+   },
+   "mlv2_status": {
+    "available": true,
+    "target_id": "ilce_6400",
+    "error": null
+   },
+   "mac_plan": {
+    "has_changes": true,
+    "blocking_errors": [],
+    "warnings": [],
+    "requires_confirmation": false,
+    "confirmation_items": [],
+    "needs_debugger_bootstrap": false,
+    "needs_runtime_sync": true,
+    "mods_to_add": [
+     {
+      "id": "menu_touch_full",
+      "title": "Menu Touch Full (MTF2)",
+      "filename": "MenuTouchFull.mod",
+      "path": "mods/MenuTouchFull.mod",
+      "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
+     },
+     {
+      "id": "custom:WiFiSyncTest.mod",
+      "title": "Test Mod",
+      "filename": "WiFiSyncTest.mod",
+      "path": "custom_mods/WiFiSyncTest.mod",
+      "sha256": "846ede5fd08dd5810b50886b4dbc4d9ba4941bdad6910fac460e1ecbcae3fbd4"
+     },
+     {
+      "id": "custom:LegacyV1.mod",
+      "title": "Legacy Mod",
+      "filename": "LegacyV1.mod",
+      "path": "custom_mods/LegacyV1.mod",
+      "sha256": "bea7fee8fa0b3825ce407b55405b30d81318497d17f8a282be7d2c52bc1d0cfe"
+     }
+    ],
+    "mods_to_update": [],
+    "mods_to_keep": [],
+    "mods_to_remove": [],
+    "camera_model": "ILCE-6400",
+    "camera_state": "debugger_ready"
+   }
+  },
+  {
+   "case": "custom_staged_update_and_remove",
+   "selection": {
+    "runtime_mods": {
+     "custom:WiFiSyncTest.mod": true
+    }
+   },
+   "catalog": "phone_with_custom",
+   "camera": {
+    "connected": true,
+    "state": "debugger_ready",
+    "model_name": "ILCE-6400",
+    "firmware_version": "2.00",
+    "debugger_active": true,
+    "mlv2_hook_state": "unknown",
+    "staged_mods": [
+     {
+      "filename": "WiFiSyncTest.mod",
+      "remote_path": "/tmp_bt/mods/WiFiSyncTest.mod",
+      "sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+     },
+     {
+      "filename": "LegacyV1.mod",
+      "remote_path": "/tmp_bt/mods/LegacyV1.mod",
+      "sha256": "4444444444444444444444444444444444444444444444444444444444444444"
+     }
+    ]
+   },
+   "mlv2_status": {
+    "available": true,
+    "target_id": "ilce_6400",
+    "error": null
+   },
+   "mac_plan": {
+    "has_changes": true,
+    "blocking_errors": [],
+    "warnings": [],
+    "requires_confirmation": false,
+    "confirmation_items": [],
+    "needs_debugger_bootstrap": false,
+    "needs_runtime_sync": true,
+    "mods_to_add": [],
+    "mods_to_update": [
+     {
+      "id": "custom:WiFiSyncTest.mod",
+      "title": "Test Mod",
+      "filename": "WiFiSyncTest.mod",
+      "path": "custom_mods/WiFiSyncTest.mod",
+      "sha256": "846ede5fd08dd5810b50886b4dbc4d9ba4941bdad6910fac460e1ecbcae3fbd4"
+     }
+    ],
+    "mods_to_keep": [],
+    "mods_to_remove": [
+     {
+      "filename": "LegacyV1.mod",
+      "remote_path": "/tmp_bt/mods/LegacyV1.mod"
+     }
+    ],
+    "camera_model": "ILCE-6400",
+    "camera_state": "debugger_ready"
+   }
+  },
+  {
+   "case": "no_debugger",
+   "selection": {
+    "runtime_mods": {
+     "menu_touch_full": true
+    }
+   },
+   "catalog": "phone",
+   "camera": {
+    "connected": true,
+    "state": "msc_verified",
+    "model_name": "ILCE-6400",
+    "firmware_version": "2.00",
+    "debugger_active": false,
+    "mlv2_hook_state": "none",
+    "staged_mods": []
+   },
+   "mlv2_status": {
+    "available": true,
+    "target_id": "ilce_6400",
+    "error": null
+   },
+   "mac_plan": {
+    "has_changes": true,
+    "blocking_errors": [],
+    "warnings": [],
+    "requires_confirmation": true,
+    "confirmation_items": [
+     {
+      "kind": "debugger_bootstrap",
+      "title": "One-Time Native USB Debugger Setup (/setting)",
+      "message": "Verifies usb_extcmd.ko & libusbcmd.so via Senser, writes debugger binaries to /setting and /etc/ld.so.preload, then asks you to power-cycle the camera once."
+     }
+    ],
+    "needs_debugger_bootstrap": true,
+    "needs_runtime_sync": true,
+    "mods_to_add": [
+     {
+      "id": "menu_touch_full",
+      "title": "Menu Touch Full (MTF2)",
+      "filename": "MenuTouchFull.mod",
+      "path": "mods/MenuTouchFull.mod",
+      "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
+     }
+    ],
+    "mods_to_update": [],
+    "mods_to_keep": [],
+    "mods_to_remove": [],
+    "camera_model": "ILCE-6400",
+    "camera_state": "msc_verified"
+   }
+  },
+  {
+   "case": "not_connected",
+   "selection": {
+    "runtime_mods": {
+     "menu_touch_full": true
+    }
+   },
+   "catalog": "phone",
+   "camera": {
+    "connected": false,
+    "state": "offline",
+    "model_name": "ILCE-6400",
+    "firmware_version": "2.00",
+    "debugger_active": false,
+    "mlv2_hook_state": "unknown",
+    "staged_mods": []
+   },
+   "mlv2_status": {
+    "available": true,
+    "target_id": "ilce_6400",
+    "error": null
+   },
+   "mac_plan": {
+    "has_changes": true,
+    "blocking_errors": [
+     "No Sony camera detected in USB Mass Storage mode."
+    ],
+    "warnings": [],
+    "requires_confirmation": false,
+    "confirmation_items": [],
+    "needs_debugger_bootstrap": false,
+    "needs_runtime_sync": true,
+    "mods_to_add": [
+     {
+      "id": "menu_touch_full",
+      "title": "Menu Touch Full (MTF2)",
+      "filename": "MenuTouchFull.mod",
+      "path": "mods/MenuTouchFull.mod",
+      "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
+     }
+    ],
+    "mods_to_update": [],
+    "mods_to_keep": [],
+    "mods_to_remove": [],
+    "camera_model": "ILCE-6400",
+    "camera_state": "offline"
+   }
+  },
+  {
+   "case": "other_model",
+   "selection": {
+    "runtime_mods": {
+     "menu_touch_full": true
+    }
+   },
+   "catalog": "phone",
+   "camera": {
+    "connected": true,
+    "state": "debugger_ready",
+    "model_name": "ILCE-6400A",
+    "firmware_version": "1.01",
+    "debugger_active": true,
+    "mlv2_hook_state": "unknown",
+    "staged_mods": []
+   },
+   "mlv2_status": {
+    "available": true,
+    "target_id": "ilce_6400",
+    "error": null
+   },
+   "mac_plan": {
+    "has_changes": true,
+    "blocking_errors": [
+     "Catalog target 'ilce_6400' does not match connected camera ILCE-6400A ('ilce_6400a'). Switch target profile first."
+    ],
+    "warnings": [],
+    "requires_confirmation": false,
+    "confirmation_items": [],
+    "needs_debugger_bootstrap": false,
+    "needs_runtime_sync": true,
+    "mods_to_add": [
+     {
+      "id": "menu_touch_full",
+      "title": "Menu Touch Full (MTF2)",
+      "filename": "MenuTouchFull.mod",
+      "path": "mods/MenuTouchFull.mod",
+      "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
+     }
+    ],
+    "mods_to_update": [],
+    "mods_to_keep": [],
+    "mods_to_remove": [],
+    "camera_model": "ILCE-6400A",
+    "camera_state": "debugger_ready"
+   }
+  },
+  {
+   "case": "unqualified_model",
+   "selection": {
+    "runtime_mods": {
+     "menu_touch_full": true
+    }
+   },
+   "catalog": "phone",
+   "camera": {
+    "connected": true,
+    "state": "debugger_ready",
+    "model_name": "ZV-E10",
+    "firmware_version": "2.00",
+    "debugger_active": true,
+    "mlv2_hook_state": "unknown",
+    "staged_mods": []
+   },
+   "mlv2_status": {
+    "available": true,
+    "target_id": "ilce_6400",
+    "error": null
+   },
+   "mac_plan": {
+    "has_changes": true,
+    "blocking_errors": [
+     "Mod Loader v2 runtime mods are not qualified for ZV-E10 ('zv_e10'); disable runtime mods to apply PMCA tweaks only."
+    ],
+    "warnings": [],
+    "requires_confirmation": false,
+    "confirmation_items": [],
+    "needs_debugger_bootstrap": false,
+    "needs_runtime_sync": true,
+    "mods_to_add": [
+     {
+      "id": "menu_touch_full",
+      "title": "Menu Touch Full (MTF2)",
+      "filename": "MenuTouchFull.mod",
+      "path": "mods/MenuTouchFull.mod",
+      "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
+     }
+    ],
+    "mods_to_update": [],
+    "mods_to_keep": [],
+    "mods_to_remove": [],
+    "camera_model": "ZV-E10",
+    "camera_state": "debugger_ready"
+   }
+  },
+  {
+   "case": "unknown_model",
+   "selection": {
+    "runtime_mods": {
+     "menu_touch_full": true
+    }
+   },
+   "catalog": "phone",
+   "camera": {
+    "connected": true,
+    "state": "debugger_ready",
+    "model_name": "ILCE-6100",
+    "firmware_version": "1.00",
+    "debugger_active": true,
+    "mlv2_hook_state": "unknown",
+    "staged_mods": []
+   },
+   "mlv2_status": {
+    "available": true,
+    "target_id": "ilce_6400",
+    "error": null
+   },
+   "mac_plan": {
+    "has_changes": true,
+    "blocking_errors": [],
+    "warnings": [],
+    "requires_confirmation": false,
+    "confirmation_items": [],
+    "needs_debugger_bootstrap": false,
+    "needs_runtime_sync": true,
+    "mods_to_add": [
+     {
+      "id": "menu_touch_full",
+      "title": "Menu Touch Full (MTF2)",
+      "filename": "MenuTouchFull.mod",
+      "path": "mods/MenuTouchFull.mod",
+      "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
+     }
+    ],
+    "mods_to_update": [],
+    "mods_to_keep": [],
+    "mods_to_remove": [],
+    "camera_model": "ILCE-6100",
+    "camera_state": "debugger_ready"
+   }
+  },
+  {
+   "case": "blocked_state",
+   "selection": {
+    "runtime_mods": {
+     "menu_touch_full": true
+    }
+   },
+   "catalog": "phone",
+   "camera": {
+    "connected": true,
+    "state": "msc_blocked",
+    "model_name": "ILCE-6400",
+    "firmware_version": "2.00",
+    "debugger_active": true,
+    "mlv2_hook_state": "unknown",
+    "staged_mods": [],
+    "detail": "Blocked for test."
+   },
+   "mlv2_status": {
+    "available": true,
+    "target_id": "ilce_6400",
+    "error": null
+   },
+   "mac_plan": {
+    "has_changes": true,
+    "blocking_errors": [
+     "Blocked for test."
+    ],
+    "warnings": [],
+    "requires_confirmation": false,
+    "confirmation_items": [],
+    "needs_debugger_bootstrap": false,
+    "needs_runtime_sync": true,
+    "mods_to_add": [
+     {
+      "id": "menu_touch_full",
+      "title": "Menu Touch Full (MTF2)",
+      "filename": "MenuTouchFull.mod",
+      "path": "mods/MenuTouchFull.mod",
+      "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
+     }
+    ],
+    "mods_to_update": [],
+    "mods_to_keep": [],
+    "mods_to_remove": [],
+    "camera_model": "ILCE-6400",
+    "camera_state": "msc_blocked"
+   }
+  },
+  {
+   "case": "unsupported_state",
+   "selection": {
+    "runtime_mods": {
+     "menu_touch_full": true
+    }
+   },
+   "catalog": "phone",
+   "camera": {
+    "connected": true,
+    "state": "msc_unsupported",
+    "model_name": "ILCE-6100",
+    "firmware_version": "2.00",
+    "debugger_active": true,
+    "mlv2_hook_state": "unknown",
+    "staged_mods": []
+   },
+   "mlv2_status": {
+    "available": true,
+    "target_id": "ilce_6400",
+    "error": null
+   },
+   "mac_plan": {
+    "has_changes": true,
+    "blocking_errors": [
+     "ILCE-6100 is not yet qualified for automated installation. Export a read-only Onboarding Bundle from Tools & Setup instead."
+    ],
+    "warnings": [],
+    "requires_confirmation": false,
+    "confirmation_items": [],
+    "needs_debugger_bootstrap": false,
+    "needs_runtime_sync": true,
+    "mods_to_add": [
+     {
+      "id": "menu_touch_full",
+      "title": "Menu Touch Full (MTF2)",
+      "filename": "MenuTouchFull.mod",
+      "path": "mods/MenuTouchFull.mod",
+      "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
+     }
+    ],
+    "mods_to_update": [],
+    "mods_to_keep": [],
+    "mods_to_remove": [],
+    "camera_model": "ILCE-6100",
+    "camera_state": "msc_unsupported"
+   }
+  },
+  {
+   "case": "no_loader_files",
+   "selection": {
+    "runtime_mods": {
+     "menu_touch_full": true
+    }
+   },
+   "catalog": "phone",
+   "camera": {
+    "connected": true,
+    "state": "debugger_ready",
+    "model_name": "ILCE-6400",
+    "firmware_version": "2.00",
+    "debugger_active": true,
+    "mlv2_hook_state": "unknown",
+    "staged_mods": []
+   },
+   "mlv2_status": {
+    "available": false,
+    "target_id": null,
+    "error": null
+   },
+   "mac_plan": {
+    "has_changes": true,
+    "blocking_errors": [
+     "No verified Mod Loader v2 build (core.bin, mlv2.req, mlv2_guard_arm) available."
+    ],
+    "warnings": [],
+    "requires_confirmation": false,
+    "confirmation_items": [],
+    "needs_debugger_bootstrap": false,
+    "needs_runtime_sync": true,
+    "mods_to_add": [
+     {
+      "id": "menu_touch_full",
+      "title": "Menu Touch Full (MTF2)",
+      "filename": "MenuTouchFull.mod",
+      "path": "mods/MenuTouchFull.mod",
+      "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
+     }
+    ],
+    "mods_to_update": [],
+    "mods_to_keep": [],
+    "mods_to_remove": [],
+    "camera_model": "ILCE-6400",
+    "camera_state": "debugger_ready"
+   }
+  },
+  {
+   "case": "loader_error_text",
+   "selection": {
+    "runtime_mods": {
+     "menu_touch_full": true
+    }
+   },
+   "catalog": "phone",
+   "camera": {
+    "connected": true,
+    "state": "debugger_ready",
+    "model_name": "ILCE-6400",
+    "firmware_version": "2.00",
+    "debugger_active": true,
+    "mlv2_hook_state": "unknown",
+    "staged_mods": []
+   },
+   "mlv2_status": {
+    "available": false,
+    "error": "core.bin SHA-256 does not match build.json"
+   },
+   "mac_plan": {
+    "has_changes": true,
+    "blocking_errors": [
+     "core.bin SHA-256 does not match build.json"
+    ],
+    "warnings": [],
+    "requires_confirmation": false,
+    "confirmation_items": [],
+    "needs_debugger_bootstrap": false,
+    "needs_runtime_sync": true,
+    "mods_to_add": [
+     {
+      "id": "menu_touch_full",
+      "title": "Menu Touch Full (MTF2)",
+      "filename": "MenuTouchFull.mod",
+      "path": "mods/MenuTouchFull.mod",
+      "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
+     }
+    ],
+    "mods_to_update": [],
+    "mods_to_keep": [],
+    "mods_to_remove": [],
+    "camera_model": "ILCE-6400",
+    "camera_state": "debugger_ready"
+   }
+  },
+  {
+   "case": "loader_other_target",
+   "selection": {
+    "runtime_mods": {
+     "menu_touch_full": true
+    }
+   },
+   "catalog": "phone",
+   "camera": {
+    "connected": true,
+    "state": "debugger_ready",
+    "model_name": "ILCE-6400",
+    "firmware_version": "2.00",
+    "debugger_active": true,
+    "mlv2_hook_state": "unknown",
+    "staged_mods": []
+   },
+   "mlv2_status": {
+    "available": true,
+    "target_id": "ilce_6400a"
+   },
+   "mac_plan": {
+    "has_changes": true,
+    "blocking_errors": [
+     "Mod Loader v2 build target 'ilce_6400a' does not match catalog target 'ilce_6400'."
+    ],
+    "warnings": [],
+    "requires_confirmation": false,
+    "confirmation_items": [],
+    "needs_debugger_bootstrap": false,
+    "needs_runtime_sync": true,
+    "mods_to_add": [
+     {
+      "id": "menu_touch_full",
+      "title": "Menu Touch Full (MTF2)",
+      "filename": "MenuTouchFull.mod",
+      "path": "mods/MenuTouchFull.mod",
+      "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
+     }
+    ],
+    "mods_to_update": [],
+    "mods_to_keep": [],
+    "mods_to_remove": [],
+    "camera_model": "ILCE-6400",
+    "camera_state": "debugger_ready"
+   }
+  }
+ ]
+}

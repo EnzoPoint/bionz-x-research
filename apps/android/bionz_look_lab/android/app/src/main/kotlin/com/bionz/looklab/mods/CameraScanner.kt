@@ -1,6 +1,6 @@
 package com.bionz.looklab.mods
 
-import java.security.MessageDigest
+import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -17,6 +17,12 @@ interface UsbHost {
 
     /** Opens the device and claims the interface with force = true. Throws on failure. */
     fun open(device: DeviceInfo, selection: Selection.Msc): UsbLink
+
+    /**
+     * Runs [block] with the phone kept awake: an install is hundreds of USB
+     * round trips and must not stall when the screen turns off.
+     */
+    fun <T> keepAwake(block: () -> T): T = block()
 
     /**
      * Removable storage volumes Android knows, as "description: state"
@@ -72,36 +78,58 @@ class PermissionGate(private val host: UsbHost, private val timeoutMs: Long = 60
 }
 
 /**
- * The read-only camera scan behind scanCamera(). It mirrors the Mac's
- * CameraService.detect_camera() and _inspect_debugger_state(), with every
- * shell command replaced by an OP_READ of one allowlisted file:
+ * What the phone carries for the Mac's flow: the catalog (as build_catalog()
+ * gives it), the Mod Loader v2 build, the mod files, where receipts go.
+ */
+interface PhoneBundle {
+    fun catalog(): Map<String, Any?>
+
+    /**
+     * The selection the scan's own plan uses (the Mac's starting toggles):
+     * {"runtime_mods": {id: on}, "pmca_tweaks": {}}. The owner's selection
+     * goes to [CameraScanner.plan] and [CameraScanner.install].
+     */
+    fun selection(): Map<String, Any?> = CameraScanner.TOUCH_MOD_SELECTION
+
+    /**
+     * The model and firmware the phone's files are for ("ILCE-6400", "2.00"):
+     * nothing is written unless the camera's identity was read and matches
+     * (controller ruling, USB_MODS_PARITY.md section 8). Null: no check.
+     */
+    fun expectedIdentity(): Pair<String, String>? = null
+
+    /** validate_mlv2_build() of the carried build, or {"available": false, "error": ...}. */
+    fun mlv2Status(): Map<String, Any?>
+    fun build(): Mlv2BuildFiles?
+    fun modBytes(item: Map<String, Any?>): ByteArray
+    fun receiptsDir(): File?
+}
+
+/**
+ * The camera behind the Mods tab, as the Mac Mod Manager sees it:
  *
- * 1. TEST UNIT READY, INQUIRY and Sony GetModelInfo (feature 1) for the model.
- * 2. Debugger OP_INFO (reachable, version, ops).
- * 3. OP_PS to find im.elf, OP_READ /proc/<pid>/comm to confirm it and
- *    /proc/<pid>/maps for the viewUnified2.so and libtestcmd.so biases.
- * 4. OP_READ /proc/uptime and /proc/mounts (/tmp_bt must be a tmpfs).
- * 5. OP_READ one byte of /tmp_bt/mlv2/core.bin (Mod Loader staged or not),
- *    the staged MenuTouchFull.mod (SHA-256) and mod_loader.log (last 20 lines).
+ * - [peek]: passive, lists USB devices, claims the interface when allowed.
+ * - [scan]: CameraService.detect_camera() (PMCA identity with the updater's
+ *   INIT/QUERY_VERSION, then the debugger session: INFO, uptime, im.elf,
+ *   maps, the three hooks by MEM read, core.bin, the staged mods, the loader
+ *   log), then plan_install() for the starting selection; whether the phone
+ *   can install on this camera at all.
+ * - [plan]: plan_install() of the owner's selection (catalog and custom
+ *   mods), shown before the confirm.
+ * - [install]: the GUI's start_install() of that plan (see [MacSync]).
  *
- * Not done here: hook bytes (needs OP_MEM, a ptrace attach), the firmware
- * version (needs the updater command set), anything that writes.
- * Nothing in this class can write: see [CommandGate] and [ReadOnlyOp].
+ * The interface stays claimed while the camera is plugged in (Android's
+ * storage driver is kept off the card).
  */
 class CameraScanner(
     private val host: UsbHost,
     private val clock: Clock = RealClock,
     permissionTimeoutMs: Long = 60_000,
+    private val bundle: PhoneBundle? = null,
+    private val now: () -> java.time.LocalDateTime = { java.time.LocalDateTime.now() },
 ) {
     private val gate = PermissionGate(host, permissionTimeoutMs)
     private val lock = Any()
-
-    /**
-     * The camera interface this app holds while the camera stays plugged in.
-     * Holding the claim keeps Android's storage driver off the camera's card
-     * (Samsung offers to "set up", i.e. format, a card it cannot mount).
-     * Nothing is sent to the camera while it is only held.
-     */
     private var held: Pair<DeviceInfo, UsbLink>? = null
 
     @Volatile
@@ -110,10 +138,21 @@ class CameraScanner(
     @Volatile
     private var unplugged = false
 
-    /** True while the interface of [deviceName] is claimed by this app. */
+    /** detect_camera() of the last scan, for [plan] and [install]. */
+    private class LastScan(val device: String, val detect: Map<String, Any?>, val mlv2: Map<String, Any?>)
+
+    /** The plan the owner was shown for a selection ([plan]): the only one [install] runs. */
+    private class Preview(val device: String, val selection: Map<String, Any?>, val plan: Map<String, Any?>)
+
+    @Volatile
+    private var last: LastScan? = null
+
+    @Volatile
+    private var preview: Preview? = null
+
     fun isHeld(deviceName: String): Boolean = synchronized(lock) { held?.first?.name == deviceName }
 
-    /** Android reported a detach: stop waiting, release the interface, end any scan. */
+    /** Android reported a detach: stop waiting, release the interface, forget the last scan. */
     fun onDetached(deviceName: String) {
         if (current?.name == deviceName) {
             unplugged = true
@@ -122,9 +161,12 @@ class CameraScanner(
         synchronized(lock) {
             if (held?.first?.name == deviceName) dropHeld()
         }
+        if (last?.device == deviceName) {
+            last = null
+            preview = null
+        }
     }
 
-    /** Releases the held interface (app closing). */
     fun release() = synchronized(lock) { dropHeld() }
 
     private fun dropHeld() {
@@ -133,59 +175,363 @@ class CameraScanner(
     }
 
     /**
-     * Passive check for the Mods tab: lists USB devices and, when Android
-     * already allows it, claims the camera's interface at once. Sends no
-     * command to the camera and never shows the permission dialog.
+     * Passive check: device list, early claim when allowed; no command, no
+     * dialog. Only a camera the device filter names (the ILCE-6400's Mass
+     * Storage PIDs) is claimed early: another Sony storage device is left to
+     * Android.
      */
     fun peek(): ScanReport {
         val report = ScanReport(clock)
         report.log("Passive check: nothing is sent to the camera.")
         val (device, selection) = selectCamera(report) ?: return report
-        if (host.hasPermission(device)) {
-            claimAndHold(device, selection, report)
-        } else {
-            report.log("USB permission not granted yet: the interface is not claimed.")
+        when {
+            device.productId !in UsbSelection.KNOWN_PIDS ->
+                report.log("Sony device ${"%04x".format(device.productId)} is not a known camera PID: not claimed.")
+            mountedCards().isNotEmpty() && !isHeld(device.name) ->
+                report.log("Android has a card mounted (${mountedCards().joinToString()}): not claimed.")
+            host.hasPermission(device) -> claimAndHold(device, selection, report)
+            else -> report.log("USB permission not granted yet: the interface is not claimed.")
         }
         logVolumes(report)
         report.interfaceHeld = isHeld(device.name)
         return report.finish(Stage.NOT_READ, "Camera on USB, not read yet.")
     }
 
-    /** The read-only scan behind "Detect camera". */
+    /** detect_camera() then plan_install(), exactly as the Mac; nothing is written. */
     fun scan(): ScanReport {
         val report = ScanReport(clock)
         unplugged = false
-        report.log("Read-only scan: no write, exec or memory operation exists in this step.")
+        last = null
+        preview = null
+        report.log("Read-only scan, as the Mac's detect_camera(): no write in this session.")
         val (device, selection) = selectCamera(report) ?: return report
+        // Only the camera PIDs of the device filter, as the passive check: another Sony device keeps its driver.
+        if (device.productId !in UsbSelection.KNOWN_PIDS) {
+            return report.finish(
+                Stage.UNKNOWN_DEVICE,
+                "Sony USB device ${"%04x".format(device.productId)} is not a known ILCE-6400 Mass Storage mode: not opened.",
+            )
+        }
+        // A card Android mounted from the camera: taking the interface would pull it from under Android.
+        if (mountedCards().isNotEmpty() && !isHeld(device.name)) {
+            logVolumes(report)
+            return report.finish(Stage.CARD_MOUNTED, cardMountedMessage())
+        }
         current = device
         try {
-            val permission = gate.await(device)
-            report.log("USB permission: $permission")
-            when (permission) {
-                PermissionOutcome.ALREADY_GRANTED, PermissionOutcome.GRANTED -> Unit
-                PermissionOutcome.DENIED -> return report.finish(Stage.PERMISSION_DENIED, "USB access was refused.")
-                PermissionOutcome.TIMED_OUT -> return report.finish(Stage.PERMISSION_DENIED, "No answer to the USB permission dialog.")
-                PermissionOutcome.UNPLUGGED -> return report.finish(Stage.UNPLUGGED, "The camera was unplugged.")
-            }
+            if (!permitted(device, report)) return report
             val link = claimAndHold(device, selection, report)
                 ?: return report.finish(Stage.OPEN_FAILED, "Could not open the camera's USB interface: ${report.openError}")
             logVolumes(report)
-            val result = inspect(link, device, report)
-            if (result.stage == Stage.TRANSPORT_ERROR || result.stage == Stage.UNPLUGGED) {
-                // A broken exchange leaves the pipe in an unknown state: start clean next time.
-                synchronized(lock) { if (held?.second === link) dropHeld() }
-                report.log("Interface released after the failure.")
-            } else {
-                report.log("Done. The interface stays claimed until the camera is unplugged.")
+            val allow = MemAllowList()
+            try {
+                val bot = MscBulkOnly(link, log = report::log, onCommand = report::count, session = GateSession.scan(allow))
+                val ext = SonyExtTransport(bot, clock)
+                val pmca = PmcaIdentity(bot, ext)
+                val mlv2 = bundle?.mlv2Status() ?: linkedMapOf("available" to false, "error" to "No Mod Loader v2 build in this app")
+                val detect = MacDetect({ pmca.detectMscCamera() }) {
+                    session(pmca, ext, report, GateSession.scan(allow), allow)
+                }.detectCamera(mlv2)
+                report.detect = detect
+                report.mlv2Status = mlv2
+                if (detect["connected"] != true) {
+                    // Not a camera PMCA would take (the Mac's detection): give the device back to Android.
+                    synchronized(lock) { if (held?.first?.name == device.name) dropHeld() }
+                    report.log("Not a Sony camera in Mass Storage mode: the interface is released.")
+                }
+                report.log("detect_camera(): state ${detect["state"]}, model ${detect["model_name"]}, firmware ${detect["firmware_version"]}, hooks ${detect["mlv2_hook_state"]}")
+                bundle?.let { b ->
+                    val catalog = b.catalog()
+                    report.plan = MacPlan.plan(b.selection(), catalog, detect, mlv2)
+                    report.installBlockers = cameraBlockers(catalog, detect, mlv2)
+                    last = LastScan(device.name, detect, mlv2)
+                    report.log("Install from the phone: ${if (report.installBlockers.isEmpty()) "possible" else report.installBlockers.joinToString("; ")}")
+                }
+            } catch (e: MscTransportException) {
+                return transportFailure(report, link)
             }
             report.interfaceHeld = isHeld(device.name)
-            return result
+            return report.finish(Stage.DONE, null)
         } finally {
             current = null
         }
     }
 
-    /** The camera to talk to, or null after finishing [report] with the reason. */
+    /**
+     * plan_install() of the owner's [selection] on the last scan's
+     * detect_camera(), plus "phone_blockers" (what the phone will not do).
+     * Nothing is sent to the camera. This is the plan the explanation shows,
+     * and the only one [install] runs for that selection.
+     */
+    fun plan(selection: Map<String, Any?>): Map<String, Any?> {
+        val scan = last ?: return linkedMapOf("has_changes" to false, "blocking_errors" to listOf("Detect the camera first."))
+        val b = bundle ?: return linkedMapOf("has_changes" to false, "blocking_errors" to listOf("No Mod Loader v2 build in this app."))
+        val catalog = b.catalog()
+        val plan = PhonePlan.keepWhatThePhoneCannotInstall(MacPlan.plan(selection, catalog, scan.detect, scan.mlv2), catalog, selection, scan.detect)
+        preview = Preview(scan.device, selection, plan)
+        return LinkedHashMap(plan).apply { put("phone_blockers", phoneBlockers(plan, scan.detect, b)) }
+    }
+
+    /**
+     * The Mac GUI's start_install() for [selection]: detect_camera() and
+     * plan_install() again, then execute_install(), confirmed by the user
+     * (the Mac's confirmed_permanent). It runs only after [plan] showed the
+     * plan for the same selection, and only if the new plan adds, updates
+     * and removes the same files; else nothing is written. [onEvent] gets
+     * the Mac's progress events and upload chunk counts.
+     */
+    fun install(
+        confirmed: Boolean,
+        selection: Map<String, Any?>,
+        log: (String) -> Unit = {},
+        onEvent: (Map<String, Any?>) -> Unit = {},
+    ): Map<String, Any?> {
+        val report = ScanReport(clock)
+        val scan = last ?: return failure(report, "Detect the camera first.", emptyList())
+        val b = bundle ?: return failure(report, "No Mod Loader v2 build in this app.", emptyList())
+        val build = b.build() ?: return failure(report, (scan.mlv2["error"] as? String) ?: "No Mod Loader v2 build in this app.", emptyList())
+        val shown = preview?.takeIf { it.device == scan.device && it.selection == selection }
+            ?: return failure(report, "The install plan for these mods was not shown: nothing was written.", emptyList())
+        val blockers = phoneBlockers(shown.plan, scan.detect, b) + nothingToDo(shown.plan)
+        if (blockers.isNotEmpty()) return failure(report, blockers.joinToString("; "), emptyList())
+        val (device, msc) = selectCamera(report) ?: return failure(report, report.message ?: "No camera", emptyList())
+        if (device.name != scan.device) return failure(report, "Another camera is plugged in: detect it first.", emptyList())
+        if (mountedCards().isNotEmpty()) return failure(report, cardMountedMessage(), emptyList())
+        report.onLine = log
+        current = device
+        unplugged = false
+        try {
+            // Awake from the first USB command to the last.
+            return host.keepAwake { installOn(device, msc, scan, shown, b, build, confirmed, selection, report, onEvent) }
+        } finally {
+            current = null
+        }
+    }
+
+    private fun installOn(
+        device: DeviceInfo,
+        msc: Selection.Msc,
+        scan: LastScan,
+        shown: Preview,
+        b: PhoneBundle,
+        build: Mlv2BuildFiles,
+        confirmed: Boolean,
+        selection: Map<String, Any?>,
+        report: ScanReport,
+        onEvent: (Map<String, Any?>) -> Unit,
+    ): Map<String, Any?> {
+        run {
+            if (!host.hasPermission(device)) return failure(report, "USB access is not granted: detect the camera first.", emptyList())
+            val link = claimAndHold(device, msc, report)
+                ?: return failure(report, "Could not open the camera's USB interface: ${report.openError}", emptyList())
+            // start_install(): "Scanning camera and verifying tools...", read-only.
+            onEvent(mapOf("step" to "scan", "status" to "running", "message" to "Scanning camera and verifying tools..."))
+            val scanAllow = MemAllowList()
+            val scanBot = MscBulkOnly(link, log = report::log, onCommand = report::count, session = GateSession.scan(scanAllow))
+            val scanExt = SonyExtTransport(scanBot, clock)
+            val scanPmca = PmcaIdentity(scanBot, scanExt)
+            val (plan, detect) = try {
+                val detect = MacDetect({ scanPmca.detectMscCamera() }) {
+                    session(scanPmca, scanExt, report, GateSession.scan(scanAllow), scanAllow)
+                }.detectCamera(scan.mlv2)
+                val catalog = b.catalog()
+                PhonePlan.keepWhatThePhoneCannotInstall(MacPlan.plan(selection, catalog, detect, scan.mlv2), catalog, selection, detect) to detect
+            } catch (e: MscTransportException) {
+                synchronized(lock) { if (held?.second === link) dropHeld() }
+                return failure(report, "USB exchange failed: ${e.message}. Nothing was written.", emptyList())
+            }
+            val again = phoneBlockers(plan, detect, b) + nothingToDo(plan)
+            if (again.isNotEmpty()) return failure(report, again.joinToString("; "), emptyList())
+            if (planFiles(plan) != planFiles(shown.plan)) {
+                return failure(report, "The camera changed since it was read: detect it again. Nothing was written.", emptyList())
+            }
+            // The phone's own check, before any write: never remove a mod Mod Loader may have on.
+            try {
+                PhoneChecks.requireNoModOnBeforeRemoving(
+                    DebuggerClient(scanExt::debuggerExchange, report::log, GateSession.scan(scanAllow)),
+                    (plan["mods_to_remove"] as? List<*>).orEmpty().map { (it as Map<*, *>)["filename"].toString() },
+                )
+            } catch (e: MacFailure) {
+                return failure(report, e.message ?: e.type, emptyList())
+            } catch (e: MscTransportException) {
+                synchronized(lock) { if (held?.second === link) dropHeld() }
+                return failure(report, "USB exchange failed: ${e.message}. Nothing was written.", emptyList())
+            }
+            val allow = MemAllowList()
+            val bot = MscBulkOnly(link, log = report::log, onCommand = report::count, session = GateSession.install(allow))
+            val ext = SonyExtTransport(bot, clock)
+            val pmca = PmcaIdentity(bot, ext)
+            // The phone's own checks READ on their own client, so the Mac's frames keep their ids.
+            val checks = { DebuggerClient(ext::debuggerExchange, report::log, GateSession.install(allow)) }
+            val sync = MacSync(
+                session = { session(pmca, ext, report, GateSession.install(allow), allow) },
+                build = build,
+                readMod = b::modBytes,
+                receiptsDir = b.receiptsDir(),
+                clock = clock,
+                now = now,
+                progress = { step, status, message ->
+                    report.log("[$step] $message")
+                    onEvent(mapOf("step" to step, "status" to status, "message" to message))
+                },
+                chunks = { path, done, total -> onEvent(mapOf("step" to "upload", "path" to path, "done" to done, "total" to total)) },
+                // Before the Mac's mkdir: its two folders must land in RAM or nowhere.
+                beforeStage = { PhoneChecks.requireStageInRam(checks()) },
+                // Before the first file is copied, after the Mac's mount fallback: /tmp_bt must be RAM.
+                beforeFirstWrite = { PhoneChecks.requireTmpBtInRam(checks()) },
+                // Again when the files go: a mod may have been switched on since the check above.
+                beforeRemove = { names -> PhoneChecks.requireNoModOnBeforeRemoving(checks(), names, midInstall = true) },
+            )
+            last = null
+            preview = null
+            return try {
+                val receipt = sync.executeInstall(plan, scan.mlv2, confirmed)
+                linkedMapOf(
+                    "success" to true,
+                    "message" to "Installed",
+                    "wrote" to true,
+                    // Hot reloads the camera's MENU never picked up: the new file is in place (section 8).
+                    "reload_pending" to ((receipt["mlv2_sync"] as? Map<*, *>)?.get("mods_reload_pending") as? List<*>).orEmpty(),
+                    "receipt" to receipt.filterKeys { it != "receipt_path" },
+                    "receipt_path" to receipt["receipt_path"],
+                    "logs" to sync.logs.toList(),
+                    "commandsSent" to report.commandsSent,
+                    "log" to report.log,
+                )
+            } catch (e: Exception) {
+                val after = if (sync.wrote) "Restart the camera: what was copied is in RAM only." else "Nothing was written."
+                // The detach broadcast may not reach a closed app: ask Android whether the camera is still there.
+                val gone = unplugged || runCatching { host.devices().none { it.name == device.name } }.getOrDefault(false)
+                val message = when {
+                    e is MscTransportException && gone ->
+                        "The camera was disconnected during the install: restart the camera. " +
+                            if (sync.wrote) "What was copied is in RAM only." else "Nothing was written."
+                    e is MscTransportException -> "USB exchange failed: ${e.message}. $after"
+                    e is MacFailure -> e.message ?: e.type
+                    e is DebuggerStatusException || e is DebuggerProtocolException -> e.message ?: e.javaClass.simpleName
+                    else -> describe(e)
+                }
+                if (e is MscTransportException) synchronized(lock) { if (held?.second === link) dropHeld() }
+                report.log("Install stopped at ${sync.lastStep ?: "the start"}: $message (a write was sent: ${sync.wrote})")
+                failure(report, message, sync.logs.toList(), wrote = sync.wrote, step = sync.lastStep)
+            }
+        }
+    }
+
+    /** connect_device() on the Mac: PMCA's listDevices() again, then a fresh Debugger (ids from 1). */
+    private fun session(
+        pmca: PmcaIdentity,
+        ext: SonyExtTransport,
+        report: ScanReport,
+        gateSession: GateSession,
+        allow: MemAllowList,
+    ): Pair<DebuggerClient, MemAllowList> {
+        pmca.listDevices() ?: throw MacFailure(
+            "RuntimeError",
+            "Expected one existing MSC/MTP camera; found 0. No mode switch attempted.",
+        )
+        return DebuggerClient(ext::debuggerExchange, report::log, gateSession) to allow
+    }
+
+    /** The files a plan adds, updates and removes, with their SHA-256: what the user confirmed. */
+    private fun planFiles(plan: Map<String, Any?>): List<Any?> =
+        listOf("mods_to_add", "mods_to_update", "mods_to_remove").map { key ->
+            (plan[key] as? List<*>).orEmpty().map { item ->
+                val m = item as? Map<*, *>
+                m?.get("filename") to m?.get("sha256")
+            }
+        }
+
+    /**
+     * The plan's blocking errors, what the phone leaves to the computer
+     * (Senser), and the phone's own refusals: an identity not confirmed, more
+     * than /tmp_bt can take.
+     */
+    private fun phoneBlockers(plan: Map<String, Any?>, detect: Map<String, Any?>, b: PhoneBundle): List<String> = buildList {
+        (plan["blocking_errors"] as? List<*>).orEmpty().forEach { add(it.toString()) }
+        if (plan["needs_debugger_bootstrap"] == true) add(NEEDS_COMPUTER)
+        identityBlocker(detect, b)?.let(::add)
+        PhonePlan.roomBlocker(plan, detect, b)?.let(::add)
+    }.distinct()
+
+    /**
+     * Controller ruling: before any write, the camera's identity read
+     * positively (the Mac falls back to "ILCE-6400" when the read fails): a
+     * product code, the model and the firmware from the updater's
+     * QUERY_VERSION, equal to what the phone's files are for.
+     */
+    private fun identityBlocker(detect: Map<String, Any?>, b: PhoneBundle): String? {
+        val (model, firmware) = b.expectedIdentity() ?: return null
+        if (detect["connected"] != true) return null
+        val readModel = (detect["model_name"] as? String).orEmpty()
+        val code = (detect["model_code"] as? String).orEmpty()
+        val readFirmware = (detect["firmware_version"] as? String).orEmpty()
+        if (code.isNotEmpty() && readModel == model && readFirmware == firmware) return null
+        return "Could not confirm the camera model and firmware (read: model ${readModel.ifEmpty { "none" }}, " +
+            "product code ${code.ifEmpty { "none" }}, firmware ${readFirmware.ifEmpty { "none" }}; the phone's files are for " +
+            "$model firmware $firmware). Nothing was written. Unplug the camera, plug it back, and detect it again."
+    }
+
+    /** Removable volumes Android has mounted that look like the camera's card ("Sony USB drive: mounted"). */
+    private fun mountedCards(): List<String> = runCatching { host.storageVolumes() }.getOrDefault(emptyList()).filter { v ->
+        val state = v.substringAfterLast(": ", "").trim()
+        val name = v.substringBeforeLast(": ").lowercase()
+        state in MOUNTED_STATES && ("usb" in name || "sony" in name)
+    }
+
+    private fun cardMountedMessage(): String =
+        "Android has the camera's card mounted (${mountedCards().joinToString()}). Eject it first: pull down the " +
+            "notifications, tap the USB drive, then Eject (or Settings > Storage). Never tap \"set it up\": it formats " +
+            "the card. Then detect the camera again. Nothing was sent to the camera."
+
+    /** The GUI's "no_changes" answer, as a reason not to open a session. */
+    private fun nothingToDo(plan: Map<String, Any?>): List<String> =
+        if (plan["has_changes"] == true) emptyList() else listOf(NOTHING_TO_DO)
+
+    /**
+     * Whether any install can run on this camera from the phone, whatever
+     * the owner switches on: plan_install()'s camera checks (an empty
+     * selection), the one-time debugger setup, the Mod Loader v2 build.
+     */
+    private fun cameraBlockers(catalog: Map<String, Any?>, detect: Map<String, Any?>, mlv2: Map<String, Any?>): List<String> = buildList {
+        val empty = MacPlan.plan(PhoneModSync.selectionOf(emptyList()), catalog, detect, mlv2)
+        (empty["blocking_errors"] as? List<*>).orEmpty().forEach { add(it.toString()) }
+        if (detect["connected"] == true && detect["debugger_active"] != true) add(NEEDS_COMPUTER)
+        bundle?.let { b -> identityBlocker(detect, b)?.let(::add) }
+        if (mlv2["available"] != true) add((mlv2["error"] as? String) ?: "No Mod Loader v2 build in this app.")
+    }.distinct()
+
+    /** A failed install: [wrote] says whether any write was sent, [step] where it stopped. */
+    private fun failure(
+        report: ScanReport,
+        message: String,
+        logs: List<String>,
+        wrote: Boolean = false,
+        step: String? = null,
+    ): Map<String, Any?> = linkedMapOf(
+        "success" to false,
+        "message" to message,
+        "wrote" to wrote,
+        "step" to step,
+        "receipt" to null,
+        "receipt_path" to null,
+        "logs" to logs,
+        "commandsSent" to report.commandsSent,
+        "log" to report.log,
+    )
+
+    private fun permitted(device: DeviceInfo, report: ScanReport): Boolean {
+        val permission = gate.await(device)
+        report.log("USB permission: $permission")
+        when (permission) {
+            PermissionOutcome.ALREADY_GRANTED, PermissionOutcome.GRANTED -> return true
+            PermissionOutcome.DENIED -> report.finish(Stage.PERMISSION_DENIED, "USB access was refused.")
+            PermissionOutcome.TIMED_OUT -> report.finish(Stage.PERMISSION_DENIED, "No answer to the USB permission dialog.")
+            PermissionOutcome.UNPLUGGED -> report.finish(Stage.UNPLUGGED, "The camera was unplugged.")
+        }
+        return false
+    }
+
     private fun selectCamera(report: ScanReport): Pair<DeviceInfo, Selection.Msc>? {
         val sony = UsbSelection.sonyDevices(host.devices())
         sony.forEach { report.log("Sony USB device ${it.describe()}") }
@@ -206,7 +552,6 @@ class CameraScanner(
         return device to (selection as Selection.Msc)
     }
 
-    /** The held link for [device], claiming the interface (force) if needed. */
     private fun claimAndHold(device: DeviceInfo, selection: Selection.Msc, report: ScanReport): UsbLink? =
         synchronized(lock) {
             held?.let { (heldDevice, link) ->
@@ -241,214 +586,27 @@ class CameraScanner(
         report.log("Android removable volumes: ${volumes.ifEmpty { listOf("none") }.joinToString("; ")}")
     }
 
-    private fun inspect(pipe: BulkPipe, device: DeviceInfo, report: ScanReport): ScanReport {
-        val bot = MscBulkOnly(pipe, log = report::log, onCommand = report::count)
-        val ext = SonyExtTransport(bot, clock)
-        try {
-            val ready = ext.testUnitReady()
-            if (!ready.ok) report.log("TEST UNIT READY sense $ready (no SD card answers 02/3a/00; not an error)")
-            val inquiry = ext.inquiry()
-            report.inquiry = "${inquiry.vendor} ${inquiry.product} ${inquiry.revision}".trim()
-            if (!inquiry.isSonyCamera) {
-                return report.finish(Stage.NOT_A_CAMERA, "This Sony device is not a camera in Mass Storage mode (${report.inquiry}).")
-            }
-            readModel(ext, report)
-            if (report.model == null) modelFromUsbName(device, report)
-            val client = DebuggerClient({ frame -> ext.debuggerExchange(frame) }, report::log)
-            if (!readDebugger(client, report)) return report.finish(Stage.DONE, null)
-            step(report, "Process check") { readImElf(client, report) }
-            step(report, "Mount check") { readMounts(client, report) }
-            step(report, "Mod Loader check") { readModLoader(client, report) }
-            return report.finish(Stage.DONE, null)
-        } catch (e: MscTransportException) {
-            return transportFailure(report, e)
-        }
-    }
-
-    /** Runs one read; a camera-side refusal is logged, a USB failure ends the scan. */
-    private inline fun step(report: ScanReport, name: String, block: () -> Unit) {
-        try {
-            block()
-        } catch (e: MscTransportException) {
-            throw e
-        } catch (e: Exception) {
-            report.log("$name: ${e.message}")
-        }
-    }
-
-    private fun readModel(ext: SonyExtTransport, report: ScanReport) {
-        try {
-            val model = ext.modelInfo()
-            report.model = model.model
-            report.modelSource = "sony_model_info"
-            report.productCode = model.productCode
-            report.log(
-                "Model info: ${model.model}, product code ${model.productCode}, reply header ${model.header}, " +
-                    "busy request ${model.busyRequests}x, busy reply ${model.busyReplies}x (serial not kept)",
-            )
-        } catch (e: MscTransportException) {
-            throw e
-        } catch (e: Exception) {
-            report.modelError = "${e.javaClass.simpleName}: ${e.message}"
-            report.log("Model info failed: ${report.modelError}")
-        }
-    }
-
-    /**
-     * Fallback when GetModelInfo gives nothing: the USB product string
-     * Android read at enumeration, only if it looks like a Sony model name.
-     * INQUIRY only says "DSC" and the debugger's INFO has no model, so
-     * neither can stand in.
-     */
-    private fun modelFromUsbName(device: DeviceInfo, report: ScanReport) {
-        val name = device.productName?.trim()
-        if (name != null && SONY_MODEL.matches(name)) {
-            report.model = name
-            report.modelSource = "usb_product_name"
-            report.log("Model from the USB product string: $name")
-        } else {
-            report.log("No model: USB product string is ${name?.let { "\"$it\"" } ?: "absent"}")
-        }
-    }
-
-    /** False when the debugger does not answer: the rest needs it. */
-    private fun readDebugger(client: DebuggerClient, report: ScanReport): Boolean {
-        try {
-            val info = DebuggerText.parseInfo(client.info())
-            report.debuggerReachable = true
-            report.debuggerVersion = info.version
-            report.debuggerPid = info.pid
-            report.debuggerOps = info.ops
-            report.debuggerProblems = info.problems
-            report.log("Debugger INFO: ${info.banner} ${info.values}")
-            return true
-        } catch (e: MscTransportException) {
-            throw e
-        } catch (e: MscCommandException) {
-            report.debuggerError = if (e.sense.illegalCommand) {
-                "The debugger is not running (feature 0x23 not registered). Check Airplane Mode is OFF, then restart the camera."
-            } else {
-                e.message
-            }
-        } catch (e: Exception) {
-            report.debuggerError = e.message
-        }
-        report.log("Debugger: ${report.debuggerError}")
-        return false
-    }
-
-    private fun readImElf(client: DebuggerClient, report: ScanReport) {
-        val uptime = client.read(ReadablePaths.UPTIME, 0, 64).toString(Charsets.UTF_8).trim()
-        report.uptimeSeconds = uptime.split(Regex("\\s+")).firstOrNull()
-        val ps = client.processes()
-        val text = ps.text()
-        report.log("PS: ${text.lines().count { it.isNotBlank() }} processes" + if (ps.truncated) " (truncated)" else "")
-        when (val found = DebuggerText.findImElf(text)) {
-            is DebuggerText.ImElf.Found -> {
-                val comm = client.read(ReadablePaths.comm(found.pid), 0, 64).toString(Charsets.UTF_8).trim()
-                if (comm != "im.elf") {
-                    report.imElfNote = "Process ${found.pid} is now \"$comm\", not im.elf."
-                    return
-                }
-                report.imElfPid = found.pid
-                val (maps, longer) = client.readAll(ReadablePaths.maps(found.pid), MAPS_LIMIT)
-                val layout = DebuggerText.parseLayout(maps.toString(Charsets.UTF_8))
-                report.viewBias = layout.viewBias
-                report.testcmdBias = layout.testcmdBias
-                report.log(
-                    "im.elf maps: ${maps.size} bytes" + (if (longer) " (limit reached)" else "") +
-                        ", view bias ${layout.viewBias?.let(DebuggerText::signedHex)}" +
-                        ", testcmd bias ${layout.testcmdBias?.let(DebuggerText::signedHex)}",
-                )
-            }
-            DebuggerText.ImElf.Missing -> report.imElfNote = "im.elf is not running."
-            is DebuggerText.ImElf.Several -> report.imElfNote = "Several im.elf processes: ${found.pids}."
-        }
-    }
-
-    private fun readMounts(client: DebuggerClient, report: ScanReport) {
-        val (mounts, _) = client.readAll(ReadablePaths.MOUNTS, MOUNTS_LIMIT)
-        val line = DebuggerText.tmpBtMount(mounts.toString(Charsets.UTF_8))
-        report.tmpBtMount = line
-        report.tmpBtIsRam = DebuggerText.isRamDisk(line)
-        report.log("/tmp_bt mount: ${line ?: "none"}")
-    }
-
-    /**
-     * Read-only evidence of Mod Loader, strongest first: its own log in
-     * /tmp_bt (RAM, so from this boot), the known .mod files, the core file.
-     * core.bin alone is not enough: once loaded the core lives in anonymous
-     * memory, so its file says nothing either way.
-     */
-    private fun readModLoader(client: DebuggerClient, report: ScanReport) {
-        report.modLoaderStaged = presence(client, ReadablePaths.MOD_LOADER_CORE)
-        report.stagedModFiles = KNOWN_MOD_FILES.filter { presence(client, ReadablePaths.stagedMod(it)) }
-        report.log("Known mod files in /tmp_bt/mods: ${report.stagedModFiles.ifEmpty { listOf("none") }.joinToString()}")
-        val modPath = ReadablePaths.stagedMod(POC_MOD_NAME)
-        report.pocModStaged = POC_MOD_NAME in report.stagedModFiles
-        if (report.pocModStaged == true) {
-            val (bytes, longer) = client.readAll(modPath, POC_MOD_LIMIT)
-            val sha = MessageDigest.getInstance("SHA-256").digest(bytes).hex()
-            report.pocModMatchesRelease = !longer && sha == POC_MOD_SHA256
-            report.log("$POC_MOD_NAME: ${bytes.size} bytes, sha256 $sha")
-        }
-        report.loaderLogSeen = presence(client, ReadablePaths.MOD_LOADER_LOG)
-        if (report.loaderLogSeen == true) {
-            val (log, longer) = client.readAll(ReadablePaths.MOD_LOADER_LOG, LOG_LIMIT)
-            val text = log.toString(Charsets.UTF_8)
-            val evidence = DebuggerText.parseLoaderLog(text)
-            report.loaderSeenInLog = evidence.coreLoaded
-            report.modsSwitchedOn = evidence.modsOn
-            report.loaderLogProblems = evidence.problems
-            report.modLoaderLogTail = DebuggerText.tail(text)
-            report.log(
-                "mod_loader.log: ${log.size} bytes, core loaded ${evidence.coreLoaded}, " +
-                    "mods on ${evidence.modsOn}, problems ${evidence.problems.size}",
-            )
-            if (longer) report.log("mod_loader.log is longer than $LOG_LIMIT bytes; only the start was read.")
-        } else {
-            report.log("mod_loader.log: absent")
-        }
-    }
-
-    /** One byte read: true if the file exists, false on -ENOENT. */
-    private fun presence(client: DebuggerClient, path: String): Boolean = try {
-        client.read(path, 0, 1)
-        true
-    } catch (e: DebuggerStatusException) {
-        if (e.status != ENOENT) throw e
-        false
-    }
-
-    private fun transportFailure(report: ScanReport, e: MscTransportException): ScanReport =
-        if (unplugged) {
+    private fun transportFailure(report: ScanReport, link: UsbLink): ScanReport {
+        synchronized(lock) { if (held?.second === link) dropHeld() }
+        report.log("Interface released after the failure.")
+        return if (unplugged) {
             report.finish(Stage.UNPLUGGED, "The camera was unplugged during the scan.")
         } else {
-            report.finish(Stage.TRANSPORT_ERROR, "USB exchange failed: ${e.message}. Unplug and replug the camera.")
+            report.finish(Stage.TRANSPORT_ERROR, "The USB exchange failed. Unplug and replug the camera.")
         }
+    }
 
     companion object {
-        private const val ENOENT = -2
-        private val SONY_MODEL = Regex("^(ILCE|ILME|ILCA|ZV|DSC|NEX|SLT)-[A-Z0-9]{2,}$")
-        const val LOG_LIMIT = 64 * 1024
+        const val NEEDS_COMPUTER = "The one-time USB debugger setup is done from a computer, with the Mod Manager."
+        const val NOTHING_TO_DO = "Nothing to install: the camera already matches the mods switched on."
 
-        /** Same limit as CameraService._read_im_layout(). */
-        const val MAPS_LIMIT = 512 * 1024
-        const val MOUNTS_LIMIT = 16 * 1024
+        /** android.os.Environment.MEDIA_MOUNTED and MEDIA_MOUNTED_READ_ONLY. */
+        private val MOUNTED_STATES = setOf("mounted", "mounted_ro")
 
-        /** The POC mod of release mlv2-layout-build-5, for FW 2.00 (8.2.5.7). */
-        const val POC_MOD_NAME = "MenuTouchFull.mod"
-        const val POC_MOD_SHA256 = "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
-        const val POC_MOD_LIMIT = 1024 * 1024
-
-        /**
-         * The ILCE-6400 catalog's mod files (assets/mods/catalog.json), read
-         * by name: a directory cannot be READ. Hash-named builds (WiFiSync
-         * POCs) cannot be guessed and show only through the log.
-         */
-        val KNOWN_MOD_FILES = listOf(
-            "MenuTouchFull.mod", "Arrivederci.mod", "RearLcd60fps.mod",
-            "ModsTabLook.mod", "OpenGateSensor.mod", "OpenGate32.mod",
+        /** The scan's starting selection: only Menu Touch Full ON. */
+        val TOUCH_MOD_SELECTION: Map<String, Any?> = linkedMapOf(
+            "runtime_mods" to linkedMapOf("menu_touch_full" to true),
+            "pmca_tweaks" to linkedMapOf<String, Any?>(),
         )
     }
 }
@@ -459,66 +617,56 @@ enum class Stage(val wire: String) {
     PERMISSION_DENIED("permission_denied"),
     UNPLUGGED("unplugged"),
     OPEN_FAILED("open_failed"),
-    NOT_A_CAMERA("not_a_camera"),
     NOT_READ("not_read"),
     TRANSPORT_ERROR("transport_error"),
+
+    /** A Sony USB device that is not one of the device filter's camera PIDs: not opened. */
+    UNKNOWN_DEVICE("unknown_device"),
+
+    /** Android has the camera's card mounted: not claimed until it is ejected. */
+    CARD_MOUNTED("card_mounted"),
     DONE("done"),
 }
 
-/** Everything scanCamera() returns, plus the raw log. */
+/** What scanCamera() and peekCamera() return: the Mac's dicts plus the phone's USB facts and raw log. */
 class ScanReport(private val clock: Clock) {
     private val started = clock.nowMs()
     private val lines = mutableListOf<String>()
+    private val commands = linkedMapOf<String, Int>()
 
     var stage: Stage = Stage.NO_CAMERA
     var message: String? = null
     var usbVendorId: Int? = null
     var usbProductId: Int? = null
-    var inquiry: String? = null
-    var model: String? = null
-    var productCode: String? = null
-    var modelError: String? = null
-    var debuggerReachable = false
-    var debuggerVersion: String? = null
-    var debuggerPid: Int? = null
-    var debuggerError: String? = null
-    var imElfPid: Int? = null
-    var imElfNote: String? = null
-    var uptimeSeconds: String? = null
-    var modLoaderStaged: Boolean? = null
-    var modLoaderLogTail: String? = null
     var usbDevices: List<String> = emptyList()
-    var debuggerOps: List<String> = emptyList()
-    var debuggerProblems: List<String> = emptyList()
-    var viewBias: Long? = null
-    var testcmdBias: Long? = null
-    var tmpBtMount: String? = null
-    var tmpBtIsRam: Boolean? = null
-    var pocModStaged: Boolean? = null
-    var pocModMatchesRelease: Boolean? = null
     var interfaceHeld = false
     var storageVolumes: List<String> = emptyList()
     var openError: String? = null
-    var modelSource: String? = null
-    var stagedModFiles: List<String> = emptyList()
-    var loaderLogSeen: Boolean? = null
-    var loaderSeenInLog: Boolean? = null
-    var modsSwitchedOn: Int? = null
-    var loaderLogProblems: List<String> = emptyList()
 
-    private val commands = linkedMapOf<String, Int>()
+    /** detect_camera()'s dict. */
+    var detect: Map<String, Any?>? = null
+
+    /** validate_mlv2_build() of the build the app carries. */
+    var mlv2Status: Map<String, Any?>? = null
+
+    /** plan_install() for the starting selection ([PhoneBundle.selection]). */
+    var plan: Map<String, Any?>? = null
+    var installBlockers: List<String> = listOf("The camera was not read")
 
     val log: List<String> get() = lines.toList()
-
-    /** USB commands sent, by allowlist kind (see [CommandGate]). */
     val commandsSent: Map<String, Int> get() = commands.toMap()
 
     fun count(kind: String) {
         commands[kind] = (commands[kind] ?: 0) + 1
     }
 
+    /** Each line as it is written (the install's log file, so a killed process still leaves one). */
+    var onLine: (String) -> Unit = {}
+
     fun log(line: String) {
-        lines += "+%5d ms  %s".format(clock.nowMs() - started, line)
+        val stamped = "+%5d ms  %s".format(clock.nowMs() - started, line)
+        lines += stamped
+        onLine(stamped)
     }
 
     fun finish(stage: Stage, message: String?): ScanReport {
@@ -528,63 +676,20 @@ class ScanReport(private val clock: Clock) {
         return this
     }
 
-    fun toMap(): Map<String, Any?> = mapOf(
+    fun toMap(): Map<String, Any?> = linkedMapOf(
         "stage" to stage.wire,
         "message" to message,
         "usbVendorId" to usbVendorId,
         "usbProductId" to usbProductId,
-        "inquiry" to inquiry,
-        "model" to model,
-        "modelSource" to modelSource,
-        "productCode" to productCode,
-        "modelError" to modelError,
-        "firmware" to null,
-        "firmwareNote" to FIRMWARE_NOTE,
-        "debuggerReachable" to debuggerReachable,
-        "debuggerVersion" to debuggerVersion,
-        "debuggerPid" to debuggerPid,
-        "debuggerError" to debuggerError,
-        "imElfPid" to imElfPid,
-        "imElfNote" to imElfNote,
-        "uptimeSeconds" to uptimeSeconds,
-        "modLoaderStaged" to modLoaderStaged,
-        "modLoaderLogTail" to modLoaderLogTail,
         "usbDevices" to usbDevices,
-        "debuggerOps" to debuggerOps,
-        "debuggerProblems" to debuggerProblems,
-        "usbStateNote" to usbStateNote(),
-        "viewBias" to viewBias?.let(DebuggerText::signedHex),
-        "testcmdBias" to testcmdBias?.let(DebuggerText::signedHex),
-        "hookState" to null,
-        "hookStateNote" to HOOK_NOTE,
-        "tmpBtMount" to tmpBtMount,
-        "tmpBtIsRam" to tmpBtIsRam,
-        "pocModName" to CameraScanner.POC_MOD_NAME,
-        "pocModStaged" to pocModStaged,
-        "pocModMatchesRelease" to pocModMatchesRelease,
         "interfaceHeld" to interfaceHeld,
-        "stagedModFiles" to stagedModFiles,
-        "loaderLogSeen" to loaderLogSeen,
-        "loaderSeenInLog" to loaderSeenInLog,
-        "modsSwitchedOn" to modsSwitchedOn,
-        "loaderLogProblems" to loaderLogProblems,
         "storageVolumes" to storageVolumes,
+        "detect" to detect,
+        "mlv2Status" to mlv2Status,
+        "plan" to plan,
+        "installReady" to (stage == Stage.DONE && detect?.get("connected") == true && plan != null && installBlockers.isEmpty()),
+        "installBlockers" to installBlockers,
         "commandsSent" to commandsSent,
         "log" to log,
     )
-
-    private fun usbStateNote(): String = when {
-        !debuggerReachable -> "Not requested."
-        "usb_state" !in debuggerOps ->
-            "Not available: this daemon does not list usb_state (the installed v1 daemon answers -38)."
-        else -> "Not requested: on a protocol-2 daemon it reads the 128 KiB klog ring through /dev/mem."
-    }
-
-    companion object {
-        const val HOOK_NOTE =
-            "Not checked. Reading the hook bytes needs OP_MEM (a ptrace attach on im.elf), which this step does not use."
-        const val FIRMWARE_NOTE =
-            "Not read. The Mac reads it with the updater command set (SonyUpdaterCamera.init), " +
-                "which is not read-only and is not used here."
-    }
 }

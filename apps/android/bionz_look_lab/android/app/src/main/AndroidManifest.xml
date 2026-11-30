@@ -53,6 +53,12 @@
                 android:resource="@xml/sony_camera_filter" />
         </activity>
 
+        <!-- Mods: held in the foreground while an install copies files to the camera. -->
+        <service
+            android:name=".mods.ModsInstallService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+
         <service
             android:name=".WifiSyncForegroundService"
             android:exported="false"

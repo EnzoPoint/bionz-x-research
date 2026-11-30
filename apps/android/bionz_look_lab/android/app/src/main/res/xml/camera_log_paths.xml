@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Shared by "Share log": the camera log folder, nothing else of the app. -->
+<!-- Shared by "Share log" (the camera log folder) and "Export receipts"
+     (the Mod Manager records), nothing else of the app. -->
 <paths>
     <files-path name="camera-log" path="camera-log/" />
+    <files-path name="mod-manager" path="mod-manager/" />
+    <files-path name="mods-receipts" path="mods-receipts/" />
 </paths>

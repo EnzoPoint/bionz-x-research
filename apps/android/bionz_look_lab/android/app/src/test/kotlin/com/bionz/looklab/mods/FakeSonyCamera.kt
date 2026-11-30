@@ -32,6 +32,36 @@ class FakeDaemon(
     val ops = mutableListOf<Int>()
     val paths = mutableListOf<String>()
 
+    // A tiny camera shell for the install: only the allow-listed templates
+    // can reach it (the USB gate refuses the rest), it records each one.
+    val execs = mutableListOf<String>()
+    var hooks = "stock"
+    var tmpBtWritable = true
+    var mountWorks = false
+    var guardInstallOutput: String? = null
+    var corruptUploadTo: String? = null
+    /** A path `rm -f` reports removed but leaves in place. */
+    var ignoreRemovalOf: String? = null
+    var uptime = 4242.17
+    val memReads = mutableListOf<Long>()
+
+    /** Runs before each shell command is answered (the camera's own life during an install). */
+    var onExec: (String) -> Unit = {}
+
+    /** The mount fallback, when it works, shows in /proc/mounts as the camera's kernel lists it. */
+    var mountShowsInProcMounts = true
+
+    /** The three ILCE-6400 hooks at reference + view bias (-0x61000): stock or v2 bytes. */
+    private fun hookBytes(address: Long, size: Int): ByteArray {
+        val defs = Mlv2Layouts.ALL.getValue("ilce_6400").hooks
+        val idx = defs.indexOfFirst { (it.second - 0x61000L) == address }
+        if (idx < 0) return ByteArray(size)
+        if (hooks != "v2") return STOCK[idx].copyOf(size)
+        val entries = listOf(0x05662B01L, 0x05662B51L, 0x05662B61L)
+        val branch = Mlv2Layouts.expectedBranches(entries, 0x27B8000L)[idx]
+        return (branch + TAILS[idx]).copyOf(size)
+    }
+
     fun handle(request: ByteArray): ByteArray {
         val q = ByteBuffer.wrap(request).order(ByteOrder.LITTLE_ENDIAN)
         val op = q.getShort(6).toInt() and 0xFFFF
@@ -46,15 +76,104 @@ class FakeDaemon(
             2 -> {
                 val path = String(request, 32, length)
                 paths += path
+                if (path == "/proc/uptime") {
+                    val text = "%.2f 3999.01\n".format(java.util.Locale.US, uptime).toByteArray()
+                    uptime += 0.5
+                    return frame(op, id, text.copyOfRange(minOf(arg0, text.size), minOf(text.size, arg0 + arg1)))
+                }
                 val data = files[path] ?: return frame(op, id, status = -2)
                 val from = minOf(arg0, data.size)
                 frame(op, id, data.copyOfRange(from, minOf(data.size, from + arg1)))
             }
+            3 -> exec(op, id, String(request, 32, length))
+            4 -> {
+                val size = ByteBuffer.wrap(request, 32, 4).order(ByteOrder.LITTLE_ENDIAN).int
+                memReads += arg1.toLong() and 0xFFFFFFFFL
+                frame(op, id, hookBytes(arg1.toLong() and 0xFFFFFFFFL, size))
+            }
+            13 -> frame(op, id, status = -38)
             else -> frame(op, id, status = -38) // ENOSYS, like the v1 daemon for unknown ops
         }
     }
 
+    private fun exec(op: Int, id: Int, text: String): ByteArray {
+        execs += text
+        onExec(text)
+        fun out(body: String, status: Int = 0) = frame(op, id, body.toByteArray(), status = status)
+        val guardState = "STATE hooks=$hooks v1_build=-1 shim=${if (hooks == "v2") "shim" else "zero"}"
+        val chunk = Regex("^echo -ne '((?:\\\\x[0-9a-f]{2})*)' (>|>>) (\\S+)$").matchEntire(text)
+        return when {
+            text == ExecCommand.CatUptime.text -> {
+                val t = "%.2f 3999.01\n".format(java.util.Locale.US, uptime)
+                uptime += 30.5
+                out(t)
+            }
+            text.startsWith("cat /proc/") && text.endsWith("/comm") -> {
+                val pid = text.removePrefix("cat /proc/").removeSuffix("/comm")
+                out(processes.lines().firstOrNull { it.startsWith("$pid ") }?.substringAfter(' ')?.plus("\n") ?: "")
+            }
+            text == ExecCommand.TestCore.text -> if (ExecTemplates.CORE in files) out("YES\n") else out("", 1)
+            text == ExecCommand.ListMods.text -> out(
+                files.keys.filter { it.startsWith("/tmp_bt/mods/") && it.endsWith(".mod") && !it.substringAfterLast('/').startsWith(".") }
+                    .sorted().joinToString("") { "$it\n" },
+            )
+            text == ExecCommand.TailLoaderLog.text -> out(
+                files["/tmp_bt/mods/mod_loader.log"]?.toString(Charsets.UTF_8)?.lines()?.filter { it.isNotEmpty() }?.takeLast(20)
+                    ?.joinToString("\n", postfix = "\n") ?: "",
+            )
+            text == ExecCommand.MakeStage.text -> if (tmpBtWritable) out("OK\n") else out("", 1)
+            text == ExecCommand.MountStage.text -> if (mountWorks) {
+                if (mountShowsInProcMounts) {
+                    files["/proc/mounts"] = (files["/proc/mounts"] ?: ByteArray(0)) + "tmpfs /tmp_bt tmpfs rw,relatime,size=4096k 0 0\n".toByteArray()
+                }
+                out("OK\n")
+            } else {
+                out("", 1)
+            }
+            chunk != null -> {
+                val hex = chunk.groupValues[1].split("\\x").filter { it.isNotEmpty() }
+                var bytes = ByteArray(hex.size) { hex[it].toInt(16).toByte() }
+                val path = chunk.groupValues[3]
+                if (path == corruptUploadTo && bytes.isNotEmpty()) bytes = bytes.copyOf().also { it[0] = (it[0] + 1).toByte() }
+                files[path] = if (chunk.groupValues[2] == ">>") (files[path] ?: ByteArray(0)) + bytes else bytes
+                out("")
+            }
+            text == ExecCommand.ChmodGuard.text -> if (ExecTemplates.GUARD in files) out("") else out("chmod: not found\n", 1)
+            text == ExecCommand.Guard(GuardOp.CHECK).text ->
+                if (ExecTemplates.GUARD !in files) out("sh: not found\n", 127)
+                else out("TARGET pid=1234\nFREEZE threads=21\n$guardState\nRESUME count=21 result=0\nMLV2_RESULT=0 changed=0\nGUARD_EXIT=0\n")
+            text == ExecCommand.Guard(GuardOp.INSTALL).text -> {
+                guardInstallOutput?.let { return out(it) }
+                hooks = "v2"
+                out("TARGET pid=1234\n$guardState\nINSTALLED shim=05662800\nMLV2_RESULT=0 changed=1\nGUARD_EXIT=0\n")
+            }
+            // Mod Loader answers a reload request only when the camera's MENU opens: never, unless a test says so.
+            text == ExecCommand.PollReload.text -> out(
+                (files[ExecTemplates.RELOAD_RESULT]?.toString(Charsets.UTF_8) ?: "") +
+                    if (ExecTemplates.RELOAD_REQ in files) "PENDING\n" else "",
+            )
+            text.startsWith("mv -f ") -> {
+                val (from, to) = text.removePrefix("mv -f ").split(" ")
+                val data = files.remove(from) ?: return out("mv: can't rename\n", 1)
+                files[to] = data
+                out("")
+            }
+            text.startsWith("rm -f ") -> {
+                text.removePrefix("rm -f ").split(" ").filter { it != ignoreRemovalOf }.forEach { files.remove(it) }
+                out("")
+            }
+            else -> out("sh: unexpected\n", 127)
+        }
+    }
+
     companion object {
+        val STOCK = listOf(
+            "044600af51b100f5c23303f52b731960".unhex(),
+            "2de9f04f9bb006af044607f120004ff0".unhex(),
+            "00f5c23303f52c732de9f043".unhex(),
+        )
+        val TAILS = listOf("00bf00bf00bf00bf".unhex(), "00bf00bf00bf4ff0".unhex(), "2de9f043".unhex())
+
         /** Owner's camera on 29/11: view bias -0x61000, testcmd bias +0x27b8000. */
         val MAPS = "00008000-01e3c000 r-xp 00000000 1f:07 512 /usr/bin/im.elf\n" +
             "05660000-0566a000 rw-p 00000000 00:00 0\n" +
@@ -110,6 +229,21 @@ class FakeSonyCamera(
     private var sense = Sense.OK
     private var daemonReply: ByteArray? = null
     private var modelArmed = false
+    private var updaterCommand = 0
+    val updaterCommands = mutableListOf<Int>()
+    var firmware = 0x0200
+
+    /** PMCA SonyUpdaterCamera reply: header (responseId 1 = ERR_OK) + InitResponse or QueryVersionResponse. */
+    private fun updaterReply(command: Int): ByteArray {
+        val body = if (command == 1) {
+            ByteBuffer.allocate(20).order(ByteOrder.LITTLE_ENDIAN).putInt(0x10000).putInt(0x10000).putInt(1000).array()
+        } else {
+            ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putShort((firmware and 0xFF).toShort()).putShort((firmware shr 8).toShort())
+                .putShort((firmware and 0xFF).toShort()).putShort((firmware shr 8).toShort()).array()
+        }
+        return ByteBuffer.allocate(512).order(ByteOrder.LITTLE_ENDIAN).putInt(body.size).putShort(0x100).putShort(command.toShort())
+            .putShort(1).putShort(0).put(ByteArray(20)).put(body).array()
+    }
 
     override fun bulkOut(data: ByteArray, length: Int, timeoutMs: Int): Int {
         onTransfer()
@@ -195,7 +329,7 @@ class FakeSonyCamera(
 
     private fun commandIn() {
         when (cdb[0].toInt() and 0xFF) {
-            0x12 -> ok(inquiry())
+            0x12 -> ok(inquiry().copyOf(cdb[4].toInt() and 0xFF))
             0x03 -> ok(ByteArray(18).also {
                 it[0] = 0x70
                 it[2] = sense.key.toByte()
@@ -214,6 +348,7 @@ class FakeSonyCamera(
                     busyDebuggerReads > 0 -> { busyDebuggerReads--; fail(Sense.SONY_BUSY) }
                     else -> ok(daemonReply.also { daemonReply = null })
                 }
+                0 -> ok(updaterReply(updaterCommand))
                 else -> fail(Sense.ILLEGAL_COMMAND)
             }
             else -> fail(Sense.ILLEGAL_COMMAND)
@@ -223,6 +358,11 @@ class FakeSonyCamera(
     private fun commandOut(data: ByteArray) {
         if (cdb[0].toInt() and 0xFF != 0x7A) return fail(Sense.ILLEGAL_COMMAND)
         when (feature()) {
+            0 -> {
+                updaterCommand = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN).getShort(6).toInt()
+                updaterCommands += updaterCommand
+                ok(null)
+            }
             1 -> if (busyModelRequests > 0) {
                 busyModelRequests--
                 fail(Sense.SONY_BUSY)

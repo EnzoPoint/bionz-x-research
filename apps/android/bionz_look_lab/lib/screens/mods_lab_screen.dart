@@ -87,10 +87,7 @@ class _ScanResult extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final rows = <Widget>[
-      SettingRow(
-        title: l.modsCamera,
-        subtitle: scan.model ?? scan.inquiry ?? l.modsUnknown,
-      ),
+      SettingRow(title: l.modsCamera, subtitle: scan.model ?? l.modsUnknown),
       if (scan.usbId != null)
         SettingRow(
           title: l.modsUsb,
@@ -125,72 +122,57 @@ class _ScanResult extends StatelessWidget {
     );
   }
 
+  /// detect_camera()'s answer, as the Mac's GUI shows it.
   List<Widget> _debuggerRows(BuildContext context) {
     final l = context.l10n;
-    if (!scan.debuggerReachable) {
+    final firmware = SettingRow(
+      title: l.modsFirmware,
+      subtitle: scan.firmware ?? l.modsUnknown,
+    );
+    if (!scan.debuggerActive) {
       return [
+        firmware,
         SettingRow(
           title: l.modsDebugger,
-          subtitle: [l.modsNotReachable, ?scan.debuggerError].join('\n'),
+          subtitle: [l.modsNotReachable, ?scan.detail].join('\n'),
           subtitleColor: LabColors.warning,
         ),
       ];
     }
-    String presence(bool? value) => switch (value) {
-      true => l.modsPresent,
-      false => l.modsAbsent,
-      null => l.modsUnknown,
-    };
-    final pocStatus = switch ((scan.pocModStaged, scan.pocModMatchesRelease)) {
-      (true, true) => l.modsPocMatches,
-      (true, _) => l.modsPocDiffers,
-      (false, _) => l.modsAbsent,
-      _ => l.modsUnknown,
-    };
+    final info = scan.debuggerInfo?.split('\n').first ?? '';
+    final staged = (scan.detect?['staged_mods'] as List? ?? const [])
+        .whereType<Map>()
+        .map((m) {
+          final sha = '${m['sha256'] ?? ''}';
+          return '${m['filename']} ${sha.length > 8 ? sha.substring(0, 8) : '?'}';
+        })
+        .toList();
     return [
+      firmware,
       SettingRow(
         title: l.modsDebugger,
-        subtitle: [
-          l.modsReachable(scan.debuggerVersion ?? ''),
-          ...scan.debuggerProblems,
-        ].join('\n'),
-        subtitleColor: scan.debuggerProblems.isEmpty
-            ? LabColors.live
-            : LabColors.warning,
+        subtitle: l.modsReachable(info),
+        subtitleColor: LabColors.live,
       ),
       SettingRow(
         title: l.modsCameraProgram,
-        subtitle: scan.imElfPid != null
-            ? l.modsRunning(scan.imElfPid!)
-            : scan.imElfNote ?? l.modsUnknown,
-        subtitleColor: scan.imElfPid != null ? null : LabColors.warning,
+        subtitle: scan.imPid != null
+            ? l.modsRunning(scan.imPid!)
+            : l.modsUnknown,
+        subtitleColor: scan.imPid != null ? null : LabColors.warning,
       ),
-      if (scan.viewBias != null || scan.testcmdBias != null)
-        SettingRow(
-          title: l.modsOffsets,
-          subtitle:
-              'viewUnified2.so ${scan.viewBias ?? '?'}\n'
-              'libtestcmd.so ${scan.testcmdBias ?? '?'}',
-          subtitleIsCode: true,
-        ),
       SettingRow(
-        title: l.modsRamFolder,
-        subtitle: switch (scan.tmpBtIsRam) {
-          true => l.modsRamYes,
-          false => l.modsRamNo,
-          null => l.modsUnknown,
-        },
-        subtitleColor: scan.tmpBtIsRam == true
-            ? LabColors.live
-            : LabColors.warning,
+        title: l.modsHooks,
+        subtitle: scan.hookState ?? l.modsUnknown,
+        subtitleIsCode: true,
       ),
-      SettingRow(title: l.modsLoader, subtitle: presence(scan.modLoaderStaged)),
       SettingRow(
-        title: scan.pocModName ?? 'MenuTouchFull.mod',
-        subtitle: pocStatus,
+        title: l.modsFactModFiles,
+        subtitle: staged.isEmpty ? l.modsAbsent : staged.join('\n'),
+        subtitleIsCode: staged.isNotEmpty,
       ),
-      SettingRow(title: l.modsHooks, subtitle: l.modsNotRead),
-      SettingRow(title: l.modsFirmware, subtitle: l.modsNotRead),
+      if (scan.uptime != null)
+        SettingRow(title: l.modsUptime, subtitle: '${scan.uptime} s'),
     ];
   }
 }

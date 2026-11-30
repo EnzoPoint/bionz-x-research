@@ -5,12 +5,14 @@ import 'package:flutter/material.dart';
 import '../l10n/l10n.dart';
 import '../models/mods_models.dart';
 import '../services/mods_bridge.dart';
+import '../services/phone_mods_bridge.dart';
 import '../ui/lab_widgets.dart';
 import '../ui/motion.dart';
 import '../ui/tokens.dart';
 import 'mods_catalog.dart';
 import 'mods_guides.dart';
 import 'mods_setup.dart';
+import 'phone_mods_controller.dart';
 
 /// The Mods tab's three sections, after the desktop Mod Manager: its
 /// help (Guided Setup checklists and docs/MOD_MANAGER_GUI.md), its camera
@@ -21,17 +23,34 @@ enum ModsSection { guides, setup, catalog }
 /// Keeps the Mods tab's state while other tabs are shown: the catalog
 /// (loaded once), the last camera scan and the open section.
 class ModsController extends ChangeNotifier {
-  ModsController(this.bridge, {Future<ModsCatalog> Function()? loadCatalog})
-    : _loadCatalog = loadCatalog ?? ModsCatalog.load;
+  ModsController(
+    this.bridge, {
+    Future<ModsCatalog> Function()? loadCatalog,
+    PhoneModsController? phoneMods,
+  }) : _loadCatalog = loadCatalog ?? ModsCatalog.load,
+       phoneMods =
+           phoneMods ?? PhoneModsController(const PlatformPhoneModsBridge()) {
+    this.phoneMods.addListener(_notify);
+  }
 
   final ModsBridge bridge;
   final Future<ModsCatalog> Function() _loadCatalog;
+
+  /// Several mods at once from the phone, and the custom .mod files.
+  final PhoneModsController phoneMods;
 
   ModsCatalog? catalog;
 
   /// Last scan, or null until the first one answers.
   ModsCameraStatus? status;
   bool scanning = false;
+
+  /// The last read says the phone can install on this camera (see
+  /// CameraScan.installReady), and nothing else runs on it.
+  bool get canInstallMods =>
+      !scanning &&
+      !phoneMods.installing &&
+      (status?.usb?.installReady ?? false);
 
   /// Opens on Setup, as the Mod Manager opens on its Guided Setup.
   ModsSection section = ModsSection.setup;
@@ -47,6 +66,7 @@ class ModsController extends ChangeNotifier {
   /// Called when the tab shows: loads the catalog once, looks at the
   /// camera without reading it, and follows the cable from then on.
   void open() {
+    phoneMods.open();
     _catalogLoad ??= _loadCatalog()
         .catchError((Object _) => const ModsCatalog([]))
         .then((c) {
@@ -65,6 +85,9 @@ class ModsController extends ChangeNotifier {
 
   /// "Detect camera": the read-only camera scan.
   Future<void> scan() => _read(bridge.scanCamera);
+
+  /// "Export receipts": shares what the phone kept; how many files.
+  Future<int> exportReceipts() => bridge.exportReceipts();
 
   /// A failed read reads as "no camera", as the Mod Manager's
   /// detect_camera() does.
@@ -100,13 +123,15 @@ class ModsController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _usbChanges?.cancel();
+    phoneMods.removeListener(_notify);
+    phoneMods.dispose();
     super.dispose();
   }
 }
 
 /// Mods: install camera mods from the phone instead of the Mac Mod
 /// Manager. This is the shell: it reads the catalog and the camera state;
-/// installing is not wired yet. One column on phones, a section list and
+/// installing runs from Mods & Tweaks. One column on phones, a section list and
 /// the section side by side on unfolded screens.
 class ModsTab extends StatefulWidget {
   const ModsTab({super.key, required this.controller});
@@ -230,8 +255,12 @@ class _ModsTabState extends State<ModsTab> {
         status: _c.status,
         scanning: _c.scanning,
         onCheckAgain: _c.scan,
+        onExportReceipts: _c.bridge.keepsReceipts ? _c.exportReceipts : null,
       ),
-      ModsSection.catalog => ModsCatalogSection(target: _c.target),
+      ModsSection.catalog => ModsCatalogSection(
+        target: _c.target,
+        controller: _c,
+      ),
     };
     return AnimatedSwitcher(
       duration: Motion.of(context, Motion.base),

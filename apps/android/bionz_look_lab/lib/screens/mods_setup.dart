@@ -20,12 +20,31 @@ class ModsSetupSection extends StatelessWidget {
     required this.status,
     required this.scanning,
     required this.onCheckAgain,
+    this.onExportReceipts,
   });
 
   /// Last scan, null until the first one answers.
   final ModsCameraStatus? status;
   final bool scanning;
   final VoidCallback onCheckAgain;
+
+  /// "Export receipts": shares the install receipts and logs the phone
+  /// kept (the Mac's install-receipt-*.json), so they reach the computer.
+  final Future<int> Function()? onExportReceipts;
+
+  Future<void> _export(BuildContext context) async {
+    final l = context.l10n;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    var count = 0;
+    try {
+      count = await onExportReceipts!();
+    } catch (_) {
+      count = 0;
+    }
+    messenger?.showSnackBar(
+      SnackBar(content: Text(l.modsExportedReceipts(count))),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -77,13 +96,22 @@ class ModsSetupSection extends StatelessWidget {
             ),
           const SizedBox(height: Space.md),
         ],
-        Align(
-          alignment: Alignment.centerLeft,
-          child: OutlinedButton(
-            key: const ValueKey('modsDetectCamera'),
-            onPressed: scanning ? null : onCheckAgain,
-            child: Text(scanning ? l.modsChecking : l.modsDetect),
-          ),
+        Wrap(
+          spacing: Space.sm,
+          runSpacing: Space.xs,
+          children: [
+            OutlinedButton(
+              key: const ValueKey('modsDetectCamera'),
+              onPressed: scanning ? null : onCheckAgain,
+              child: Text(scanning ? l.modsChecking : l.modsDetect),
+            ),
+            if (onExportReceipts != null)
+              TextButton(
+                key: const ValueKey('modsExportReceipts'),
+                onPressed: () => _export(context),
+                child: Text(l.modsExportReceipts),
+              ),
+          ],
         ),
         if (usb != null) ...[
           const SizedBox(height: Space.xs),
@@ -172,7 +200,6 @@ class _Facts extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final s = status;
-    final usb = s?.usb;
     var camera = l.modsValueNotRead;
     var model = '—', firmware = '—', debugger = '—', loader = '—';
     if (s != null && s.state != ModsCameraState.unavailable) {
@@ -180,7 +207,7 @@ class _Facts extends StatelessWidget {
           ? l.modsValuePlugged
           : (s.connected ? l.modsValueConnected : l.modsValueNotConnected);
     }
-    if (s != null && s.connected && usb == null) {
+    if (s != null && s.connected) {
       model = s.model ?? '—';
       firmware = s.firmware ?? '—';
       debugger = s.debuggerInstalled
@@ -196,46 +223,18 @@ class _Facts extends StatelessWidget {
       (l.modsFactDebugger, debugger),
       (l.modsFactLoader, loader),
     ];
-    // Read over USB by the phone: say what was read, and only that.
-    if (usb != null && usb.done) {
-      rows
-        ..[1] = (l.modsFactModel, usb.model ?? '—')
-        ..[2] = (l.modsFactFirmware, l.modsNotRead)
-        ..[3] = (
-          l.modsFactDebugger,
-          usb.debuggerReachable ? l.modsValueAnswers : l.modsValueNoAnswer,
-        );
-      if (usb.debuggerReachable) {
-        final seen = s!.loader == ModLoaderState.running;
-        rows[4] = (
-          l.modsFactLoader,
-          seen
-              ? l.modsValueLoaderSeen
-              : (s.loader == ModLoaderState.staged
-                    ? l.modsValueInMemory
-                    : l.modsValueNoTrace),
-        );
-        rows.addAll([
-          if (seen && usb.modsSwitchedOn != null)
-            (l.modsFactModsOn, '${usb.modsSwitchedOn}'),
-          if (usb.stagedModFiles.isNotEmpty)
-            (l.modsFactModFiles, usb.stagedModFiles.join('\n')),
-          (
-            l.modsCameraProgram,
-            usb.imElfPid != null
-                ? l.modsRunning(usb.imElfPid!)
-                : (usb.imElfNote ?? l.modsUnknown),
-          ),
-          (
-            l.modsRamFolder,
-            switch (usb.tmpBtIsRam) {
-              true => l.modsRamYes,
-              false => l.modsRamNo,
-              null => l.modsUnknown,
-            },
-          ),
-        ]);
-      }
+    // Read over USB by the phone: the same detect_camera() dict as the
+    // Mac's, so the same five facts; plus what its debugger session saw.
+    final imPid = s?.usb?.imPid;
+    if (s != null && s.readOverUsb && s.debuggerInstalled) {
+      rows.addAll([
+        (
+          l.modsCameraProgram,
+          imPid != null ? l.modsRunning(imPid) : l.modsUnknown,
+        ),
+        if (s.stagedMods.isNotEmpty)
+          (l.modsFactModFiles, s.stagedMods.join('\n')),
+      ]);
     }
     return Column(
       children: [

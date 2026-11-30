@@ -63,95 +63,69 @@ class CameraScannerTest {
         CameraScanner(host, FakeClock(), timeoutMs).scan()
 
     @Test
-    fun fullReadOnlyScanOfAnA6400() {
+    fun aScanIsTheMacsDetectCamera() {
         val host = FakeHost(listOf(a6400))
         val report = scan(host)
         val map = report.toMap()
-
-        assertEquals("done", map["stage"])
-        assertEquals("ILCE-6400", map["model"])
-        assertEquals("0032858730", map["productCode"])
-        assertEquals("Sony DSC 1.00", map["inquiry"])
-        assertNull(map["firmware"])
-        assertEquals(true, map["debuggerReachable"])
-        assertEquals("A6400_USB_DEBUG_V1, protocol 1", map["debuggerVersion"])
-        assertEquals(1793, map["debuggerPid"])
-        assertEquals(emptyList<String>(), map["debuggerProblems"])
-        assertTrue((map["usbStateNote"] as String).startsWith("Not available"))
-        assertEquals(1234, map["imElfPid"])
-        assertEquals("4242.17", map["uptimeSeconds"])
-        assertEquals("-0x61000", map["viewBias"])
-        assertEquals("+0x27b8000", map["testcmdBias"])
-        assertEquals(true, map["tmpBtIsRam"])
-        assertEquals(true, map["modLoaderStaged"])
-        assertEquals(false, map["pocModStaged"])
-        assertNull(map["hookState"])
-        assertEquals((11..30).joinToString("\n") { "line $it" }, map["modLoaderLogTail"])
-        assertEquals(0x0CA8, map["usbProductId"])
-        assertTrue((map["usbDevices"] as List<*>).single().toString().contains("class 08/06/50"))
-
-        // Only read-only debugger ops reached the camera, and only allowlisted files.
-        val daemon = host.camera.daemon!!
-        assertTrue(daemon.ops.toSet().toString(), setOf(1, 2, 6).containsAll(daemon.ops.toSet()))
-        assertTrue(daemon.paths.all { ReadablePaths.isAllowed(it) })
+        assertEquals(map["log"].toString(), "done", map["stage"])
+        val detect = map["detect"].asMap()
+        assertEquals("debugger_ready", detect["state"])
+        assertEquals("ILCE-6400", detect["model_name"])
+        assertEquals("0032858730", detect["model_code"])
+        assertEquals("2.00", detect["firmware_version"])
+        assertEquals("v2_core_staged", detect["mlv2_hook_state"], )
+        assertEquals(1234L, detect["im_pid"])
+        assertEquals("4242.17", detect["uptime"])
+        assertEquals(listOf<Any?>(), detect["staged_mods"])
+        // Firmware through the updater's INIT and QUERY_VERSION only, as the Mac.
+        assertEquals(listOf(0x1, 0x20), host.camera.updaterCommands)
+        // The Mac's five read-only shell commands, and the three hook reads.
         assertEquals(
-            setOf(
-                "scsi_test_unit_ready", "scsi_inquiry", "sony_model_info_request", "sony_model_info_reply",
-                "debugger_request", "debugger_reply",
+            listOf(
+                "cat /proc/uptime", "cat /proc/1234/comm", "test -f /tmp_bt/mlv2/core.bin && echo YES",
+                "for f in /tmp_bt/mods/*.mod; do [ -f \"\$f\" ] && echo \"\$f\"; done",
+                "tail -n 20 /tmp_bt/mods/mod_loader.log 2>/dev/null",
             ),
-            report.commandsSent.keys,
+            host.camera.daemon!!.execs,
         )
-        // The claim is kept while the camera stays plugged in.
-        assertFalse(host.camera.closed)
+        assertEquals(listOf(0x15B30654L, 0x15B30A80L, 0x15B31044L), host.camera.daemon!!.memReads)
+        assertFalse("nothing written", host.camera.daemon!!.execs.any { ExecTemplates.recognize(it) == ExecTemplates.Kind.WRITE })
         assertEquals(true, map["interfaceHeld"])
         assertEquals(listOf("Clé USB Sony: unmountable"), map["storageVolumes"])
-        assertEquals(1, host.opened)
+        // No bundle: no plan, no install.
+        assertNull(map["plan"])
+        assertEquals(false, map["installReady"])
         assertFalse("serial must not leak", report.log.any { it.contains(FakeSonyCamera.SERIAL_HEX) })
     }
 
     @Test
-    fun stagedPocModIsHashed() {
-        val host = FakeHost(listOf(a6400))
-        host.camera.daemon!!.files["/tmp_bt/mods/MenuTouchFull.mod"] = ByteArray(3016)
-        val map = scan(host).toMap()
-        assertEquals(true, map["pocModStaged"])
-        assertEquals(false, map["pocModMatchesRelease"])
-    }
-
-    @Test
-    fun missingLoaderAndPlainTmpBtAreReported() {
-        val host = FakeHost(listOf(a6400))
-        val daemon = host.camera.daemon!!
-        daemon.files.remove("/tmp_bt/mlv2/core.bin")
-        daemon.files.remove("/tmp_bt/mods/mod_loader.log")
-        daemon.files["/proc/mounts"] = "rootfs / rootfs rw 0 0\n/dev/nflasha7 / ext2 ro 0 0\n".toByteArray()
-        val map = scan(host).toMap()
-        assertEquals(false, map["modLoaderStaged"])
-        assertNull(map["modLoaderLogTail"])
-        assertEquals(false, map["tmpBtIsRam"])
-        assertNull(map["tmpBtMount"])
-    }
-
-    @Test
-    fun debuggerNotRunning() {
+    fun debuggerNotRunningIsMscVerifiedLikeTheMac() {
         val host = FakeHost(listOf(a6400), FakeSonyCamera(daemon = null))
-        val map = scan(host).toMap()
-        assertEquals("done", map["stage"])
-        assertEquals("ILCE-6400", map["model"])
-        assertEquals(false, map["debuggerReachable"])
-        assertTrue((map["debuggerError"] as String).contains("not running"))
-        assertNull(map["imElfPid"])
-        assertFalse(host.camera.closed)
+        val detect = scan(host).toMap()["detect"].asMap()
+        assertEquals("msc_verified", detect["state"])
+        assertEquals("ILCE-6400", detect["model_name"])
+        assertEquals("2.00", detect["firmware_version"])
+        assertEquals(false, detect["debugger_active"])
     }
 
     @Test
-    fun imElfMissingIsReported() {
+    fun imElfMissingLeavesThePidOutLikeTheMac() {
         val host = FakeHost(listOf(a6400))
         host.camera.daemon!!.processes = "1 init\n1793 a6400_usb_debugd\n"
-        val map = scan(host).toMap()
-        assertNull(map["imElfPid"])
-        assertEquals("im.elf is not running.", map["imElfNote"])
-        assertNull(map["viewBias"])
+        val detect = scan(host).toMap()["detect"].asMap()
+        assertEquals("debugger_ready", detect["state"])
+        assertNull(detect["im_pid"])
+        assertEquals("", detect["im_comm"])
+        assertTrue(host.camera.daemon!!.memReads.isEmpty())
+    }
+
+    @Test
+    fun aSonyDeviceThatIsNotACameraGetsNoVendorCommand() {
+        val host = FakeHost(listOf(a6400), FakeSonyCamera(inquiryProduct = "Storage Media"))
+        val detect = scan(host).toMap()["detect"].asMap()
+        assertEquals("offline", detect["state"])
+        assertTrue(detect["detail"].toString(), detect["detail"].toString().contains("No Sony camera found"))
+        assertTrue(host.camera.cdbs.none { it.startsWith("7a") })
     }
 
     @Test
@@ -201,11 +175,10 @@ class CameraScannerTest {
         lateinit var scanner: CameraScanner
         var transfers = 0
         host.camera.onTransfer = {
-            if (++transfers == 12) scanner.onDetached(a6400.name)
+            if (++transfers == 40) scanner.onDetached(a6400.name)
         }
         scanner = CameraScanner(host, FakeClock(), 5_000)
-        val map = scanner.scan().toMap()
-        assertEquals("unplugged", map["stage"])
+        assertEquals("unplugged", scanner.scan().toMap()["stage"])
         assertTrue(host.camera.closed)
     }
 
@@ -218,74 +191,10 @@ class CameraScannerTest {
     }
 
     @Test
-    fun aSonyStorageDeviceThatIsNotACameraGetsNoVendorCommand() {
-        val host = FakeHost(listOf(a6400), FakeSonyCamera(inquiryProduct = "Storage Media"))
-        assertEquals("not_a_camera", scan(host).toMap()["stage"])
-        assertEquals(listOf("000000000000", "120000002400"), host.camera.cdbs)
-    }
-
-    @Test
     fun permissionGateReturnsAtOnceWhenAlreadyGranted() {
         val host = FakeHost(listOf(a6400), granted = true)
         assertEquals(PermissionOutcome.ALREADY_GRANTED, PermissionGate(host).await(a6400))
         assertEquals(0, host.requests)
-    }
-
-    @Test
-    fun aBrokenModelReplyFallsBackToAModelLikeUsbProductName() {
-        val named = a6400.copy(productName = "ILCE-6400")
-        val host = FakeHost(listOf(named))
-        host.camera.modelReplyOverride = ByteArray(8192) // size 0: unreadable
-        val report = CameraScanner(host, FakeClock()).scan()
-        val map = report.toMap()
-        assertEquals("done", map["stage"])
-        assertEquals("ILCE-6400", map["model"])
-        assertEquals("usb_product_name", map["modelSource"])
-        assertTrue(map["modelError"].toString(), map["modelError"].toString().startsWith("ModelInfoException"))
-        assertTrue(report.log.any { it.contains("Model info failed") })
-        assertEquals(true, map["debuggerReachable"])
-
-        val dsc = FakeHost(listOf(a6400.copy(productName = "DSC")))
-        dsc.camera.modelReplyOverride = ByteArray(8192)
-        val noModel = CameraScanner(dsc, FakeClock()).scan()
-        assertNull(noModel.toMap()["model"])
-        assertTrue(noModel.log.any { it.contains("USB product string is \"DSC\"") })
-    }
-
-    @Test
-    fun aRunningLoaderIsSeenInItsLogEvenWithoutCoreBin() {
-        val host = FakeHost(listOf(a6400))
-        val files = host.camera.daemon!!.files
-        files.remove("/tmp_bt/mlv2/core.bin")
-        files["/tmp_bt/mods/mod_loader.log"] =
-            "core_init 00000002\ncore_load edb08afb\nmod_on 07e1d001\n".toByteArray()
-        files["/tmp_bt/mods/MenuTouchFull.mod"] = ByteArray(3016)
-        val map = scan(host).toMap()
-        assertEquals(false, map["modLoaderStaged"])
-        assertEquals(true, map["loaderLogSeen"])
-        assertEquals(true, map["loaderSeenInLog"])
-        assertEquals(1, map["modsSwitchedOn"])
-        assertEquals(listOf("MenuTouchFull.mod"), map["stagedModFiles"])
-        assertEquals(true, map["pocModStaged"])
-        // Every name read is on the allowlist.
-        assertTrue(host.camera.daemon!!.paths.all { ReadablePaths.isAllowed(it) })
-    }
-
-    @Test
-    fun noTraceOfTheLoaderStaysUnknownNotAbsent() {
-        val host = FakeHost(listOf(a6400))
-        val files = host.camera.daemon!!.files
-        files.remove("/tmp_bt/mlv2/core.bin")
-        files.remove("/tmp_bt/mods/mod_loader.log")
-        val map = scan(host).toMap()
-        assertEquals(false, map["loaderLogSeen"])
-        assertNull(map["loaderSeenInLog"])
-        assertEquals(emptyList<String>(), map["stagedModFiles"])
-    }
-
-    @Test
-    fun modelSourceIsSonyModelInfoWhenItWorks() {
-        assertEquals("sony_model_info", scan(FakeHost(listOf(a6400))).toMap()["modelSource"])
     }
 
     @Test
@@ -298,12 +207,9 @@ class CameraScannerTest {
         assertEquals(1, host.opened)
         assertTrue("peek sends no command", host.camera.cdbs.isEmpty())
         assertTrue(scanner.isHeld(a6400.name))
-
-        // The scan reuses the claim, and so does the next one.
         assertEquals("done", scanner.scan().toMap()["stage"])
         assertEquals("done", scanner.scan().toMap()["stage"])
         assertEquals(1, host.opened)
-
         scanner.onDetached(a6400.name)
         assertTrue(host.camera.closed)
         assertFalse(scanner.isHeld(a6400.name))
@@ -339,11 +245,58 @@ class CameraScannerTest {
         scanner.peek()
         scanner.release()
         assertTrue(host.camera.closed)
-
         scanner.peek()
         assertFalse(host.camera.closed)
         host.devices = emptyList()
         assertEquals("no_camera", scanner.peek().toMap()["stage"])
         assertTrue(host.camera.closed)
+    }
+
+    @Test
+    fun installNeedsAScanFirstAndWritesNothingOtherwise() {
+        val host = FakeHost(listOf(a6400))
+        val result = CameraScanner(host, FakeClock()).install(confirmed = true, selection = CameraScanner.TOUCH_MOD_SELECTION)
+        assertEquals(false, result["success"])
+        assertEquals("Detect the camera first.", result["message"])
+        assertTrue(host.camera.cdbs.isEmpty())
+    }
+
+    /** Only a known camera PID is claimed early; a Sony device that is not a camera goes back to Android. */
+    @Test
+    fun anotherSonyStorageDeviceIsNotKeptFromAndroid() {
+        val stick = a6400.copy(productId = 0x0C10)
+        val host = FakeHost(listOf(stick), FakeSonyCamera(inquiryProduct = "Storage Media"))
+        val scanner = CameraScanner(host, FakeClock())
+        scanner.peek()
+        assertEquals("not claimed by a passive check", 0, host.opened)
+        assertFalse(scanner.isHeld(stick.name))
+        // G: Detect camera keeps to the same PIDs: the device is not even opened.
+        val scan = scanner.scan().toMap()
+        assertEquals("unknown_device", scan["stage"])
+        assertEquals("not opened by Detect camera", 0, host.opened)
+        assertFalse(scanner.isHeld(stick.name))
+        assertTrue(host.camera.cdbs.isEmpty())
+    }
+
+    /** H: the app closes for good while an install runs: the claim goes when the work ends. */
+    @Test
+    fun theClaimIsReleasedWhenTheLastWorkEndsAfterTheAppClosed() {
+        val keeper = ClaimKeeper()
+        keeper.workStarted()
+        assertFalse("not while the install runs", keeper.activityClosed())
+        assertTrue("released when it ends", keeper.workEnded())
+        // Recreated (rotation): nothing to release.
+        val recreated = ClaimKeeper()
+        recreated.workStarted()
+        recreated.activityRecreated()
+        assertFalse(recreated.workEnded())
+        // Closed with nothing running: released at once.
+        assertTrue(ClaimKeeper().activityClosed())
+        // A new activity after the close keeps the claim.
+        val reopened = ClaimKeeper()
+        reopened.workStarted()
+        reopened.activityClosed()
+        reopened.activityAttached()
+        assertFalse(reopened.workEnded())
     }
 }

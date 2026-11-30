@@ -33,6 +33,12 @@ class UsbModsBridge extends ModsBridge {
     return statusFromUsbScan(scan);
   }
 
+  @override
+  bool get keepsReceipts => true;
+
+  @override
+  Future<int> exportReceipts() => usb.exportReceipts();
+
   /// A cable came or went: what was read no longer holds.
   @override
   Stream<void> get changes => usb.changes.map((_) => _lastRead = null);
@@ -41,65 +47,25 @@ class UsbModsBridge extends ModsBridge {
 ModsCameraStatus statusFromUsbScan(CameraScan scan) =>
     ModsCameraStatus.fromMap(detectCameraMap(scan), usb: scan);
 
-/// The phone's scan in the keys of the Mod Manager's
-/// CameraService.detect_camera(), saying only what was actually read:
-///
-/// - state: "debugger_ready" when the debugger answered; else, for a
-///   camera that was read, "msc_verified" (ILCE-6400) or "msc_unsupported",
-///   as the Mac does when its debugger session fails; "usb_attached" when a
-///   camera is on USB but was not read; "offline" when there is none;
-///   "unavailable" when this build cannot use USB.
-/// - firmware_version: always empty. The Mac reads it with the updater
-///   command set, which the phone does not use.
-/// - mlv2_hook_state: the Mac says "v2" only after reading the hook bytes,
-///   a memory read the phone does not do. The phone says "v2" when Mod
-///   Loader's own log in /tmp_bt (RAM, so this boot) shows the core loaded:
-///   the shim loads it only from the hooks (hook_evidence says so). Else
-///   "v2_core_staged" when /tmp_bt/mlv2/core.bin is there, as on the Mac,
-///   and "unknown" otherwise: no trace is not proof of absence, since the
-///   loaded core lives in anonymous memory.
-/// - staged_mods: the catalog's mod files found by name in /tmp_bt/mods;
-///   listing the folder needs a shell command the phone does not run.
+/// The dict ModsCameraStatus.fromMap() reads. When the phone read the camera
+/// it is the Mac's own detect_camera() dict, as the native side computed it
+/// (MacDetect.kt, checked frame for frame against the Mac). Before that, the
+/// phone's USB stage says where things stand: "offline" with no camera,
+/// "usb_attached" for a camera on the cable that was not read (yet, or the
+/// read stopped), "unavailable" when this build cannot use USB.
 Map<String, dynamic> detectCameraMap(CameraScan s) {
+  final detect = s.detect;
+  if (detect != null) return Map<String, dynamic>.of(detect);
   final state = switch (s.stage) {
-    'done' when s.debuggerReachable => 'debugger_ready',
-    'done' when s.model == 'ILCE-6400' => 'msc_verified',
-    'done' when s.model != null => 'msc_unsupported',
     'error' => 'unavailable',
-    'no_camera' || 'unplugged' || 'not_a_camera' => 'offline',
+    'no_camera' || 'unplugged' => 'offline',
     _ => 'usb_attached',
   };
-  final seenInLog = s.loaderSeenInLog == true && s.tmpBtIsRam == true;
-  final hookState = switch (s) {
-    _ when !s.debuggerReachable => 'none',
-    _ when seenInLog => 'v2',
-    _ when s.modLoaderStaged == true => 'v2_core_staged',
-    _ => 'unknown',
-  };
   return {
-    'connected': state != 'offline' && state != 'unavailable',
+    'connected': state == 'usb_attached',
     'state': state,
-    'transport': s.debuggerReachable
-        ? 'native_debugger'
-        : (s.usbId == null ? 'none' : 'msc'),
-    'debugger_active': s.debuggerReachable,
-    'model_name': s.model,
-    'model_code': s.productCode,
-    'firmware_version': '',
-    'mlv2_hook_state': hookState,
-    'hook_evidence': seenInLog ? 'mod_loader.log' : null,
-    'staged_mods': [
-      for (final name in s.stagedModFiles)
-        {
-          'filename': name,
-          if (name == s.pocModName) 'matches_release': s.pocModMatchesRelease,
-        },
-    ],
-    'mods_switched_on': s.modsSwitchedOn,
-    'im_pid': s.imElfPid,
-    'uptime': s.uptimeSeconds,
-    'debugger_info': s.debuggerVersion,
-    'log_tail': s.modLoaderLogTail,
-    'detail': s.message ?? s.debuggerError,
+    'mlv2_hook_state': 'none',
+    'staged_mods': const [],
+    'detail': s.message,
   };
 }

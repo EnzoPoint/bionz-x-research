@@ -11,6 +11,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import com.bionz.looklab.mods.ModsCatalogChannel
 import com.bionz.looklab.mods.ModsChannel
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -41,6 +42,7 @@ class MainActivity : FlutterActivity() {
     private val setup = OnboardingChannel(this) { uiPreferences() }
     private var eventSink: EventChannel.EventSink? = null
     private var modsChannel: ModsChannel? = null
+    private var modsCatalogChannel: ModsCatalogChannel? = null
     private val stateListener: (Map<String, Any>) -> Unit = { snap ->
         mainHandler.post {
             eventSink?.success(snap)
@@ -60,6 +62,8 @@ class MainActivity : FlutterActivity() {
             // Opened by plugging the camera in: claim its interface at once.
             it.handleIntent(intent)
         }
+        // Mods: catalog files, custom .mod import (file picker) and the install preview.
+        modsCatalogChannel = ModsCatalogChannel(this, flutterEngine.dartExecutor.binaryMessenger)
 
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, EVENT_CHANNEL)
             .setStreamHandler(object : EventChannel.StreamHandler {
@@ -410,7 +414,9 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (!saveFolder.onActivityResult(requestCode, resultCode, data)) {
+        if (!saveFolder.onActivityResult(requestCode, resultCode, data) &&
+            modsCatalogChannel?.onActivityResult(requestCode, resultCode, data) != true
+        ) {
             super.onActivityResult(requestCode, resultCode, data)
         }
     }
@@ -452,8 +458,11 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
-        modsChannel?.dispose()
+        // Recreated (rotation, folding): an install keeps running and the camera stays claimed.
+        modsChannel?.dispose(finishing = !isChangingConfigurations)
         modsChannel = null
+        modsCatalogChannel?.dispose()
+        modsCatalogChannel = null
         WifiSyncForegroundService.removeListener(stateListener)
         lookExecutor.shutdownNow()
         thumbExecutor.shutdownNow()

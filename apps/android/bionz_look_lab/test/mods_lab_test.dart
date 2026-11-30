@@ -6,7 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// What ScanReport.toMap() sends for the owner's camera (fields as the
-/// platform channel delivers them: ints, bools, lists, a map).
+/// platform channel delivers them: ints, bools, lists, maps). "detect" is
+/// the Mac's detect_camera() dict (MacDetect.kt).
 final _doneMap = <dynamic, dynamic>{
   'stage': 'done',
   'message': null,
@@ -15,29 +16,29 @@ final _doneMap = <dynamic, dynamic>{
   'usbDevices': [
     '054c:0ca8 /dev/bus/usb/002/004\n  interface 0: class 08/06/50, endpoints 81b,02b',
   ],
-  'inquiry': 'Sony DSC 1.00',
-  'model': 'ILCE-6400',
-  'productCode': '0032858730',
-  'firmware': null,
-  'firmwareNote': 'Not read.',
-  'debuggerReachable': true,
-  'debuggerVersion': 'A6400_USB_DEBUG_V1, protocol 1',
-  'debuggerPid': 1793,
-  'debuggerProblems': <dynamic>[],
-  'usbStateNote': 'Not available.',
-  'imElfPid': 152,
-  'uptimeSeconds': '42.17',
-  'viewBias': '-0x61000',
-  'testcmdBias': '+0x27b8000',
-  'hookStateNote': 'Not checked.',
-  'tmpBtMount': 'tmpfs /tmp_bt tmpfs rw,relatime 0 0',
-  'tmpBtIsRam': true,
-  'modLoaderStaged': false,
-  'modLoaderLogTail': null,
-  'pocModName': 'MenuTouchFull.mod',
-  'pocModStaged': false,
-  'pocModMatchesRelease': null,
-  'commandsSent': <dynamic, dynamic>{'scsi_inquiry': 1, 'debugger_request': 9},
+  'interfaceHeld': true,
+  'storageVolumes': <dynamic>[],
+  'detect': <dynamic, dynamic>{
+    'connected': true,
+    'state': 'debugger_ready',
+    'transport': 'native_debugger',
+    'debugger_active': true,
+    'model_name': 'ILCE-6400',
+    'firmware_version': '2.00',
+    'mlv2_hook_state': 'unknown',
+    'staged_mods': <dynamic>[],
+    'uptime': '42.17',
+    'im_pid': 152,
+    'im_comm': 'im.elf',
+    'debugger_info': 'A6400_USB_DEBUG_V1\npid=1793\nuid=0',
+    'log_tail': '',
+    'detail': 'Native USB debugger active in normal Mass Storage mode.',
+  },
+  'mlv2Status': <dynamic, dynamic>{'valid': true},
+  'plan': <dynamic, dynamic>{'has_changes': true},
+  'installReady': true,
+  'installBlockers': <dynamic>[],
+  'commandsSent': <dynamic, dynamic>{'scsi_inquiry': 2, 'debugger_request': 12},
   'log': [
     '+    0 ms  Read-only scan',
     '+   12 ms  Debugger INFO: A6400_USB_DEBUG_V1',
@@ -81,9 +82,12 @@ void main() {
     expect(scan.done, isTrue);
     expect(scan.usbId, '054c:0ca8');
     expect(scan.model, 'ILCE-6400');
-    expect(scan.imElfPid, 152);
-    expect(scan.tmpBtIsRam, isTrue);
-    expect(scan.commandsSent, {'scsi_inquiry': 1, 'debugger_request': 9});
+    expect(scan.firmware, '2.00');
+    expect(scan.imPid, 152);
+    expect(scan.debuggerActive, isTrue);
+    expect(scan.hookState, 'unknown');
+    expect(scan.installReady, isTrue);
+    expect(scan.commandsSent, {'scsi_inquiry': 2, 'debugger_request': 12});
     expect(scan.log, hasLength(2));
     expect(CameraScan.fromMap(const {}).stage, 'error');
   });
@@ -101,12 +105,10 @@ void main() {
     expect(bridge.calls, 1);
     expect(find.text('Camera read.'), findsOneWidget);
     expect(find.text('ILCE-6400'), findsOneWidget);
-    expect(
-      find.text('Reachable: A6400_USB_DEBUG_V1, protocol 1'),
-      findsOneWidget,
-    );
+    expect(find.text('Reachable: A6400_USB_DEBUG_V1'), findsOneWidget);
     expect(find.text('Running, process 152'), findsOneWidget);
-    expect(find.text('In RAM, erased at power off'), findsOneWidget);
+    expect(find.text('2.00'), findsOneWidget);
+    expect(find.text('42.17 s'), findsOneWidget);
     expect(find.text('Nothing was written to the camera.'), findsOneWidget);
     expect(_logContaining('Debugger INFO'), findsNothing);
 
@@ -115,15 +117,24 @@ void main() {
     await tester.tap(find.text('Raw log'));
     await tester.pumpAndSettle();
     expect(_logContaining('Debugger INFO'), findsOneWidget);
-    expect(_logContaining('Commands sent: scsi_inquiry 1'), findsOneWidget);
+    expect(_logContaining('Commands sent: scsi_inquiry 2'), findsOneWidget);
   });
 
   testWidgets('An unreachable debugger and a missing camera read plainly', (
     tester,
   ) async {
     final noDebugger = Map<dynamic, dynamic>.of(_doneMap)
-      ..['debuggerReachable'] = false
-      ..['debuggerError'] = 'The debugger is not running.';
+      ..['detect'] = <dynamic, dynamic>{
+        'connected': true,
+        'state': 'msc_verified',
+        'transport': 'msc',
+        'debugger_active': false,
+        'model_name': 'ILCE-6400',
+        'firmware_version': '2.00',
+        'mlv2_hook_state': 'none',
+        'staged_mods': <dynamic>[],
+        'detail': 'The debugger is not running.',
+      };
     await tester.pumpWidget(_app(_FakeUsbScan(CameraScan.fromMap(noDebugger))));
     await _detect(tester);
     await tester.pumpAndSettle();

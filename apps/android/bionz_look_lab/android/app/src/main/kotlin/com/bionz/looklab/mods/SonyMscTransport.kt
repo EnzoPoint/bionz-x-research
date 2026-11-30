@@ -57,6 +57,19 @@ object MscCommands {
     val TEST_UNIT_READY = ByteArray(6)
     val INQUIRY = byteArrayOf(0x12, 0, 0, 0, 0x24, 0)
     const val INQUIRY_SIZE = 36
+
+    /** INQUIRY with allocation length [size], as PMCA's MscDevice sends it. */
+    fun inquiry(size: Int): ByteArray = byteArrayOf(0x12, 0, 0, 0, size.toByte(), 0)
+
+    /** Sony updater (feature 0): PMCA SonyUpdaterCamera, INIT and QUERY_VERSION only. */
+    val UPDATER = sonyExt(0)
+    const val UPDATER_REPLY_SIZE = 512
+    val UPDATER_INIT = updaterPacket(0x1)
+    val UPDATER_QUERY_VERSION = updaterPacket(0x20)
+
+    /** PacketHeader(bodySize=0, protocolVersion=0x100, commandId, responseId=0, sequenceNumber=0, 20 reserved). */
+    private fun updaterPacket(command: Int): ByteArray = ByteBuffer.allocate(32).order(ByteOrder.LITTLE_ENDIAN)
+        .putInt(0).putShort(0x100.toShort()).putShort(command.toShort()).putShort(0).putShort(0).array()
     val REQUEST_SENSE = byteArrayOf(0x03, 0, 0, 0, 0x12, 0)
     const val SENSE_SIZE = 18
 
@@ -81,20 +94,37 @@ object MscCommands {
  * Debugger requests must also pass [DebuggerProtocol.isReadOnlyRequest].
  */
 object CommandGate {
-    fun admit(cdb: ByteArray, dataOut: ByteArray?, readSize: Int): String {
+    /**
+     * [session] says what this pipe may carry beyond the read-only commands:
+     * the Mac's read-only shell commands (scan), its write templates
+     * (install), MEM reads inside an allow-list.
+     */
+    fun admit(cdb: ByteArray, dataOut: ByteArray?, readSize: Int, session: GateSession = GateSession.READ_ONLY): String {
         val c = MscCommands
         return when {
             cdb.contentEquals(c.TEST_UNIT_READY) && dataOut == null && readSize == 0 -> "scsi_test_unit_ready"
-            cdb.contentEquals(c.INQUIRY) && dataOut == null && readSize == c.INQUIRY_SIZE -> "scsi_inquiry"
+            cdb.size == 6 && cdb.contentEquals(c.inquiry(readSize)) && dataOut == null && readSize in 5..255 -> "scsi_inquiry"
+            cdb.contentEquals(c.UPDATER) && dataOut != null && readSize == 0 &&
+                (dataOut.contentEquals(c.UPDATER_INIT) || dataOut.contentEquals(c.UPDATER_QUERY_VERSION)) -> "sony_updater_request"
+            cdb.contentEquals(c.UPDATER) && dataOut == null && readSize == c.UPDATER_REPLY_SIZE -> "sony_updater_reply"
             cdb.contentEquals(c.REQUEST_SENSE) && dataOut == null && readSize == c.SENSE_SIZE -> "scsi_request_sense"
             cdb.contentEquals(c.MODEL_INFO) && dataOut != null && readSize == 0 &&
                 dataOut.contentEquals(c.MODEL_REQUEST) -> "sony_model_info_request"
             cdb.contentEquals(c.MODEL_INFO) && dataOut == null && readSize == c.MODEL_INFO_SIZE -> "sony_model_info_reply"
             cdb.contentEquals(c.DEBUGGER) && dataOut != null && readSize == 0 &&
                 DebuggerProtocol.isReadOnlyRequest(dataOut) -> "debugger_request"
+            cdb.contentEquals(c.DEBUGGER) && dataOut != null && readSize == 0 &&
+                DebuggerProtocol.isAllowedMemoryRequest(dataOut, session.memory) -> "debugger_memory_read"
+            cdb.contentEquals(c.DEBUGGER) && dataOut != null && readSize == 0 && execAllowed(dataOut, session) -> "debugger_exec_request"
             cdb.contentEquals(c.DEBUGGER) && dataOut == null && readSize == DebuggerProtocol.FRAME_SIZE -> "debugger_reply"
-            else -> throw NotImplementedInThisStep("USB command ${cdb.hex()} is outside the read-only allowlist")
+            else -> throw NotImplementedInThisStep("USB command ${cdb.hex()} is outside the allowlist")
         }
+    }
+
+    private fun execAllowed(frame: ByteArray, session: GateSession): Boolean = when (DebuggerProtocol.execKind(frame)) {
+        ExecTemplates.Kind.READ_ONLY -> session.readOnlyExec || session.writes
+        ExecTemplates.Kind.WRITE -> session.writes
+        null -> false
     }
 }
 
@@ -120,6 +150,8 @@ class MscBulkOnly(
     private val timeoutMs: Int = 5000,
     private val log: (String) -> Unit = {},
     private val onCommand: (String) -> Unit = {},
+    /** What this pipe may carry beyond read-only commands (see [GateSession]). */
+    private val session: GateSession = GateSession.READ_ONLY,
 ) {
     fun transfer(cdb: ByteArray, dataOut: ByteArray?, readSize: Int): MscResult {
         val result = exchange(cdb, dataOut, readSize, failOnError = false)
@@ -129,7 +161,7 @@ class MscBulkOnly(
 
     /** Every command block, REQUEST SENSE included, passes [CommandGate] first. */
     private fun exchange(cdb: ByteArray, dataOut: ByteArray?, readSize: Int, failOnError: Boolean): MscResult {
-        onCommand(CommandGate.admit(cdb, dataOut, readSize))
+        onCommand(CommandGate.admit(cdb, dataOut, readSize, session))
         val length = dataOut?.size ?: readSize
         val cbw = encodeCbw(CBW_TAG, length, dataIn = dataOut == null && readSize > 0, cdb = cdb)
         if (pipe.bulkOut(cbw, cbw.size, timeoutMs) != cbw.size) {
@@ -300,6 +332,16 @@ class SonyExtTransport(
             bot.transfer(MscCommands.DEBUGGER, null, DebuggerProtocol.FRAME_SIZE)
         }
         return reply.data ?: ByteArray(0)
+    }
+
+    /**
+     * PMCA's sendSonyExtCommand(): the request is resent while BUSY, then the
+     * reply is read, retried while BUSY, in one 8-second budget.
+     */
+    fun retryWhileBusy(cdb: ByteArray, out: ByteArray, readSize: Int, what: String): ByteArray {
+        val deadline = clock.nowMs() + DEBUGGER_BUDGET_MS
+        untilNotBusy(deadline, "$what request") { bot.transfer(cdb, out, 0) }
+        return untilNotBusy(deadline, "$what reply") { bot.transfer(cdb, null, readSize) }.data ?: ByteArray(0)
     }
 
     private fun untilNotBusy(deadline: Long, what: String, send: () -> MscResult): MscResult {

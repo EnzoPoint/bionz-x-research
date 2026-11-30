@@ -35,7 +35,7 @@ class DebuggerProtocolTest {
         assertEquals(4096, DebuggerProtocol.FRAME_SIZE)
         assertEquals(4064, DebuggerProtocol.MAX_DATA)
         assertEquals(0x23, DebuggerProtocol.FEATURE)
-        assertEquals(listOf(1, 2, 6, 8), ReadOnlyOp.entries.map { it.code })
+        assertEquals(listOf(1, 2, 6, 13), ReadOnlyOp.entries.map { it.code })
     }
 
     @Test
@@ -46,10 +46,6 @@ class DebuggerProtocolTest {
         assertEquals(
             "4a3930cc33dade328e801c7a29c1c671279af7921eca3c9d6c6cc8bf6abcc1e7",
             sha256(DebuggerProtocol.encode(ReadOnlyOp.PS, 2)),
-        )
-        assertEquals(
-            "3ed8087ee9c85ca54a24342fb9f3562f97e6cc7711b83054380e36553d8749f2",
-            sha256(DebuggerProtocol.encode(ReadOnlyOp.USB_STATE, 3)),
         )
         val read = DebuggerProtocol.encode(ReadOnlyOp.READ, 4, "/proc/uptime".toByteArray(), 0, 4064)
         assertEquals(
@@ -116,8 +112,11 @@ class DebuggerProtocolTest {
     @Test
     fun onlyReadOnlyRequestsPassTheFrameCheck() {
         for (op in ReadOnlyOp.entries) {
-            assertTrue(DebuggerProtocol.isReadOnlyRequest(DebuggerProtocol.encode(op, 9)))
+            // A READ must name an allow-listed file.
+            val payload = if (op == ReadOnlyOp.READ) MOD.toByteArray() else ByteArray(0)
+            assertTrue(op.name, DebuggerProtocol.isReadOnlyRequest(DebuggerProtocol.encode(op, 9, payload)))
         }
+        assertFalse(DebuggerProtocol.isReadOnlyRequest(DebuggerProtocol.encode(ReadOnlyOp.READ, 9)))
         // Python-built frames for EXEC "id", MEM, STOP, RECOVER and RING_DUMP.
         val refused = listOf(
             "41363444010003000100000000000000020000000000000000000000000000006964",
@@ -167,30 +166,30 @@ class DebuggerProtocolTest {
         val client = DebuggerClient({ raw ->
             val h = header(raw)
             val length = h.getInt(16)
-            assertEquals(ReadablePaths.MOD_LOADER_LOG, String(raw, 32, length))
+            assertEquals(MOD, String(raw, 32, length))
             val offset = h.getInt(24).toLong()
             val size = h.getInt(28)
             offsets += offset
             val from = minOf(offset.toInt(), source.size)
             reply(2, h.getInt(8).toLong(), source.copyOfRange(from, minOf(source.size, from + minOf(size, 127))))
         })
-        val (all, longer) = client.readAll(ReadablePaths.MOD_LOADER_LOG, 64 * 1024)
+        val (all, longer) = client.readAll(MOD, 64 * 1024)
         assertArrayEquals(source, all)
         assertFalse(longer)
         assertEquals(source.size.toLong(), offsets.last())
 
-        val (part, cut) = client.readAll(ReadablePaths.MOD_LOADER_LOG, 100)
+        val (part, cut) = client.readAll(MOD, 100)
         assertEquals(100, part.size)
         assertTrue(cut)
     }
 
     @Test
-    fun writeExecAndMemoryOpsAreNotImplemented() {
+    fun aReadOnlyClientRefusesExecPushAndMemory() {
         var calls = 0
         val client = DebuggerClient({ calls++; ByteArray(0) })
         val attempts = listOf<() -> Unit>(
-            { client.exec("id") },
-            { client.push("/tmp_bt/mods/x.mod", byteArrayOf(1)) },
+            { client.exec(ExecCommand.MakeStage) },
+            { client.push(UploadPath.GUARD, byteArrayOf(1)) },
             { client.memory(149, 0x1000, 4) },
             { client.recover() },
             { client.stop() },
@@ -205,14 +204,17 @@ class DebuggerProtocolTest {
             }
         }
         assertEquals("no frame may reach the transport", 0, calls)
-        assertEquals(setOf(3, 4, 7, 9, 10, 11, 12, 13, 255), RefusedOps.reasons.keys)
+        assertEquals(setOf(3, 4, 7, 8, 9, 10, 11, 12, 255), RefusedOps.reasons.keys)
     }
 
     @Test
     fun readPathsAreAllowlisted() {
+        // What the Mac reads with OP_READ: im.elf's maps, staged mods, upload read-back.
         val allowed = listOf(
-            "/proc/uptime", "/proc/mounts", "/proc/152/comm", "/proc/152/maps",
-            "/tmp_bt/mlv2/core.bin", "/tmp_bt/mods/mod_loader.log", "/tmp_bt/mods/MenuTouchFull.mod",
+            "/proc/152/maps", "/tmp_bt/mods/MenuTouchFull.mod",
+            "/tmp_bt/mlv2_guard", "/tmp_bt/mlv2.req", "/tmp_bt/mlv2/core.bin.tmp", "/tmp_bt/mods/.MenuTouchFull.mod.part",
+            // The phone's own checks (PhoneChecks).
+            "/proc/mounts", "/tmp_bt/mods/mod_loader.log",
         )
         for (ok in allowed) {
             assertTrue(ok, ReadablePaths.isAllowed(ok))
@@ -221,8 +223,10 @@ class DebuggerProtocolTest {
         val refused = listOf(
             "/dev/stream", "/dev/mem", "/dev/nflasha5", "/proc/self/maps", "/proc/0/comm", "/proc/152/mem",
             "/proc/152/environ", "/setting/a6400_usb_debugd.log", "/etc/ld.so.preload", "/tmp/x",
-            "/tmp_bt/mods/.MenuTouchFull.mod.part", "/tmp_bt/mods/x.bin", "/tmp_bt/mlv2_guard",
+            "/tmp_bt/mods/x.bin", "/tmp_bt/mods/.x.bin.part", "/tmp_bt/mlv2/receipt",
             "/tmp_bt/mods/" + "a".repeat(44) + ".mod",
+            // Read by the Mac with EXEC cat/test/tail, never with READ.
+            "/proc/uptime", "/proc/152/comm", "/tmp_bt/mlv2/core.bin",
         )
         var calls = 0
         val client = DebuggerClient({ calls++; ByteArray(0) })
@@ -241,35 +245,15 @@ class DebuggerProtocolTest {
             }
         }
         assertEquals(0, calls)
+        // The USB gate checks the path of a hand-built READ frame too.
+        for (path in listOf("/dev/mem", "/dev/stream", "/proc/uptime", "/proc/self/maps")) {
+            val frame = DebuggerProtocol.encode(ReadOnlyOp.READ, 1, path.toByteArray(), 0, 4064)
+            assertFalse(path, DebuggerProtocol.isReadOnlyRequest(frame))
+        }
+        assertTrue(DebuggerProtocol.isReadOnlyRequest(DebuggerProtocol.encode(ReadOnlyOp.READ, 1, "/proc/152/maps".toByteArray(), 0, 4064)))
     }
 
-    @Test
-    fun readsTheLoaderLog() {
-        val log = "core_init 00000002\ncore_load edb08afb\nmod_on 07e1d001\nmod_on 07e2a001\n" +
-            "mod_off 07e2a001\nauto_on 00000000\ntgl_err 00000002\n"
-        val parsed = DebuggerText.parseLoaderLog(log)
-        assertTrue(parsed.coreLoaded)
-        assertEquals(1, parsed.modsOn)
-        assertEquals(listOf("tgl_err 00000002"), parsed.problems)
-        val empty = DebuggerText.parseLoaderLog("line 1\nline 2\n")
-        assertFalse(empty.coreLoaded)
-        assertEquals(0, empty.modsOn)
-    }
-
-    @Test
-    fun parsesInfoAndFindsImElfLikeCameraService() {
-        val info = DebuggerText.parseInfo(
-            "A6400_USB_DEBUG_V1\nprotocol=2\npid=1793\nuid=0\nfeature=0x23\nops=info,read\n",
-        )
-        assertEquals("A6400_USB_DEBUG_V1", info.banner)
-        assertEquals(2, info.protocol)
-        assertEquals(1793, info.pid)
-        assertEquals("A6400_USB_DEBUG_V1, protocol 2", info.version)
-        assertEquals(1, DebuggerText.parseInfo("A6400_USB_DEBUG_V1\npid=1\n").protocol)
-
-        assertEquals(DebuggerText.ImElf.Found(812), DebuggerText.findImElf("1 init\n812 im.elf\n813 im.elf.x\n"))
-        assertEquals(DebuggerText.ImElf.Missing, DebuggerText.findImElf("1 init\n2 kthreadd\n"))
-        assertEquals(DebuggerText.ImElf.Several(listOf(5, 6)), DebuggerText.findImElf("5 im.elf\n6 im.elf\n"))
-        assertEquals("c\nd", DebuggerText.tail("a\nb\n\nc\nd\n", 2))
+    private companion object {
+        const val MOD = "/tmp_bt/mods/MenuTouchFull.mod"
     }
 }

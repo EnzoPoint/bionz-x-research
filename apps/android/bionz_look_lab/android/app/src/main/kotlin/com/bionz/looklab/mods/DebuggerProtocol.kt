@@ -43,7 +43,19 @@ object DebuggerProtocol {
         payload: ByteArray = ByteArray(0),
         arg0: Long = 0,
         arg1: Long = 0,
-    ): ByteArray {
+    ): ByteArray = encodeRaw(op.code, requestId, payload, arg0, arg1)
+
+    /** EXEC frame (op 3) of one allow-listed command. */
+    fun encodeExec(requestId: Long, command: ExecCommand): ByteArray =
+        encodeRaw(OP_EXEC, requestId, command.text.toByteArray(Charsets.US_ASCII), 0, 0)
+
+    /** MEM frame (op 4), a ptrace READ: payload u32 size, arg0 pid, arg1 address (camera_debugger.memory()). */
+    fun encodeMemory(requestId: Long, pid: Int, address: Long, size: Int): ByteArray =
+        encodeRaw(OP_MEM, requestId, ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(size).array(), pid.toLong(), address)
+
+    fun decodeMemory(raw: ByteArray, requestId: Long): DebuggerReply = decodeRaw(raw, OP_MEM, requestId)
+
+    private fun encodeRaw(opCode: Int, requestId: Long, payload: ByteArray, arg0: Long, arg1: Long): ByteArray {
         require(requestId in 0..U32_MAX) { "Request ID outside wire range" }
         require(payload.size <= MAX_DATA) { "Payload outside wire range" }
         require(arg0 in 0..U32_MAX && arg1 in 0..U32_MAX) { "Argument outside wire range" }
@@ -51,7 +63,7 @@ object DebuggerProtocol {
         ByteBuffer.wrap(frame).order(ByteOrder.LITTLE_ENDIAN).apply {
             putInt(MAGIC)
             putShort(VERSION.toShort())
-            putShort(op.code.toShort())
+            putShort(opCode.toShort())
             putInt(requestId.toInt())
             putInt(0) // status
             putInt(payload.size)
@@ -68,13 +80,17 @@ object DebuggerProtocol {
      * camera_debugger.py: exact frame size, same magic/version/op/id, sane
      * length and only the two known flag bits.
      */
-    fun decode(raw: ByteArray, op: ReadOnlyOp, requestId: Long): DebuggerReply {
+    fun decode(raw: ByteArray, op: ReadOnlyOp, requestId: Long): DebuggerReply = decodeRaw(raw, op.code, requestId)
+
+    fun decodeExec(raw: ByteArray, requestId: Long): DebuggerReply = decodeRaw(raw, OP_EXEC, requestId)
+
+    private fun decodeRaw(raw: ByteArray, opCode: Int, requestId: Long): DebuggerReply {
         if (raw.size != FRAME_SIZE) {
             throw DebuggerProtocolException("Expected $FRAME_SIZE response bytes, received ${raw.size}")
         }
         val header = parseHeader(raw)
         if (header.magic != MAGIC || header.version != VERSION ||
-            header.op != op.code || header.requestId != requestId
+            header.op != opCode || header.requestId != requestId
         ) {
             throw DebuggerProtocolException("Wrong protocol, version, operation, or request ID")
         }
@@ -93,13 +109,53 @@ object DebuggerProtocol {
     fun isReadOnlyRequest(frame: ByteArray): Boolean {
         if (frame.size != FRAME_SIZE) return false
         val header = parseHeader(frame)
-        return header.magic == MAGIC &&
-            header.version == VERSION &&
-            ReadOnlyOp.fromCode(header.op) != null &&
-            header.status == 0 &&
-            header.flags == 0L &&
-            header.length <= MAX_DATA
+        if (!(header.magic == MAGIC &&
+                header.version == VERSION &&
+                ReadOnlyOp.fromCode(header.op) != null &&
+                header.status == 0 &&
+                header.flags == 0L &&
+                header.length <= MAX_DATA)
+        ) {
+            return false
+        }
+        if (header.op != ReadOnlyOp.READ.code) return true
+        // A READ names its file: only the allow-listed ones pass the gate.
+        val path = frame.copyOfRange(HEADER_SIZE, HEADER_SIZE + header.length.toInt()).toString(Charsets.UTF_8)
+        return ReadablePaths.isAllowed(path)
     }
+
+    /**
+     * The template class of an EXEC request whose command is exactly one of
+     * [ExecTemplates], or null for any other frame.
+     */
+    fun execKind(frame: ByteArray): ExecTemplates.Kind? {
+        if (frame.size != FRAME_SIZE) return null
+        val header = parseHeader(frame)
+        if (header.magic != MAGIC || header.version != VERSION || header.op != OP_EXEC ||
+            header.status != 0 || header.flags != 0L || header.length !in 1L until MAX_DATA.toLong()
+        ) {
+            return null
+        }
+        val payload = frame.copyOfRange(HEADER_SIZE, HEADER_SIZE + header.length.toInt())
+        if (payload.any { it.toInt() == 0 }) return null
+        return ExecTemplates.recognize(payload.toString(Charsets.US_ASCII))
+    }
+
+    /** True for a MEM read request whose (pid, address, size) is on [allowed]. */
+    fun isAllowedMemoryRequest(frame: ByteArray, allowed: MemAllowList?): Boolean {
+        if (allowed == null || frame.size != FRAME_SIZE) return false
+        val header = parseHeader(frame)
+        if (header.magic != MAGIC || header.version != VERSION || header.op != OP_MEM ||
+            header.status != 0 || header.flags != 0L || header.length != 4L
+        ) {
+            return false
+        }
+        val size = ByteBuffer.wrap(frame, HEADER_SIZE, 4).order(ByteOrder.LITTLE_ENDIAN).int
+        return allowed.contains(header.arg0.toInt(), header.arg1, size)
+    }
+
+    private const val OP_EXEC = 3
+    private const val OP_MEM = 4
 
     private class Header(
         val magic: Int,
@@ -130,15 +186,18 @@ object DebuggerProtocol {
 }
 
 /**
- * The only debugger operations this step sends. None of them changes the
- * camera: INFO and USB_STATE return text built by the daemon, PS lists
- * /proc/<pid>/comm, READ is an O_RDONLY pread of one file.
+ * The read-only debugger operations the Mac sends in detect_camera() and
+ * execute_install(). None of them changes the camera: INFO returns text
+ * built by the daemon, PS lists /proc/<pid>/comm, READ is an O_RDONLY pread
+ * of one allow-listed file ([ReadablePaths]).
  */
 enum class ReadOnlyOp(val code: Int) {
     INFO(1),
     READ(2),
     PS(6),
-    USB_STATE(8);
+
+    /** Transport check; the installed v1 daemon answers -38, the Mac then sends INFO. */
+    PING(13);
 
     companion object {
         fun fromCode(code: Int): ReadOnlyOp? = entries.firstOrNull { it.code == code }
@@ -152,13 +211,13 @@ enum class ReadOnlyOp(val code: Int) {
 object RefusedOps {
     val reasons: Map<Int, String> = mapOf(
         3 to "EXEC runs a root shell command on the camera",
-        4 to "MEM attaches ptrace to a camera process (stops a thread)",
+        4 to "MEM outside the hook ranges the Mac reads (ptrace read; never a write)",
         7 to "THREADS is not needed for detection",
+        8 to "USB_STATE reads the klog ring through /dev/mem on protocol 2; the Mac does not send it",
         9 to "RECOVER unloads kernel modules on the camera",
         10 to "DMESG is not needed for detection",
         11 to "RING_DUMP reads the klog ring through /dev/mem",
         12 to "RING_INFO reads the klog ring through /dev/mem",
-        13 to "PING is not implemented by the v1 daemon; INFO is used instead",
         255 to "STOP ends the debugger process",
     )
 
@@ -188,3 +247,74 @@ class NotImplementedInThisStep(reason: String) :
     UnsupportedOperationException("Not implemented in this read-only step: $reason")
 
 internal fun ByteArray.hex(): String = joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+
+/**
+ * The only process-memory reads a session may make: the (pid, address, size)
+ * ranges the Mac reads, added as the session learns them (the hook addresses
+ * of the camera's layout plus its view bias; after a hot reload, the reloaded
+ * code or its hook targets). MEM is a ptrace read; there is no memory write.
+ */
+/**
+ * Where a MEM (ptrace) read may go, set from what this session read, not by
+ * the code that asks for the read: the pid of the im.elf the session found
+ * (PS then /proc/<pid>/comm), at most [MAX_READ] bytes (the largest hook),
+ * inside a file-backed mapping of /proc/<pid>/maps read in this session (the
+ * libraries the hooks patch; never a /dev mapping), or inside a mod
+ * hot-reloaded in this session.
+ * Anything else is refused at the USB gate and in [DebuggerClient.memory].
+ */
+class MemAllowList {
+    @Volatile
+    private var pid: Int? = null
+    private val ranges = mutableListOf<LongRange>()
+
+    /** im.elf as detected in this session, and its file-backed mappings from [maps]. */
+    @Synchronized
+    fun target(pid: Int, maps: String) {
+        this.pid = pid
+        ranges.clear()
+        for (line in maps.lines()) {
+            val parts = line.trim().split(Regex("\\s+"))
+            val path = parts.getOrNull(5) ?: continue
+            // A file, not a device im.elf mapped (/dev/mem, /dev/stream): those are never read.
+            if (!path.startsWith("/") || path.startsWith("/dev/")) continue
+            val (lo, hi) = parts[0].split('-').mapNotNull { it.toLongOrNull(16) }.takeIf { it.size == 2 } ?: continue
+            if (hi > lo) ranges += lo until hi
+        }
+    }
+
+    /** A mod hot-reloaded in this session: its code at [base], [size] bytes. */
+    @Synchronized
+    fun reloaded(base: Long, size: Long) {
+        val lo = base and 0xFFFFFFFEL
+        if (size > 0) ranges += lo until (lo + size + 1)
+    }
+
+    @Synchronized
+    fun contains(pid: Int, address: Long, size: Int): Boolean {
+        if (pid != this.pid || size !in 1..MAX_READ || address < 0 || address + size > 0x1_0000_0000L) return false
+        val last = address + size - 1
+        return ranges.any { address >= it.first && last <= it.last }
+    }
+
+    companion object {
+        /** The largest hook the Mac reads (16 bytes; SMOD patches are at most 16 too). */
+        const val MAX_READ = 16
+    }
+}
+
+/** What one USB session may send beyond the read-only ops. */
+class GateSession(
+    /** Write templates (install session). */
+    val writes: Boolean = false,
+    /** The Mac's read-only shell commands (detection). */
+    val readOnlyExec: Boolean = false,
+    /** MEM reads, only within this allow-list. */
+    val memory: MemAllowList? = null,
+) {
+    companion object {
+        val READ_ONLY = GateSession()
+        fun scan(memory: MemAllowList) = GateSession(readOnlyExec = true, memory = memory)
+        fun install(memory: MemAllowList) = GateSession(writes = true, readOnlyExec = true, memory = memory)
+    }
+}

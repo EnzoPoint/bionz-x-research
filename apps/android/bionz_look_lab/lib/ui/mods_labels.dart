@@ -106,7 +106,7 @@ extension ModsText on AppLocalizations {
     if (usb == null) return modsNext(phase);
     return switch (phase) {
       ModsPhase.offline => modsUsbNextOffline.split('\n'),
-      ModsPhase.found when !usb.debuggerReachable => [
+      ModsPhase.found when !usb.debuggerActive => [
         ...modsNext(phase),
         modsUsbNoAnswerNext,
       ],
