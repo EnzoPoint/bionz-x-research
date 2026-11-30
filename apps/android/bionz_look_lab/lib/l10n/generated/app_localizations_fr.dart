@@ -25,6 +25,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get navGallery => 'Galerie';
 
   @override
+  String get navMods => 'Mods';
+
+  @override
   String get navSettings => 'Réglages';
 
   @override
@@ -1402,4 +1405,366 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get syncNowNotConnected =>
       'L\'appareil n\'est pas encore connecté. L\'application continue de le chercher.';
+
+  @override
+  String get modsTitle => 'Mods';
+
+  @override
+  String get modsSubtitle => 'Ajoutez des fonctions à votre appareil Sony';
+
+  @override
+  String get modsSectionGuides => 'Guides';
+
+  @override
+  String get modsSectionSetup => 'Mise en route';
+
+  @override
+  String get modsSectionCatalog => 'Mods et ajustements';
+
+  @override
+  String get modsSectionGuidesDetail => 'Le fonctionnement, en clair';
+
+  @override
+  String get modsSectionSetupDetail => 'Votre appareil, et l\'étape suivante';
+
+  @override
+  String get modsSectionCatalogDetail =>
+      'Ce que vous pouvez ajouter à l\'appareil';
+
+  @override
+  String get modsSafeTitle => 'Sûr par défaut';
+
+  @override
+  String get modsSafeBody =>
+      'Les mods vivent seulement dans la mémoire de l\'appareil : éteignez-le, il revient à la normale. Tout ce qui s\'enregistre dans l\'appareil vous demande d\'abord votre accord et peut être annulé.';
+
+  @override
+  String get modsChecking => 'Vérification de l\'appareil…';
+
+  @override
+  String get modsCheckAgain => 'Vérifier à nouveau';
+
+  @override
+  String get modsUnknownModel => 'Cet appareil';
+
+  @override
+  String get modsStateUnavailable =>
+      'Le téléphone ne lit pas encore l\'appareil';
+
+  @override
+  String get modsStateUnavailableHint =>
+      'La lecture de l\'appareil en USB depuis le téléphone arrive bientôt.';
+
+  @override
+  String get modsStateOffline => 'Aucun appareil branché';
+
+  @override
+  String get modsStateOfflineHint =>
+      'Allumez l\'appareil et branchez son câble USB.';
+
+  @override
+  String modsStateFound(String model) {
+    return '$model branché';
+  }
+
+  @override
+  String get modsStateFoundHint =>
+      'Une étape avant les mods : la mise en route unique, depuis un ordinateur.';
+
+  @override
+  String modsStateBlocked(String model) {
+    return '$model ne peut pas être préparé automatiquement';
+  }
+
+  @override
+  String get modsStateBlockedHint =>
+      'Cet appareil et ce firmware n\'acceptent pas le débogueur USB. Rien n\'a été modifié.';
+
+  @override
+  String modsStateUnsupported(String model) {
+    return '$model n\'est pas encore pris en charge';
+  }
+
+  @override
+  String get modsStateUnsupportedHint => 'Rien n\'a été modifié.';
+
+  @override
+  String modsStateHelper(String model) {
+    return '$model est préparé';
+  }
+
+  @override
+  String get modsStateHelperHint =>
+      'Le Mod Loader démarre quand des mods sont installés.';
+
+  @override
+  String modsStateReady(String model) {
+    return '$model est prêt pour les mods';
+  }
+
+  @override
+  String get modsStateReadyHint =>
+      'Activez ou coupez les mods sur l\'appareil : MENU → Mods.';
+
+  @override
+  String get modsFactCamera => 'Appareil';
+
+  @override
+  String get modsFactModel => 'Modèle';
+
+  @override
+  String get modsFactFirmware => 'Firmware';
+
+  @override
+  String get modsFactDebugger => 'Débogueur USB';
+
+  @override
+  String get modsFactLoader => 'Mod Loader';
+
+  @override
+  String get modsValueConnected => 'Branché';
+
+  @override
+  String get modsValueNotConnected => 'Non branché';
+
+  @override
+  String get modsValueNotRead => 'Pas encore lu';
+
+  @override
+  String get modsValueInstalled => 'Installé';
+
+  @override
+  String get modsValueNotInstalled => 'Non installé';
+
+  @override
+  String get modsValueRunning => 'Actif';
+
+  @override
+  String get modsValueStaged => 'Copié, pas lancé';
+
+  @override
+  String get modsValueStopped => 'Arrêté';
+
+  @override
+  String get modsValueUnknown => 'Inconnu';
+
+  @override
+  String get modsNextStep => 'Étape suivante';
+
+  @override
+  String get modsNextUnavailable =>
+      'Pour l\'instant, installez les mods avec le Mod Manager sur un ordinateur : Guided Setup.\nCette page montrera votre appareil dès que le téléphone pourra le lire.';
+
+  @override
+  String get modsNextOffline =>
+      'Chargez la batterie au moins à moitié.\nSur l\'appareil : MENU → Réglage → Connexion USB → Auto.\nDésactivez le mode avion.\nAllumez l\'appareil et branchez le câble USB.';
+
+  @override
+  String get modsNextFound =>
+      'Sur un ordinateur, ouvrez le Mod Manager : Guided Setup, puis Install on my camera.\nL\'appareil redémarre une fois pendant cette étape. Suivez ce que dit l\'ordinateur.\nRebranchez ensuite l\'appareil au téléphone et vérifiez à nouveau.';
+
+  @override
+  String get modsNextBlocked =>
+      'Les mods ne peuvent pas être installés sur cet appareil et ce firmware pour l\'instant.\nRien n\'a été modifié sur l\'appareil.';
+
+  @override
+  String get modsNextUnsupported =>
+      'Rien n\'a été modifié sur l\'appareil.\nSur un ordinateur, le Mod Manager peut exporter un fichier de diagnostic en lecture seule pour aider à ajouter ce modèle.';
+
+  @override
+  String get modsNextHelper =>
+      'Choisissez vos mods dans Mods et ajustements.\nL\'installation depuis le téléphone arrive bientôt. Pour l\'instant, passez par le Mod Manager sur un ordinateur.';
+
+  @override
+  String get modsNextReady =>
+      'Sur l\'appareil, appuyez sur MENU et ouvrez l\'onglet Mods pour activer ou couper une fonction.\nLes mods en mémoire disparaissent quand l\'appareil s\'éteint. Réinstallez-les la fois suivante.';
+
+  @override
+  String get modsComputerTitle => 'Une seule fois, depuis un ordinateur';
+
+  @override
+  String get modsComputerBody =>
+      'La première mise en route place un petit assistant sur l\'appareil, le débogueur USB. Pour l\'instant, cette étape unique se fait depuis un ordinateur, avec le Mod Manager : Guided Setup, puis Install on my camera.';
+
+  @override
+  String get modsComputerDone => 'Déjà fait sur cet appareil.';
+
+  @override
+  String get modsFirstOnPhone => 'Le premier sur le téléphone';
+
+  @override
+  String get modsInstall => 'Installer';
+
+  @override
+  String get modsComingNext => 'Bientôt';
+
+  @override
+  String get modsComputerOnly => 'Sur ordinateur pour l\'instant';
+
+  @override
+  String get modsRuntimeTitle => 'Mods de l\'appareil';
+
+  @override
+  String get modsRuntimeNote =>
+      'Ils vivent dans la mémoire de l\'appareil. Éteignez-le : il revient à la normale.';
+
+  @override
+  String modsForTarget(String model, String firmware, int count) {
+    return 'Pour $model · firmware $firmware · jusqu\'à $count actifs à la fois';
+  }
+
+  @override
+  String get modsTweaksTitle => 'Ajustements permanents';
+
+  @override
+  String get modsTweaksNote =>
+      'Enregistrés dans l\'appareil jusqu\'à ce que vous les annuliez. Chacun vous demande d\'abord votre accord.';
+
+  @override
+  String get modsBadgeVerified => 'VÉRIFIÉ';
+
+  @override
+  String get modsBadgeUsable => 'UTILISABLE';
+
+  @override
+  String get modsBadgeExperimental => 'EXPÉRIMENTAL';
+
+  @override
+  String get modsBadgeRecommended => 'RECOMMANDÉ';
+
+  @override
+  String get modsBadgeMemory => 'MÉMOIRE SEULE';
+
+  @override
+  String get modsBadgePermanent => 'PERMANENT';
+
+  @override
+  String get modsAsksFirst => 'Demande votre accord avant d\'être installé.';
+
+  @override
+  String modsExclusive(String group) {
+    return 'Un seul mod $group peut être actif à la fois.';
+  }
+
+  @override
+  String get modsUndoable =>
+      'Annulable depuis l\'ordinateur : Restore camera to stock.';
+
+  @override
+  String get modsWorksWith => 'Compatible avec';
+
+  @override
+  String get modsFile => 'Fichier';
+
+  @override
+  String get modsCatalogText => 'Description du Mod Manager';
+
+  @override
+  String get modsMoreDetails => 'Détails';
+
+  @override
+  String get modPlainMenuTouchFull =>
+      'Utilisez l\'écran tactile dans les menus de l\'appareil : onglets, pages, fenêtres et défilement.';
+
+  @override
+  String get modPlainArrivederci =>
+      'Le rendu film classique d\'ARRI pour la vidéo en S-Log3.';
+
+  @override
+  String get modPlainRearLcd60fps =>
+      'Une visée plus fluide sur l\'écran arrière : 60 images par seconde au lieu de 30.';
+
+  @override
+  String get modPlainModsTabLook =>
+      'Donne son icône à l\'onglet Mods du menu de l\'appareil.';
+
+  @override
+  String get modPlainOpenGateSensor =>
+      'Filme avec tout le capteur 3:2, enregistré dans le fichier vidéo 16:9 habituel. À tester en premier.';
+
+  @override
+  String get modPlainOpenGate32 => 'Filme en Open Gate 3:2 à 3240 × 2160.';
+
+  @override
+  String get modWarnArrivederci =>
+      'Coupez-le dans MENU → Mods avant d\'éteindre l\'appareil, sinon ses couleurs restent enregistrées dans l\'appareil.';
+
+  @override
+  String get modWarnOpenGateSensor =>
+      'Vérifié seulement sur émulateur. Testez cette étape avant la version complète.';
+
+  @override
+  String get modWarnOpenGate32 =>
+      'Vérifié seulement sur émulateur. Vérifiez d\'abord l\'étape capteur.';
+
+  @override
+  String get tweakPlainRecLimit =>
+      'Supprime la limite de 29 min 50 s en vidéo.';
+
+  @override
+  String get tweakPlainRecLimit4k =>
+      'Allonge la durée d\'enregistrement 4K sur les anciens boîtiers limités à 5 minutes.';
+
+  @override
+  String get tweakPlainLanguage =>
+      'Affiche les 35 langues du menu sur les appareils bridés par région.';
+
+  @override
+  String get tweakPlainPalNtsc =>
+      'Affiche le choix PAL / NTSC dans le menu Réglage de l\'appareil.';
+
+  @override
+  String get modsGuideEyebrow => 'Guide';
+
+  @override
+  String get modsGuideSource =>
+      'D\'après le Guided Setup et le guide du Mod Manager.';
+
+  @override
+  String get guideHowTitle => 'Comment marchent les mods';
+
+  @override
+  String get guideHowSummary =>
+      'Ce qui change sur l\'appareil, et pour combien de temps.';
+
+  @override
+  String get guideHowBody =>
+      'Les mods vivent dans la mémoire de l\'appareil. Éteignez-le : il revient à la normale.\nLes ajustements permanents sont enregistrés dans l\'appareil. Chacun vous demande d\'abord votre accord et peut être annulé.\nVous activez ou coupez les mods sur l\'appareil lui-même, dans MENU → Mods.\nTout ce que le Mod Manager change peut être annulé depuis l\'ordinateur.';
+
+  @override
+  String get guideConnectTitle => 'Brancher votre appareil';
+
+  @override
+  String get guideConnectSummary =>
+      'Quatre points à vérifier avant de brancher.';
+
+  @override
+  String get guideNotFoundTitle => 'Appareil introuvable ?';
+
+  @override
+  String get guideNotFoundSummary => 'Câble, prise et autres applis.';
+
+  @override
+  String get guideNotFoundBody =>
+      'Utilisez le câble fourni avec l\'appareil. Certains câbles ne font que charger et ne transmettent pas de données.\nBranchez-le directement, sans passer par un hub USB.\nFermez les autres applis photo, comme Imaging Edge ou un import de photos.\nDébranchez le câble, attendez 5 secondes, puis rebranchez-le.';
+
+  @override
+  String get guideSwitchTitle => 'Activer ou couper un mod';
+
+  @override
+  String get guideSwitchSummary => 'Sur l\'appareil, dans MENU → Mods.';
+
+  @override
+  String get guideSwitchBody =>
+      'Sur l\'appareil, appuyez sur MENU et ouvrez l\'onglet Mods pour activer ou couper une fonction.\nLes mods en mémoire disparaissent quand l\'appareil s\'éteint. Réinstallez-les la fois suivante.\nArrivederci : coupez-le toujours dans MENU → Mods avant d\'éteindre, sinon son changement de couleurs reste enregistré dans l\'appareil.';
+
+  @override
+  String get guideUndoTitle => 'Annuler et revenir à l\'origine';
+
+  @override
+  String get guideUndoSummary => 'Depuis l\'ordinateur, pour l\'instant.';
+
+  @override
+  String get guideUndoBody =>
+      'Dans le Mod Manager, la partie What changed & undo liste chaque changement enregistré sur votre appareil.\nUndo last install annule la dernière installation.\nRestore camera to stock annule tout : les ajustements reprennent leur valeur d\'avant et le débogueur USB est retiré.\nLes mods en mémoire n\'ont besoin de rien : éteindre l\'appareil les efface.\nUne couleur enregistrée par Arrivederci (appareil éteint avec le mod actif) ne peut pas encore être annulée automatiquement.';
 }
