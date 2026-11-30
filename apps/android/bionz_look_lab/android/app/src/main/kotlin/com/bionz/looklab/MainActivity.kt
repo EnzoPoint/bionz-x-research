@@ -10,11 +10,13 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 
@@ -105,6 +107,27 @@ class MainActivity : FlutterActivity() {
                     )
                 }
                 result.success(true)
+            }
+            "getCameraLog" -> {
+                val lines = call.argument<Int>("lines") ?: 50
+                val file = File(WifiSyncForegroundService.cameraLogDir(this), CameraLogBook.FILE_NAME)
+                result.success(CameraLogBook.tailOf(file, lines))
+            }
+            "shareCameraLog" -> {
+                val file = File(WifiSyncForegroundService.cameraLogDir(this), CameraLogBook.FILE_NAME)
+                if (!file.isFile) {
+                    result.success(false)
+                } else {
+                    val uri = FileProvider.getUriForFile(this, "$packageName.cameralog", file)
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        putExtra(Intent.EXTRA_SUBJECT, "BIONZ Look Lab camera log")
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(Intent.createChooser(send, null))
+                    result.success(true)
+                }
             }
             "getConfig" -> {
                 result.success(SyncConfig.load(this).toMap())

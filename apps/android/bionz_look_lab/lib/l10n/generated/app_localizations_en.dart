@@ -776,6 +776,19 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get cameraLogTitle => 'Camera log';
+
+  @override
+  String get cameraLogShare => 'Share log';
+
+  @override
+  String get cameraLogNote =>
+      'The camera\'s own messages, kept on this phone: the camera forgets them when it restarts.';
+
+  @override
+  String get cameraLogEmpty => 'Nothing from the camera yet.';
+
+  @override
   String liveStillOnCamera(String name) {
     return '$name is still on the camera. You can open it as soon as it arrives.';
   }

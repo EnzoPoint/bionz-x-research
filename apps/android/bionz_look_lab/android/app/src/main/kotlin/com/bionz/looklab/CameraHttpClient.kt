@@ -163,6 +163,16 @@ class CameraHttpClient(
         )
     }
 
+    /** The camera's last log lines (GET /log, text); null when it has no such route. */
+    fun fetchLog(): String? {
+        val resp = requestText("GET", "/log")
+        if (resp.statusCode == 404) return null
+        if (resp.statusCode != 200) {
+            throw CameraHttpException("/log failed with HTTP ${resp.statusCode}", resp.statusCode)
+        }
+        return String(resp.bodyBytes, StandardCharsets.US_ASCII)
+    }
+
     fun fetchManifestAll(since: Int): List<ManifestEntry> {
         val entries = ArrayList<ManifestEntry>()
         var cur = since

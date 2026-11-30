@@ -1346,6 +1346,30 @@ abstract class AppLocalizations {
   /// **'{name} arrives in its turn: this camera sends photos in order.'**
   String liveInOrder(String name);
 
+  /// No description provided for @cameraLogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera log'**
+  String get cameraLogTitle;
+
+  /// No description provided for @cameraLogShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Share log'**
+  String get cameraLogShare;
+
+  /// No description provided for @cameraLogNote.
+  ///
+  /// In en, this message translates to:
+  /// **'The camera\'s own messages, kept on this phone: the camera forgets them when it restarts.'**
+  String get cameraLogNote;
+
+  /// No description provided for @cameraLogEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing from the camera yet.'**
+  String get cameraLogEmpty;
+
   /// No description provided for @liveStillOnCamera.
   ///
   /// In en, this message translates to:
