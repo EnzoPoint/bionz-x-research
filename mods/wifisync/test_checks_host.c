@@ -11,6 +11,9 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#ifdef __linux__
+#include <sys/prctl.h>
+#endif
 
 typedef struct ws_check_result {
     const char *name;
@@ -54,6 +57,18 @@ static void real_sleep(void *ctx, uint32_t ms) {
 }
 
 /* Same rule as the mod: only a complete "<rc>\n" line counts. */
+/* A killed group is gone once its orphans are reaped: wait for it up to 2 s
+ * instead of looking once after a fixed pause (a nanosleep cut short by the
+ * wrapper's SIGCHLD, a slow reaper). */
+static int group_gone(pid_t pgid) {
+    int i;
+    for (i = 0; i < 100; i++) {
+        if (kill(-pgid, 0) != 0) return 1;
+        real_sleep(0, 20u);
+    }
+    return 0;
+}
+
 static int real_read_rc(void *ctx, uint32_t *rc) {
     char buf[8];
     size_t n;
@@ -114,6 +129,12 @@ static int real_process_checks(void) {
     sa.sa_handler = reaper;
     sa.sa_flags = SA_RESTART;
     sigaction(SIGCHLD, &sa, 0);              /* like im.elf: someone else reaps */
+#ifdef __linux__
+    /* Orphans of a killed group come to this process and its reaper, as
+     * they go to the camera's /sbin/init (which reaps them), not to a
+     * container's PID 1 that may leave them zombies. */
+    (void)prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0);
+#endif
     ops.ctx = 0;
     ops.poll_exit = real_poll;
     ops.kill_group = real_kill;
@@ -149,9 +170,11 @@ static int real_process_checks(void) {
     printf("%s host_hung_script_times_out (rc=%u, %.2f s)\n",
            (rc == WS_WAIT_TIMED_OUT && took < 2.0) ? "PASS" : "FAIL", rc, took);
     ok &= (rc == WS_WAIT_TIMED_OUT && took < 2.0);
-    real_sleep(0, 100u);
-    printf("%s host_hung_script_group_killed\n", kill(-pid, 0) != 0 ? "PASS" : "FAIL");
-    ok &= (kill(-pid, 0) != 0);
+    {
+        int gone = group_gone(pid);
+        printf("%s host_hung_script_group_killed\n", gone ? "PASS" : "FAIL");
+        ok &= gone;
+    }
 
     /* 4. OFF during a recovery: a hung `up` (30 s cap) gives up within a step
      * of the request and its group is killed. */
@@ -166,9 +189,11 @@ static int real_process_checks(void) {
     printf("%s host_off_stops_hung_recovery (rc=%u, %.2f s)\n",
            (rc == WS_WAIT_STOPPED && took < 1.0) ? "PASS" : "FAIL", rc, took);
     ok &= (rc == WS_WAIT_STOPPED && took < 1.0);
-    real_sleep(0, 100u);
-    printf("%s host_off_stopped_group_killed\n", kill(-pid, 0) != 0 ? "PASS" : "FAIL");
-    ok &= (kill(-pid, 0) != 0);
+    {
+        int gone = group_gone(pid);
+        printf("%s host_off_stopped_group_killed\n", gone ? "PASS" : "FAIL");
+        ok &= gone;
+    }
 
     /* 5. A real process group of ours outliving its wait: kill(-pgid, 0)
      * sees it, every new call is refused until it is gone. */
@@ -186,7 +211,7 @@ static int real_process_checks(void) {
         busy1 = ws_child_busy(&s, &w);
         gate1 = ws_ap_gate(&s, "up", &w);
         real_kill(0, (int)pid);
-        real_sleep(0, 300u);
+        (void)group_gone(pid);
         busy2 = ws_child_busy(&s, &w);
         good = busy1 == 1u && gate1 == WS_AP_BUSY && busy2 == 0u && ws_ap_gate(&s, "up", &w) == 0u;
         printf("%s host_live_group_blocks_spawn (busy %u then %u)\n", good ? "PASS" : "FAIL", busy1, busy2);
