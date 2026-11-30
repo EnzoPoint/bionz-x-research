@@ -361,6 +361,14 @@ static void t_stack_prot(void) {
     chk("worker_stack_rw_not_rwx", g_sh.mmap_prot == 3);
 }
 
+/* ---- the submenu re-reads the cfg on the menu thread: folder mode stays -- */
+static void t_cfg_keeps_folder_mode(void) {
+    fresh();
+    WS_STATE->custom_folder = 1;                 /* set by ON, read by the worker */
+    ws_cfg(1);
+    chk("cfg_reread_keeps_folder_mode", WS_STATE->custom_folder == 1u && shim_log_has("cfg_changed"));
+}
+
 int shim_run_all(void) {
     t_run_ap();
     t_sock_send();
@@ -376,6 +384,7 @@ int shim_run_all(void) {
     t_sock_stop();
     t_state_atomic();
     t_stack_prot();
+    t_cfg_keeps_folder_mode();
     printf("checks=%d failures=%d\n", g_checks, g_fail);
     return g_fail;
 }
