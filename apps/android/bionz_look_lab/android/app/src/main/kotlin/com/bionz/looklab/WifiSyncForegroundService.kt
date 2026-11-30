@@ -214,7 +214,12 @@ class WifiSyncForegroundService : Service() {
                 // An idle long poll would hold the answer for up to 20 s.
                 waitingClient?.abortWait()
                 wakeWorker()
-                if (!running.get()) startSyncLoop(userAsked = true)
+                if (!running.get()) {
+                    // Sent with startForegroundService(): a sync it starts must be
+                    // in the foreground at once, or Android stops the app.
+                    startInForeground("Searching for A6400 5 GHz AP...")
+                    startSyncLoop(userAsked = true)
+                }
                 return START_STICKY
             }
             ACTION_JOIN_WIFI -> {
@@ -1243,7 +1248,7 @@ class WifiSyncForegroundService : Service() {
         /** Longest wait for the camera link before looking again (it wakes the worker). */
         private const val LINK_WAIT_MS = 30_000L
         private const val CHANNEL_ID = "bionz_wifisync_channel"
-        private const val NOTIFICATION_ID = 4339
+        internal const val NOTIFICATION_ID = 4339
         private val CONFIG_KEYS = setOf("host", "port", "ssid", "psk", "autoSuggestWifi")
 
         private val stateLock = ReentrantLock()
