@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
+import com.bionz.looklab.mods.ModsChannel
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -28,6 +29,7 @@ class MainActivity : FlutterActivity() {
     private val thumbExecutor = Executors.newSingleThreadExecutor()
     private val previewGen = AtomicLong(0L)
     private var eventSink: EventChannel.EventSink? = null
+    private var modsChannel: ModsChannel? = null
     private val stateListener: (Map<String, Any>) -> Unit = { snap ->
         mainHandler.post {
             eventSink?.success(snap)
@@ -41,6 +43,9 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 handleMethod(call, result)
             }
+
+        // Mods (lab): read-only camera scan over USB.
+        modsChannel = ModsChannel(this, flutterEngine.dartExecutor.binaryMessenger)
 
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, EVENT_CHANNEL)
             .setStreamHandler(object : EventChannel.StreamHandler {
@@ -334,6 +339,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        modsChannel?.dispose()
+        modsChannel = null
         WifiSyncForegroundService.removeListener(stateListener)
         lookExecutor.shutdownNow()
         thumbExecutor.shutdownNow()
