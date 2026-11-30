@@ -37,12 +37,12 @@ from tools.research.elf_symbols import read_symbols  # noqa: E402
 FW = ROOT / "firmware/extracted_a6400/firmware.tar_unpacked/0700_part_image/dev/nflasha15_unpacked"
 OUT = ROOT / "artifacts" / "analysis" / "wifisync-contracts"
 
-# ILCE-6400 2.00 public-updater package (Sony CE Linux 8.2.5.7), pinned by the ilce_6400_8257 build.
+# ILCE-6400 2.00 public-updater package (Sony CE Linux 8.2.5.7), camera profile ilce6400-fw200-8257.
 EXPECT = {
     "libmpr.so": {"size": 12740352, "fnv4096": 0x7A4ED0D1},
     "libInfraFsys.so": {"size": 411548, "fnv4096": 0x61E41F02},
 }
-# Live ILCE-6400 2.00 camera (8.2.6.0) /usr/lib identities pinned by the default build.
+# Live ILCE-6400 2.00 camera (8.2.6.0) /usr/lib identities, camera profile ilce6400-fw200-8260.
 LIVE_EXPECT = {
     "libmpr.so": {"size": 12665872, "fnv4096": 0x409F7B77},
     "libInfraFsys.so": {"size": 411504, "fnv4096": 0xE1C5B626},
@@ -285,13 +285,26 @@ def build_manifest(fw_root: Path = FW) -> dict:
         checks.update(section["checks"])
     checks.update(wlan["checks"])
 
-    # Cross-check the mod's pinned constants against the manifest.
+    # Cross-check the mod's pinned values against the manifest. They live in the camera
+    # profiles (mods/wifisync/camera_profiles/*.json) and, for the 12 replaced bytes, in
+    # wifisync_mod.c's ws_con_put_orig.
     mod_src = (ROOT / "mods/wifisync/wifisync_mod.c").read_text(encoding="utf-8")
-    checks["mod_pins_mpr_prologue"] = "2d\\xe9\\xf0\\x41\\x0d\\x46\\x00\\xaf" in mod_src
-    checks["mod_pins_fsys_open"] = "\\x2d\\xe9\\xf0\\x4f\\x89\\x46" in mod_src
+    profiles = [json.loads(f.read_text(encoding="utf-8"))
+                for f in sorted((ROOT / "mods/wifisync/camera_profiles").glob("*.json"))]
+    replay = ", ".join(f"0x{b:02x}" for b in HOOK_PROLOGUE)
+    checks["mod_pins_mpr_prologue"] = replay in mod_src and all(
+        p["sites"]["WiFiSync.CON_PUT"]["patch"]["fnv1a32"] == f"0x{fnv1a(HOOK_PROLOGUE):08x}" for p in profiles)
+    checks["mod_pins_fsys_open"] = all(
+        p["sites"]["WiFiSync.FSYS_OPEN"]["identity"] == {"len": 6, "fnv1a32": f"0x{fnv1a(bytes.fromhex('2de9f04f8946')):08x}"}
+        for p in profiles)
     builds = (EXPECT, LIVE_EXPECT)
-    checks["mod_pins_libmpr_len"] = all(str(e["libmpr.so"]["size"]) in mod_src for e in builds)
-    checks["mod_pins_fsys_len"] = all(str(e["libInfraFsys.so"]["size"]) in mod_src for e in builds)
+
+    def pinned(lib: str, e: dict) -> bool:
+        return any((p["files"][lib]["size"], p["files"][lib]["fnv1a32_first_4096"]) ==
+                   (e[lib]["size"], f"0x{e[lib]['fnv4096']:08x}") for p in profiles)
+
+    checks["mod_pins_libmpr_len"] = all(pinned("libmpr.so", e) for e in builds)
+    checks["mod_pins_fsys_len"] = all(pinned("libInfraFsys.so", e) for e in builds)
 
     manifest = {
         "status": "wifisync_contracts_offline",
