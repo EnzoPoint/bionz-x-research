@@ -1,8 +1,8 @@
 // Host test of the ARW decoder's colour, run by ./gradlew :app:testDebugUnitTest
-// (task arwDecoderHostTest). It builds a small synthetic compressed ARW laid out
-// like an ILCE-6400 file (same raw tags and values), filled with two flat greys
-// of known raw levels, and checks that both decode paths (editor proxy and
-// export) give back grey at the expected level.
+// (task arwDecoderHostTest). It builds small synthetic compressed ARWs laid out
+// like an ILCE-6400 file (same raw tags and values) and checks both decode paths
+// (editor proxy and export): two flat greys come back grey at the expected
+// level, and sharp grey edges and thin lines come back without false colour.
 #include "../../main/cpp/arw_decoder.cpp"
 
 #include <cstdio>
@@ -61,25 +61,44 @@ void write_ifd(std::vector<uint8_t>& b, size_t at, const std::vector<Entry>& ent
     put32(b, at + 2 + entries.size() * 12, 0);
 }
 
-// One ARW2 block: 16 same-colour pixels (every other column) all at value v.
-void put_flat_block(std::vector<uint8_t>& b, size_t at, uint16_t v) {
-    put32(b, at, v | (static_cast<uint32_t>(v) << 11) | (1u << 26)); // max, min, imax 0, imin 1
+// One ARW2 block: 16 same-colour pixels (every other column), coded as the
+// decoder reads them: 11-bit max and min, their indices, then 7-bit deltas.
+void put_block(std::vector<uint8_t>& b, size_t at, const uint16_t pix[16]) {
+    int imax = 0, imin = 0;
+    for (int i = 1; i < 16; ++i) {
+        if (pix[i] > pix[imax]) imax = i;
+        if (pix[i] < pix[imin]) imin = i;
+    }
+    if (imax == imin) imin = (imax + 1) % 16; // flat block
+    const int vmax = pix[imax], vmin = pix[imin];
+    int sh = 0;
+    while (sh < 4 && (0x80 << sh) <= vmax - vmin) ++sh;
+    put32(b, at, vmax | (vmin << 11) | (imax << 22) | (imin << 26));
+    int bit = 30;
+    for (int i = 0; i < 16; ++i) {
+        if (i == imax || i == imin) continue;
+        const int delta = std::min(0x7f, (pix[i] - vmin) >> sh);
+        for (int k = 0; k < 7; ++k, ++bit) {
+            if (delta & (1 << k)) b[at + (bit >> 3)] |= static_cast<uint8_t>(1 << (bit & 7));
+        }
+    }
 }
 
-// Left half grey at linear level `left`, right half at `right` (fractions of white,
-// after As Shot white balance). Returns the file bytes.
-std::vector<uint8_t> synthetic_arw(double left, double right) {
+// A frame whose grey level (linear, a fraction of white after As Shot white
+// balance) depends only on the sensor column. Returns the file bytes.
+template <typename LevelAt>
+std::vector<uint8_t> synthetic_arw(LevelAt level_at) {
     const std::vector<uint32_t> curve = sony_curve();
     const double span = kWhite - kBlack;
     const double g_avg = 0.5 * (kWbRggb[1] + kWbRggb[2]);
-    // Raw level of each CFA colour (R, G1, G2, B) for a grey at `lin`.
-    auto raw_levels = [&](double lin, uint16_t out[4]) {
-        for (int c = 0; c < 4; ++c)
-            out[c] = encode_level(curve, kBlack + lin * span * g_avg / kWbRggb[c]);
-    };
-    uint16_t lv[2][4];
-    raw_levels(left, lv[0]);
-    raw_levels(right, lv[1]);
+    // 11-bit code of each CFA colour (R, G1, G2, B) at each column.
+    std::vector<uint16_t> code[4];
+    for (int c = 0; c < 4; ++c) {
+        code[c].resize(kW);
+        for (int x = 0; x < kW; ++x) {
+            code[c][x] = encode_level(curve, kBlack + level_at(x) * span * g_avg / kWbRggb[c]);
+        }
+    }
 
     const size_t ifd0 = 8, raw_ifd = 64, tags = 512, strip = 1024;
     std::vector<uint8_t> b(strip + static_cast<size_t>(kW) * kH, 0);
@@ -105,14 +124,15 @@ std::vector<uint8_t> synthetic_arw(double left, double right) {
                {0x7310, 3, 4, static_cast<uint32_t>(tags + 8)},
                {0x7313, 8, 4, static_cast<uint32_t>(tags + 16)},
                {0xC61D, 3, 1, kWhite}});
-    // Rows: blocks of 16 even columns then 16 odd columns, 32 pixels per pair.
+    // Rows: a block of 16 even columns then one of 16 odd columns, per 32 pixels.
     for (int y = 0; y < kH; ++y) {
+        const int row = (y & 1) ? 2 : 0; // R row: R, G1. B row: G2, B
         for (int x = 0; x < kW; x += 32) {
-            const uint16_t* l = lv[x < kW / 2 ? 0 : 1];
-            const int even = (y & 1) ? 2 : 0; // R row: R, G1. B row: G2, B
-            size_t at = strip + static_cast<size_t>(y) * kW + x;
-            put_flat_block(b, at, l[even]);
-            put_flat_block(b, at + 16, l[even + 1]);
+            for (int odd = 0; odd < 2; ++odd) {
+                uint16_t pix[16];
+                for (int i = 0; i < 16; ++i) pix[i] = code[row + odd][x + odd + 2 * i];
+                put_block(b, strip + static_cast<size_t>(y) * kW + x + odd * 16, pix);
+            }
         }
     }
     return b;
@@ -136,11 +156,43 @@ void check_half(const char* label, const LinearRgbImage& img, bool right_half, d
     if (!ok) ++failures;
 }
 
+// Fraction of a pixel lit by the band [a, b), softened over about two sensor
+// pixels as a lens with an optical low-pass filter does.
+double soft_cover(int x, double a, double b) {
+    int lit = 0;
+    for (int k = 0; k < 16; ++k) {
+        const double t = x - 1.0 + (k + 0.5) / 8.0;
+        lit += (t >= a && t < b) ? 1 : 0;
+    }
+    return lit / 16.0;
+}
+
+int srgb8(float v) {
+    v = std::clamp(v, 0.0f, 1.0f);
+    return static_cast<int>(std::lround(
+        255 * (v <= 0.0031308f ? 12.92f * v : 1.055f * std::pow(v, 1 / 2.4f) - 0.055f)));
+}
+
+// Largest colour spread on screen (max - min of the 8-bit sRGB values).
+void check_no_false_colour(const char* label, const LinearRgbImage& img, int limit) {
+    int worst = 0;
+    for (int y = img.height / 4; y < img.height * 3 / 4; ++y) {
+        for (int x = 2; x < img.width - 2; ++x) {
+            const float* p = &img.rgb[(static_cast<size_t>(y) * img.width + x) * 3];
+            const int r = srgb8(p[0]), g = srgb8(p[1]), b = srgb8(p[2]);
+            worst = std::max(worst, std::max({r, g, b}) - std::min({r, g, b}));
+        }
+    }
+    bool ok = worst <= limit;
+    std::printf("%s %s: worst colour spread %d of 255, limit %d\n", ok ? "PASS" : "FAIL", label, worst, limit);
+    if (!ok) ++failures;
+}
+
 } // namespace
 
 int main() {
     const double mid = 0.063, bright = 0.567; // a mid grey, and one high on the tone curve
-    std::vector<uint8_t> arw = synthetic_arw(mid, bright);
+    std::vector<uint8_t> arw = synthetic_arw([&](int x) { return x < kW / 2 ? mid : bright; });
 
     LinearRgbImage proxy;
     if (!decode_arw_to_linear(arw.data(), arw.size(), 1600, true, proxy)) {
@@ -157,6 +209,22 @@ int main() {
     }
     check_half("export, mid grey", full, false, mid);
     check_half("export, bright grey", full, true, bright);
+
+    // Grey text on a dark screen: a bright band and three thin lines (1.5 pixels),
+    // starting inside or on the edge of a 2x2 Bayer cell, all neutral grey.
+    std::vector<uint8_t> edges = synthetic_arw([](int x) {
+        const double lit = soft_cover(x, 801.0, 1200.0) + soft_cover(x, 1301.0, 1302.5) +
+                           soft_cover(x, 1400.0, 1401.5) + soft_cover(x, 1500.5, 1502.0);
+        return 0.004 + (0.6 - 0.004) * std::min(1.0, lit);
+    });
+    LinearRgbImage edge_proxy, edge_full;
+    if (!decode_arw_to_linear(edges.data(), edges.size(), 1600, true, edge_proxy) ||
+        !decode_arw_to_linear(edges.data(), edges.size(), 3000, false, edge_full)) {
+        std::printf("FAIL edges: decode failed\n");
+        return 1;
+    }
+    check_no_false_colour("editor proxy, grey edges and thin lines", edge_proxy, 24);
+    check_no_false_colour("export, grey edges and thin lines", edge_full, 90);
 
     std::printf("%s\n", failures == 0 ? "arw_decoder_test: all passed" : "arw_decoder_test: FAILED");
     return failures == 0 ? 0 : 1;
