@@ -163,6 +163,7 @@ class SyncSnapshot {
     this.wifiSyncTarget = '',
     this.cardFolder = '',
     this.allFolders = false,
+    this.suspendProtection = '',
     this.powerState = 'OFF',
     this.chanspec = '-',
     this.queueLen = 0,
@@ -206,6 +207,16 @@ class SyncSnapshot {
   /// WiFiSync follows every DCF folder of the card (/status
   /// "all_folders").
   final bool allFolders;
+
+  /// How WiFiSync survives a camera sleep (/status "suspend_protection",
+  /// or "suspend_hook" from an older mod): "hook" when protected, "" when
+  /// the mod does not say.
+  final String suspendProtection;
+
+  /// WiFiSync says its sleep protection is not in place on this camera:
+  /// a camera sleep can cut its Wi-Fi off.
+  bool get suspendUnprotected =>
+      suspendProtection.isNotEmpty && suspendProtection != 'hook';
   final String powerState;
   final String chanspec;
   final int queueLen;
@@ -271,6 +282,7 @@ class SyncSnapshot {
       wifiSyncBuild: (map['cameraBuild'] as String?) ?? '',
       wifiSyncTarget: (map['cameraTarget'] as String?) ?? '',
       cardFolder: (map['cardFolder'] as String?) ?? '',
+      suspendProtection: (map['suspendProtection'] as String?) ?? '',
       allFolders: (map['allFolders'] as bool?) ?? false,
       powerState: (map['powerState'] as String?) ?? 'OFF',
       chanspec: (map['chanspec'] as String?) ?? '-',

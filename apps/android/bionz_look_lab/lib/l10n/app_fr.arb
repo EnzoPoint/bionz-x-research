@@ -382,6 +382,7 @@
   "obDoneBodyWifiLater": "Quand l'appareil est allumé avec WiFiSync, connectez-le depuis l'Accueil ou Réglages › Connexion à l'appareil.",
   "connectCameraHint": "Connecter votre appareil",
   "liveUnreadable": "{count, plural, =1{1 photo n'a pas pu être lue sur l'appareil : les autres continuent d'arriver, elle sera redemandée plus tard.} other{{count} photos n'ont pas pu être lues sur l'appareil : les autres continuent d'arriver, elles seront redemandées plus tard.}}",
+  "syncSuspendUnprotected": "La protection de WiFiSync contre la mise en veille n'est pas disponible pour la version interne de cet appareil\u00a0: si l'appareil se met en veille, WiFiSync peut s'arrêter. Réglez l'économie d'énergie de l'appareil sur la durée la plus longue, ou éteignez puis rallumez l'appareil après une mise en veille.",
   "obGroupModsOnly": "Mods seulement, depuis un ordinateur",
   "obModsOnlyDetail": "WiFiSync n'existe pas encore pour cet appareil, mais le Mod Manager sur ordinateur a des mods pour lui.",
   "obCameraModsFirmware": "Mods pour le firmware {firmware}, depuis un ordinateur",

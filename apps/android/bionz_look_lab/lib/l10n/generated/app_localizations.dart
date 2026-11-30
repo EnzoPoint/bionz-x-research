@@ -2312,6 +2312,12 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{1 photo could not be read from the camera: the others keep coming, and it is asked for again later.} other{{count} photos could not be read from the camera: the others keep coming, and they are asked for again later.}}'**
   String liveUnreadable(int count);
 
+  /// No description provided for @syncSuspendUnprotected.
+  ///
+  /// In en, this message translates to:
+  /// **'WiFiSync\'s sleep protection isn\'t available for this camera\'s internal build: if the camera goes to sleep, WiFiSync may stop. Set the camera\'s power save to the longest time, or turn the camera off and on after it sleeps.'**
+  String get syncSuspendUnprotected;
+
   /// No description provided for @obGroupModsOnly.
   ///
   /// In en, this message translates to:

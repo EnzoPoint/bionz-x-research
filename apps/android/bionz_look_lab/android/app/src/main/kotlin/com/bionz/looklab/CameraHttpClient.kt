@@ -213,7 +213,12 @@ class CameraHttpClient(
             build = j.optString("build", ""),
             target = j.optString("target", ""),
             dcimDir = j.optString("dcim_dir", ""),
-            allFolders = j.optInt("all_folders", 0) != 0
+            allFolders = j.optInt("all_folders", 0) != 0,
+            suspendProtection = when {
+                j.has("suspend_protection") -> j.optString("suspend_protection", "")
+                j.has("suspend_hook") -> if (j.optInt("suspend_hook", 0) == 1) "hook" else "none"
+                else -> ""
+            }
         )
     }
 

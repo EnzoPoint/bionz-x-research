@@ -98,7 +98,14 @@ data class CameraStatus(
     /** The DCF folder WiFiSync watches ("dcim_dir"); "" when it does not say. */
     val dcimDir: String = "",
     /** WiFiSync follows every DCF folder of the card ("all_folders"). */
-    val allFolders: Boolean = false
+    val allFolders: Boolean = false,
+    /**
+     * How WiFiSync survives a camera sleep: "hook" when its pre-suspend hook
+     * is in place ("suspend_protection", or "suspend_hook" 1 from an older
+     * mod), otherwise what it says ("unavailable for this firmware build",
+     * "none"); "" when the mod does not say.
+     */
+    val suspendProtection: String = ""
 ) {
     /** What the app shows of the camera besides its id, by its snapshot keys. */
     fun factsMap(): Map<String, Any> = mapOf(
@@ -107,7 +114,8 @@ data class CameraStatus(
         "cameraBuild" to build,
         "cameraTarget" to target,
         "cardFolder" to dcimDir,
-        "allFolders" to allFolders
+        "allFolders" to allFolders,
+        "suspendProtection" to suspendProtection
     )
 
     /** What the app shows as waiting on the camera. */

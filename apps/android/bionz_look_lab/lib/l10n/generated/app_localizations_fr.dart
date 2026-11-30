@@ -1396,6 +1396,10 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get syncSuspendUnprotected =>
+      'La protection de WiFiSync contre la mise en veille n\'est pas disponible pour la version interne de cet appareil : si l\'appareil se met en veille, WiFiSync peut s\'arrêter. Réglez l\'économie d\'énergie de l\'appareil sur la durée la plus longue, ou éteignez puis rallumez l\'appareil après une mise en veille.';
+
+  @override
   String get obGroupModsOnly => 'Mods seulement, depuis un ordinateur';
 
   @override

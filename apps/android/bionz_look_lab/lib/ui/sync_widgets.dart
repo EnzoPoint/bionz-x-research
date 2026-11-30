@@ -85,6 +85,15 @@ class SyncActivity extends StatelessWidget {
                 child: body,
               ),
             ),
+            // WiFiSync runs without its sleep protection on this build.
+            if (s.serviceRunning && connected && s.suspendUnprotected) ...[
+              const SizedBox(height: Space.xs),
+              Text(
+                l.syncSuspendUnprotected,
+                key: const ValueKey('syncSuspendUnprotected'),
+                style: LabType.caption.copyWith(color: LabColors.warning),
+              ),
+            ],
             if (s.serviceRunning && s.live.unreadable > 0) ...[
               const SizedBox(height: Space.xs),
               Text(
