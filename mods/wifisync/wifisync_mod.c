@@ -65,6 +65,7 @@
 #define SYS_open        5
 #define SYS_close       6
 #define SYS_unlink      10
+#define SYS_rename      38
 #define SYS_kill        37
 #define SYS_setpgid     57
 #define SYS_sched_setscheduler 156
@@ -82,6 +83,7 @@
 #define SYS_poll        168
 #define SYS_mmap2       192
 #define SYS_clock_gettime 263
+#define SYS_prctl       172
 #define SYS_syslog      103
 #define SYS_socket      281
 #define SYS_bind        282
@@ -102,6 +104,8 @@
 #define SO_REUSEADDR    2
 #define POLLIN          1
 #define MSG_NOSIGNAL    0x4000
+#define MSG_DONTWAIT    0x40
+#define POLLOUT         4
 
 #define CLONE_VM        0x00000100
 #define CLONE_FS        0x00000200
@@ -160,8 +164,8 @@ static void ml_exit(int code) { (void)sc3(SYS_exit, code, 0, 0); for (;;) {} }
 static int ml_mkdir(const char *path) { return sc3(SYS_mkdir, (int)path, 0755, 0); }
 
 static uint32_t ml_mmap(uint32_t len) {
-    int r = sc6(SYS_mmap2, 0, (int)((len + 0xFFFu) & ~0xFFFu), 7 /*RWX*/, 0x22 /*ANON|PRIV*/,
-                -1, 0);
+    int r = sc6(SYS_mmap2, 0, (int)((len + 0xFFFu) & ~0xFFFu), 3 /*RW: a stack, never code*/,
+                0x22 /*ANON|PRIV*/, -1, 0);
     return (r < 0) ? 0u : (uint32_t)r;
 }
 
@@ -359,6 +363,10 @@ struct ws_mod_state {
     volatile uint32_t susp_fd;      /* fd + 1 of im.elf's open /sys/power/state, 0 none */
     uint32_t   got_open_orig;       /* im.elf GOT words before our interposition */
     uint32_t   got_close_orig;
+    /* Set by ON once it may start. Mod Loader v2 zeroes this whole state at
+     * every ON (load_code), also under a worker that outlived the last OFF:
+     * that worker sees session 0 and ends at its next stop check. */
+    volatile uint32_t session;
 };
 
 #define WS_STATE ((struct ws_mod_state *)__smod_bss)
@@ -985,7 +993,7 @@ static int platform_set_power(void *ctx, uint32_t state) {
  * instead of sitting out a 20 s /events poll on a link that is gone. */
 static int platform_should_stop(void *ctx) {
     (void)ctx;
-    return (WS_STATE->stop_flag || WS_STATE->srv.suspending) ? 1 : 0;
+    return (WS_STATE->stop_flag || WS_STATE->srv.suspending || !WS_STATE->session) ? 1 : 0;
 }
 
 static int is_ascii_digit(char c) { return c >= '0' && c <= '9'; }
@@ -1231,20 +1239,46 @@ static void maintenance(void) {
     }
 }
 
+/* The worker is never blocked in a socket call: it waits for the socket in
+ * 200 ms polls and then reads or writes without blocking. -1 when OFF (or a
+ * suspend) asks it to stop, after 5 s without the socket becoming ready (the
+ * old SO_RCVTIMEO/SO_SNDTIMEO), or on a poll error; 0 when ready. */
+static int sock_ready(int fd, short events) {
+    uint32_t t0 = platform_now();
+    for (;;) {
+        struct pollfd_ p;
+        int r;
+        if (platform_should_stop(0)) return -1;
+        p.fd = fd;
+        p.events = events;
+        p.revents = 0;
+        r = sc3(SYS_poll, (int)&p, 1, 200);
+        if (r > 0) return 0;                    /* ready, or an error the call reports */
+        if (r < 0 && r != -4 /*EINTR*/) return -1;
+        if ((uint32_t)(platform_now() - t0) >= 5000u) return -1;
+    }
+}
+
 static int sock_recv(void *ctx, void *buf, uint32_t len) {
-    return sc6(SYS_recvfrom, (int)(uint32_t)ctx, (int)buf, (int)len, 0, 0, 0);
+    int fd = (int)(uint32_t)ctx;
+    for (;;) {
+        int n;
+        if (sock_ready(fd, POLLIN) != 0) return -1;
+        n = sc6(SYS_recvfrom, fd, (int)buf, (int)len, MSG_DONTWAIT, 0, 0);
+        if (n != -11 /*EAGAIN*/ && n != -4 /*EINTR*/) return n;
+        delay_ms(10);                           /* ready said yes: rare, never spin */
+    }
 }
 
 static int sock_send(void *ctx, const void *buf, uint32_t len) {
     int fd = (int)(uint32_t)ctx;
     const uint8_t *p = (const uint8_t *)buf;
     while (len) {
-        int n = sc6(SYS_sendto, fd, (int)p, (int)len, MSG_NOSIGNAL, 0, 0);
-        if (n < 0) {
-            if (n == -4 /*EINTR*/) continue;
-            return -1;
-        }
-        if (n == 0) return -1;      /* no progress: never spin on this real-time thread */
+        int n;
+        if (sock_ready(fd, POLLOUT) != 0) return -1;
+        n = sc6(SYS_sendto, fd, (int)p, (int)len, MSG_NOSIGNAL | MSG_DONTWAIT, 0, 0);
+        if (n == -11 /*EAGAIN*/ || n == -4 /*EINTR*/) { delay_ms(10); continue; }
+        if (n <= 0) return -1;      /* 0: no progress, never spin on this thread */
         p += n;
         len -= (uint32_t)n;
     }
@@ -1291,19 +1325,29 @@ static void save_state(uint32_t ack, uint32_t acked_index) {
     while (v) { d[n++] = (char)('0' + (v % 10u)); v /= 10u; }
     while (n) line[i++] = d[--n];
     line[i++] = '\n';
-    (void)write_file("/tmp_bt/wifisync/state.txt", line, i, 0);
-    /* Delivered-stem record: header, the bitmap straight from the server, CRC. */
+    /* Each file is written whole or not at all: into a temporary of this
+     * thread's own (the worker and the menu thread can both save, after an
+     * OFF that gave up waiting for the worker), then renamed over it. */
     {
-        uint8_t hdr[8];
-        int fd = ml_open("/tmp_bt/wifisync/delivered.bin", O_WR_TRUNC);
-        if (fd >= 0) {
-            uint8_t crc[4];
-            ws_delivered_header(&WS_STATE->srv, hdr);
-            ws_delivered_trailer(&WS_STATE->srv, crc);
-            if (ml_write_all(fd, hdr, sizeof(hdr)) == 0 &&
-                ml_write_all(fd, WS_STATE->srv.delivered, WS_DELIVERED_BYTES) == 0)
-                (void)ml_write_all(fd, crc, sizeof(crc));
-            ml_close(fd);
+        int worker = sc3(224 /*SYS_gettid*/, 0, 0, 0) == (int)WS_STATE->worker_tid;
+        const char *st_tmp = worker ? "/tmp_bt/wifisync/state.txt.w" : "/tmp_bt/wifisync/state.txt.m";
+        const char *dl_tmp = worker ? "/tmp_bt/wifisync/delivered.bin.w" : "/tmp_bt/wifisync/delivered.bin.m";
+        if (write_file(st_tmp, line, i, 0) == 0)
+            (void)sc3(SYS_rename, (int)st_tmp, (int)"/tmp_bt/wifisync/state.txt", 0);
+        /* Delivered-stem record: header, the bitmap straight from the server, CRC. */
+        {
+            uint8_t hdr[8];
+            int fd = ml_open(dl_tmp, O_WR_TRUNC), ok = 0;
+            if (fd >= 0) {
+                uint8_t crc[4];
+                ws_delivered_header(&WS_STATE->srv, hdr);
+                ws_delivered_trailer(&WS_STATE->srv, crc);
+                ok = ml_write_all(fd, hdr, sizeof(hdr)) == 0 &&
+                     ml_write_all(fd, WS_STATE->srv.delivered, WS_DELIVERED_BYTES) == 0 &&
+                     ml_write_all(fd, crc, sizeof(crc)) == 0;
+                ml_close(fd);
+                if (ok) (void)sc3(SYS_rename, (int)dl_tmp, (int)"/tmp_bt/wifisync/delivered.bin", 0);
+            }
         }
     }
 }
@@ -1554,13 +1598,47 @@ static void dead_chip_cold_start(void) {
     platform_log("ap_recover", (uint32_t)rc);
 }
 
+/* The worker's tid in a file while it runs: Mod Loader v2 zeroes the mod
+ * state at every ON, worker_running included, so a worker that outlived OFF
+ * is only seen from here. 0 removes the file. */
+#define WORKER_MARK "/tmp_bt/wifisync/worker"
+static void worker_mark(uint32_t tid) {
+    char d[12], out[12];
+    uint32_t n = 0, i = 0;
+    if (!tid) { (void)sc3(SYS_unlink, (int)WORKER_MARK, 0, 0); return; }
+    while (tid) { d[n++] = (char)('0' + tid % 10u); tid /= 10u; }
+    while (n) out[i++] = d[--n];
+    out[i++] = '\n';
+    (void)write_file(WORKER_MARK, out, i, 0);
+}
+
+/* That worker is still running: /proc/self/task/<tid>/comm says "wifisync"
+ * (the name it gave itself; a reused tid of an im.elf thread does not). */
+static uint32_t worker_alive(void) {
+    char b[24], path[40], d[12];
+    uint32_t n = 0, tid = 0, i = 0, k = 0, v;
+    const char *s = "/proc/self/task/";
+    if (read_file(WORKER_MARK, b, sizeof(b), &n) != 0 || ws_parse_u32(b, &tid) != 0 || !tid) return 0;
+    while (*s) path[i++] = *s++;
+    for (v = tid; v; v /= 10u) d[k++] = (char)('0' + v % 10u);
+    while (k) path[i++] = d[--k];
+    for (s = "/comm"; *s; ) path[i++] = *s++;
+    path[i] = 0;
+    if (read_file(path, b, sizeof(b), &n) == 0 && ws_comm_is(b, n, "wifisync")) return tid;
+    (void)sc3(SYS_unlink, (int)WORKER_MARK, 0, 0);
+    return 0;
+}
+
 static void ws_worker(void) {
     /* The listener this thread was started with: it polls, accepts on and
      * closes this one, whatever WS_STATE->listen_fd holds later. */
     int lfd = WS_STATE->listen_fd;
     uint32_t last_health_ms = 0, last_mono = platform_now(), last_wall = platform_sleep_clock_ms();
+    uint32_t session = WS_STATE->session;
     WS_STATE->worker_tid = (uint32_t)sc3(224 /*SYS_gettid*/, 0, 0, 0);
     WS_STATE->worker_running = 1;
+    (void)sc3(SYS_prctl, 15 /*PR_SET_NAME*/, (int)"wifisync", 0);   /* this thread only */
+    worker_mark(WS_STATE->worker_tid);
     platform_log("worker_start", 0);
     {
         /* The worker is cloned from the camera's menu thread and inherits its
@@ -1581,7 +1659,7 @@ static void ws_worker(void) {
         WS_STATE->srv.worker_policy = (uint32_t)sc3(SYS_sched_getscheduler, 0, 0, 0);
         platform_log("worker_sched_now", WS_STATE->srv.worker_policy);
     }
-    while (!WS_STATE->stop_flag) {
+    while (!WS_STATE->stop_flag && WS_STATE->session == session) {
         uint32_t beat = platform_now(), wall = platform_sleep_clock_ms(), wake_gen;
         int woke = 0;
         WS_STATE->srv.worker_beat_ms = beat - WS_STATE->srv.start_ms;
@@ -1680,7 +1758,8 @@ static void ws_worker(void) {
         maintenance();
         /* Per-file acks can record a photo without moving the watermark:
          * save on either change, here on the worker, never on the menu thread. */
-        if (WS_STATE->srv.q.ack != WS_STATE->saved_ack || WS_STATE->srv.acks != WS_STATE->saved_acks) {
+        if (!platform_should_stop(0) &&
+            (WS_STATE->srv.q.ack != WS_STATE->saved_ack || WS_STATE->srv.acks != WS_STATE->saved_acks)) {
             save_state(ws_saved_ack(&WS_STATE->srv), ws_saved_floor(&WS_STATE->srv));
             WS_STATE->saved_ack = WS_STATE->srv.q.ack;
             WS_STATE->saved_acks = WS_STATE->srv.acks;
@@ -1689,6 +1768,7 @@ static void ws_worker(void) {
     platform_log("worker_stop", 0);
     if (lfd >= 0) ml_close(lfd);
     if (WS_STATE->listen_fd == lfd) WS_STATE->listen_fd = -1;
+    worker_mark(0);
     WS_STATE->worker_running = 0;
 }
 
@@ -1905,6 +1985,14 @@ __attribute__((used)) void ws_on(int on) {
         break;
     }
     {
+        /* The loader zeroed worker_running above: ask the file. */
+        uint32_t tid = worker_alive();
+        if (tid) {
+            platform_log("on_refused_worker", tid);
+            return;
+        }
+    }
+    {
         /* A call of ours that outlived the last OFF (its group saved by
          * pend_save): never start while it may still be in the kernel. */
         char pb[48];
@@ -1936,6 +2024,7 @@ __attribute__((used)) void ws_on(int on) {
         }
         WS_STATE->kmsg_seen = kmsg_sdio_fail_ms();     /* older failures are not this ON's */
     }
+    WS_STATE->session = 1;                    /* no older worker: this ON may run */
     if (fsys_resolve() != 0) {
         platform_log("on_refused_fsys", 0);
         return;
