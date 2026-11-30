@@ -454,7 +454,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
-        modsChannel?.dispose()
+        // Recreated (rotation, folding): an install keeps running and the camera stays claimed.
+        modsChannel?.dispose(finishing = !isChangingConfigurations)
         modsChannel = null
         modsCatalogChannel?.dispose()
         modsCatalogChannel = null

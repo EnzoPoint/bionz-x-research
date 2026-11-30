@@ -260,4 +260,20 @@ class CameraScannerTest {
         assertEquals("Detect the camera first.", result["message"])
         assertTrue(host.camera.cdbs.isEmpty())
     }
+
+    /** Only a known camera PID is claimed early; a Sony device that is not a camera goes back to Android. */
+    @Test
+    fun anotherSonyStorageDeviceIsNotKeptFromAndroid() {
+        val stick = a6400.copy(productId = 0x0C10)
+        val host = FakeHost(listOf(stick), FakeSonyCamera(inquiryProduct = "Storage Media"))
+        val scanner = CameraScanner(host, FakeClock())
+        scanner.peek()
+        assertEquals("not claimed by a passive check", 0, host.opened)
+        assertFalse(scanner.isHeld(stick.name))
+        // Detect camera opens it, PMCA's check says it is no camera, the claim is dropped.
+        val scan = scanner.scan().toMap()
+        assertEquals(false, scan["detect"].asMap()["connected"])
+        assertFalse(scanner.isHeld(stick.name))
+        assertTrue(host.camera.closed)
+    }
 }
