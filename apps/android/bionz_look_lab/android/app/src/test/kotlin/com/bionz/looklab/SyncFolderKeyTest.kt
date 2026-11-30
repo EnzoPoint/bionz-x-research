@@ -270,6 +270,16 @@ class SyncFolderKeyTest {
     }
 
     @Test
+    fun aCrcTheCameraDoesNotKnowYetIsEmptyNotNull() {
+        // WiFiSync lists "crc32":null until it has read the file. Android's
+        // org.json turns optString of a JSON null into the text "null".
+        val entry = CameraHttpClient.manifestEntryOf(
+            JSONObject("""{"seq_id":4,"name":"DSC00001.ARW","ext":"ARW","size":5,"mtime":9,"crc32":null}""")
+        )
+        assertEquals("", entry.crc32Hex)
+    }
+
+    @Test
     fun aSameNamePhotoOfAnotherFolderGetsItsFolderNumber() {
         store.recordSynced(record("DSC00001.JPG", "101MSDCF"))
 
