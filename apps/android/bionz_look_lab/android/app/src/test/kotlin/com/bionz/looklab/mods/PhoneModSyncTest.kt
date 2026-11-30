@@ -317,6 +317,24 @@ class PhoneModSyncTest {
         assertEquals(result["message"].toString(), true, result["success"])
     }
 
+    /** The Mac reads each file twice (verify, then upload): the second read must still be the plan's file. */
+    @Test
+    fun aModFileThatChangesAfterTheVerifyStepIsNotCopied() {
+        val camera = fakeCamera()
+        var reads = 0
+        val changing = object : PhoneBundle by bundle {
+            // The verify step gets the pinned file; the upload would get another valid SMOD.
+            override fun modBytes(item: Map<String, Any?>): ByteArray = if (reads++ == 0) bundle.modBytes(item) else gate
+        }
+        val scanner = CameraScanner(Host(camera, a6400), FakeClock(), bundle = changing)
+        scanner.scan()
+        val selection = PhoneModSync.selectionOf(listOf("menu_touch_full"))
+        scanner.plan(selection)
+        val result = scanner.install(confirmed = true, selection = selection)
+        assertEquals("SHA-256 mismatch on MenuTouchFull.mod before upload.", result["message"])
+        assertTrue("nothing of that mod on the camera", camera.daemon!!.files.keys.none { "MenuTouchFull" in it })
+    }
+
     @Test
     fun severalImElfStopBeforeAnyWrite() {
         val camera = fakeCamera()
