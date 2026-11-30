@@ -77,7 +77,10 @@ python tools/wifisync_hook_profile.py check --from-dump path/to/nflasha15.bin
 ```
 
 `--firmware-dir` takes an extracted `/usr` tree (`bin/im.elf`, `lib/libmpr.so`,
-`lib/libInfraFsys.so`), a flat folder with the three files, or an unpacked Sony updater.
+`lib/libInfraFsys.so`), a flat folder with the three files, or an unpacked Sony updater. The
+root file system's `version.txt` (`/version.txt` on the camera, in `nflasha7`) names the
+body: the tool looks for it next to the files, in `root/` beside an extracted `usr/`, or in
+the unpacked updater (else `analyze --system-version`).
 
 `check` first says whether the two libraries match a profile. Then it hashes every range of
 every suspend-hook section at that section's addresses in your file, checks the two GOT
@@ -215,7 +218,10 @@ libraries.
   Linux, from `/proc/version`) and `--target` (lowercase letters, digits and `_`) go to the
   profile's `identity` and are what `/status` reports (`model` is the body), up to 11, 7, 7
   and 15 characters; all four are required. They choose nothing at
-  build time (there is one package). For a covered body keep the existing names: target
+  build time (there is one package). The profile also records `identity.system_version`,
+  the first line of `version.txt` (or `--system-version`): the mod uses the profile only on
+  the body its digits before `_` name, so two bodies with the same libraries (the ILCE-6100
+  and ILCE-6400 `8.2.6.0`) need two profiles. For a covered body keep the existing names: target
   `ilce_6400` for `8.2.6.0`, `ilce_6400_8257` for `8.2.5.7`.
 
 The tool prints a report and the method it used, and writes the JSON (without `--out` it
@@ -524,6 +530,7 @@ tool never picks one candidate among several.
 | Suspend hook: function, path, PLT stubs, GOT words | `suspend_hook`, or `null` | Part 1 | hashes the four ranges, then redirects the two GOT words |
 | `camera_id` in `/status` | `camera_id` | `0xA6400000` OR the low 24 bits of `libInfraFsys.so`'s FNV-1a, as before camera profiles | reports it (`/status` in hex, the log in decimal) |
 | `target`, `model` (the body), `firmware`, `build` in `/status` | `identity` (`body`, `firmware`, `build`, `target`) | the options of `analyze` | reports them |
+| The body: `/version.txt`, digits before `_` | `identity.system_version` | `version.txt` of the root file system | reads `/version.txt` at ON; a profile is used only on its body |
 
 The log lines of each check are in [README, Camera profiles](../mods/wifisync/README.md#camera-profiles).
 
@@ -566,8 +573,8 @@ version is exactly where such assumptions break.
 
 ### Getting the files, read-only
 
-You need `/usr/bin/im.elf`, `/usr/lib/libmpr.so`, `/usr/lib/libInfraFsys.so`, the Wi-Fi files
-of the table, and `/proc/version`.
+You need `/usr/bin/im.elf`, `/usr/lib/libmpr.so`, `/usr/lib/libInfraFsys.so`, `/version.txt`,
+the Wi-Fi files of the table, and `/proc/version`.
 
 - **From Sony's updater, when it is your camera's build.** For the ILCE-6400A 1.01,
   [E0679](evidence/0679-ilce-6400a-mod-loader-v2-and-mods-port.md) found the user-space

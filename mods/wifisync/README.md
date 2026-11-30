@@ -91,7 +91,9 @@ says how), and compiled into one table (`wifisync_camera_profiles.h`):
 A profile holds (field names shared with `tools/fw_profiles`' per-body profiles where both
 describe the same thing):
 
-* `identity`: `body`, `firmware`, `build`, and the `target` name; `/status` reports them
+* `identity`: `body`, `firmware`, `build`, the `target` name, and `system_version`, the
+  first line of the root file system's `/version.txt` (its digits before `_` name the body:
+  `38111` ILCE-6400, `38115` ILCE-6100, `38117` ILCE-6400A); `/status` reports the first four
   (`model` is the body);
 * `camera_id`, what `/status` reports as such;
 * `files`: size, SHA-256 and FNV-1a of the first 4096 bytes of `libmpr.so` and
@@ -106,12 +108,17 @@ describe the same thing):
   former packages);
 * `suspend_hook`: the `im.elf` ranges and GOT words of [Camera suspend](#camera-suspend), or `null`.
 
-At ON the mod reads the size and first-4096-byte FNV-1a of
-`/usr/lib/libInfraFsys.so` and `/usr/lib/libmpr.so` and uses the first
-profile (in file name order) that has both. It logs
+At ON the mod reads the body code of `/version.txt` and the size and
+first-4096-byte FNV-1a of `/usr/lib/libInfraFsys.so` and `/usr/lib/libmpr.so`,
+and uses the first profile (in file name order) of that body with both
+libraries. The library fingerprint alone is not a body identity: an ILCE-6100
+`8.2.6.0` has the ILCE-6400 `8.2.6.0` one (and the same `libInfraFsys.so` and
+`im.elf`); without the body code the mod would run there as an ILCE-6400 and
+drive that body's Wi-Fi power pin. It logs `body_code <n>` and
 `camera_profile <camera_id>` (decimal; `/status` shows it in hex). With no
-such profile ON is refused: `lib_fsys_len`, `lib_fsys_fnv`, `lib_mpr_len`,
-`lib_mpr_fnv` (the body's fingerprint, for a new profile), then
+such profile ON is refused: `body_code` (0 when `/version.txt` cannot be read
+or does not start with digits and `_`), `lib_fsys_len`, `lib_fsys_fnv`,
+`lib_mpr_len`, `lib_mpr_fnv` (the body's fingerprint, for a new profile), then
 `camera_profile_none <number of profiles>` and `on_refused_profile`. Nothing
 else is read or written then; the menu still shows ON (as for every refused
 ON) and there is no `/status`, so the reason is in `/tmp_bt/mods/wifisync.log`.
@@ -127,12 +134,31 @@ the hook from its hook record. One package for several builds cannot, so it
 has no hook record and the mod writes the same 12 bytes itself, once the
 checks above passed and before the AP comes up: `ldr.w pc, [pc, #4]; nop;
 nop` and the address of that profile's trampoline, the page made RWX and left
-so (as the loader leaves it), every CPU's cache flushed, then read back
-(`capture_hook 1`; `capture_hook 2` when our own jump was still there from an
-ON whose OFF did not run; `capture_hook_refused <1|2|3>` and
-`on_refused_capture_hook` otherwise). OFF writes the original bytes back, last,
-and only over our own jump (`capture_hook_removed`; `capture_hook_lost` when
-something else is there, which is then left alone). Each trampoline replays
+so (as the loader leaves it), then read back (`capture_hook 1`;
+`capture_hook 2` when our own jump was still there from an ON whose OFF did
+not run; `capture_hook_refused <1|2|3>` and `on_refused_capture_hook`
+otherwise). OFF writes the original bytes back, last, and only over our own
+jump (`capture_hook_removed`; `capture_hook_lost` when something else is
+there, which is then left alone).
+
+Other `im.elf` threads run `ConPutWriteStill` at each still write, and a core
+may still hold the old bytes in its instruction cache, so the 12 bytes never
+change in one go (the loader writes its hooks byte by byte). Each change, at
+ON and at OFF, takes three steps of aligned 32-bit stores, each followed by a
+barrier and a cache flush on every CPU: the first word becomes `bx lr; nop`,
+then a 30 ms pause; the words at `+4` and `+8` take their new value; the first
+word takes its new value. A thread entering at any moment runs the old code,
+the new code, or the stub, which returns to the caller: harmless, read in the
+three `libmpr.so` builds (the function only prints to Sony's monitor console;
+its one caller ignores `r0` and keeps only callee-saved registers; no other
+module imports it); a capture in that moment is not noted by the hook, the
+card scan still finds it. The Unicorn suite runs each of those states on each
+firmware's own bytes. What is left: a thread preempted inside the original
+first 12 bytes for more than the pause when ON changes them, and the
+architecture defining concurrent changes of code for only a few
+instructions (ARMv7 ARM, concurrent modification and execution). **So press
+ON or OFF only while the camera is idle: card lamp off, a few seconds after a
+burst** (a reload or an install from the phone runs OFF then ON too). Each trampoline replays
 the 12 bytes and resumes at `+0x0C`; the address of the literal word and the
 resume address are the only words the loader relocates (RLC1, `libmpr.so`
 found by name), so the same file loads on the ILCE-6400 and the ILCE-6400A
@@ -779,9 +805,11 @@ python -m tools.research.wifisync_camera_header --check
   Fsys and only `A:/mods/wifisync.cfg` / `A:/mods/wifisync_ap.sh` are read.
 * The capture hook is written by the mod at ON, at the chosen profile's
   `ConPutWriteStill`, only over its original 12 bytes, and the original bytes
-  go back at OFF, only over the mod's own jump.
-* Identity checks fail closed: libraries no camera profile has (size, first
-  4 KiB FNV) refuse ON; a changed Fsys entry or capture site refuses ON.
+  go back at OFF, only over the mod's own jump; both in three word steps
+  behind a return stub. ON and OFF only with the card lamp off.
+* Identity checks fail closed: a body (`/version.txt`) and libraries (size,
+  first 4 KiB FNV) no camera profile has refuse ON; a changed Fsys entry or
+  capture site refuses ON.
 
 ## Known limits
 
