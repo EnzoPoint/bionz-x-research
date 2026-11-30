@@ -70,11 +70,7 @@ class MacSync(
             "logs" to logs,
         )
         emit("verify", "running", "Verifying local mod binaries and checksums...")
-        for (item in items(plan, "mods_to_add") + items(plan, "mods_to_update")) {
-            if (VerifiedArtifacts.sha256(readMod(item)) != item["sha256"]) {
-                throw MacFailure("RuntimeError", "SHA-256 mismatch on ${item["filename"]} before upload.")
-            }
-        }
+        for (item in items(plan, "mods_to_add") + items(plan, "mods_to_update")) verifiedMod(item)
         emit("verify", "done", "All selected mod binaries passed integrity checks.")
         if (plan["needs_debugger_bootstrap"] == true) {
             // The Mac would enter Senser here and write /setting. Never from the phone.
@@ -191,7 +187,7 @@ class MacSync(
         }
         for (item in toPush) {
             val name = modName(item)
-            val bytes = readMod(item)
+            val bytes = verifiedMod(item)
             emit("mlv2_sync", "running", "Pushing ${name.name} with read-back verification...")
             push(dbg, UploadPath.modPart(name), bytes)
             exec(dbg, ExecCommand.MoveMod(name), check = true)
@@ -207,7 +203,7 @@ class MacSync(
         }
         for (item in reloadQueue) {
             val name = modName(item)
-            val bytes = readMod(item)
+            val bytes = verifiedMod(item)
             val smod = try {
                 Smod.parse(bytes, name.name)
             } catch (e: SmodError) {
@@ -276,6 +272,19 @@ class MacSync(
     private fun push(dbg: DebuggerClient, path: UploadPath, data: ByteArray) {
         wrote = true
         dbg.push(path, data) { done, total -> chunks(path.path, done, total) }
+    }
+
+    /**
+     * The file of a plan item, with the SHA-256 the plan names. The Mac checks
+     * it in its verify step and reads the path again for the upload; the phone
+     * checks every read, so the file copied is the one the owner confirmed.
+     */
+    private fun verifiedMod(item: Map<String, Any?>): ByteArray {
+        val bytes = readMod(item)
+        if (VerifiedArtifacts.sha256(bytes) != item["sha256"]) {
+            throw MacFailure("RuntimeError", "SHA-256 mismatch on ${item["filename"]} before upload.")
+        }
+        return bytes
     }
 
     private fun modName(item: Map<String, Any?>): ModFileName = try {
