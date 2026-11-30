@@ -286,10 +286,15 @@ class MacDetect(
             return pid
         }
 
-        /** _read_im_layout(): bases from /proc/<pid>/maps (512 KiB), biases against the target's references. */
-        fun readImLayout(client: DebuggerClient, imPid: Int, targetId: String): Map<String, Long?> {
+        /**
+         * _read_im_layout(): bases from /proc/<pid>/maps (512 KiB), biases
+         * against the target's references. The same maps set where MEM may
+         * read in this session ([MemAllowList.target]).
+         */
+        fun readImLayout(client: DebuggerClient, imPid: Int, targetId: String, allow: MemAllowList? = null): Map<String, Long?> {
             val spec = Mlv2Layouts.ALL[targetId] ?: Mlv2Layouts.ALL.getValue("ilce_6400")
             val (maps, _) = client.readAll(ReadablePaths.maps(imPid), 512 * 1024)
+            allow?.target(imPid, maps.toString(Charsets.UTF_8))
             var view: Long? = null
             var testcmd: Long? = null
             for (line in maps.toString(Charsets.UTF_8).lines()) {
@@ -309,12 +314,11 @@ class MacDetect(
             )
         }
 
-        /** _read_hooks(): MEM reads of the three hooks at reference + view bias (allow-listed first). */
-        fun readHooks(client: DebuggerClient, allow: MemAllowList, imPid: Int, viewBias: Long, targetId: String): Map<String, String> {
+        /** _read_hooks(): MEM reads of the three hooks at reference + view bias. */
+        fun readHooks(client: DebuggerClient, imPid: Int, viewBias: Long, targetId: String): Map<String, String> {
             val hooks = (Mlv2Layouts.ALL[targetId] ?: Mlv2Layouts.ALL.getValue("ilce_6400")).hooks
             return hooks.associate { (name, addr, size) ->
                 val at = (addr + viewBias) and 0xFFFFFFFFL
-                allow.allow(imPid, at, size)
                 name to client.memory(imPid, at, size).hex()
             }.toMap(LinkedHashMap())
         }
@@ -333,10 +337,10 @@ class MacDetect(
                 imPid = findImPid(client)
                 comm = "im.elf"
                 if (targetId in Mlv2Layouts.ALL) {
-                    val layout = readImLayout(client, imPid, targetId)
+                    val layout = readImLayout(client, imPid, targetId, allow)
                     viewBias = layout["view_bias"]
                     testcmdBias = layout["testcmd_bias"]
-                    if (viewBias != null) hooks = readHooks(client, allow, imPid, viewBias, targetId)
+                    if (viewBias != null) hooks = readHooks(client, imPid, viewBias, targetId)
                 }
             } catch (e: MscTransportException) {
                 throw e

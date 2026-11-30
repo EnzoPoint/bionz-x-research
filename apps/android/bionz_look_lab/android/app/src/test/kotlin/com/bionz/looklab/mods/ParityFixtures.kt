@@ -39,6 +39,35 @@ object ParityFixtures {
         return frame.copyOf(DebuggerProtocol.HEADER_SIZE + length)
     }
 
+    /** The files the phone's own checks READ on a fixture's camera ([PhoneChecks]); null: not there. */
+    fun phoneReads(f: Map<String, Any?>): Map<String, ByteArray?> =
+        f["phone_reads"].asMap().mapValues { (it.value as String?)?.unhex() }
+
+    /**
+     * The daemon's answer to a READ of one of [files] (the phone's own checks,
+     * which the Mac never sends), or null when [request] is something else.
+     */
+    fun phoneRead(request: ByteArray, files: Map<String, ByteArray?>): ByteArray? {
+        val b = ByteBuffer.wrap(request).order(ByteOrder.LITTLE_ENDIAN)
+        if (b.getShort(6).toInt() != 2) return null
+        val length = b.getInt(16)
+        val path = String(request, DebuggerProtocol.HEADER_SIZE, length, Charsets.UTF_8)
+        if (path !in files) return null
+        val id = b.getInt(8)
+        val offset = b.getInt(24)
+        val size = b.getInt(28)
+        val data = files[path]
+        val reply = ByteBuffer.allocate(DebuggerProtocol.FRAME_SIZE).order(ByteOrder.LITTLE_ENDIAN)
+        reply.putInt(DebuggerProtocol.MAGIC).putShort(1).putShort(2).putInt(id)
+        if (data == null) {
+            reply.putInt(-2).putInt(0).putInt(0).putInt(0).putInt(0)
+        } else {
+            val slice = data.copyOfRange(minOf(offset, data.size), minOf(data.size, offset + size))
+            reply.putInt(0).putInt(slice.size).putInt(0).putInt(0).putInt(0).put(slice)
+        }
+        return reply.array()
+    }
+
     /** A debugger exchange that requires each request to equal the Mac's, byte for byte. */
     class FrameReplay(frames: List<Any?>) : (ByteArray) -> ByteArray {
         private val expected = frames.map { it.asMap() }.map { (it["req"] as String).unhex() to (it["rep"] as String).unhex() }
@@ -75,8 +104,11 @@ object ParityFixtures {
     /**
      * A camera at the Bulk-Only level that requires each command block, data
      * out and read size to be the Mac's, and answers with the Mac's replies.
+     * The phone's own READs of [phoneFiles] (never sent by the Mac) are
+     * answered on the side and counted in [phoneReads], without consuming a
+     * Mac step.
      */
-    class ScsiReplay(private val steps: List<ScsiStep>) : UsbLink {
+    class ScsiReplay(private val steps: List<ScsiStep>, private val phoneFiles: Map<String, ByteArray?> = emptyMap()) : UsbLink {
         var index = 0
             private set
         private var tag = 0
@@ -84,6 +116,11 @@ object ParityFixtures {
         private var phase = 0 // 0 CBW, 1 data out, 2 data in, 3 CSW
         private var current: ScsiStep? = null
         var closed = false
+
+        /** The phone-only READ requests seen, in order (path names). */
+        val phoneReads = mutableListOf<String>()
+        private var extraReply: ByteArray? = null
+        private var extra = false
 
         override fun bulkOut(data: ByteArray, length: Int, timeoutMs: Int): Int {
             if (phase == 0) {
@@ -96,8 +133,25 @@ object ParityFixtures {
                 b.get()
                 val cbLen = b.get().toInt()
                 val cdb = data.copyOfRange(15, 15 + cbLen)
-                assertTrue("more SCSI commands than the Mac sent (#$index: ${cdb.hex()})", index < steps.size)
-                val step = steps[index]
+                val pending = extraReply
+                if (pending != null && cdb.contentEquals(MscCommands.DEBUGGER) && flags and 0x80 != 0) {
+                    // The reply to a phone-only READ.
+                    extraReply = null
+                    extra = true
+                    pendingIn = pending
+                    phase = 2
+                    return length
+                }
+                val isFrameOut = cdb.contentEquals(MscCommands.DEBUGGER) && flags and 0x80 == 0 && transfer == DebuggerProtocol.FRAME_SIZE
+                val step = steps.getOrNull(index)
+                if (isFrameOut && (step == null || !step.cdb.contentEquals(cdb) || step.out == null)) {
+                    // Not where the Mac sends a frame: only a phone-only READ may come here.
+                    current = null
+                    phase = 1
+                    return length
+                }
+                assertTrue("more SCSI commands than the Mac sent (#$index: ${cdb.hex()})", step != null)
+                step!!
                 assertEquals("command #$index", step.cdb.hex(), cdb.hex())
                 current = step
                 phase = when {
@@ -115,7 +169,18 @@ object ParityFixtures {
                 return length
             }
             check(phase == 1)
-            assertEquals("data out #$index", current!!.out!!.hex(), data.copyOf(length).hex())
+            val out = data.copyOf(length)
+            if (current?.out?.contentEquals(out) != true) {
+                val reply = phoneRead(out, phoneFiles)
+                if (reply != null) {
+                    phoneReads += String(out, DebuggerProtocol.HEADER_SIZE, ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN).getInt(16))
+                    extraReply = reply
+                    extra = true
+                    phase = 3
+                    return length
+                }
+            }
+            assertEquals("data out #$index", current?.out?.hex(), out.hex())
             phase = 3
             return length
         }
@@ -130,7 +195,7 @@ object ParityFixtures {
             check(phase == 3)
             ByteBuffer.wrap(buffer).order(ByteOrder.LITTLE_ENDIAN).putInt(MscBulkOnly.CSW_SIGNATURE).putInt(tag).putInt(0).put(0)
             phase = 0
-            index++
+            if (extra) extra = false else index++
             return 13
         }
 
@@ -158,7 +223,7 @@ object ParityFixtures {
         override fun receiptsDir() = receipts
     }
 
-    fun mods(): List<ByteArray> = listOf("touch_mod", "touch_mod_v2", "rear_mod").map { (inputs[it] as String).unhex() }
+    fun mods(): List<ByteArray> = listOf("touch_mod", "touch_mod_v2", "rear_mod", "custom_mod").map { (inputs[it] as String).unhex() }
 
     /** Python json.dumps(indent=1) canonical form, to compare dicts. */
     fun canon(v: Any?): String = PyJson.dumps(v, 1)

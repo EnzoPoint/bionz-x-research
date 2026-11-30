@@ -254,16 +254,50 @@ internal fun ByteArray.hex(): String = joinToString("") { "%02x".format(it.toInt
  * of the camera's layout plus its view bias; after a hot reload, the reloaded
  * code or its hook targets). MEM is a ptrace read; there is no memory write.
  */
+/**
+ * Where a MEM (ptrace) read may go, set from what this session read, not by
+ * the code that asks for the read: the pid of the im.elf the session found
+ * (PS then /proc/<pid>/comm), at most [MAX_READ] bytes (the largest hook),
+ * inside a file-backed mapping of /proc/<pid>/maps read in this session (the
+ * libraries the hooks patch), or inside a mod hot-reloaded in this session.
+ * Anything else is refused at the USB gate and in [DebuggerClient.memory].
+ */
 class MemAllowList {
-    private val ranges = mutableSetOf<Triple<Int, Long, Int>>()
+    @Volatile
+    private var pid: Int? = null
+    private val ranges = mutableListOf<LongRange>()
 
-    fun allow(pid: Int, address: Long, size: Int) {
-        ranges += Triple(pid, address and 0xFFFFFFFFL, size)
+    /** im.elf as detected in this session, and its file-backed mappings from [maps]. */
+    @Synchronized
+    fun target(pid: Int, maps: String) {
+        this.pid = pid
+        ranges.clear()
+        for (line in maps.lines()) {
+            val parts = line.trim().split(Regex("\\s+"))
+            if (parts.size < 6 || !parts[5].startsWith("/")) continue
+            val (lo, hi) = parts[0].split('-').mapNotNull { it.toLongOrNull(16) }.takeIf { it.size == 2 } ?: continue
+            if (hi > lo) ranges += lo until hi
+        }
     }
 
-    fun contains(pid: Int, address: Long, size: Int): Boolean = Triple(pid, address and 0xFFFFFFFFL, size) in ranges
+    /** A mod hot-reloaded in this session: its code at [base], [size] bytes. */
+    @Synchronized
+    fun reloaded(base: Long, size: Long) {
+        val lo = base and 0xFFFFFFFEL
+        if (size > 0) ranges += lo until (lo + size + 1)
+    }
 
-    fun clear() = ranges.clear()
+    @Synchronized
+    fun contains(pid: Int, address: Long, size: Int): Boolean {
+        if (pid != this.pid || size !in 1..MAX_READ || address < 0 || address + size > 0x1_0000_0000L) return false
+        val last = address + size - 1
+        return ranges.any { address >= it.first && last <= it.last }
+    }
+
+    companion object {
+        /** The largest hook the Mac reads (16 bytes; SMOD patches are at most 16 too). */
+        const val MAX_READ = 16
+    }
 }
 
 /** What one USB session may send beyond the read-only ops. */

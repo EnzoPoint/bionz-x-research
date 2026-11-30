@@ -30,6 +30,8 @@ class MacSync(
     private val now: () -> LocalDateTime = { LocalDateTime.now() },
     private val progress: (step: String, status: String, message: String) -> Unit = { _, _, _ -> },
     private val chunks: (path: String, done: Int, total: Int) -> Unit = { _, _, _ -> },
+    /** The phone's check before the first file is copied ([PhoneChecks.requireTmpBtInRam]); throws to stop. */
+    private val beforeFirstWrite: () -> Unit = {},
 ) {
     val logs = mutableListOf<String>()
 
@@ -107,7 +109,7 @@ class MacSync(
         val (dbg, allow) = session()
         receipt["uptime_before"] = exec(dbg, ExecCommand.CatUptime).trim()
         val imPid = MacDetect.findImPid(dbg)
-        val im = MacDetect.readImLayout(dbg, imPid, targetId)
+        val im = MacDetect.readImLayout(dbg, imPid, targetId, allow)
         val viewBias = im["view_bias"]
         val testcmdBias = im["testcmd_bias"]
         if (viewBias == null || testcmdBias == null) {
@@ -119,13 +121,14 @@ class MacSync(
         receipt["testcmd_base"] = pyHex(im.getValue("testcmd_base")!!)
         receipt["view_bias"] = viewBias
         receipt["testcmd_bias"] = testcmdBias
-        receipt["hooks_before"] = MacDetect.readHooks(dbg, allow, imPid, viewBias, targetId)
+        receipt["hooks_before"] = MacDetect.readHooks(dbg, imPid, viewBias, targetId)
 
         var writable = exec(dbg, ExecCommand.MakeStage)
         if ("OK" !in writable) writable = exec(dbg, ExecCommand.MountStage)
         if ("OK" !in writable) {
             throw MacFailure("RuntimeError", "/tmp_bt is not writable on camera (enable Bluetooth / disable Airplane Mode and retry).")
         }
+        beforeFirstWrite()
 
         emit("mlv2_sync", "running", "Running mlv2_guard check against live firmware hooks...")
         push(dbg, UploadPath.GUARD, build.guard)
@@ -208,14 +211,14 @@ class MacSync(
             }
             val base = result.second
             if (base == 0L) throw MacFailure("RuntimeError", "Hot-reload returned invalid base 0x0 for ${name.name}")
+            // The reloaded code is where MEM may now read too; hook targets are in the libraries.
+            allow.reloaded(base, smod.codeSize)
             if (smod.hasReloc) {
-                allow.allow(imPid, base, 4)
                 if (dbg.memory(imPid, base, 4).size != 4) {
                     throw MacFailure("RuntimeError", "Hot-reload could not read relocated code at ${pyHex(base)} for ${name.name}")
                 }
             } else {
                 val ok = reloadHooks(bytes).all { (target, size, expected) ->
-                    allow.allow(imPid, target, size)
                     dbg.memory(imPid, target, size).contentEquals(expected(base))
                 }
                 if (!ok) throw MacFailure("RuntimeError", "Hot-reload hook verification mismatch for ${name.name}")
@@ -223,7 +226,7 @@ class MacSync(
             reloaded += linkedMapOf("filename" to name.name, "base" to pyHex(base))
         }
 
-        val after = MacDetect.readHooks(dbg, allow, imPid, viewBias, targetId)
+        val after = MacDetect.readHooks(dbg, imPid, viewBias, targetId)
         receipt["hooks_after"] = after
         val expect = Mlv2Layouts.expectedBranches(entries, testcmdBias)
         val pointsToV2 = layout.hooks.zip(expect).all { (def, e) -> after.getValue(def.first).unhex().copyOf(8).contentEquals(e) }

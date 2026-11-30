@@ -25,13 +25,15 @@ class PhoneModCatalogTest {
             listOf("menu_touch_full", "arrivederci", "rear_lcd_60fps", "mods_tab_look", "open_gate_sensor", "open_gate_32"),
             catalog.mods.map { it.id },
         )
-        assertEquals(setOf("menu_touch_full", "arrivederci", "open_gate_sensor", "open_gate_32"), catalog.mods.filter { it.available }.map { it.id }.toSet())
+        assertEquals(setOf("menu_touch_full", "open_gate_sensor", "open_gate_32"), catalog.mods.filter { it.available }.map { it.id }.toSet())
         // The touch mod is the engine's own pin.
         assertEquals(ReleaseBuild5.TOUCH_MOD, catalog.byId("menu_touch_full")!!.artifact)
         for (m in catalog.mods.filter { !it.available }) {
             assertNull(m.artifact)
-            assertTrue(m.id, m.reason!!.contains("published"))
+            assertTrue(m.id, m.reason!!.contains("published") || m.reason!!.startsWith("Computer only for now"))
         }
+        // Controller ruling: Arrivederci stays on the computer (it can leave a colour matrix in Backup.bin).
+        assertTrue(catalog.byId("arrivederci")!!.reason!!.startsWith("Computer only for now"))
     }
 
     @Test
@@ -65,7 +67,22 @@ class PhoneModCatalogTest {
         val store = CustomModStore(tmp.newFolder())
         store.import("WiFiSyncTest.mod", ModVectors.bytes(ModVectors.case("smod_vectors.json", "good_v2")))
         store.import("LegacyV1.mod", ModVectors.bytes(ModVectors.case("smod_vectors.json", "good_v1")))
-        assertEquals(vectors["phone_with_custom"], catalog.plannerCatalog(store.list().sortedBy { it.filename != "WiFiSyncTest.mod" }))
+        // The Mac's custom entries, with the phone's one intentional difference: a warning and the acknowledgement.
+        val mac = vectors["phone_with_custom"].asMap()
+        val expected = LinkedHashMap(mac).apply {
+            this["runtime_mods"] = mac["runtime_mods"].asList().map { m ->
+                val entry = LinkedHashMap(m.asMap())
+                if (entry["id"].toString().startsWith(CustomModStore.ID_PREFIX)) {
+                    entry["requires_ack"] = true
+                    entry["warning"] = PhoneModCatalog.CUSTOM_WARNING
+                }
+                entry
+            }
+        }
+        assertEquals(
+            ParityFixtures.canon(expected),
+            ParityFixtures.canon(catalog.plannerCatalog(store.list().sortedBy { it.filename != "WiFiSyncTest.mod" })),
+        )
         assertNotNull(catalog.byId("open_gate_32")!!.exclusiveGroup)
     }
 }

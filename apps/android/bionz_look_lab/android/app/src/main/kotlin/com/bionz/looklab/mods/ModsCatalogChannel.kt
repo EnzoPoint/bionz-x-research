@@ -88,6 +88,9 @@ class ModsCatalogChannel(private val activity: Activity, messenger: BinaryMessen
         "missingFiles" to mods.missingFiles(),
         "loaderProblems" to mods.mlv2Status()["error"]?.let { listOf(it) }.orEmpty(),
         "custom" to mods.store.list().map { it.toMap() - "path" },
+        // An import that finished while no Dart call was waiting (the activity was recreated
+        // while the file picker was open): given once, with the next state.
+        "lastImport" to takeLastImport(),
     )
 
     private fun pick(result: MethodChannel.Result) {
@@ -108,18 +111,40 @@ class ModsCatalogChannel(private val activity: Activity, messenger: BinaryMessen
         }
     }
 
-    /** False when [requestCode] is not the mod picker's. */
+    /**
+     * False when [requestCode] is not the mod picker's. When the activity was
+     * recreated while the picker was open (rotation, folding, the system
+     * reclaiming it), this is a new channel with no waiting Dart call: the
+     * file is imported all the same, the outcome kept for the next
+     * catalogState(), and Dart told with customModsChanged().
+     */
     fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
         if (requestCode != REQUEST_PICK_MOD) return false
-        val result = pendingPick ?: return true
+        val result = pendingPick
         pendingPick = null
         val uri = data?.data
         if (resultCode != Activity.RESULT_OK || uri == null) {
-            result.success(mapOf("cancelled" to true))
+            result?.success(mapOf("cancelled" to true))
             return true
         }
-        background(result) { importFrom(uri) }
+        if (result != null) {
+            background(result) { importFrom(uri) }
+            return true
+        }
+        executor.execute {
+            val outcome = try {
+                importFrom(uri)
+            } catch (t: Throwable) {
+                mapOf("error" to (t.message ?: t.javaClass.simpleName))
+            }
+            lastImport = outcome - "lastImport"
+            main.post { channel.invokeMethod("customModsChanged", null) }
+        }
         return true
+    }
+
+    private fun takeLastImport(): Map<String, Any?>? = synchronized(PhoneMods) {
+        lastImport.also { lastImport = null }
     }
 
     private fun importFrom(uri: Uri): Map<String, Any?> {
@@ -158,5 +183,9 @@ class ModsCatalogChannel(private val activity: Activity, messenger: BinaryMessen
     companion object {
         const val CHANNEL = "com.bionz.looklab/mods_catalog"
         private const val REQUEST_PICK_MOD = 4341
+
+        /** Survives the activity (and this channel) being recreated, within the process. */
+        @Volatile
+        private var lastImport: Map<String, Any?>? = null
     }
 }

@@ -95,6 +95,8 @@ class MacParityTest {
         detect("sync_guard_fail.json")
         detect("sync_multi.json")
         detect("sync_multi_reload.json")
+        detect("sync_remove_on.json")
+        detect("sync_custom.json")
     }
 
     private fun sync(name: String) {
@@ -172,6 +174,12 @@ class MacParityTest {
         sync("sync_multi_reload.json")
     }
 
+    /** A custom .mod as the Mac lists it (catalog.py's _custom_entry), installed with a catalog mod. */
+    @Test
+    fun aCustomModSessionMatchesTheMac() {
+        sync("sync_custom.json")
+    }
+
     /**
      * End to end at the USB level: the phone's whole scan then install, through
      * CameraScanner and the Bulk-Only transport, must send exactly the Mac's
@@ -182,7 +190,7 @@ class MacParityTest {
      */
     @Test
     fun scanThenInstallIsByteIdenticalToTheMacOverUsb() {
-        for (name in listOf("sync_install.json", "sync_multi.json", "sync_multi_reload.json")) scanThenInstall(name)
+        for (name in listOf("sync_install.json", "sync_multi.json", "sync_multi_reload.json", "sync_custom.json")) scanThenInstall(name)
     }
 
     private fun scanThenInstall(name: String) {
@@ -192,7 +200,7 @@ class MacParityTest {
         val detect = ParityFixtures.scsiSteps(ident["commands"].asList()) + list +
             ParityFixtures.debuggerSteps(f["detect_frames"].asList())
         val steps = detect + detect + list + ParityFixtures.debuggerSteps(f["frames"].asList())
-        val replay = ParityFixtures.ScsiReplay(steps)
+        val replay = ParityFixtures.ScsiReplay(steps, ParityFixtures.phoneReads(f))
         val device = DeviceInfo(
             "/dev/bus/usb/002/004", 0x054C, 0x0CA8,
             listOf(InterfaceInfo(0, 0, 0x08, 0x06, 0x50, listOf(EndpointInfo(0x81, 2, 512), EndpointInfo(0x02, 2, 512)))),
@@ -224,6 +232,87 @@ class MacParityTest {
         replay.assertDone()
         assertEquals("scan", events.first())
         assertEquals("receipt", events.last())
+        // The phone's own READs, beside the Mac's frames: the loader log before a removal,
+        // /proc/mounts before the first file write.
+        val removes = (f["plan"].asMap()["mods_to_remove"] as List<*>).isNotEmpty()
+        assertEquals(name, listOfNotNull(PhoneChecks.LOADER_LOG.takeIf { removes }, PhoneChecks.MOUNTS), replay.phoneReads.distinct())
+    }
+
+    /**
+     * The plan removes a staged mod while Mod Loader's log says a mod is on:
+     * the Mac goes ahead (its frames are in the fixture); the phone stops after
+     * detect_camera() and its log READ, before any write (controller ruling).
+     */
+    @Test
+    fun aRemovalWhileAModIsOnStopsBeforeAnyWrite() {
+        val ident = ParityFixtures.load("identity_scsi.json")
+        val f = ParityFixtures.load("sync_remove_on.json")
+        assertNull("the Mac removes it", f["error"])
+        val list = ParityFixtures.scsiSteps(ident["list_devices"].asList())
+        val detect = ParityFixtures.scsiSteps(ident["commands"].asList()) + list +
+            ParityFixtures.debuggerSteps(f["detect_frames"].asList())
+        val replay = ParityFixtures.ScsiReplay(detect + detect, ParityFixtures.phoneReads(f))
+        val device = DeviceInfo(
+            "/dev/bus/usb/002/004", 0x054C, 0x0CA8,
+            listOf(InterfaceInfo(0, 0, 0x08, 0x06, 0x50, listOf(EndpointInfo(0x81, 2, 512), EndpointInfo(0x02, 2, 512)))),
+        )
+        val host = object : UsbHost {
+            override fun devices() = listOf(device)
+            override fun hasPermission(device: DeviceInfo) = true
+            override fun requestPermission(device: DeviceInfo, onResult: (Boolean) -> Unit): () -> Unit = {}
+            override fun open(device: DeviceInfo, selection: Selection.Msc): UsbLink = replay
+        }
+        val bundle = ParityFixtures.FixtureBundle(f["catalog"].asMap(), ParityFixtures.mods(), tmp.newFolder("on"), f["selection"].asMap())
+        val scanner = CameraScanner(host, FakeClock(), bundle = bundle)
+        scanner.scan()
+        val selection = f["selection"].asMap()
+        assertEquals(listOf("Arrivederci.mod"), scanner.plan(selection)["mods_to_remove"].asList().map { it.asMap()["filename"] })
+        val result = scanner.install(confirmed = true, selection = selection)
+        assertEquals(false, result["success"])
+        assertTrue(result["message"].toString(), result["message"].toString().contains("switch every mod OFF"))
+        replay.assertDone()
+        assertEquals(listOf(PhoneChecks.LOADER_LOG), replay.phoneReads.distinct())
+        assertNull(result["receipt_path"])
+    }
+
+    /** /tmp_bt not on tmpfs: nothing is copied (controller ruling; the Mac does not check). */
+    @Test
+    fun aTmpBtThatIsNotRamStopsBeforeTheFirstFile() {
+        val f = ParityFixtures.load("sync_install.json")
+        val ram = ParityFixtures.phoneReads(f)
+        val flash = ram + (PhoneChecks.MOUNTS to "rootfs / rootfs rw 0 0\n/dev/nflasha9 /tmp_bt ext2 rw 0 0\n".toByteArray())
+        val frames = f["frames"].asList()
+        val allow = MemAllowList()
+        var writes = 0
+        val replay = ParityFixtures.FrameReplay(frames)
+        val exchange: (ByteArray) -> ByteArray = { request ->
+            ParityFixtures.phoneRead(request, flash) ?: replay(request).also {
+                if (DebuggerProtocol.execKind(request) == ExecTemplates.Kind.WRITE) writes++
+            }
+        }
+        val sync = MacSync(
+            session = { DebuggerClient(exchange, session = GateSession.install(allow)) to allow },
+            build = ParityFixtures.build(),
+            readMod = { item -> ParityFixtures.mods().first { VerifiedArtifacts.sha256(it) == item["sha256"] } },
+            receiptsDir = tmp.newFolder("flash"),
+            clock = FakeClock(),
+            beforeFirstWrite = { PhoneChecks.requireTmpBtInRam(DebuggerClient(exchange, session = GateSession.install(allow))) },
+        )
+        try {
+            sync.executeInstall(f["plan"].asMap(), f["mlv2_status"].asMap(), true)
+            fail("installed on a /tmp_bt that is not RAM")
+        } catch (e: MacFailure) {
+            assertTrue(e.message!!.contains("not a RAM disk"))
+        }
+        assertEquals("only the Mac's mkdir before the check", 1, writes)
+        assertTrue(PhoneChecks.tmpBtIsRam(String(ram.getValue(PhoneChecks.MOUNTS)!!)))
+    }
+
+    @Test
+    fun theLoaderLogSaysWhichModsAreOn() {
+        assertEquals(setOf("07e1d001"), PhoneChecks.modsOn("core_init 00000002\nmod_on 07e1d001\nmod_on 07e2a001\nmod_off 07e2a001\n"))
+        assertEquals(emptySet<String>(), PhoneChecks.modsOn("mod_on 07e1d001\nmod_off 07e1d001\nauto_on 00000000\n"))
+        assertEquals(setOf("04075000", "040da000"), PhoneChecks.modsOn("auto_on 04075000\nv1_import 040da000\nmod_off_failed 040da000\n"))
     }
 
     /** The plan the user confirmed is the one that runs: a changed camera writes nothing. */
