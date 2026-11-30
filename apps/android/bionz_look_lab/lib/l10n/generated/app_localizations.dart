@@ -1657,6 +1657,456 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Full photo not received yet. You can export it as soon as it arrives.'**
   String get exportNeedsFullPhoto;
+
+  /// No description provided for @groupSetup.
+  ///
+  /// In en, this message translates to:
+  /// **'Setup'**
+  String get groupSetup;
+
+  /// No description provided for @obReplayTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Run the setup again'**
+  String get obReplayTitle;
+
+  /// No description provided for @obReplayDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera: {model}. Language, Wi-Fi, permissions and film look, step by step.'**
+  String obReplayDetail(String model);
+
+  /// No description provided for @obReplayAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get obReplayAction;
+
+  /// No description provided for @obStepOf.
+  ///
+  /// In en, this message translates to:
+  /// **'Step {step} of {total}'**
+  String obStepOf(int step, int total);
+
+  /// No description provided for @obContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get obContinue;
+
+  /// No description provided for @obBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get obBack;
+
+  /// No description provided for @obClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Close setup'**
+  String get obClose;
+
+  /// No description provided for @obSkipSetup.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip setup'**
+  String get obSkipSetup;
+
+  /// Regular-weight start of the welcome headline; obWelcomeStrong follows in bold.
+  ///
+  /// In en, this message translates to:
+  /// **'Your camera\'s photos arrive on your phone as you shoot, '**
+  String get obWelcomeLead;
+
+  /// No description provided for @obWelcomeStrong.
+  ///
+  /// In en, this message translates to:
+  /// **'with your film look.'**
+  String get obWelcomeStrong;
+
+  /// No description provided for @obWelcomeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'No account, no internet: the camera makes its own Wi-Fi and your phone joins it directly.'**
+  String get obWelcomeBody;
+
+  /// No description provided for @obWelcomeStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up'**
+  String get obWelcomeStart;
+
+  /// No description provided for @obLanguageTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get obLanguageTitle;
+
+  /// No description provided for @obLanguageBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the app\'s language. You can change it later in Settings.'**
+  String get obLanguageBody;
+
+  /// No description provided for @obLanguageSystemDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Same as the phone ({name})'**
+  String obLanguageSystemDetail(String name);
+
+  /// No description provided for @obCameraTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your camera'**
+  String get obCameraTitle;
+
+  /// No description provided for @obCameraBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Photos come from WiFiSync, a mod that runs on the camera. So far it is built for one camera.'**
+  String get obCameraBody;
+
+  /// No description provided for @obGroupSupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Works with WiFiSync'**
+  String get obGroupSupported;
+
+  /// No description provided for @obGroupNotYet.
+  ///
+  /// In en, this message translates to:
+  /// **'Not supported yet'**
+  String get obGroupNotYet;
+
+  /// No description provided for @obCameraFirmware.
+  ///
+  /// In en, this message translates to:
+  /// **'Firmware 2.00, both builds ({first} and {second}). Each build has its own WiFiSync package.'**
+  String obCameraFirmware(String first, String second);
+
+  /// No description provided for @obCameraEarly.
+  ///
+  /// In en, this message translates to:
+  /// **'WiFiSync is new: the project has checked it offline, but it has not run on a camera yet.'**
+  String get obCameraEarly;
+
+  /// No description provided for @obNotYetDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'These cameras are in the project\'s camera list, but WiFiSync is not built for them yet.'**
+  String get obNotYetDetail;
+
+  /// No description provided for @obCameraUnsupportedNote.
+  ///
+  /// In en, this message translates to:
+  /// **'The {model} can\'t send photos to the app yet. You can still finish the setup and look around.'**
+  String obCameraUnsupportedNote(String model);
+
+  /// No description provided for @obInstallTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Put WiFiSync on the camera'**
+  String get obInstallTitle;
+
+  /// No description provided for @obInstallBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You do this once, on a computer. The app can\'t install mods: it only receives the photos.'**
+  String get obInstallBody;
+
+  /// No description provided for @obInstall1Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Install the Mod Loader'**
+  String get obInstall1Title;
+
+  /// No description provided for @obInstall1Detail.
+  ///
+  /// In en, this message translates to:
+  /// **'With the Mod Manager on a computer, the camera connected by USB in Mass Storage mode.'**
+  String get obInstall1Detail;
+
+  /// No description provided for @obInstall2Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Add WiFiSync to the card'**
+  String get obInstall2Title;
+
+  /// No description provided for @obInstall2Detail.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy WiFiSync.mod and wifisync.cfg to the card\'s mods folder. The .cfg file holds the camera Wi-Fi name and password.'**
+  String get obInstall2Detail;
+
+  /// No description provided for @obInstall3Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch it on'**
+  String get obInstall3Title;
+
+  /// No description provided for @obInstall3Detail.
+  ///
+  /// In en, this message translates to:
+  /// **'On the camera: MENU → Mods → WiFiSync, then press the centre button. The first start takes a few seconds.'**
+  String get obInstall3Detail;
+
+  /// No description provided for @obInstallNote.
+  ///
+  /// In en, this message translates to:
+  /// **'WiFiSync lives in the camera\'s memory: switching the camera off unloads it. Turn WiFiSync off before you power the camera down.'**
+  String get obInstallNote;
+
+  /// No description provided for @obInstallGuide.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the install guide'**
+  String get obInstallGuide;
+
+  /// No description provided for @obInstallGuideFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t open the link. On a computer, go to {url}'**
+  String obInstallGuideFailed(String url);
+
+  /// No description provided for @obInstallUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'WiFiSync isn\'t available for the {model} yet, so there is nothing to install for now.'**
+  String obInstallUnsupported(String model);
+
+  /// No description provided for @obWifiTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera Wi-Fi'**
+  String get obWifiTitle;
+
+  /// No description provided for @obWifiBody.
+  ///
+  /// In en, this message translates to:
+  /// **'When WiFiSync is on, the camera creates its own Wi-Fi network and your phone joins it. No internet needed.'**
+  String get obWifiBody;
+
+  /// No description provided for @obWifiCfgHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the same name and password as ssid= and psk= in wifisync.cfg.'**
+  String get obWifiCfgHint;
+
+  /// No description provided for @obWifiPasswordLength.
+  ///
+  /// In en, this message translates to:
+  /// **'A Wi-Fi password has 8 to 63 characters.'**
+  String get obWifiPasswordLength;
+
+  /// No description provided for @obUseDefaults.
+  ///
+  /// In en, this message translates to:
+  /// **'Use defaults'**
+  String get obUseDefaults;
+
+  /// No description provided for @obPermsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Permissions'**
+  String get obPermsTitle;
+
+  /// No description provided for @obPermsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Android asks for each one. Allow what you like; each line says what changes if you don\'t.'**
+  String get obPermsBody;
+
+  /// No description provided for @obPermNotifTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get obPermNotifTitle;
+
+  /// No description provided for @obPermNotifReason.
+  ///
+  /// In en, this message translates to:
+  /// **'Shows the sync progress and a Stop button while photos transfer.'**
+  String get obPermNotifReason;
+
+  /// No description provided for @obPermNotifSkip.
+  ///
+  /// In en, this message translates to:
+  /// **'Without it, sync still runs, but its status won\'t show in your notifications.'**
+  String get obPermNotifSkip;
+
+  /// No description provided for @obPermNearbyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Nearby Wi-Fi devices'**
+  String get obPermNearbyTitle;
+
+  /// No description provided for @obPermNearbyReason.
+  ///
+  /// In en, this message translates to:
+  /// **'Lets the app work with the camera\'s Wi-Fi network. Never used to locate you.'**
+  String get obPermNearbyReason;
+
+  /// No description provided for @obPermLocationTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Location'**
+  String get obPermLocationTitle;
+
+  /// No description provided for @obPermLocationReason.
+  ///
+  /// In en, this message translates to:
+  /// **'On this Android version, Wi-Fi access comes under location. The app doesn\'t use your location.'**
+  String get obPermLocationReason;
+
+  /// No description provided for @obPermWifiSkip.
+  ///
+  /// In en, this message translates to:
+  /// **'Without it, the app may not join the camera Wi-Fi by itself; joining it in Android settings still works.'**
+  String get obPermWifiSkip;
+
+  /// No description provided for @obPermBatteryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Unrestricted battery'**
+  String get obPermBatteryTitle;
+
+  /// No description provided for @obPermBatteryReason.
+  ///
+  /// In en, this message translates to:
+  /// **'Lets transfers carry on while the screen is off.'**
+  String get obPermBatteryReason;
+
+  /// No description provided for @obPermBatterySkip.
+  ///
+  /// In en, this message translates to:
+  /// **'Without it, Android may pause transfers while the screen is off.'**
+  String get obPermBatterySkip;
+
+  /// No description provided for @obPermAllow.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow'**
+  String get obPermAllow;
+
+  /// No description provided for @obPermAllowed.
+  ///
+  /// In en, this message translates to:
+  /// **'Allowed'**
+  String get obPermAllowed;
+
+  /// No description provided for @obPermOpenSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open settings'**
+  String get obPermOpenSettings;
+
+  /// No description provided for @obPermBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Turned off in Android settings.'**
+  String get obPermBlocked;
+
+  /// No description provided for @obPermSkipNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip for now'**
+  String get obPermSkipNow;
+
+  /// No description provided for @obPermLater.
+  ///
+  /// In en, this message translates to:
+  /// **'You can change these later in Android settings.'**
+  String get obPermLater;
+
+  /// No description provided for @obLookTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Film look on arrival'**
+  String get obLookTitle;
+
+  /// No description provided for @obLookBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a look to apply to every photo as it arrives, or none. The original is always kept as it left the camera.'**
+  String get obLookBody;
+
+  /// No description provided for @obDoneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready'**
+  String get obDoneTitle;
+
+  /// No description provided for @obDoneBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch WiFiSync on in the camera, then start syncing. New shots appear on Home within seconds.'**
+  String get obDoneBody;
+
+  /// No description provided for @obDoneBodyUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'WiFiSync doesn\'t run on the {model} yet, so no photos will arrive. Everything else is ready.'**
+  String obDoneBodyUnsupported(String model);
+
+  /// No description provided for @obSumLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get obSumLanguage;
+
+  /// No description provided for @obSumCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera'**
+  String get obSumCamera;
+
+  /// No description provided for @obSumWifi.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera Wi-Fi'**
+  String get obSumWifi;
+
+  /// No description provided for @obSumPermissions.
+  ///
+  /// In en, this message translates to:
+  /// **'Permissions'**
+  String get obSumPermissions;
+
+  /// No description provided for @obSumPermsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{granted} of {total} allowed'**
+  String obSumPermsCount(int granted, int total);
+
+  /// No description provided for @obSumLook.
+  ///
+  /// In en, this message translates to:
+  /// **'Film look'**
+  String get obSumLook;
+
+  /// No description provided for @obChange.
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get obChange;
+
+  /// No description provided for @obStartSyncing.
+  ///
+  /// In en, this message translates to:
+  /// **'Start syncing'**
+  String get obStartSyncing;
+
+  /// No description provided for @obLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Later'**
+  String get obLater;
+
+  /// No description provided for @obOpenApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the app'**
+  String get obOpenApp;
 }
 
 class _AppLocalizationsDelegate

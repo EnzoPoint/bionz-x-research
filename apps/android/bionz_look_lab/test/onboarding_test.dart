@@ -1,0 +1,509 @@
+import 'package:bionz_look_lab/l10n/l10n.dart';
+import 'package:bionz_look_lab/main.dart';
+import 'package:bionz_look_lab/onboarding/camera_catalog.dart';
+import 'package:bionz_look_lab/onboarding/onboarding_flow.dart';
+import 'package:bionz_look_lab/onboarding/permission_bridge.dart';
+import 'package:bionz_look_lab/onboarding/setup_store.dart';
+import 'package:bionz_look_lab/services/camera_wifi.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/setup_fakes.dart';
+
+const _titles = [
+  'BIONZ Look Lab',
+  'Language',
+  'Your camera',
+  'Put WiFiSync on the camera',
+  'Camera Wi-Fi',
+  'Permissions',
+  'Film look on arrival',
+  'Ready',
+];
+
+final _primary = find.byKey(OnboardingFlow.primaryKey);
+
+Future<void> _pump(
+  WidgetTester tester, {
+  SetupSyncBridge? bridge,
+  FakePermissionBridge? permissions,
+  MemorySetupStore? store,
+  LanguageStore? languages,
+  String? language = 'en',
+  Size size = const Size(393, 852),
+}) async {
+  tester.view.physicalSize = size * 2;
+  tester.view.devicePixelRatio = 2;
+  addTearDown(tester.view.reset);
+  final s = store ?? MemorySetupStore(SetupState.fresh);
+  await tester.pumpWidget(
+    BionzLookLabApp(
+      bridge: bridge ?? SetupSyncBridge(),
+      permissions: permissions ?? FakePermissionBridge(),
+      setupStore: s,
+      initialSetup: await s.load(),
+      languageStore: languages,
+      initialLanguage: language,
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _next(WidgetTester tester, [int times = 1]) async {
+  for (var i = 0; i < times; i++) {
+    await tester.tap(_primary);
+    await tester.pumpAndSettle();
+  }
+}
+
+Future<void> _tapText(WidgetTester tester, String text) async {
+  await tester.ensureVisible(find.text(text).last);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(text).last);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('first launch shows the setup, steps in order', (tester) async {
+    await _pump(tester);
+    for (final (i, title) in _titles.indexed) {
+      expect(find.text(title), findsWidgets, reason: 'step ${i + 1}');
+      if (i > 0) expect(find.text('Step ${i + 1} of 8'), findsOneWidget);
+      if (i < _titles.length - 1) await _next(tester);
+    }
+    expect(find.text('Start syncing'), findsOneWidget);
+  });
+
+  testWidgets('already set up: the app opens on Home', (tester) async {
+    await _pump(tester, store: MemorySetupStore());
+    expect(find.text('Set up'), findsNothing);
+    expect(find.byTooltip('Home'), findsOneWidget);
+  });
+
+  testWidgets('the language step switches the app live and saves it', (
+    tester,
+  ) async {
+    final languages = MemoryLanguageStore();
+    await _pump(tester, languages: languages, language: null);
+    await _next(tester);
+    expect(find.text('Same as the phone (English)'), findsOneWidget);
+
+    await _tapText(tester, 'Français');
+    expect(await languages.load(), 'fr');
+    expect(find.text('Langue'), findsOneWidget);
+    expect(find.text('Étape 2 sur 8'), findsOneWidget);
+    expect(find.text('Continuer'), findsOneWidget);
+
+    await _tapText(tester, 'Système');
+    expect(await languages.load(), isNull);
+    expect(find.text('Language'), findsOneWidget);
+  });
+
+  testWidgets('the camera choice is saved and names the camera on Home', (
+    tester,
+  ) async {
+    final store = MemorySetupStore(SetupState.fresh);
+    final bridge = SetupSyncBridge();
+    await _pump(tester, store: store, bridge: bridge);
+    await _next(tester, 2);
+    // ILCE-6400 is preselected: the only body WiFiSync supports.
+    expect(find.text('Works with WiFiSync'), findsWidgets);
+    expect(find.textContaining('8.2.6.0 and 8.2.5.7'), findsOneWidget);
+    expect(find.textContaining('not run on a camera yet'), findsOneWidget);
+
+    await _tapText(tester, 'ZV-E10');
+    expect(store.cameraModel, 'zv_e10');
+    expect(find.textContaining("can't send photos to the app"), findsOneWidget);
+
+    // The install step says there is nothing to install for it yet.
+    await _next(tester);
+    expect(
+      find.textContaining("isn't available for the ZV-E10"),
+      findsOneWidget,
+    );
+
+    // Unsupported camera: the last step opens the app without syncing.
+    await _next(tester, 4);
+    expect(find.textContaining("doesn't run on the ZV-E10"), findsOneWidget);
+    expect(find.text('Start syncing'), findsNothing);
+    await tester.tap(find.text('Open the app'));
+    await tester.pumpAndSettle();
+
+    expect(store.completed, isTrue);
+    expect(bridge.started, isFalse);
+    expect(find.text('ZV-E10'), findsOneWidget); // Home camera card
+  });
+
+  testWidgets('permission states come from the bridge; asking updates them', (
+    tester,
+  ) async {
+    final permissions = FakePermissionBridge(
+      const PermissionSnapshot(
+        notifications: PermissionState.granted,
+        nearbyWifi: PermissionState.denied,
+      ),
+    );
+    final bridge = SetupSyncBridge();
+    await _pump(tester, bridge: bridge, permissions: permissions);
+    await _next(tester, 5);
+
+    expect(find.text('Nearby Wi-Fi devices'), findsOneWidget);
+    expect(find.text('Allowed'), findsOneWidget);
+    expect(find.text('Allow'), findsNWidgets(2));
+    expect(find.textContaining('Without it'), findsNWidgets(2));
+    expect(find.text('Skip for now'), findsOneWidget);
+
+    await tester.tap(find.text('Allow').first);
+    await tester.pumpAndSettle();
+    expect(permissions.requested, [AppPermission.nearbyWifi]);
+    expect(find.text('Allowed'), findsNWidgets(2));
+
+    // The battery exemption goes through the existing bridge call.
+    await tester.tap(find.text('Allow'));
+    await tester.pumpAndSettle();
+    expect(bridge.batteryRequests, 1);
+    expect(find.text('Allowed'), findsNWidgets(3));
+    expect(find.textContaining('Without it'), findsNothing);
+    expect(find.text('Continue'), findsOneWidget);
+  });
+
+  testWidgets('refused for good: the row opens the settings instead', (
+    tester,
+  ) async {
+    final permissions = FakePermissionBridge(
+      const PermissionSnapshot(
+        notifications: PermissionState.blocked,
+        nearbyWifi: PermissionState.granted,
+        wifiIsLocation: true,
+      ),
+    );
+    await _pump(
+      tester,
+      permissions: permissions,
+      bridge: SetupSyncBridge(batteryExempt: true),
+    );
+    await _next(tester, 5);
+
+    // Android 12 and lower ask for location instead of nearby devices.
+    expect(find.text('Location'), findsOneWidget);
+    expect(find.text('Turned off in Android settings.'), findsOneWidget);
+    await tester.tap(find.text('Open settings'));
+    await tester.pumpAndSettle();
+    expect(permissions.settingsOpened, [AppPermission.notifications]);
+    expect(permissions.requested, isEmpty);
+  });
+
+  testWidgets('steps can be skipped, and so can the whole setup', (
+    tester,
+  ) async {
+    final store = MemorySetupStore(SetupState.fresh);
+    final bridge = SetupSyncBridge();
+    await _pump(
+      tester,
+      store: store,
+      bridge: bridge,
+      permissions: FakePermissionBridge(
+        const PermissionSnapshot(
+          notifications: PermissionState.denied,
+          nearbyWifi: PermissionState.denied,
+        ),
+      ),
+    );
+    await _next(tester, 5);
+    await tester.tap(find.text('Skip for now'));
+    await tester.pumpAndSettle();
+    expect(find.text('Film look on arrival'), findsOneWidget);
+    await _next(tester);
+    expect(find.text('0 of 3 allowed'), findsOneWidget);
+
+    // Back to the start, then skip everything.
+    for (var i = 0; i < 7; i++) {
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text('Skip setup'));
+    await tester.pumpAndSettle();
+    expect(store.completed, isTrue);
+    expect(bridge.started, isFalse);
+    expect(find.byTooltip('Home'), findsOneWidget);
+  });
+
+  testWidgets('finishing starts the sync like the Home card and is saved', (
+    tester,
+  ) async {
+    final store = MemorySetupStore(SetupState.fresh);
+    final bridge = SetupSyncBridge();
+    await _pump(tester, store: store, bridge: bridge);
+    await _next(tester, 6);
+    // The look picked here is the auto-apply look.
+    await _tapText(tester, 'CineStill 800T');
+    expect(bridge.catalog.autoApplyPresetId, 'builtin_cinestill_800t');
+    await _next(tester);
+    expect(find.text('CineStill 800T'), findsOneWidget); // summary
+
+    await tester.tap(find.text('Start syncing'));
+    await tester.pumpAndSettle();
+    expect(bridge.started, isTrue);
+    expect(store.completed, isTrue);
+    expect(store.cameraModel, CameraCatalog.defaultModel.id);
+    expect(find.text('ILCE-6400'), findsOneWidget);
+    expect(find.byTooltip('Home'), findsOneWidget);
+  });
+
+  testWidgets('the summary goes back to a step', (tester) async {
+    await _pump(tester);
+    await _next(tester, 7);
+    await tester.tap(find.text('Change').at(2)); // Camera Wi-Fi
+    await tester.pumpAndSettle();
+    expect(find.text('Camera Wi-Fi'), findsOneWidget);
+    expect(find.text('Step 5 of 8'), findsOneWidget);
+  });
+
+  testWidgets('the Wi-Fi step saves with the Settings rules', (tester) async {
+    final bridge = SetupSyncBridge();
+    await _pump(tester, bridge: bridge);
+    await _next(tester, 4);
+    expect(find.text('A6400-5G-SYNC'), findsWidgets); // prefilled + diagram
+
+    await tester.enterText(find.byType(EditableText).first, '  MY-CAM ');
+    await tester.enterText(find.byType(EditableText).at(1), '');
+    await tester.pump();
+    expect(find.text('MY-CAM'), findsOneWidget); // diagram follows typing
+
+    // The switch saves at once.
+    await tester.tap(find.text('Join the camera Wi-Fi automatically'));
+    await tester.pumpAndSettle();
+    expect(bridge.config.autoSuggestWifi, isFalse);
+
+    await _next(tester);
+    expect(find.text('Permissions'), findsOneWidget);
+    // Trimmed name; an empty password keeps the saved one.
+    expect(bridge.config.ssid, 'MY-CAM');
+    expect(bridge.config.psk, 'a6400-wifisync');
+    expect(bridge.config.autoSuggestWifi, isFalse);
+
+    // Defaults come back with one tap.
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    await _tapText(tester, 'Use defaults');
+    expect(find.text('A6400-5G-SYNC'), findsWidgets);
+  });
+
+  testWidgets('the Wi-Fi step connects to the camera, saving typed fields '
+      'first', (tester) async {
+    final bridge = SetupSyncBridge();
+    await _pump(tester, bridge: bridge);
+    await _next(tester, 4);
+    await tester.enterText(find.byType(EditableText).first, 'CAM-2');
+    await tester.pump();
+    await _tapText(tester, "Connect to the camera's Wi-Fi");
+    expect(bridge.calls, ['save:CAM-2', 'join']);
+
+    // The outcome comes back in the snapshot.
+    bridge.link(CameraLinkState.connected);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Connected to CAM-2'), findsOneWidget);
+    bridge.link(CameraLinkState.notFound);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('CAM-2 was not found'), findsOneWidget);
+  });
+
+  testWidgets('a password Android cannot use is flagged', (tester) async {
+    await _pump(tester);
+    await _next(tester, 4);
+    await tester.enterText(find.byType(EditableText).at(1), 'short');
+    await tester.pump();
+    expect(
+      find.text('A Wi-Fi password has 8 to 63 characters.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('the install guide opens the repository page', (tester) async {
+    final permissions = FakePermissionBridge();
+    await _pump(tester, permissions: permissions);
+    await _next(tester, 3);
+    await _tapText(tester, 'Open the install guide');
+    expect(permissions.urls, [CameraCatalog.installGuideUrl]);
+
+    permissions.urlOpens = false;
+    await _tapText(tester, 'Open the install guide');
+    expect(find.textContaining("Couldn't open the link"), findsOneWidget);
+  });
+
+  testWidgets('Settings replays the setup; closing it returns to the app', (
+    tester,
+  ) async {
+    final store = MemorySetupStore();
+    await _pump(tester, store: store);
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.text('Transfer'), const Offset(0, -4000));
+    await tester.pumpAndSettle();
+    expect(find.text('Run the setup again'), findsOneWidget);
+    expect(find.textContaining('Camera: ILCE-6400.'), findsOneWidget);
+    await _tapText(tester, 'Open');
+
+    expect(find.text('Set up'), findsOneWidget);
+    expect(find.text('Skip setup'), findsNothing); // replay: close instead
+    await tester.tap(find.byTooltip('Close setup'));
+    await tester.pumpAndSettle();
+    expect(find.text('Set up'), findsNothing);
+    expect(find.byTooltip('Home'), findsOneWidget);
+    expect(store.completed, isTrue);
+
+    // Android back on a later step goes one step back, then closes.
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.text('Transfer'), const Offset(0, -4000));
+    await tester.pumpAndSettle();
+    await _tapText(tester, 'Open');
+    await _next(tester);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Set up'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Set up'), findsNothing);
+  });
+
+  testWidgets('with animations off, the next step shows at once', (
+    tester,
+  ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await _pump(tester);
+    await tester.tap(_primary);
+    await tester.pump();
+    expect(find.text('Language'), findsOneWidget);
+    expect(find.text('Set up'), findsNothing);
+    for (final fade in tester.widgetList<FadeTransition>(
+      find.ancestor(
+        of: find.text('Language'),
+        matching: find.byType(FadeTransition),
+      ),
+    )) {
+      expect(fade.opacity.value, 1);
+    }
+  });
+
+  for (final size in const [Size(393, 852), Size(932, 704), Size(704, 932)]) {
+    for (final language in const ['en', 'fr']) {
+      testWidgets('every step fits ${size.width.toInt()}x'
+          '${size.height.toInt()} ($language)', (tester) async {
+        await _pump(
+          tester,
+          size: size,
+          language: language,
+          permissions: FakePermissionBridge(
+            const PermissionSnapshot(
+              notifications: PermissionState.blocked,
+              nearbyWifi: PermissionState.denied,
+            ),
+          ),
+        );
+        for (var i = 0; i < 7; i++) {
+          await _next(tester);
+          expect(tester.takeException(), isNull);
+        }
+      });
+    }
+  }
+
+  group('saved through the app channel', () {
+    const channel = MethodChannel('com.bionz.looklab/sync');
+    final calls = <MethodCall>[];
+    Map<String, Object?> prefs = {};
+
+    setUp(() {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      calls.clear();
+      prefs = {'completed': false, 'cameraModel': null};
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            calls.add(call);
+            final args = call.arguments as Map?;
+            switch (call.method) {
+              case 'getSetupState':
+                return prefs;
+              case 'setOnboardingCompleted':
+                prefs['completed'] = args!['completed'];
+              case 'setCameraModel':
+                prefs['cameraModel'] = args!['model'];
+              case 'getPermissionStates':
+                return {
+                  'sdk': 31,
+                  'notifications': 'granted',
+                  'nearbyWifi': 'blocked',
+                  'nearbyWifiKind': 'location',
+                };
+              case 'openUrl':
+                return true;
+            }
+            return null;
+          });
+    });
+    tearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
+
+    test('setup flag and camera model', () async {
+      final store = ChannelSetupStore();
+      expect((await store.load()).completed, isFalse);
+      await store.saveCameraModel('ilce_6400');
+      await store.saveCompleted(true);
+      final state = await loadSetupState(store);
+      expect(state.completed, isTrue);
+      expect(state.cameraModel, 'ilce_6400');
+    });
+
+    test('permission states and links', () async {
+      const permissions = ChannelPermissionBridge();
+      final snap = await permissions.check();
+      expect(snap.notifications, PermissionState.granted);
+      expect(snap.nearbyWifi, PermissionState.blocked);
+      expect(snap.wifiIsLocation, isTrue);
+      expect(await permissions.openUrl(CameraCatalog.installGuideUrl), isTrue);
+      expect(calls.last.arguments, {'url': CameraCatalog.installGuideUrl});
+    });
+  });
+
+  test('a broken store never traps the app in the setup', () async {
+    expect((await loadSetupState(_BrokenStore())).completed, isTrue);
+  });
+
+  test('the compatibility list follows the repository', () {
+    final supported = CameraCatalog.models.where((m) => m.supported).toList();
+    expect(supported.map((m) => m.code), ['ILCE-6400']);
+    expect(CameraCatalog.supportedBuilds, ['8.2.6.0', '8.2.5.7']);
+    // Every body of src/a6400/targets/catalog.py, once.
+    expect(CameraCatalog.models.map((m) => m.code).toSet(), {
+      'ILCE-6400',
+      'ILCE-6400A',
+      'ZV-E10',
+      'ILCE-6100',
+      'ILCE-6600',
+      'ILCE-7C',
+      'ILCE-7M3',
+      'ILCE-7RM4A',
+      'ILCE-6000',
+    });
+    // ILCE-6400 keeps the existing local photo slot.
+    expect(CameraCatalog.defaultModel.localAsset, 'assets/local/a6400.png');
+    expect(CameraCatalog.byId('zv_e10')!.localAsset, 'assets/local/zv-e10.png');
+  });
+}
+
+class _BrokenStore implements SetupStore {
+  @override
+  Future<SetupState> load() async => throw const FormatException('bad prefs');
+
+  @override
+  Future<void> saveCameraModel(String? id) async {}
+
+  @override
+  Future<void> saveCompleted(bool completed) async {}
+}

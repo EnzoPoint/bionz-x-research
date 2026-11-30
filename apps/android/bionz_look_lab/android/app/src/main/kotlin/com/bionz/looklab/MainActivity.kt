@@ -30,6 +30,9 @@ class MainActivity : FlutterActivity() {
     // "Test connection" waits on the network (about 3 s at most).
     private val connectionTestExecutor = Executors.newSingleThreadExecutor()
     private val previewGen = AtomicLong(0L)
+
+    // First-run setup: its saved answers and the runtime permissions.
+    private val setup = OnboardingChannel(this) { uiPreferences() }
     private var eventSink: EventChannel.EventSink? = null
     private val stateListener: (Map<String, Any>) -> Unit = { snap ->
         mainHandler.post {
@@ -196,6 +199,10 @@ class MainActivity : FlutterActivity() {
                 if (code == null) edit.remove(KEY_APP_LANGUAGE) else edit.putString(KEY_APP_LANGUAGE, code)
                 edit.apply()
                 result.success(null)
+            }
+            "getSetupState", "setOnboardingCompleted", "setCameraModel",
+            "getPermissionStates", "requestPermission", "openPermissionSettings", "openUrl" -> {
+                setup.handle(call, result)
             }
             "getLookCatalog" -> {
                 result.success(buildLookCatalogMap())
@@ -371,6 +378,15 @@ class MainActivity : FlutterActivity() {
             "presets" to store.listPresets().map { it.toMap() },
             "autoApplyPresetId" to store.getAutoApplyPresetId()
         )
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        setup.onRequestPermissionsResult(requestCode)
     }
 
     override fun onDestroy() {

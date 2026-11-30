@@ -969,4 +969,270 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get exportNeedsFullPhoto =>
       'Full photo not received yet. You can export it as soon as it arrives.';
+
+  @override
+  String get groupSetup => 'Setup';
+
+  @override
+  String get obReplayTitle => 'Run the setup again';
+
+  @override
+  String obReplayDetail(String model) {
+    return 'Camera: $model. Language, Wi-Fi, permissions and film look, step by step.';
+  }
+
+  @override
+  String get obReplayAction => 'Open';
+
+  @override
+  String obStepOf(int step, int total) {
+    return 'Step $step of $total';
+  }
+
+  @override
+  String get obContinue => 'Continue';
+
+  @override
+  String get obBack => 'Back';
+
+  @override
+  String get obClose => 'Close setup';
+
+  @override
+  String get obSkipSetup => 'Skip setup';
+
+  @override
+  String get obWelcomeLead =>
+      'Your camera\'s photos arrive on your phone as you shoot, ';
+
+  @override
+  String get obWelcomeStrong => 'with your film look.';
+
+  @override
+  String get obWelcomeBody =>
+      'No account, no internet: the camera makes its own Wi-Fi and your phone joins it directly.';
+
+  @override
+  String get obWelcomeStart => 'Set up';
+
+  @override
+  String get obLanguageTitle => 'Language';
+
+  @override
+  String get obLanguageBody =>
+      'Choose the app\'s language. You can change it later in Settings.';
+
+  @override
+  String obLanguageSystemDetail(String name) {
+    return 'Same as the phone ($name)';
+  }
+
+  @override
+  String get obCameraTitle => 'Your camera';
+
+  @override
+  String get obCameraBody =>
+      'Photos come from WiFiSync, a mod that runs on the camera. So far it is built for one camera.';
+
+  @override
+  String get obGroupSupported => 'Works with WiFiSync';
+
+  @override
+  String get obGroupNotYet => 'Not supported yet';
+
+  @override
+  String obCameraFirmware(String first, String second) {
+    return 'Firmware 2.00, both builds ($first and $second). Each build has its own WiFiSync package.';
+  }
+
+  @override
+  String get obCameraEarly =>
+      'WiFiSync is new: the project has checked it offline, but it has not run on a camera yet.';
+
+  @override
+  String get obNotYetDetail =>
+      'These cameras are in the project\'s camera list, but WiFiSync is not built for them yet.';
+
+  @override
+  String obCameraUnsupportedNote(String model) {
+    return 'The $model can\'t send photos to the app yet. You can still finish the setup and look around.';
+  }
+
+  @override
+  String get obInstallTitle => 'Put WiFiSync on the camera';
+
+  @override
+  String get obInstallBody =>
+      'You do this once, on a computer. The app can\'t install mods: it only receives the photos.';
+
+  @override
+  String get obInstall1Title => 'Install the Mod Loader';
+
+  @override
+  String get obInstall1Detail =>
+      'With the Mod Manager on a computer, the camera connected by USB in Mass Storage mode.';
+
+  @override
+  String get obInstall2Title => 'Add WiFiSync to the card';
+
+  @override
+  String get obInstall2Detail =>
+      'Copy WiFiSync.mod and wifisync.cfg to the card\'s mods folder. The .cfg file holds the camera Wi-Fi name and password.';
+
+  @override
+  String get obInstall3Title => 'Switch it on';
+
+  @override
+  String get obInstall3Detail =>
+      'On the camera: MENU → Mods → WiFiSync, then press the centre button. The first start takes a few seconds.';
+
+  @override
+  String get obInstallNote =>
+      'WiFiSync lives in the camera\'s memory: switching the camera off unloads it. Turn WiFiSync off before you power the camera down.';
+
+  @override
+  String get obInstallGuide => 'Open the install guide';
+
+  @override
+  String obInstallGuideFailed(String url) {
+    return 'Couldn\'t open the link. On a computer, go to $url';
+  }
+
+  @override
+  String obInstallUnsupported(String model) {
+    return 'WiFiSync isn\'t available for the $model yet, so there is nothing to install for now.';
+  }
+
+  @override
+  String get obWifiTitle => 'Camera Wi-Fi';
+
+  @override
+  String get obWifiBody =>
+      'When WiFiSync is on, the camera creates its own Wi-Fi network and your phone joins it. No internet needed.';
+
+  @override
+  String get obWifiCfgHint =>
+      'Use the same name and password as ssid= and psk= in wifisync.cfg.';
+
+  @override
+  String get obWifiPasswordLength => 'A Wi-Fi password has 8 to 63 characters.';
+
+  @override
+  String get obUseDefaults => 'Use defaults';
+
+  @override
+  String get obPermsTitle => 'Permissions';
+
+  @override
+  String get obPermsBody =>
+      'Android asks for each one. Allow what you like; each line says what changes if you don\'t.';
+
+  @override
+  String get obPermNotifTitle => 'Notifications';
+
+  @override
+  String get obPermNotifReason =>
+      'Shows the sync progress and a Stop button while photos transfer.';
+
+  @override
+  String get obPermNotifSkip =>
+      'Without it, sync still runs, but its status won\'t show in your notifications.';
+
+  @override
+  String get obPermNearbyTitle => 'Nearby Wi-Fi devices';
+
+  @override
+  String get obPermNearbyReason =>
+      'Lets the app work with the camera\'s Wi-Fi network. Never used to locate you.';
+
+  @override
+  String get obPermLocationTitle => 'Location';
+
+  @override
+  String get obPermLocationReason =>
+      'On this Android version, Wi-Fi access comes under location. The app doesn\'t use your location.';
+
+  @override
+  String get obPermWifiSkip =>
+      'Without it, the app may not join the camera Wi-Fi by itself; joining it in Android settings still works.';
+
+  @override
+  String get obPermBatteryTitle => 'Unrestricted battery';
+
+  @override
+  String get obPermBatteryReason =>
+      'Lets transfers carry on while the screen is off.';
+
+  @override
+  String get obPermBatterySkip =>
+      'Without it, Android may pause transfers while the screen is off.';
+
+  @override
+  String get obPermAllow => 'Allow';
+
+  @override
+  String get obPermAllowed => 'Allowed';
+
+  @override
+  String get obPermOpenSettings => 'Open settings';
+
+  @override
+  String get obPermBlocked => 'Turned off in Android settings.';
+
+  @override
+  String get obPermSkipNow => 'Skip for now';
+
+  @override
+  String get obPermLater => 'You can change these later in Android settings.';
+
+  @override
+  String get obLookTitle => 'Film look on arrival';
+
+  @override
+  String get obLookBody =>
+      'Pick a look to apply to every photo as it arrives, or none. The original is always kept as it left the camera.';
+
+  @override
+  String get obDoneTitle => 'Ready';
+
+  @override
+  String get obDoneBody =>
+      'Switch WiFiSync on in the camera, then start syncing. New shots appear on Home within seconds.';
+
+  @override
+  String obDoneBodyUnsupported(String model) {
+    return 'WiFiSync doesn\'t run on the $model yet, so no photos will arrive. Everything else is ready.';
+  }
+
+  @override
+  String get obSumLanguage => 'Language';
+
+  @override
+  String get obSumCamera => 'Camera';
+
+  @override
+  String get obSumWifi => 'Camera Wi-Fi';
+
+  @override
+  String get obSumPermissions => 'Permissions';
+
+  @override
+  String obSumPermsCount(int granted, int total) {
+    return '$granted of $total allowed';
+  }
+
+  @override
+  String get obSumLook => 'Film look';
+
+  @override
+  String get obChange => 'Change';
+
+  @override
+  String get obStartSyncing => 'Start syncing';
+
+  @override
+  String get obLater => 'Later';
+
+  @override
+  String get obOpenApp => 'Open the app';
 }

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../l10n/l10n.dart';
 import '../models/look_models.dart';
 import '../models/sync_models.dart';
+import '../onboarding/setup_store.dart';
 import '../ui/camera_art.dart';
 import '../ui/camera_status.dart';
 import '../ui/lab_icons.dart';
@@ -244,10 +245,11 @@ class _StateHeadline extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isConnected = snapshot.connectionState == 'Connected';
+    final camera = SetupScope.cameraOf(context).shortName;
     final (lead, strong) = isConnected
-        ? (context.l10n.headConnectedLead, 'a6400')
+        ? (context.l10n.headConnectedLead, camera)
         : (snapshot.serviceRunning
-              ? (context.l10n.headlineLead(snapshot.connectionState), 'a6400')
+              ? (context.l10n.headlineLead(snapshot.connectionState), camera)
               : (context.l10n.headStoppedLead, context.l10n.headStoppedStrong));
     return Text.rich(
       TextSpan(
@@ -290,6 +292,7 @@ class _CameraCard extends StatelessWidget {
         : context.l10n.cameraState(snapshot);
     final transferring = snapshot.activeFile.isNotEmpty;
     final progress = snapshot.progress.clamp(0.0, 1.0);
+    final camera = SetupScope.cameraOf(context);
 
     return Material(
       color: LabColors.surface,
@@ -334,7 +337,11 @@ class _CameraCard extends StatelessWidget {
                   ),
                   LayoutBuilder(
                     builder: (ctx, c) => Center(
-                      child: CameraArt(width: math.min(c.maxWidth * 0.7, 300)),
+                      child: CameraArt(
+                        width: math.min(c.maxWidth * 0.7, 300),
+                        asset: camera.localAsset,
+                        prism: camera.prism,
+                      ),
                     ),
                   ),
                   const SizedBox(height: Space.sm),
@@ -347,7 +354,7 @@ class _CameraCard extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text('ILCE-6400', style: LabType.product),
+                              Text(camera.code, style: LabType.product),
                               const SizedBox(height: 6),
                               Row(
                                 children: [
