@@ -186,6 +186,36 @@ empty, hook state never `v2` (`v2_core_staged` with `core.bin`, else
 `unknown`), staged mods limited to MenuTouchFull.mod, and the new state
 `usb_attached` for a camera on the cable that was not read.
 
+## Install from the phone (step B)
+
+Mods & Tweaks > Menu Touch Full > Install writes Mod Loader v2 and
+MenuTouchFull.mod into the camera's RAM, as the protocol map's POC
+sequence says. It is on only after a read-only scan that reports
+`installReady`, and it asks first: an explanation (what, where, how to
+undo, battery), then a confirm dialog. Turning the camera off undoes it.
+
+- Files: release `mlv2-layout-build-5` of ivica00/bionz-x-research (MIT,
+  LICENSE at the repository root): `core.bin`, `mlv2.req`,
+  `mlv2_guard_arm` (the Mac's pins in `tools_bundle.py`) and
+  `MenuTouchFull.mod`. They are not in git: `tool/fetch_mlv2_release.py
+  --from DIR` or `--download` puts them in
+  `android/app/src/main/assets/mlv2/` (git-ignored), checking size and
+  SHA-256; the phone checks them again before the first USB command.
+- Shell: only `ExecTemplates` (all under /tmp_bt), the Mac's exact text.
+  EXEC frames pass the USB gate only on the installer's pipe and only if
+  they are one of the templates. MEM, STOP, RECOVER and guard `upgrade`
+  stay out.
+- Sequence: preflight (ILCE-6400, debugger, one im.elf, the 8.2.5.7
+  layout biases -0x61000 / +0x27b8000, /tmp_bt tmpfs), mkdir (no mount),
+  guard + request (read back), chmod, guard `check` (stock -> install,
+  v2 -> already, else stop), core (read back, mv), guard `install`
+  (GUARD_EXIT=0 and INSTALLED), guard `check` again (hooks=v2
+  shim=shim), always `rm -f` guard and request, the mod (.part, read
+  back, mv), then the mod's SHA-256, uptime and INFO. A JSON receipt
+  without serial goes to the app's files, `mods-receipts/`.
+- Firmware is not read (that needs the updater commands): the layout
+  biases and the guard's exact original-byte check stand in for it.
+
 ## Not verified without hardware
 
 - `claimInterface(force = true)` on the test phone, and the first
