@@ -162,11 +162,12 @@ useful once the Phase 2.5 BLE wake exists; the phone currently has to retry, so
 
 | Suite | Result | Artifact |
 | --- | --- | --- |
-| Core assertions (x86-64) | 177/177 | `mods/wifisync/test_checks_host.c` output |
-| Unicorn Cortex-A5 Thumb + packaging | 201/201 (`8.2.5.7`) | `artifacts/tests/wifisync-unicorn/receipt-ilce_6400_8257.json` |
-| Host protocol matrix (TCP, Range, CRC, SHA-256, ack, events, burst, OFF/ON, `/preview`, progress fields, cfg parsing) | 123/123 | `artifacts/tests/wifisync-host-matrix/receipt.json` |
-| Phase 0 contracts | 22/22 | `artifacts/analysis/wifisync-contracts/manifest.json` |
-| Script/config guard tests | 8/8 | `tests/test_wifisync_scripts.py` |
+| Core assertions (x86-64) | 356/356 (348 portable + 8 host-only) | `mods/wifisync/test_checks_host.c` output |
+| Unicorn Cortex-A5 Thumb + packaging | 377/377 (`8.2.5.7`); 370 + 7 skips (live build) | `artifacts/tests/wifisync-unicorn/receipt-ilce_6400_8257.json` |
+| Host protocol matrix (TCP, Range, CRC, SHA-256, ack, events, burst, OFF/ON, `/preview`, progress fields, cfg parsing) | 162/162 | `artifacts/tests/wifisync-host-matrix/receipt.json` |
+| Adapter host shim (`wifisync_mod.c` itself, Linux) | 35/35 | `tests/test_wifisync_adapter_shim.py` |
+| Phase 0 contracts (not re-run for this revision: needs the extracted firmware) | 22/22 | `artifacts/analysis/wifisync-contracts/manifest.json` |
+| Script/config guard and `ap.sh` behaviour tests | 31/31 | `tests/test_wifisync_scripts.py` |
 | Contract unittest | 6/6 | `tests/test_wifisync_contracts.py` |
 ## 9. Open gates (physical session)
 
