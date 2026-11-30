@@ -14,9 +14,10 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.wifi.WifiManager
-import android.net.wifi.WifiNetworkSuggestion
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import java.io.File
 import java.io.IOException
@@ -69,6 +70,19 @@ class WifiSyncForegroundService : Service() {
     private var boundCameraNetwork: Network? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
+    // The camera Wi-Fi requested by the app (WifiNetworkSpecifier), held
+    // while sync runs. When set, the sync binds to it and nothing else.
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private lateinit var cameraLink: CameraLink
+
+    @Volatile
+    private var linkNetwork: Network? = null
+
+    // Last retry reason written to the log, so a long wait is one line.
+    // Written by the worker and the main thread.
+    @Volatile
+    private var lastRetryLogged = ""
+
     private val postTransferHook: PostTransferHook by lazy {
         object : PostTransferHook {
             override val name: String
@@ -97,6 +111,18 @@ class WifiSyncForegroundService : Service() {
         connectivityManager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         wifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
         powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+        cameraLink = CameraLink(
+            requester = SpecifierLinkRequester(connectivityManager, mainHandler),
+            clock = HandlerLinkClock(mainHandler),
+            approvals = PrefsLinkApprovals(this),
+            visibleAccessPoints = ::visibleAccessPoints,
+            sdkInt = Build.VERSION.SDK_INT,
+            log = ::log,
+            listener = object : LinkListener {
+                override fun onNetwork(network: Network?) = onLinkNetwork(network)
+                override fun onStatus(status: LinkStatus, detail: String) = onLinkStatus(status, detail)
+            }
+        )
         ensureNotificationChannel()
         updateState {
             syncedCount = store.totalCount()
@@ -121,12 +147,25 @@ class WifiSyncForegroundService : Service() {
             ACTION_SYNC_NOW -> {
                 log("Manual sync trigger")
                 wakeWorker()
-                if (!running.get()) startSyncLoop()
+                if (!running.get()) startSyncLoop(userAsked = true)
+                return START_STICKY
+            }
+            ACTION_JOIN_WIFI -> {
+                // "Connect to the camera's Wi-Fi": a tap in the app, so
+                // Android may show its window. Starts the sync if needed.
+                startInForeground("Looking for your camera…")
+                if (running.get()) {
+                    startLink(SyncConfig.load(this), userAsked = true)
+                } else {
+                    startSyncLoop(userAsked = true, forceLink = true)
+                }
                 return START_STICKY
             }
             else -> {
                 startInForeground("Searching for A6400 5 GHz AP...")
-                startSyncLoop()
+                // A null intent is a restart by the system: nobody is there
+                // to answer Android's window.
+                startSyncLoop(userAsked = intent?.action == ACTION_START)
                 return START_STICKY
             }
         }
@@ -215,14 +254,15 @@ class WifiSyncForegroundService : Service() {
         nm.notify(NOTIFICATION_ID, buildNotification(text))
     }
 
-    private fun startSyncLoop() {
+    private fun startSyncLoop(userAsked: Boolean, forceLink: Boolean = false) {
         if (!running.compareAndSet(false, true)) {
             wakeWorker()
             return
         }
         val cfg = SyncConfig.load(this)
-        registerWifiSuggestion(cfg)
+        removeWifiSuggestions()
         registerNetworkCallback(cfg)
+        if (cfg.autoSuggestWifi || forceLink) startLink(cfg, userAsked)
         acquireWifiLock()
 
         updateState {
@@ -242,6 +282,8 @@ class WifiSyncForegroundService : Service() {
     private fun stopSyncLoop() {
         if (!running.compareAndSet(true, false)) return
         wakeWorker()
+        cameraLink.stop()
+        linkNetwork = null
         unregisterNetworkCallback()
         try {
             workerThread?.join(1500)
@@ -276,22 +318,59 @@ class WifiSyncForegroundService : Service() {
         }
     }
 
-    private fun registerWifiSuggestion(cfg: SyncConfig) {
-        if (!cfg.autoSuggestWifi || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
-        if (cfg.psk.length !in 8..63) {
-            log("Skipped WifiNetworkSuggestion: passphrase must be 8..63 chars")
-            return
-        }
+    /**
+     * Earlier versions suggested the camera network to Android. A suggested
+     * network is joined as an internet network: Android checks it, can mark
+     * it "no internet" and leave it for another Wi-Fi. The app now requests
+     * it itself (CameraLink), so it takes back any old suggestion.
+     */
+    private fun removeWifiSuggestions() {
         try {
-            val suggestion = WifiNetworkSuggestion.Builder()
-                .setSsid(cfg.ssid)
-                .setWpa2Passphrase(cfg.psk)
-                .setIsAppInteractionRequired(false)
-                .build()
-            val status = wifiManager.addNetworkSuggestions(listOf(suggestion))
-            log("WifiNetworkSuggestion(${cfg.ssid}) rc=$status")
-        } catch (t: Throwable) {
-            log("WifiNetworkSuggestion error: ${t.message}")
+            // An empty list removes every suggestion this app made.
+            wifiManager.removeNetworkSuggestions(emptyList())
+        } catch (_: Throwable) {
+        }
+    }
+
+    /**
+     * Asks Android for the camera network. "Join automatically" (the saved
+     * autoSuggestWifi setting) also makes the link come back by itself.
+     */
+    private fun startLink(cfg: SyncConfig, userAsked: Boolean) {
+        cameraLink.start(cfg.ssid, cfg.psk, userAsked, autoReconnect = cfg.autoSuggestWifi)
+    }
+
+    /** Access points of the last scan, by name; null without permission. */
+    private fun visibleAccessPoints(): Map<String, Set<String>>? = try {
+        @Suppress("DEPRECATION")
+        wifiManager.scanResults
+            .filter { !it.SSID.isNullOrEmpty() && !it.BSSID.isNullOrEmpty() }
+            .groupBy({ it.SSID }, { it.BSSID.lowercase(Locale.US) })
+            .mapValues { it.value.toSet() }
+            .takeIf { it.isNotEmpty() }
+    } catch (_: SecurityException) {
+        null
+    }
+
+    private fun onLinkNetwork(network: Network?) {
+        val previous = linkNetwork
+        linkNetwork = network
+        if (network != null) {
+            boundCameraNetwork = network
+            lastRetryLogged = ""
+            wakeWorker()
+        } else if (previous != null && boundCameraNetwork == previous) {
+            boundCameraNetwork = null
+        }
+    }
+
+    private fun onLinkStatus(status: LinkStatus, detail: String) {
+        updateState {
+            cameraLink = status.wire
+            cameraLinkDetail = detail
+        }
+        if (status == LinkStatus.SEARCHING && running.get()) {
+            updateNotification("Looking for your camera…")
         }
     }
 
@@ -333,6 +412,9 @@ class WifiSyncForegroundService : Service() {
         lp: LinkProperties? = connectivityManager.getLinkProperties(network),
         caps: NetworkCapabilities? = connectivityManager.getNetworkCapabilities(network)
     ) {
+        // The requested camera network, when there is one, wins.
+        val requested = linkNetwork
+        if (requested != null && network != requested) return
         if (!isCameraWifiNetwork(network, cfg, lp, caps)) return
         if (boundCameraNetwork == network) return
         val sameSubnet = hasMatchingSubnet(lp, hostSubnetPrefix(cfg.host))
@@ -367,7 +449,7 @@ class WifiSyncForegroundService : Service() {
             }
 
             override fun onLost(network: Network) {
-                if (boundCameraNetwork == network) {
+                if (boundCameraNetwork == network && linkNetwork != network) {
                     boundCameraNetwork = null
                     log("Wi-Fi network lost")
                 }
@@ -496,6 +578,7 @@ class WifiSyncForegroundService : Service() {
                     queueLen = status.queueLen
                     lastError = ""
                 }
+                lastRetryLogged = ""
                 updateNotification("Connected (${cfg.ssid}) • ${stateSnapshotSynced()} synced")
 
                 var watermark = store.getWatermark(status.cameraId)
@@ -540,8 +623,14 @@ class WifiSyncForegroundService : Service() {
                     progress = 0.0
                     speedMbps = 0.0
                 }
-                updateNotification("Waiting for ${cfg.ssid}...")
-                log("Retry in ${backoffMs}ms: $msg")
+                if (cameraLink.status != LinkStatus.SEARCHING) {
+                    updateNotification("Waiting for ${cfg.ssid}...")
+                }
+                // Same reason as last time: no new line every few seconds.
+                if (msg != lastRetryLogged) {
+                    lastRetryLogged = msg
+                    log("Retry in ${backoffMs}ms: $msg")
+                }
                 sleepWithSignal(backoffMs)
                 backoffMs = minOf(backoffMs * 2L, 10_000L)
             }
@@ -743,6 +832,7 @@ class WifiSyncForegroundService : Service() {
         const val ACTION_START = "com.bionz.looklab.START"
         const val ACTION_STOP = "com.bionz.looklab.STOP"
         const val ACTION_SYNC_NOW = "com.bionz.looklab.SYNC_NOW"
+        const val ACTION_JOIN_WIFI = "com.bionz.looklab.JOIN_WIFI"
         private const val CHANNEL_ID = "bionz_wifisync_channel"
         private const val NOTIFICATION_ID = 4339
 
@@ -766,6 +856,8 @@ class WifiSyncForegroundService : Service() {
             var gradedCount: Int = 0
             var lastError: String = ""
             var hookName: String = "NoOpPostTransferHook (Transfer-only v1)"
+            var cameraLink: String = LinkStatus.IDLE.wire
+            var cameraLinkDetail: String = ""
             var recentFiles: List<SyncedFileRecord> = emptyList()
             val logs: ArrayList<String> = ArrayList()
 
@@ -786,6 +878,8 @@ class WifiSyncForegroundService : Service() {
                 "gradedCount" to gradedCount,
                 "lastError" to lastError,
                 "hookName" to hookName,
+                "cameraLink" to cameraLink,
+                "cameraLinkDetail" to cameraLinkDetail,
                 "recentFiles" to recentFiles.map { it.toMap() },
                 "logs" to logs.toList()
             )
