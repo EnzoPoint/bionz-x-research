@@ -499,10 +499,11 @@ class WifiSyncForegroundService : Service() {
                 updateNotification("Connected (${cfg.ssid}) • ${stateSnapshotSynced()} synced")
 
                 var watermark = store.getWatermark(status.cameraId)
-                if (watermark > status.queueHead) {
-                    log("Camera queue reset (local watermark=$watermark > head=${status.queueHead}); syncing from ${status.ack}")
-                    store.resetWatermark(status.cameraId, status.ack)
-                    watermark = status.ack
+                val start = manifestStart(watermark, status)
+                if (start != watermark) {
+                    log("Camera queue reset (local watermark=$watermark > ack=${status.ack}, head=${status.queueHead}); syncing from $start")
+                    store.resetWatermark(status.cameraId, start)
+                    watermark = start
                 }
                 val entries = client.fetchManifestAll(watermark)
                 if (entries.isNotEmpty()) {

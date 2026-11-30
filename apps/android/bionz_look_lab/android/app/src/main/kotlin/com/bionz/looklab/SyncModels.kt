@@ -71,6 +71,16 @@ data class CameraStatus(
     }
 }
 
+/**
+ * Seq to read the camera's manifest from. Within one camera session the stored
+ * watermark is an ack the camera returned, so it never passes the camera's ack;
+ * above it means another camera session (WiFiSync restarts seq at 1 after an
+ * OFF/ON while camera_id stays the same), and reading from it would skip the
+ * first seqs of the new session.
+ */
+fun manifestStart(storedWatermark: Int, status: CameraStatus): Int =
+    if (storedWatermark > status.ack) status.ack else storedWatermark
+
 data class ManifestEntry(
     val seqId: Int,
     val name: String,
