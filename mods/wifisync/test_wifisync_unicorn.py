@@ -5,13 +5,14 @@ Two independent receipts in one run:
 
 1. **Core behaviour on Cortex-A5 Thumb.** `wifisync_core.c` + `wifisync_checks.c`
    are cross-compiled with arm-linux-gnueabi-gcc, loaded into Unicorn and
-   `ws_run_checks()` executes 102 assertions (CRC-32 vectors, RLC-free queue,
+   `ws_run_checks()` executes 177 assertions (CRC-32 vectors, RLC-free queue,
    Smart Single-Best, discovery window, burst quiet window, HTTP/1.1 parsing,
-   Range bodies, ack watermark, long-poll wake, power machine, wifisync.cfg
-   parsing).
+   Range bodies, ack watermark, long-poll wake, power machine, delivered-stem
+   record and OFF/ON restore, backfill cursor, /preview TIFF walker and route, wifisync.cfg parsing).
 
 2. **SMOD v2 packaging.** The produced `WiFiSync.mod` is parsed strictly and
-   checked against the target's ILCE-6400 bytes: header/flags, bss size, one hook
+   checked against the target's ILCE-6400 bytes: header/flags, bss size (computed
+   from sizeof(struct ws_mod_state), code + bss within the loader's 1 MiB), one hook
    at `libmpr.so + 0x00869D24` (live camera) or `+ 0x008791A4` (public updater,
    `--target ilce_6400_8257`) whose original bytes equal that library file, the
    RLC1 resume word (hook + 0x0D), `ws_lit_r1` equal to the library word at hook
@@ -216,7 +217,7 @@ def run_unicorn(elf: Path) -> None:
     uc.reg_write(UC_ARM_REG_SP, 0x408FF000)
     uc.reg_write(UC_ARM_REG_LR, STOP)
     try:
-        uc.emu_start(fn, STOP, 0, 200_000_000)
+        uc.emu_start(fn, STOP, 0, 600_000_000)
     except UcError as exc:
         if bad:
             raise AssertionError(
@@ -250,6 +251,17 @@ def symbol(name: str) -> int:
     raise AssertionError(f"{name} missing from wifisync.sym")
 
 
+def struct_bss_bytes() -> int:
+    """sizeof(struct ws_mod_state), read from the ws_bss_size_bytes word the
+    mod embeds (the same value build_wsl.sh passes to the packer)."""
+    segs, _ = elf_load_segments(BUILD / "wifisync.elf")
+    addr = symbol("ws_bss_size_bytes")
+    for vaddr, blob, _memsz in segs:
+        if vaddr <= addr < vaddr + len(blob):
+            return struct.unpack_from("<I", blob, addr - vaddr)[0]
+    raise AssertionError("ws_bss_size_bytes not in a loaded segment")
+
+
 def verify_mod() -> None:
     mod_path = BUILD / "WiFiSync.mod"
     check("mod_exists", mod_path.is_file(), str(mod_path))
@@ -261,7 +273,11 @@ def verify_mod() -> None:
     check("mod_reloc_flag", bool(info.flags & SMOD_V2_FLAG_RELOC))
     check("mod_submenu_flag", bool(info.flags & SMOD_V2_FLAG_SUBMENU))
     check("mod_hook_count", info.hook_count == 1, str(info.hook_count))
-    check("mod_bss_311296", info.bss_size == 311296, str(info.bss_size))
+    want_bss = struct_bss_bytes()
+    check("mod_bss_matches_struct", info.bss_size == (want_bss + 4095) & ~4095,
+          f"{info.bss_size} != sizeof(struct ws_mod_state) {want_bss} page-aligned")
+    check("mod_code_plus_bss_within_loader_limit", info.code_size + info.bss_size <= 1024 * 1024,
+          f"{info.code_size} + {info.bss_size} > 1 MiB (tools/native_camera/mlv2/core.c)")
     hook = info.hooks[0]
     check("hook_target", int(str(hook["target"]), 16) == MPR_REF_BASE + CON_PUT_OFF, str(hook["target"]))
     code = blob[68 + 40:68 + 40 + info.code_size]
@@ -282,6 +298,7 @@ def verify_mod() -> None:
     else:
         for name in ("hook_orig_bytes_match_firmware", "ws_lit_r1_matches_firmware_literal"):
             skip(name, f"{MPR} not present")
+    check_imelf_suspend_hook(blob)
     patch = bytes.fromhex(str(hook["tmpl_hex"]))
     check("hook_template_jump", patch[:4] == b"\xdf\xf8\x04\xf0"
           or patch[:6] == b"\x00\xbf\xdf\xf8\x00\xf0", patch.hex())
@@ -298,6 +315,48 @@ def verify_mod() -> None:
     check("pack_reloc_single_word", len(pack.get("reloc_words", [])) == 1,
           str(pack.get("reloc_words")))
     check("pack_on_off_present", bool(pack) and "code_bytes" in pack, str(pack.get("code_bytes")))
+
+
+def imelf_jump_slots(im: bytes) -> dict:
+    """JUMP_SLOT GOT address per symbol name, from im.elf's .rel.plt."""
+    shoff, = struct.unpack_from("<I", im, 0x20)
+    shentsize, shnum, shstrndx = struct.unpack_from("<HHH", im, 0x2E)
+    secs = [struct.unpack_from("<10I", im, shoff + i * shentsize) for i in range(shnum)]
+    names_off = secs[shstrndx][4]
+
+    def name(off: int) -> str:
+        return im[off:im.index(b"\0", off)].decode()
+
+    by = {name(names_off + sh[0]): sh for sh in secs}
+    rel, dynsym, dynstr = by[".rel.plt"], by[".dynsym"], by[".dynstr"]
+    out = {}
+    for i in range(rel[5] // 8):
+        off, info = struct.unpack_from("<II", im, rel[4] + i * 8)
+        st_name, = struct.unpack_from("<I", im, dynsym[4] + (info >> 8) * 16)
+        out[name(dynstr[4] + st_name)] = off
+    return out
+
+
+def check_imelf_suspend_hook(blob: bytes) -> None:
+    """The im.elf bytes and GOT words the suspend hook pins, against the firmware."""
+    imelf = RETAIL_LIB.parent / "bin/im.elf"
+    names = ("imelf_suspend_fn_pinned", "imelf_suspend_path", "imelf_plt_pinned",
+             "imelf_open_got_0x14c20", "imelf_close_got_0x14cac")
+    if TARGET != "ilce_6400_8257" or not imelf.is_file():
+        for n in names:
+            skip(n, f"{imelf} not present or not the 8.2.5.7 target")
+        return
+    im = imelf.read_bytes()
+
+    def at(va: int, n: int) -> bytes:
+        return im[va - 0x8000:va - 0x8000 + n]
+
+    check("imelf_suspend_fn_pinned", at(0x93D8, 0x5C) in blob, at(0x93D8, 0x5C).hex())
+    check("imelf_suspend_path", at(0xBF5E, 17) == b"/sys/power/state\0")
+    check("imelf_plt_pinned", at(0x8E6C, 12) in blob and at(0x9024, 12) in blob)
+    slots = imelf_jump_slots(im)
+    check("imelf_open_got_0x14c20", slots.get("open") == 0x14C20, hex(slots.get("open", 0)))
+    check("imelf_close_got_0x14cac", slots.get("close") == 0x14CAC, hex(slots.get("close", 0)))
 
 
 def main() -> int:

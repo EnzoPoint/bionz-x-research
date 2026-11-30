@@ -40,9 +40,8 @@ stop_user() {
   done
   ifconfig "$IFACE" down 2>/dev/null
 }
-down() {
-  say down
-  stop_user
+# Our modules only (owned), no ifconfig, no wl: safe to call on a dead chip.
+unload_mods() {
   if [ -f "$DIR/owned" ]; then
     for m in bcmdhd mmcioWrapper mmc_core cfg80211 compat wlanIrq; do
       loaded "$m" && rmmod "$m" 2>>"$LOG" || true
@@ -50,6 +49,11 @@ down() {
   fi
   rm -f "$DIR/owned"
   echo 'state=OFF' > "$STATE" 2>/dev/null
+}
+down() {
+  say down
+  stop_user
+  unload_mods
   return 0
 }
 up() {
@@ -149,7 +153,13 @@ case "${1:-status}" in
   down) down ;;
   standby) wl -i "$IFACE" pm 2 2>>"$LOG"; echo 'state=STANDBY' > "$STATE" ;;
   active) wl -i "$IFACE" pm 0 2>>"$LOG"; echo 'state=ACTIVE' > "$STATE" ;;
+  # The chip may be dead (Sony power-save cut its power): the mod already
+  # killed wpa_supplicant and dhcpd; unload the modules without any ioctl.
+  unload) say unload; unload_mods; ! loaded bcmdhd ;;
+  # Sony is about to suspend and the chip is still alive: the mod already
+  # killed wpa_supplicant and dhcpd; stop the interface and unload, fast.
+  suspend) say suspend; ifconfig "$IFACE" down 2>/dev/null; unload_mods; ! loaded bcmdhd ;;
   status) cat "$STATE" 2>/dev/null || echo 'state=OFF' ;;
-  *) echo 'usage: ap.sh up|down|standby|active|status' >&2; exit 2 ;;
+  *) echo 'usage: ap.sh up|down|standby|active|unload|suspend|status' >&2; exit 2 ;;
 esac
 exit $?

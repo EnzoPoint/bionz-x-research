@@ -19,11 +19,11 @@ separate workstream.
 
 | Item | State |
 | --- | --- |
-| Camera-side core (queue, Smart Single-Best, HTTP/Range/CRC-32, power machine) | written, host-tested (107 checks), Cortex-A5 Unicorn-tested |
+| Camera-side core (queue, Smart Single-Best, HTTP/Range/CRC-32, power machine) | written, host-tested (177 checks), Cortex-A5 Unicorn-tested |
 | `WiFiSync.mod` build (SMOD v2 + RLC1 + SMNU, 1 hook) | builds reproducibly; packaging checked offline; `8.2.5.7` target built and packaging-checked offline, **not run on a camera** |
 | Read-only Sony Fsys contract (`Open/Read/Close/Stat`) | disassembly-verified; prologue identity checks in the mod |
 | 5 GHz AP script (`bcmdhd` + `wpa_supplicant` AP mode + `dhcpd`) | written, POSIX-checked; **not yet run on a camera** |
-| Reference PC client (`tools/research/wifisync_client.py`) | end-to-end tested against the host server (88 checks) |
+| Reference PC client (`tools/research/wifisync_client.py`) | end-to-end tested against the host server (123 checks, including OFF/ON, `/preview`, progress fields, cfg parsing) |
 | Physical camera validation (Phase 1/2 gates) | **open** — needs one supervised session |
 
 ## Files
@@ -37,10 +37,11 @@ separate workstream.
 | `wifisync.cfg` | Example `E:\mods\wifisync.cfg`. |
 | `build_wsl.sh` | Cross-build + pack (`SMOD v2`, `--bss 311296`, RLC1 for `libmpr.so`); `--target ilce_6400` (default) or `ilce_6400_8257`. |
 | `build_checks_arm_wsl.sh` | Builds the Cortex-A5 check binary used by Unicorn. |
-| `wifisync_host.c` | x86-64 reference server (same core, real sockets/files); `--cfg` parses a `wifisync.cfg` like the mod, `--print-cfg` prints the result and exits. |
+| `wifisync_host.c` | x86-64 reference server (same core, real sockets/files); `--state-dir` stands in for OFF/ON, `--camera-cfg` applies the camera's folder-mode values. `--cfg` parses a `wifisync.cfg` like the mod, `--print-cfg` prints the result and exits. |
 | `test_wifisync_host.py` | Protocol matrix over TCP (discovery, Smart rule, resume, ack, events, burst). |
 | `test_wifisync_unicorn.py` | Runs the core on Cortex-A5 Thumb in Unicorn + strict `.mod` packaging checks. |
-| `test_checks_host.c`, `wifisync_checks.c` | 102 portable assertions shared by both runners; `test_checks_host.c` adds 5 host-only checks with real processes. |
+| `test_checks_host.c`, `wifisync_checks.c` | 177 portable assertions shared by both runners. |
+| `fuzz_preview.c` | Fuzz harness for the `/preview` TIFF walker under AddressSanitizer; a tool, not run by the suite (build line in its header). |
 
 ## Build
 
@@ -91,22 +92,72 @@ unloads `bcmdhd` and drives WL_REG_ON low.
 
 | Endpoint | Method | Purpose |
 | --- | --- | --- |
-| `/status` | GET | JSON: `camera_id`, `fw`, `queue_len`, `queue_head`, `ack`, `power_state`, `ap_chanspec`, `ap_width`, `captures`, `files_served`, `errors`, `uptime_ms`, `next_index`, `discovering`, `ap_up` (the mod's view of the AP), `ap_rc` (last `ap.sh` exit code; 124 = timed out and killed), `standby_deep` (effective standby mode; the submenu overrides `standby=`), `ap_health` (checked every 5 s without forking: 1 wlan0 exists, 2 operstate up, 4 bcmdhd loaded, 8 wpa_supplicant alive), `last_ap_action`, `last_ap_ms` and `worker_beat_ms` (uptime ms) |
-| `/log` | GET | The last 32 log lines kept in RAM, oldest first, as `uptime_ms message value` (`ap_call_up` is logged before each `ap.sh` call, `ap_timeout` and `ap_rc` after it) |
+| `/status` | GET | JSON: `camera_id`, `fw`, `queue_len`, `queue_head`, `ack`, `power_state`, `ap_chanspec`, `ap_width`, `captures`, `files_served`, `errors`, `uptime_ms`, `next_index`, `discovering`, and for a progress bar `queue_ready` (files still to fetch; unlike `queue_len` it skips a `.JPG` superseded by its `.ARW`) and `bytes_pending` (their total size, may exceed 2^32), `ap_up` (the mod's view of the AP), `ap_rc` (last `ap.sh` exit code; 124 = timed out and killed), `standby_deep` (effective standby mode; the submenu overrides `standby=`), `ap_health` (checked every 5 s without forking: 1 wlan0 exists, 2 operstate up, 4 bcmdhd loaded, 8 wpa_supplicant alive, 16 operstate down), `last_ap_action`, `last_ap_ms` and `worker_beat_ms` (uptime ms), and `ack_mode` (`"per_file"`: a client may download and ack out of order), `acked_ahead` (records acked above the watermark) and `ring_free` (records the queue can still take, `1024 - queue_len`), the transfer timing since ON (see [Transfer timing](#transfer-timing)), `ap_recoveries` (AP recoveries since ON) and `last_recover_rc` (0 = AP back; otherwise `ap.sh up`'s code, 126 = stopped by OFF, 254 = WLAN chip not powered; 122 = refused, the chip may be dead, 123 = an older `ap.sh` call of ours still alive), `chip_dead` (0, or why the chip may be dead: 1 the kernel logged SDIO failures, 2 the driver stayed loaded across a camera suspend, 3 found dead before an OFF), `unload_stuck` (the background unload outlived 10 s) `wakes` (camera wakes seen since ON), `suspend_hook` (1: the pre-suspend teardown is armed), `presuspends` and `last_presuspend_rc` (`ap.sh suspend`'s code, 0 = nothing of ours loaded, 122 = chip already dead, 123 = an older call still alive) |
+| `/log` | GET | The last 32 log lines kept in RAM, oldest first, as `uptime_ms message value` (`ap_call_up` is logged before each `ap.sh` call, `ap_timeout` and `ap_rc` after it); each request adds `req <route> <seq> <range start>` before it is served and `req_end <rc> <ms>` after it. The same lines go to `/tmp_bt/mods/wifisync.log`, which stops just under 64 KiB with one `log_full` line |
 | `/events?since=N` | GET | Long poll (20 s): returns immediately when a scan enqueues a photo or the capture hook fires (`"woke":true`; after a bare capture notice `head` may not have advanced yet) |
 | `/manifest?since=N` | GET | Bounded page of unacknowledged files (`seq_id`, `name`, `ext`, `size`, `mtime`, `crc32` or `null`) |
-| `/file/<seq>` | GET | Stream with `X-File-Size`, whole-file `X-CRC32`, `Accept-Ranges: bytes`; `Range: bytes=<start>[-<end>]` returns `206` |
-| `/ack/<seq>` | POST | Body `{"size":N,"crc32":"hex"}`; verifies, advances the watermark, idempotent |
+| `/file/<seq>` | GET | Stream with `X-File-Size`, whole-file `X-CRC32`, `Accept-Ranges: bytes`; `Range: bytes=<start>[-<end>]` returns `206` (an end past the file means the rest of it, an end below the start makes the Range ignored, a start at or past the end gives `416`) |
+| `/ack/<seq>` | POST | Body `{"size":N,"crc32":"hex"}`; verifies and acknowledges that one file; the watermark `ack` in the answer moves over the run of acknowledged files from the bottom; idempotent |
+| `/preview/<seq>` | GET | Embedded JPEG of a queued `.ARW` (`image/jpeg`, exact `Content-Length`, `X-Preview-Offset`); `404` for a `.JPG`, an unknown seq or no preview; `422` with an error code for a malformed file; read-only, the queue is not touched |
+
+### Transfer timing
+
+Summed over every `/file` stream since ON, aborted ones included, so a slow
+transfer can be split into card reads and network sends:
+
+| Field | Meaning |
+| --- | --- |
+| `xfer_kib` | body bytes sent by `/file`, in KiB |
+| `xfer_read_ms` | time in `Fsys_Read` while streaming (card read rate: `xfer_kib / xfer_read_ms`) |
+| `xfer_crc_ms` | time computing CRC-32 while streaming |
+| `xfer_send_ms` | time in `send`; it grows when the socket buffer is full, i.e. when the network is slower than the card |
+| `xfer_reads`, `xfer_read_max_ms` | `Fsys_Read` calls while streaming (cost per call: `xfer_read_ms / xfer_reads`) and the slowest one |
+| `xfer_skip_ms` | reading the prefix a `Range` skips (Fsys has no qualified seek) |
+| `xfer_precrc_ms` | whole-file CRC passes outside a stream: an `/ack` with a CRC for a file only fetched in bounded ranges (a resume no longer needs one) |
+| `tcp_sndbuf` | `SO_SNDBUF` the kernel granted on the last connection (the mod asks for 512 KiB) |
+
+The RAM log (`/log`) keeps the same split per file (`serve_read_ms`,
+`serve_crc_ms`, `serve_send_ms`, `serve_ms`) for the last few files.
 
 The PC client resumes with `Range: bytes=<.part size>-`, verifies size + CRC-32,
 renames atomically and only then POSTs the ack.
 
 `X-CRC32` on `/file/<seq>` is the literal `pending` when the server does not
-hold the file's CRC yet and streams the whole file (no `Range`): it computes
-the CRC during that same stream and has it once the last byte is sent. A client
-must not compare the header with `pending`; the reference client then reads the
-CRC from `/manifest?since=<seq-1>` before renaming the `.part` file. Ranged
-requests compute the CRC first and always carry the hex value.
+hold the file's CRC yet: it computes the CRC during that same stream and has
+it once the last byte is sent. This holds for a whole file and for a resume
+(`Range: bytes=<start>-`): the skipped prefix is read once, for the skip and
+the CRC together, instead of a whole-file CRC pass first. A client must not
+compare the header with `pending`; the reference client then reads the CRC from
+`/manifest?since=<seq-1>` before renaming the `.part` file, and `/ack` checks
+the CRC it sends. A bounded range that stops before the end of the file leaves
+the CRC pending; an `/ack` carrying a CRC then computes it (one read of the
+file) before comparing.
+
+## Embedded preview (`/preview/<seq>`)
+
+For the phone's instant preview of a RAW file. A Sony `.ARW` is a TIFF file;
+the mod reads its first 64 KiB, walks the IFDs and streams one embedded JPEG
+in a single forward pass (Fsys has no qualified seek).
+
+Which JPEG: the `JPEGInterchangeFormat` pair (`0x0201`/`0x0202`) of **IFD0**,
+the ARW preview slot (1616x1080 on the A6400 per E0789; also 1616x1080, 218 to
+559 KB, in five ILCE-7M5 files checked locally; a real A6400 `.ARW` is still to be
+checked). Only if IFD0 has no usable
+pair: the largest pair of the IFD0 chain and IFD0's SubIFDs. A pair over
+2 MiB is never chosen, so a near full-size JPEG (the ILCE-7M5 keeps a 2.5 to
+5 MB one in IFD2) is not sent as a preview.
+
+| Answer | When |
+| --- | --- |
+| `200` | the JPEG, exactly `Content-Length` bytes, after its `FF D8` marker was checked |
+| `404` `not_arw` / `unknown_seq` / `no_preview` | a `.JPG` entry, a seq not in the queue, or a TIFF without a pair |
+| `422` `not_tiff` / `bad_ifd` / `ifd_too_many_entries` / `ifd_loop` / `preview_out_of_range` / `preview_too_large` / `preview_not_jpeg` | a malformed or truncated file |
+| `503` `open_failed` / `read_failed` | Fsys refused the read |
+
+Bounds: no heap; the 64 KiB header is read into the existing streaming
+buffer; at most 8 IFDs visited and 256 entries per IFD; every offset and
+length is checked against the header buffer and the file size before use; a
+JPEG must be 4 bytes to 2 MiB. IFDs past the first 64 KiB are skipped.
 
 ## Smart Single-Best
 
@@ -120,6 +171,28 @@ One DCF stem (`DSC0xxxx`) produces at most one transfer:
 
 A late `.ARW` supersedes an already queued `.JPG` of the same stem; the
 superseded record is skipped by the ack watermark.
+
+## Per-file acknowledgements
+
+`POST /ack/<seq>` acknowledges that one file (same `size` and CRC checks as
+before). The watermark `ack` (every seq at or below it is acknowledged or
+superseded) then moves over the contiguous run of acknowledged records from
+the bottom, so a newer photo acknowledged first no longer passes older ones
+still pending.
+
+* A client that acks in order sees exactly the cumulative behaviour of before:
+  each ack moves the watermark to that seq.
+* A record acked above the watermark leaves `/manifest` and `/file` answers
+  `404` for it; acking it again is a `duplicate` answer.
+* It still holds its ring slot until the watermark passes it: the queue holds
+  1,024 records from the watermark up. `ring_free` in `/status` says how many
+  more the scan can queue. A client that fetches new photos first should keep
+  fetching the oldest pending one too, or new photos wait for room once the
+  ring is full.
+* OFF saves the highest seq acknowledged (not only the watermark), so the next
+  ON never reuses a seq the phone acknowledged, and the highest stem
+  acknowledged as the legacy `acked_index` floor, used only when
+  `delivered.bin` is unusable.
 
 ## Discovery model (no directory API)
 
@@ -136,7 +209,39 @@ directories in v1. Instead it probes `DSC0<index>.ARW`/`.JPG` with `Fsys_Stat`:
 * a capture event adds one backward resync window (`probe_back`) to catch a
   numbering reset;
 * files under `min_arw`/`min_jpg` are ignored, and probing pauses while a burst
-  is being written (`last_capture < 300 ms`).
+  is being written (`last_capture < 300 ms`); the sweep resumes on the same
+  stem afterwards;
+* a photo that exists but needs nothing (already acknowledged or already
+  queued), or that the full queue (1,024 entries) cannot take yet, counts as
+  part of the run, not as a miss, so the watch window lands after the last
+  photo on the card even when every photo was already sent;
+* photos the full queue refused wait on a separate backfill cursor, walked
+  behind the watch window as the phone acknowledges: a new capture is offered
+  each free slot first, and a missing stem (a deleted shot) only advances the
+  walk, so a gap cannot stall it.
+
+### OFF/ON in one camera session
+
+OFF writes `/tmp_bt/wifisync/state.txt` (the highest seq acknowledged, so seq
+numbers continue after it) and `delivered.bin` (one bit per DCF stem the phone acknowledged with
+`POST /ack`, with a key of the folder and the filename prefix actually used,
+and a CRC-32). `/tmp_bt` is a tmpfs, so both live until the camera powers off.
+
+* With `folder=`, the next ON queues every photo of that folder the phone has
+  not acknowledged, including photos numbered below an acknowledged one (B17:
+  before, everything below the highest acknowledged number was skipped, so a
+  phone that acknowledged a later seq first lost the earlier ones). A photo
+  the phone acknowledged in this camera session, with or without `folder=`, is
+  not queued again.
+* Without `folder=`, ON still sends only photos newer than the card's highest
+  number at ON.
+* A missing, torn or corrupted `delivered.bin` is ignored and the old floor
+  (everything up to the highest acknowledged number) applies: photos may be
+  skipped, never sent twice.
+
+`POST /ack/<seq>` records that one photo as delivered (see
+[Per-file acknowledgements](#per-file-acknowledgements)); the photos below it
+that the phone has not acknowledged stay queued in the current session too.
 
 Directory enumeration through `Fsys_FindFirst/Next` is the next contract to
 verify; the DTA layout and the third argument are not qualified yet, so v1 does
@@ -160,10 +265,84 @@ blocked in the Wi-Fi driver (`ifconfig`, `wl`, `rmmod` on a wedged chip) used
 to freeze the camera at OFF; now the menu thread waits at most the cap. A new
 capture or a request forces `ACTIVE`.
 
+While the AP should be up (`ACTIVE`, or `STANDBY` with `standby=low`), the
+worker reads `ap_health` every 5 s. Two checks in a row with `wlan0` missing or
+down, `bcmdhd` unloaded or `wpa_supplicant` dead log `ap_lost`, then the worker
+(never the menu thread) recovers: bounded `ap.sh down`, the same cold start as
+ON (WL_REG_ON pulse when the modules are gone), bounded `ap.sh up`, and
+`ap_recover <rc>`. Attempts are spaced 5 s, 15 s, 30 s, then every 60 s until a
+healthy check. A wake from sleep (the boot clock ahead of the monotonic one by
+more than 5 s) logs `wake_detected` and checks at once, without the second
+check or the wait. OFF stops a recovery within one 20 ms step: the `ap.sh`
+group is killed and `ap_stopped` logged. When `bcmdhd` is loaded but not by
+`ap.sh` (Sony's own Wi-Fi holds the chip), the recovery touches nothing and
+logs `ap_recover_busy` (`last_recover_rc` 3, as `ap.sh up` would return).
+
+### Dead chip
+
+Sony power-save suspends Linux, and the Wi-Fi chip loses power. A driver left
+loaded then waits on a dead SDIO bus (`request_cmd52 mmcio_read_ioreg failed!`
+in the kernel log): any `wl` or `ifconfig` blocks in D state on `rtnl_lock`
+behind bcmdhd's SDIO lock, and at the next suspend the freezer gives up on it
+(`Freezing of tasks failed`, then `kernel BUG at kernel/power/suspend.c:214`
+and a reboot). So the mod never issues an ioctl to a chip that may be dead:
+
+* The chip counts as dead when the kernel log shows a new `mmcio_... failed`
+  line (read with `syslog(2)`, no fork, nothing consumed: every 5 s and
+  before every `ap.sh` call that would ioctl), or when the camera woke from a
+  suspend with our modules still loaded. `chip_dead <why>` is logged and
+  `/tmp_bt/wifisync/chip_dead` written.
+* Then `up`, `down`, `standby` and `active` are refused (122). The worker
+  sends SIGKILL to wpa_supplicant and dhcpd by pidfile (no fork; SIGTERM
+  would make wpa_supplicant deinit through the driver), then starts one
+  background `ap.sh unload` (rmmod of our modules only, no `ifconfig`, no
+  `wl`) and does not wait for it. When its process group is gone and the
+  modules with it, the AP is cold-started as at ON. A failed unload is retried
+  after 5 s, 15 s, 30 s, then every 60 s.
+* One at a time: every `ap.sh` call that timed out or was stopped is tracked
+  by process group (`kill(-pgid, 0)`); while one is alive no `ap.sh` call is
+  spawned (123). An unload older than 10 s logs `unload_stuck`.
+* WL_REG_ON is not pulsed while the modules are loaded (the existing rule):
+  the SDIO commands already fail within about 1.4 ms each in the kernel log;
+  what blocks is the driver's own lock, which a pulse cannot release.
+* OFF on a dead chip sends the SIGKILLs and leaves one background unload.
+  ON is refused while `chip_dead` exists and the modules are still loaded.
+
+### Camera suspend
+
+WiFiSync stops when the camera goes to sleep and comes back when it wakes;
+it never keeps the camera awake.
+
+* im.elf writes `mem` or `warm` to `/sys/power/state` when upm allows the
+  suspend (message `0x0092014F`, after every component has deactivated). On
+  the ILCE-6400 2.00 (8.2.5.7) im.elf this is function `0x93D8`, called from
+  the `0x0092014F` handler at `0x9C48`: it opens the file through `open@plt`,
+  writes, then `close@plt`. The write returns once Linux has resumed. This is
+  the chain of [E0799](../../docs/evidence/0799-ilce-7m3-avcam-suspend-ter-tsk-stall-and-power-lever-chain.md)
+  (ILCE-7M3 4.04), checked on this im.elf.
+* At ON the mod checks that function, both PLT stubs and the path string
+  byte for byte, then points im.elf's two GOT words for `open` (`0x14C20`)
+  and `close` (`0x14CAC`) at its own functions; OFF puts them back. The
+  hooks do not chain to libc: they are raw `open`/`close` syscalls (im.elf's
+  own code never reads errno). Any mismatch logs `suspend_hook_refused` and
+  leaves only the dead-chip handling above.
+* Opening `/sys/power/state` first runs the pre-suspend teardown on im.elf's
+  thread, bounded: the worker is told to stop and start nothing (its running
+  `ap.sh` call is cut), up to 1.5 s to let it finish, SIGKILL to
+  wpa_supplicant and dhcpd, `ap.sh suspend` (`ifconfig wlan0 down` and rmmod
+  while the chip still answers, capped at 4 s), then WL_REG_ON low. On a
+  chip already dead only the SIGKILLs run. Logged as `presuspend` and
+  `presuspend_rc`.
+* Closing it means Linux has resumed: the worker cold-starts the AP (WL_REG_ON
+  pulse, `ap.sh up`), counted as a recovery (`wake 1`). If our modules were
+  still loaded across the suspend, the chip counts as dead instead (`wake 2`).
+* Without the hook, a wake is seen from the boot clock running ahead of the
+  monotonic one and handled the same way.
+
 ## Tests and receipts
 
 ```bash
-# 107 core checks on x86-64 (102 shared assertions + 5 host-only process checks; real files/sockets in the matrix below)
+# 177 core assertions on x86-64 (real files/sockets in the matrix below)
 wsl.exe --exec bash -lc "cd '/mnt/c/.../a6400 project' && \
   gcc -std=c11 -Wall -Wextra -Werror -O2 -Imods/wifisync \
   -o artifacts/tests/wifisync/host/wifisync_checks \
@@ -171,10 +350,10 @@ wsl.exe --exec bash -lc "cd '/mnt/c/.../a6400 project' && \
   mods/wifisync/test_checks_host.c && \
   ./artifacts/tests/wifisync/host/wifisync_checks"
 
-# end-to-end protocol matrix (88 checks) -> artifacts/tests/wifisync-host-matrix/receipt.json
+# end-to-end protocol matrix (123 checks) -> artifacts/tests/wifisync-host-matrix/receipt.json
 wsl.exe --exec bash -lc "cd '/mnt/c/.../a6400 project' && python3 mods/wifisync/test_wifisync_host.py"
 
-# Cortex-A5 Thumb + packaging (125 checks for 8.2.5.7; 123 + 2 skips without the live libmpr.so) -> artifacts/tests/wifisync-unicorn/receipt.json
+# Cortex-A5 Thumb + packaging (201 checks for 8.2.5.7; 199 + 2 skips without the live libmpr.so) -> artifacts/tests/wifisync-unicorn/receipt.json
 .\venv\Scripts\python.exe mods\wifisync\test_wifisync_unicorn.py artifacts\tests\wifisync-build --no-build
 # same for the 8.2.5.7 target -> artifacts/tests/wifisync-unicorn/receipt-ilce_6400_8257.json
 .\venv\Scripts\python.exe mods\wifisync\test_wifisync_unicorn.py artifacts\tests\wifisync-build-8257 --no-build --target ilce_6400_8257
@@ -203,6 +382,10 @@ wsl.exe --exec bash -lc "cd '/mnt/c/.../a6400 project' && python3 mods/wifisync/
   not set `CLONE_SETTLS`); only read-only Fsys entry points are called.
 * Numbering across DCF folders (`100MSDCF` → `101MSDCF`) is not followed;
   set `folder=` for a different folder.
+* The delivered record is keyed by folder name and filename prefix, not by
+  card: after swapping in another card with the same folder name in the same
+  camera session, photos whose numbers the phone already acknowledged on the
+  first card are skipped. Power-cycling the camera clears the record.
 * BLE wake-on-demand (Phase 2.5) is not implemented; `standby=deep` is therefore
   only usable with the phone retrying.
 * In the `8.2.5.7` package, the recovered BusyBox 1.13.4 applet table lists

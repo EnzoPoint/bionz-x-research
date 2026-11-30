@@ -18,7 +18,7 @@ im.elf (ILCE-6400 2.00)
 ├── WiFiSync.mod (SMOD v2, 29,672 B, 311,296 B bss, 1 hook)
 │   ├── ConPutWriteStill hook ──► capture counter + timestamp (O(1))
 │   ├── HTTP :8765 ◄── worker thread (SYS_clone, 64 KiB mmap stack)
-│   │     ├── /status /events /manifest /file /ack
+│   │     ├── /status /events /manifest /file /ack /preview
 │   │     └── Fsys_Open/Read/Close/Stat (read-only, identity-checked)
 │   ├── discovery: DSC0<index>.ARW/JPG probe, Smart Single-Best
 │   └── AP control: WL_REG_ON GPIO ioctl + /tmp_bt/wifisync/ap.sh
@@ -26,7 +26,8 @@ im.elf (ILCE-6400 2.00)
 ```
 
 All writable state lives in the loader-allocated bss (`struct ws_mod_state`,
-307,624 bytes: `ws_server` + 256 KiB streaming buffer + Fsys table + flags).
+311,032 bytes: `ws_server` with its 1,250-byte delivered bitmap + 256 KiB
+streaming buffer + Fsys table + flags; page-aligned for the loader).
 Nothing is allocated from `im.elf`'s heap. The worker stack is a separate
 64 KiB `mmap2`.
 
@@ -79,9 +80,26 @@ still-file types, not a path, so the mod does not interpret its layout.
   path and makes `/events` wake on a real queue change without a second thread.
 * Fsys calls are read-only, one file at a time: `open → read chunks → close`.
   Range resume is implemented by reading and discarding the prefix (no
-  `Fsys_Seek`; its argument layout is not qualified).
+  `Fsys_Seek`; its argument layout is not qualified). When the CRC is not
+  known yet, that same read feeds the CRC, and the streamed bytes complete it:
+  a resume reads the file once, and answers `X-CRC32: pending`.
+* The worker keeps the real-time class of the menu thread it is cloned from.
+  Every long loop on it (a stream, a Range skip, a CRC pass, a sweep of
+  probes) pauses with a 2 ms sleep at least every 50 ms of work or 1 MiB
+  read (`WS_YIELD_MS`, `WS_YIELD_BYTES`), so lower-priority threads run.
+* The worker logs the class it inherited (`worker_sched`, `worker_sched_prio`)
+  and then runs as SCHED_OTHER, nice 0. Long loops (stream, Range skip, CRC
+  pass, `/preview`) also stop at once when the client hung up or OFF came.
+* `/preview/<seq>` uses the same single open/read/close pass: the first
+  64 KiB of the `.ARW` go into the streaming buffer, `ws_preview_find()` walks
+  at most 8 IFDs of at most 256 entries with every offset bounded by the
+  buffer and the file size, then the chosen JPEG (IFD0's pair first) is
+  skipped to and streamed. The choice rule and error codes are in the mod
+  README.
 * CRC-32 is slice-by-4 with four runtime-built tables in bss; it is computed
-  once per file (on `/file` if not already done) and cached in the queue record.
+  once per file (during the first `/file` stream that reaches the end of the
+  file, or by an `/ack` carrying a CRC before that) and cached in the queue
+  record.
   The camera timing target (< 80 ms for 24 MB) is **not** measured; only the
   host correctness is proven.
 
@@ -92,8 +110,26 @@ still-file types, not a path, so the mod does not interpret its layout.
   (`ready=0`); `/manifest` and `/file` skip it and `ws_queue_ack` advances the
   watermark past it.
 * A growth in an already queued file updates its size and re-arms the CRC.
-* `/ack` is idempotent; a size/CRC mismatch returns `409` and keeps the
-  watermark. The client acks only after `fsync` + atomic rename.
+* `/ack` is per file and idempotent; a size/CRC mismatch returns `409` and
+  records nothing. The client acks only after `fsync` + atomic rename. The
+  record is marked `done`; the watermark moves over the contiguous run of
+  `done` or superseded records from the bottom, so an out-of-order ack never
+  passes an older pending record, and an in-order client sees the cumulative
+  watermark of before. `/status` reports `ack_mode:"per_file"`,
+  `acked_ahead` and `ring_free`.
+* Each accepted `/ack` also sets the stem's bit in a 1,250-byte delivered
+  bitmap (DCF stems 0..9999); so does a duplicate `/ack` of a record the
+  watermark passed, when the ring still holds it and the size matches. OFF
+  saves it to `/tmp_bt/wifisync/delivered.bin` (magic, FNV-1a key of the
+  folder and the effective prefix, bitmap, CRC-32; 1,262 bytes). ON hands the
+  saved highest acknowledged seq, the highest acknowledged stem (the legacy
+  `acked_index` floor) and the record to `ws_restore()`: with
+  `folder=` a valid record replaces the `acked_index` high-water mark as the
+  skip rule, so a photo is skipped only if the phone acknowledged that photo
+  (B17); without `folder=` the "new photos only" floor still applies.
+* Photos the full queue refused during the first sweep are walked by a
+  separate backfill cursor behind the watch window, after the window has been
+  offered each free slot.
 
 ## 6. Power state machine
 
@@ -126,9 +162,9 @@ useful once the Phase 2.5 BLE wake exists; the phone currently has to retry, so
 
 | Suite | Result | Artifact |
 | --- | --- | --- |
-| Core assertions (x86-64) | 107/107 | `mods/wifisync/test_checks_host.c` output |
-| Unicorn Cortex-A5 Thumb + packaging | 125/125 (`8.2.5.7`) | `artifacts/tests/wifisync-unicorn/receipt-ilce_6400_8257.json` |
-| Host protocol matrix (TCP, Range, CRC, SHA-256, ack, events, burst, cfg parsing) | 88/88 | `artifacts/tests/wifisync-host-matrix/receipt.json` |
+| Core assertions (x86-64) | 177/177 | `mods/wifisync/test_checks_host.c` output |
+| Unicorn Cortex-A5 Thumb + packaging | 201/201 (`8.2.5.7`) | `artifacts/tests/wifisync-unicorn/receipt-ilce_6400_8257.json` |
+| Host protocol matrix (TCP, Range, CRC, SHA-256, ack, events, burst, OFF/ON, `/preview`, progress fields, cfg parsing) | 123/123 | `artifacts/tests/wifisync-host-matrix/receipt.json` |
 | Phase 0 contracts | 22/22 | `artifacts/analysis/wifisync-contracts/manifest.json` |
 | Script/config guard tests | 8/8 | `tests/test_wifisync_scripts.py` |
 | Contract unittest | 6/6 | `tests/test_wifisync_contracts.py` |

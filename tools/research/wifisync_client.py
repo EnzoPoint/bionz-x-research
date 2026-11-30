@@ -208,10 +208,10 @@ class WifiSyncClient:
                 raise WifiSyncError(f"size mismatch: local {total} server {server_size}")
             local_crc = _crc32_file(part)
             if server_crc == "pending":
-                # A full transfer of a file whose CRC was not cached starts
-                # with `X-CRC32: pending`: the server computes the CRC during
-                # that same stream and stores it once the last byte is sent.
-                # Ask the manifest for it now and compare.
+                # A transfer (whole file or resume) of a file whose CRC was
+                # not cached starts with `X-CRC32: pending`: the server
+                # computes the CRC during that same stream and stores it once
+                # the last byte is sent. Ask the manifest for it now and compare.
                 server_crc = self._manifest_crc(seq)
             if server_crc and local_crc != server_crc:
                 part.unlink(missing_ok=True)

@@ -68,10 +68,22 @@ static int real_read_rc(void *ctx, uint32_t *rc) {
     return 1;
 }
 
+static int real_group_alive(void *ctx, int pgid) {
+    (void)ctx;
+    return pgid > 0 && kill(-(pid_t)pgid, 0) == 0;
+}
+
 static double now_s(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
+}
+
+/* OFF requested 300 ms after the wait began. */
+static double g_off_at;
+static int off_requested(void *ctx) {
+    (void)ctx;
+    return g_off_at > 0.0 && now_s() >= g_off_at;
 }
 
 /* fork + setpgid + exec of run_ap()'s wrapper around `script`. */
@@ -106,6 +118,7 @@ static int real_process_checks(void) {
     ops.poll_exit = real_poll;
     ops.kill_group = real_kill;
     ops.sleep_ms = real_sleep;
+    ops.stop = 0;
 
     /* 1. The race: the handler reaps the script, wait4 gets ECHILD. Without
      * the result file the code is lost (what broke ON in the emulator). */
@@ -139,6 +152,46 @@ static int real_process_checks(void) {
     printf("%s host_hung_script_group_killed\n", kill(-pid, 0) != 0 ? "PASS" : "FAIL");
     ok &= (kill(-pid, 0) != 0);
 
+    /* 4. OFF during a recovery: a hung `up` (30 s cap) gives up within a step
+     * of the request and its group is killed. */
+    ops.stop = off_requested;
+    pid = spawn_wrapped("sleep 30 & wait");
+    t0 = now_s();
+    g_off_at = t0 + 0.3;
+    rc = ws_wait_bounded(&ops, (int)pid, 30000u, 20u, &err);
+    took = now_s() - t0;
+    g_off_at = 0.0;
+    ops.stop = 0;
+    printf("%s host_off_stops_hung_recovery (rc=%u, %.2f s)\n",
+           (rc == WS_WAIT_STOPPED && took < 1.0) ? "PASS" : "FAIL", rc, took);
+    ok &= (rc == WS_WAIT_STOPPED && took < 1.0);
+    real_sleep(0, 100u);
+    printf("%s host_off_stopped_group_killed\n", kill(-pid, 0) != 0 ? "PASS" : "FAIL");
+    ok &= (kill(-pid, 0) != 0);
+
+    /* 5. A real process group of ours outliving its wait: kill(-pgid, 0)
+     * sees it, every new call is refused until it is gone. */
+    {
+        ws_server s;
+        ws_wlan_ops w;
+        uint32_t busy1, gate1, busy2;
+        int good;
+        memset(&s, 0, sizeof(s));
+        memset(&w, 0, sizeof(w));
+        w.group_alive = real_group_alive;
+        pid = spawn_wrapped("sleep 30 & wait");
+        real_sleep(0, 100u);
+        ws_child_track(&s, (uint32_t)pid);
+        busy1 = ws_child_busy(&s, &w);
+        gate1 = ws_ap_gate(&s, "up", &w);
+        real_kill(0, (int)pid);
+        real_sleep(0, 300u);
+        busy2 = ws_child_busy(&s, &w);
+        good = busy1 == 1u && gate1 == WS_AP_BUSY && busy2 == 0u && ws_ap_gate(&s, "up", &w) == 0u;
+        printf("%s host_live_group_blocks_spawn (busy %u then %u)\n", good ? "PASS" : "FAIL", busy1, busy2);
+        ok &= good;
+    }
+
     signal(SIGCHLD, SIG_DFL);
     unlink(g_rc_path);
     return ok;
@@ -150,6 +203,6 @@ int main(void) {
     for (i = 0; i < g_check_count; i++)
         printf("%s %s\n", g_checks[i].pass ? "PASS" : "FAIL", g_checks[i].name);
     if (!real_process_checks()) failures++;
-    printf("checks=%u failures=%d\n", g_check_count + 5u, failures);
+    printf("checks=%u failures=%d\n", g_check_count + 8u, failures);
     return failures ? 1 : 0;
 }

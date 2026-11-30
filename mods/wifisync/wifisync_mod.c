@@ -68,6 +68,9 @@
 #define SYS_kill        37
 #define SYS_setpgid     57
 #define SYS_sched_setscheduler 156
+#define SYS_sched_getscheduler 157
+#define SYS_sched_getparam     155
+#define SYS_setpriority 97
 #define SYS_lseek       19
 #define SYS_ioctl       54
 #define SYS_chmod       15
@@ -79,6 +82,7 @@
 #define SYS_poll        168
 #define SYS_mmap2       192
 #define SYS_clock_gettime 263
+#define SYS_syslog      103
 #define SYS_socket      281
 #define SYS_bind        282
 #define SYS_listen      284
@@ -86,6 +90,7 @@
 #define SYS_sendto      290
 #define SYS_recvfrom    292
 #define SYS_setsockopt  294
+#define SYS_getsockopt  295
 
 #define O_RDONLY        0
 #define O_WR_APPEND     0x441
@@ -232,19 +237,36 @@ static int ml_clone(void (*fn)(void), uint32_t stack_top) {
 
 /* ---- clock/log ---------------------------------------------------------- */
 
-static uint32_t platform_now(void) {
+static uint32_t clock_ms(int id, int *err) {
     struct timespec_ ts;
-    register int r0 __asm__("r0") = 1;   /* CLOCK_MONOTONIC */
+    register int r0 __asm__("r0") = id;
     register int r1 __asm__("r1") = (int)&ts;
     register int r7 __asm__("r7") = SYS_clock_gettime;
     __asm__ volatile("svc #0" : "+r"(r0) : "r"(r1), "r"(r7) : "memory");
+    if (err) *err = r0;
     if (r0 != 0) return 0;
     return (uint32_t)((uint32_t)ts.tv_sec * 1000u + (uint32_t)(ts.tv_nsec / 1000000));
+}
+
+static uint32_t platform_now(void) { return clock_ms(1 /*CLOCK_MONOTONIC*/, 0); }
+
+/* Time that keeps running while the camera sleeps, unlike CLOCK_MONOTONIC:
+ * CLOCK_BOOTTIME, or CLOCK_REALTIME on a kernel without it. */
+static uint32_t platform_sleep_clock_ms(void) {
+    int err = 0;
+    uint32_t t = clock_ms(7 /*CLOCK_BOOTTIME*/, &err);
+    return err ? clock_ms(0 /*CLOCK_REALTIME*/, 0) : t;
 }
 
 static uint32_t platform_now_cb(void *ctx) { (void)ctx; return platform_now(); }
 
 static void log_ring_push(const char *msg, uint32_t value);   /* after WS_STATE below */
+
+/* wifisync.log (tmpfs) stops growing near 64 KiB: one "log_full" line, then
+ * nothing more until the file is removed. The RAM ring (/log) keeps going. */
+#define WS_LOG_FILE_MAX  65536u
+#define WS_LOG_FILE_STOP (WS_LOG_FILE_MAX - 128u)
+static uint32_t *log_full_said(void);   /* in the mod state, defined below it */
 
 static void platform_log_raw(const char *msg, uint32_t value) {
     char line[96];
@@ -261,7 +283,16 @@ static void platform_log_raw(const char *msg, uint32_t value) {
     line[i++] = '\n';
     fd = ml_open("/tmp_bt/mods/wifisync.log", O_WR_APPEND);
     if (fd < 0) return;
-    (void)ml_write_all(fd, line, i);
+    {
+        int size = sc3(SYS_lseek, fd, 0, 2 /* SEEK_END */);
+        if (size >= 0 && (uint32_t)size >= WS_LOG_FILE_STOP) {
+            if (!*log_full_said()) (void)ml_write_all(fd, "log_full 0\n", 11u);
+            *log_full_said() = 1;
+        } else {
+            (void)ml_write_all(fd, line, i);
+            *log_full_said() = 0;
+        }
+    }
     ml_close(fd);
 }
 
@@ -305,6 +336,8 @@ struct ws_mod_state {
     uint32_t   worker_running;
     uint32_t   ready;
     uint32_t   saved_ack;
+    uint32_t   log_full_said;       /* "log_full" written to wifisync.log */
+    uint32_t   saved_acks;          /* srv.acks when state was last saved */
     uint32_t   ap_up;
     uint32_t   standby_deep;
     uint32_t   custom_folder;
@@ -312,10 +345,19 @@ struct ws_mod_state {
     uint32_t   last_cap_seen;
     uint32_t   last_cap_event_ms;
     uint32_t   rediscover_pending;
+    uint32_t   worker_tid;
+    uint32_t   kmsg_seen;           /* newest kernel SDIO failure stamp already handled */
+    volatile uint32_t ap_busy;      /* an ap.sh call is being waited for */
+    volatile uint32_t resumed;      /* im.elf closed /sys/power/state: the suspend is over */
+    volatile uint32_t susp_fd;      /* fd + 1 of im.elf's open /sys/power/state, 0 none */
+    uint32_t   got_open_orig;       /* im.elf GOT words before our interposition */
+    uint32_t   got_close_orig;
 };
 
 #define WS_STATE ((struct ws_mod_state *)__smod_bss)
 #define WS_BSS_MAGIC 0x53595357u   /* "WSYS" */
+
+static uint32_t *log_full_said(void) { return &WS_STATE->log_full_said; }
 
 static void log_ring_push(const char *msg, uint32_t value) {
     ws_log_push(&WS_STATE->srv, platform_now(), msg, value);
@@ -546,6 +588,13 @@ static void delay_ms(uint32_t ms) {
     (void)sc3(SYS_nanosleep, (int)&ts, 0, 0);
 }
 
+/* ws_platform.yield: the worker runs in the menu thread's real-time class;
+ * a real sleep (one tick at HZ=100) lets every lower-priority thread run. */
+static void platform_yield(void *ctx) {
+    (void)ctx;
+    delay_ms(2);
+}
+
 /* ---- AP script -----------------------------------------------------------
  * The canonical script lives in mods/wifisync/wifisync_ap.sh; the build
  * regenerates this header so the embedded fallback cannot drift. */
@@ -567,14 +616,30 @@ static void child_kill_group(void *ctx, int pid) {
 
 static void child_sleep_ms(void *ctx, uint32_t ms) { (void)ctx; delay_ms(ms); }
 
-#define AP_RC_PATH "/tmp_bt/wifisync/ap.rc"
+/* One result file per action (/tmp_bt/wifisync/ap.<action>.rc), so a call
+ * from the menu thread and one from the worker never share it. */
+static void ap_rc_path(char *out, uint32_t cap, const char *action) {
+    const char *pre = "/tmp_bt/wifisync/ap.", *suf = ".rc";
+    uint32_t i = 0;
+    while (*pre && i + 1u < cap) out[i++] = *pre++;
+    while (*action && i + 1u < cap) out[i++] = *action++;
+    while (*suf && i + 1u < cap) out[i++] = *suf++;
+    out[i] = 0;
+}
+
+/* The worker gives up an ap.sh wait at once when OFF is requested; the menu
+ * thread (ON/OFF themselves) never does. */
+static int child_stop(void *ctx) {
+    (void)ctx;
+    return (WS_STATE->stop_flag || WS_STATE->srv.suspending) &&
+           sc3(224 /*SYS_gettid*/, 0, 0, 0) == (int)WS_STATE->worker_tid;
+}
 
 /* The wrapper writes "<rc>\n" with a shell builtin; only a complete line counts. */
 static int child_read_rc(void *ctx, uint32_t *rc) {
     char buf[8];
     uint32_t n = 0, v = 0;
-    (void)ctx;
-    if (read_file(AP_RC_PATH, buf, sizeof(buf), &n) != 0 || n < 2u || buf[n - 1u] != '\n') return 0;
+    if (read_file((const char *)ctx, buf, sizeof(buf), &n) != 0 || n < 2u || buf[n - 1u] != '\n') return 0;
     if (ws_parse_u32(buf, &v) != 0 || v > 255u) return 0;
     *rc = v;
     return 1;
@@ -589,25 +654,57 @@ static uint32_t ap_cap_ms(const char *action) {
     return 4000u;                               /* standby, active */
 }
 
-static int run_ap(const char *action) {
+/* Fork ap.sh <action> in its own process group (pid = pgid), out of the
+ * real-time class, through a wrapper that leaves its exit code in
+ * ap.<action>.rc: im.elf's SIGCHLD handler may reap the child before wait4
+ * sees it. Builtins only (echo, exit): this BusyBox lacks some applets. */
+static int ap_spawn(const char *action, char *rc_path, uint32_t rc_cap) {
     const char *argv[6];
     char env0[] = "PATH=/usr/bin:/bin:/usr/sbin:/sbin";
     char *envp[2];
-    ws_child_ops ops;
-    int pid, wait_err = 0;
-    uint32_t rc;
-    /* Run ap.sh through a wrapper that leaves its exit code in AP_RC_PATH:
-     * im.elf's SIGCHLD handler may reap the child before wait4 sees it.
-     * Builtins only (echo, exit): this BusyBox lacks some applets. */
+    int pid;
     argv[0] = "/bin/sh";
     argv[1] = "-c";
-    argv[2] = "/bin/sh /tmp_bt/wifisync/ap.sh \"$1\"; r=$?; echo $r > " AP_RC_PATH "; exit $r";
+    argv[2] = "/bin/sh /tmp_bt/wifisync/ap.sh \"$1\"; r=$?; echo $r > /tmp_bt/wifisync/ap.$1.rc; exit $r";
     argv[3] = "sh";
     argv[4] = action;
     argv[5] = 0;
-    (void)sc3(SYS_unlink, (int)AP_RC_PATH, 0, 0);
+    ap_rc_path(rc_path, rc_cap, action);
+    (void)sc3(SYS_unlink, (int)rc_path, 0, 0);
     envp[0] = env0;
     envp[1] = 0;
+    pid = sc3(SYS_fork, 0, 0, 0);
+    if (pid == 0) {
+        int prio0 = 0;                          /* struct sched_param { int sched_priority; } */
+        /* Leave the menu thread's real-time class: ap.sh, wpa_supplicant and
+         * dhcpd run as normal tasks (SCHED_OTHER = 0, priority 0). */
+        (void)sc3(SYS_sched_setscheduler, 0, 0, (int)&prio0);
+        (void)sc3(SYS_setpgid, 0, 0, 0);        /* own group, so a timeout kills it all */
+        (void)sc3(SYS_execve, (int)argv[0], (int)argv, (int)envp);
+        ml_exit(127);
+    }
+    return pid;
+}
+
+static int wlan_mods_loaded(void);
+static void chip_check_kmsg(void);
+static void wlan_ops(ws_wlan_ops *o);
+
+static int run_ap(const char *action) {
+    ws_child_ops ops;
+    ws_wlan_ops wo;
+    int pid, wait_err = 0;
+    uint32_t rc;
+    char rc_path[48];
+    wlan_ops(&wo);
+    if (!ws_streq(action, "unload")) chip_check_kmsg();     /* no fork: the kernel log */
+    /* Never stack (a timed-out rmmod or wl may sit in D state), never ioctl a
+     * chip that may be dead. */
+    rc = ws_ap_gate(&WS_STATE->srv, action, &wo);
+    if (rc) {
+        platform_log(rc == WS_AP_BUSY ? "ap_busy" : "ap_refused", WS_STATE->srv.chip_dead_why);
+        return (int)rc;
+    }
     {
         char m[16];
         const char *pre = "ap_call_";
@@ -619,32 +716,32 @@ static int run_ap(const char *action) {
         WS_STATE->srv.last_ap_ms = platform_now() - WS_STATE->srv.start_ms;
         platform_log(m, platform_now());        /* before the fork: a hung call is visible */
     }
-    pid = sc3(SYS_fork, 0, 0, 0);
-    if (pid == 0) {
-        int prio0 = 0;                          /* struct sched_param { int sched_priority; } */
-        /* Leave the menu thread's real-time class: ap.sh, wpa_supplicant and
-         * dhcpd run as normal tasks (SCHED_OTHER = 0, priority 0). */
-        (void)sc3(SYS_sched_setscheduler, 0, 0, (int)&prio0);
-        (void)sc3(SYS_setpgid, 0, 0, 0);        /* own group, so a timeout kills it all */
-        (void)sc3(SYS_execve, (int)argv[0], (int)argv, (int)envp);
-        ml_exit(127);
-    }
+    WS_STATE->ap_busy = 1;
+    pid = ap_spawn(action, rc_path, sizeof(rc_path));
     if (pid < 0) {
+        WS_STATE->ap_busy = 0;
         WS_STATE->srv.ap_rc = 255u;
-        return -1;
+        return 255;
     }
-    ops.ctx = 0;
+    ops.ctx = rc_path;
     ops.poll_exit = child_poll_exit;
     ops.kill_group = child_kill_group;
     ops.sleep_ms = child_sleep_ms;
     ops.read_rc = child_read_rc;
+    ops.stop = child_stop;
     rc = ws_wait_bounded(&ops, pid, ap_cap_ms(action), 20u, &wait_err);
+    /* Killed or lost: a child in D state may outlive the kill. Track the group
+     * so nothing new is spawned until it is gone. */
+    if (rc == WS_WAIT_TIMED_OUT || rc == WS_WAIT_STOPPED || rc == WS_WAIT_LOST)
+        ws_child_track(&WS_STATE->srv, (uint32_t)pid);
+    WS_STATE->ap_busy = 0;
     WS_STATE->srv.ap_rc = rc;
+    if (rc == WS_WAIT_STOPPED) platform_log("ap_stopped", 0);
     if (wait_err) platform_log("ap_wait_err", (uint32_t)(-wait_err));   /* 10 = ECHILD */
     if (rc == WS_WAIT_TIMED_OUT) platform_log("ap_timeout", ap_cap_ms(action));
     if (rc == WS_WAIT_LOST) platform_log("ap_rc_unknown", 0);
     platform_log("ap_rc", rc);
-    return rc == 0 ? 0 : -1;
+    return (int)rc;     /* ap.sh's code, 124 timed out, 125 unknown, 126 stopped, 255 no fork */
 }
 
 static int wlan_mods_loaded(void) {
@@ -682,33 +779,110 @@ static int gpio_power_off_safe(void) {
     return gpio_mode(GPIO_MODE_OUT_LOW);
 }
 
-static int platform_set_power(void *ctx, uint32_t state) {
-    int rc;
+/* ---- dead chip (ws_dead_restart_step) ----------------------------------- */
+
+#define AP_CHIP_DEAD_MARK "/tmp_bt/wifisync/chip_dead"   /* survives OFF/ON, not a reboot */
+
+static int group_alive_cb(void *ctx, int pgid) {
     (void)ctx;
-    if (state == WS_POWER_OFF) {
-        (void)run_ap("down");
-        WS_STATE->ap_up = 0;
-        WS_STATE->srv.ap_up = 0;
-        (void)gpio_power_off_safe();
-        return 0;
+    return pgid > 0 && sc3(SYS_kill, -pgid, 0, 0) == 0;
+}
+
+static int modules_loaded_cb(void *ctx) { (void)ctx; return wlan_mods_loaded(); }
+
+/* ap.sh loaded the modules (not Sony's own Wi-Fi). */
+static int ap_owns_modules(void) {
+    int fd = ml_open("/tmp_bt/wifisync/owned", O_RDONLY);
+    if (fd < 0) return 0;
+    ml_close(fd);
+    return wlan_mods_loaded();
+}
+
+/* SIGKILL, not SIGTERM: a terminating wpa_supplicant would deinit the AP
+ * through the driver, which is what must not happen on a dead chip. */
+static void kill_pidfile_now(const char *path) {
+    char buf[16];
+    uint32_t n = 0, pid = 0;
+    if (read_file(path, buf, sizeof(buf), &n) == 0 && ws_parse_u32(buf, &pid) == 0 && pid > 1u)
+        (void)sc3(SYS_kill, (int)pid, 9 /*SIGKILL*/, 0);
+    (void)sc3(SYS_unlink, (int)path, 0, 0);
+}
+
+static void kill_daemons_cb(void *ctx) {
+    (void)ctx;
+    kill_pidfile_now("/tmp_bt/wifisync/wpa.pid");
+    kill_pidfile_now("/tmp_bt/wifisync/dhcpd.pid");
+}
+
+/* Background "ap.sh unload": not waited for, the worker polls its group. */
+static int spawn_unload_cb(void *ctx) {
+    char rc_path[48];
+    int pid;
+    (void)ctx;
+    pid = ap_spawn("unload", rc_path, sizeof(rc_path));
+    return pid > 0 ? pid : 0;
+}
+
+static void wlan_ops(ws_wlan_ops *o) {
+    o->ctx = 0;
+    o->modules_loaded = modules_loaded_cb;
+    o->kill_daemons = kill_daemons_cb;
+    o->spawn_unload = spawn_unload_cb;
+    o->group_alive = group_alive_cb;
+}
+
+/* Kernel ms of the newest "mmcio_... failed" line in the last 1 KiB of the
+ * kernel log (syslog READ_ALL copies the newest records without consuming;
+ * a storm line is about 55 bytes); 0 when none or when the log cannot be
+ * read. No fork. Not inlined: it also runs on the camera's menu thread and on
+ * im.elf's suspend path, so its buffer stays off their frames. */
+static __attribute__((noinline)) uint32_t kmsg_sdio_fail_ms(void) {
+    char buf[1024];
+    int n = sc3(SYS_syslog, 3 /*SYSLOG_ACTION_READ_ALL*/, (int)buf, (int)sizeof(buf));
+    return n > 0 ? ws_kmsg_sdio_fail_ms(buf, (uint32_t)n) : 0u;
+}
+
+static void chip_mark_dead(uint32_t why) {
+    if (!ws_chip_mark_dead(&WS_STATE->srv, why)) return;
+    WS_STATE->ap_up = 0;
+    platform_log("chip_dead", why);
+    (void)write_file(AP_CHIP_DEAD_MARK, "1\n", 2u, 0);
+}
+
+/* A new failure stamp (not merely a newer one: the stamps may restart). */
+static void chip_check_kmsg(void) {
+    uint32_t k = kmsg_sdio_fail_ms();
+    if (!k || k == WS_STATE->kmsg_seen) return;
+    WS_STATE->kmsg_seen = k;
+    platform_log("kmsg_sdio_fail", k);
+    chip_mark_dead(WS_DEAD_KMSG);
+}
+
+/* One dead-chip pass: SIGKILL the daemons, one background unload at a time,
+ * and the cold start once the modules are gone. Returns 1 for the cold start. */
+static int dead_chip_step(void) {
+    ws_wlan_ops wo;
+    uint32_t r;
+    wlan_ops(&wo);
+    r = ws_dead_restart_step(&WS_STATE->srv, platform_now(), &wo);
+    if (r & WS_DR_KILLED) platform_log("dead_daemons_killed", 0);
+    if (r & WS_DR_SPAWNED) platform_log("unload_start", WS_STATE->srv.unload_pgid);
+    if (r & WS_DR_STUCK) platform_log("unload_stuck", WS_STATE->srv.unload_pgid);
+    if (!(r & WS_DR_COLD)) return 0;
+    (void)sc3(SYS_unlink, (int)AP_CHIP_DEAD_MARK, 0, 0);
+    {
+        /* rmmod on the dead bus logs failures of its own: they are expected. */
+        uint32_t k = kmsg_sdio_fail_ms();
+        if (k) WS_STATE->kmsg_seen = k;
     }
-    if (state == WS_POWER_STANDBY) {
-        if (WS_STATE->standby_deep) {
-            (void)run_ap("down");
-            WS_STATE->ap_up = 0;
-            WS_STATE->srv.ap_up = 0;
-            (void)gpio_power_off_safe();
-        } else if (WS_STATE->ap_up) {
-            (void)run_ap("standby");
-        }
-        return 0;
-    }
-    if (WS_STATE->ap_up) {
-        /* Already associated: only leave power save. */
-        (void)run_ap("active");
-        return 0;
-    }
-    /* Cold start: reset pulse only when SDIO modules are unloaded. */
+    platform_log("unload_done", WS_STATE->srv.unload_tries);
+    return 1;
+}
+
+/* Cold start: reset pulse only when SDIO modules are unloaded, then ap.sh up.
+ * Returns ap.sh's code, or 254 when the WLAN chip could not be powered. */
+static int ap_cold_start(void) {
+    int rc;
     if (wlan_mods_loaded()) {
         platform_log("wlan_mods_present", 1);
         rc = gpio_mode(GPIO_MODE_OUT_HIGH);
@@ -717,12 +891,40 @@ static int platform_set_power(void *ctx, uint32_t state) {
         if (rc == 0) { delay_ms(15); rc = gpio_mode(GPIO_MODE_OUT_HIGH); }
     }
     platform_log("wlan_power_on", (uint32_t)(rc == 0));
-    if (rc != 0) return -1;
+    if (rc != 0) return 254;
     delay_ms(150);
     rc = run_ap("up");
     if (rc == 0) WS_STATE->ap_up = 1;
     WS_STATE->srv.ap_up = WS_STATE->ap_up;
     return rc;
+}
+
+static int platform_set_power(void *ctx, uint32_t state) {
+    (void)ctx;
+    if (state == WS_POWER_OFF || (state == WS_POWER_STANDBY && WS_STATE->standby_deep)) {
+        ws_ap_watch_reset(&WS_STATE->srv);     /* the next ON or wake starts the AP at once */
+        if (!WS_STATE->srv.chip_dead) (void)run_ap("down");    /* refused if the chip just died */
+        WS_STATE->ap_up = 0;
+        WS_STATE->srv.ap_up = 0;
+        /* Dead chip: SIGKILL the daemons and leave one background unload. */
+        if (!WS_STATE->srv.chip_dead || dead_chip_step()) (void)gpio_power_off_safe();
+        return 0;
+    }
+    /* The dead-chip pass owns the AP; while suspending nothing may start. */
+    if (WS_STATE->srv.chip_dead || WS_STATE->srv.suspending) return 0;
+    if (state == WS_POWER_STANDBY) {
+        if (WS_STATE->ap_up) (void)run_ap("standby");
+        return 0;
+    }
+    if (WS_STATE->ap_up) {
+        /* Already associated: only leave power save. */
+        (void)run_ap("active");
+        return 0;
+    }
+    /* The AP was lost: the worker's paced recovery owns the retries, so a
+     * capture does not restart it outside the backoff. */
+    if (WS_STATE->srv.ap_attempts) return 0;
+    return ap_cold_start();
 }
 
 /* ---------------------------------------------------------------- server */
@@ -851,6 +1053,90 @@ static void discover_dcim_dir(ws_config *c, uint32_t *max_idx_out) {
     if (max_idx_out) *max_idx_out = max_idx;
 }
 
+/* ---- folder mode: Fsys listing for ws_folder_plan() ---------------------- */
+
+static int fsys_list_dir(void *ctx, const char *dir, void (*each)(void *arg, const char *name), void *arg) {
+    char pat[WS_PATH_MAX + 4];
+    uint32_t i = 0;
+    int rc;
+    (void)ctx;
+    if (!WS_STATE->fsys.ready || !WS_STATE->fsys.find_first || !WS_STATE->fsys.find_next) return -1;
+    while (dir[i] && i + 3u < sizeof(pat)) { pat[i] = dir[i]; i++; }
+    pat[i++] = '/';
+    pat[i++] = '*';
+    pat[i] = 0;
+    rc = WS_STATE->fsys.find_first(pat, 0x80u, WS_STATE->find_buf);
+    platform_log("folder_find_rc", (uint32_t)rc);
+    if (rc != 0) return -1;
+    for (uint32_t step = 0; step < 12000u; step++) {
+        const char *entry = *(const char * const *)WS_STATE->find_buf;
+        if (entry) each(arg, entry);
+        if (WS_STATE->fsys.find_next(WS_STATE->find_buf) != 0) break;
+    }
+    return 0;
+}
+
+static int fsys_newest_folder(void *ctx, char *out, uint32_t cap) {
+    char best[24];
+    const char *pre = "A:/DCIM/";
+    uint32_t i = 0, j = 0;
+    (void)ctx;
+    best[0] = 0;
+    if (!WS_STATE->fsys.ready || !WS_STATE->fsys.find_first || !WS_STATE->fsys.find_next) return -1;
+    if (WS_STATE->fsys.find_first("A:/DCIM/*", 0x80u, WS_STATE->find_buf) != 0) return -1;
+    for (uint32_t step = 0; step < 256u; step++) {
+        const char *entry = *(const char * const *)WS_STATE->find_buf;
+        if (entry && valid_dcim_subdir(entry) && (!best[0] || cmp_str(entry, best) > 0)) {
+            uint32_t k = 0;
+            while (entry[k] && k + 1u < sizeof(best)) { best[k] = entry[k]; k++; }
+            best[k] = 0;
+        }
+        if (WS_STATE->fsys.find_next(WS_STATE->find_buf) != 0) break;
+    }
+    if (!best[0]) return -1;
+    while (pre[i] && i + 1u < cap) { out[i] = pre[i]; i++; }
+    while (best[j] && i + 1u < cap) out[i++] = best[j++];
+    out[i] = 0;
+    return 0;
+}
+
+/* "<tag>:<folder name>" into msg, for the log. */
+static void folder_msg(char *msg, uint32_t cap, const char *tag, const char *dir) {
+    uint32_t i = 0, j = 0, base = 0;
+    while (dir[j]) { if (dir[j] == '/') base = j + 1u; j++; }
+    while (*tag && i + 1u < cap) msg[i++] = *tag++;
+    if (i + 1u < cap) msg[i++] = ':';
+    for (j = base; dir[j] && i + 1u < cap; j++) msg[i++] = dir[j];
+    msg[i] = 0;
+}
+
+/* Folder mode at ON: list the folder (fall back to the newest DCF folder
+ * when the configured one has no photo) instead of sweeping from stem 1. */
+static void plan_folder(void) {
+    ws_dir_ops dops;
+    uint32_t files = 0;
+    char configured[WS_PATH_MAX], msg[48];
+    int plan;
+    ws_memcpy(configured, WS_STATE->srv.cfg.dcim_dir, sizeof(configured));
+    dops.ctx = 0;
+    dops.list = fsys_list_dir;
+    dops.newest_folder = fsys_newest_folder;
+    plan = ws_folder_plan(&WS_STATE->srv, &dops, &files);
+    if (plan == WS_PLAN_FALLBACK || plan == WS_PLAN_NO_PHOTO) {
+        folder_msg(msg, sizeof(msg), "folder_empty", configured);
+        platform_log(msg, 0);
+    }
+    if (plan == WS_PLAN_FALLBACK) {
+        folder_msg(msg, sizeof(msg), "folder_fallback", WS_STATE->srv.cfg.dcim_dir);
+        platform_log(msg, files);
+    }
+    if (plan == WS_PLAN_NO_LISTING) WS_STATE->srv.cfg.discover_span = 512u;  /* cap a blind sweep */
+    if (plan == WS_PLAN_NO_PHOTO) WS_STATE->srv.cfg.discover_span = 64u;
+    platform_log("folder_files", files);
+    platform_log("folder_lo", WS_STATE->srv.cfg.first_index);
+    platform_log("folder_hi", WS_STATE->srv.present_hi);
+}
+
 static void maintenance(void) {
     uint32_t now = platform_now();
     if (WS_STATE->srv.capture_count != WS_STATE->last_cap_seen) {
@@ -874,6 +1160,7 @@ static void maintenance(void) {
                 int folder_changed = !ws_streq(tmp.dcim_dir, WS_STATE->srv.cfg.dcim_dir);
                 ws_memcpy(WS_STATE->srv.cfg.dcim_dir, tmp.dcim_dir, sizeof(WS_STATE->srv.cfg.dcim_dir));
                 ws_memcpy(WS_STATE->srv.cfg.prefix, tmp.prefix, sizeof(WS_STATE->srv.cfg.prefix));
+                ws_delivered_clear(&WS_STATE->srv);   /* stems now name other files */
                 if (folder_changed) {
                     WS_STATE->srv.acked_index = (new_max > 16u) ? (new_max - 1u) : 0u;
                     WS_STATE->srv.next_index = (new_max > 16u) ? new_max : 1u;
@@ -909,6 +1196,16 @@ static int sock_send(void *ctx, const void *buf, uint32_t len) {
     return 0;
 }
 
+/* ws_conn.gone: the client hung up (a poll that does not wait). */
+static int sock_gone(void *ctx) {
+    struct pollfd_ p;
+    p.fd = (int)(uint32_t)ctx;
+    p.events = (short)0x2000;          /* POLLRDHUP */
+    p.revents = 0;
+    if (sc3(SYS_poll, (int)&p, 1, 0) <= 0) return 0;
+    return (p.revents & (0x0008 /*POLLERR*/ | 0x0010 /*POLLHUP*/ | 0x0020 /*POLLNVAL*/ | 0x2000)) ? 1 : 0;
+}
+
 static int sock_wait(void *ctx, uint32_t timeout_ms) {
     struct pollfd_ p;
     p.fd = (int)(uint32_t)ctx;
@@ -940,6 +1237,20 @@ static void save_state(uint32_t ack, uint32_t acked_index) {
     while (n) line[i++] = d[--n];
     line[i++] = '\n';
     (void)write_file("/tmp_bt/wifisync/state.txt", line, i, 0);
+    /* Delivered-stem record: header, the bitmap straight from the server, CRC. */
+    {
+        uint8_t hdr[8];
+        int fd = ml_open("/tmp_bt/wifisync/delivered.bin", O_WR_TRUNC);
+        if (fd >= 0) {
+            uint8_t crc[4];
+            ws_delivered_header(&WS_STATE->srv, hdr);
+            ws_delivered_trailer(&WS_STATE->srv, crc);
+            if (ml_write_all(fd, hdr, sizeof(hdr)) == 0 &&
+                ml_write_all(fd, WS_STATE->srv.delivered, WS_DELIVERED_BYTES) == 0)
+                (void)ml_write_all(fd, crc, sizeof(crc));
+            ml_close(fd);
+        }
+    }
 }
 
 /* AP health without forking: wlan0 present and up, bcmdhd loaded,
@@ -974,6 +1285,7 @@ static uint32_t ap_health_bits(void) {
     if (read_file("/sys/class/net/wlan0/operstate", buf, sizeof(buf), &n) == 0) {
         bits |= 1u;
         if (n >= 2u && buf[0] == 'u' && buf[1] == 'p') bits |= 2u;
+        if (n >= 4u && buf[0] == 'd' && buf[1] == 'o' && buf[2] == 'w' && buf[3] == 'n') bits |= 16u;
     }
     if (module_listed("bcmdhd ")) bits |= 4u;
     if (read_file("/tmp_bt/wifisync/wpa.pid", buf, sizeof(buf), &n) == 0 &&
@@ -982,18 +1294,248 @@ static uint32_t ap_health_bits(void) {
     return bits;
 }
 
+/* bcmdhd loaded but not by ap.sh (no owned file): Sony's own Wi-Fi holds the chip. */
+static int sony_wifi_holds_chip(void) {
+    int fd;
+    if (!(WS_STATE->srv.ap_health & 4u)) return 0;
+    fd = ml_open("/tmp_bt/wifisync/owned", O_RDONLY);
+    if (fd < 0) return 1;
+    ml_close(fd);
+    return 0;
+}
+
+/* Bring a lost AP back, from the worker only: bounded down, then the same
+ * cold start as ON (WL_REG_ON pulse when the modules are gone, then up).
+ * Every ap.sh wait gives up at once when OFF is requested. */
+static void ap_recover(void) {
+    int rc;
+    platform_log("ap_recover_start", WS_STATE->srv.ap_attempts);
+    if (sony_wifi_holds_chip()) {
+        rc = 3;                 /* leave it alone: ap.sh up would refuse with 3 too */
+        platform_log("ap_recover_busy", 3);
+    } else {
+        rc = run_ap("down");    /* refused (122) if the kernel log shows the chip dead */
+        WS_STATE->ap_up = 0;
+        WS_STATE->srv.ap_up = 0;
+        if (rc != (int)WS_AP_REFUSED && rc != (int)WS_AP_BUSY)
+            rc = WS_STATE->stop_flag ? (int)WS_WAIT_STOPPED : ap_cold_start();
+        if (rc == 0) {          /* back at full power: the idle timer takes it to standby */
+            WS_STATE->srv.power = WS_POWER_ACTIVE;
+            WS_STATE->srv.last_activity_ms = platform_now();
+        }
+    }
+    WS_STATE->srv.ap_recoveries++;
+    WS_STATE->srv.last_recover_rc = (uint32_t)rc;
+    platform_log("ap_recover", (uint32_t)rc);
+}
+
+/* ---- camera suspend: im.elf's /sys/power/state, interposed ----------------
+ * ILCE-6400 2.00 (8.2.5.7) im.elf, non-PIE at 0x8000: the 0x0092014F handler
+ * (0x9C48) calls 0x93D8, which opens "/sys/power/state" (0xBF5E) through
+ * open@plt and writes "warm" (mode 0x27) or "mem", then close@plt. The write
+ * returns once Linux has resumed. Same chain as E0799 (ILCE-7M3 4.04). Only
+ * these two im.elf GOT words change, in RAM; OFF puts them back. The hooks do
+ * not chain to libc: open and close are raw syscalls (im.elf's own code never
+ * reads errno: no __errno_location import). */
+#define IM_SUSPEND_FN    0x000093D8u
+#define IM_SUSPEND_PATH  0x0000BF5Eu
+#define IM_OPEN_PLT      0x00008E6Cu
+#define IM_CLOSE_PLT     0x00009024u
+#define IM_OPEN_GOT      0x00014C20u
+#define IM_CLOSE_GOT     0x00014CACu
+
+static void presuspend(void);
+
+__attribute__((used)) static int im_open_hook(const char *path, int flags, int mode) {
+    int susp = path == (const char *)IM_SUSPEND_PATH;
+    int fd;
+    if (susp) presuspend();             /* before the write: the chip is still alive */
+    fd = sc3(SYS_open, (int)path, flags, mode);
+    if (fd < 0) {
+        if (susp) WS_STATE->resumed = 1;   /* no suspend after all */
+        return -1;
+    }
+    if (susp) WS_STATE->susp_fd = (uint32_t)fd + 1u;
+    return fd;
+}
+
+__attribute__((used)) static int im_close_hook(int fd) {
+    uint32_t s = WS_STATE->susp_fd;
+    if (s && (uint32_t)fd + 1u == s) {   /* the write returned: Linux has resumed */
+        WS_STATE->susp_fd = 0;
+        WS_STATE->resumed = 1;
+    }
+    return sc3(SYS_close, fd, 0, 0) < 0 ? -1 : 0;
+}
+
+static void suspend_hook_install(void) {
+    volatile uint32_t *go = (volatile uint32_t *)IM_OPEN_GOT;
+    volatile uint32_t *gc = (volatile uint32_t *)IM_CLOSE_GOT;
+    uint32_t ho = (uint32_t)im_open_hook, hc = (uint32_t)im_close_hook;
+    if (!same_code(IM_SUSPEND_FN,
+                   "\xb0\xb5\x41\xf2\x01\x01\x00\xaf\x05\x46\x11\x48\xff\xf7\x42\xed"
+                   "\x04\x1e\x19\xdb\x01\x2d\x05\xd1\x01\xf0\xdc\xfa\x20\x46\x0d\x49"
+                   "\x04\x22\x0a\xe0\x01\xf0\xf4\xfa\x10\xb1\x01\xf0\xd3\xfa\x06\xe0"
+                   "\x01\xf0\xd0\xfa\x08\x49\x20\x46\x03\x22\xff\xf7\xbe\xed\x20\x46"
+                   "\xff\xf7\x04\xee\x00\x20\xb0\xbd\x4f\xf0\xff\x30\xb0\xbd\x00\xbf"
+                   "\x5e\xbf\x00\x00\x6f\xbf\x00\x00\x74\xbf\x00\x00", 0x5Cu) ||
+        !same_code(IM_OPEN_PLT, "\x00\xc6\x8f\xe2\x0b\xca\x8c\xe2\xac\xfd\xbc\xe5", 12u) ||
+        !same_code(IM_CLOSE_PLT, "\x00\xc6\x8f\xe2\x0b\xca\x8c\xe2\x80\xfc\xbc\xe5", 12u) ||
+        !same_code(IM_SUSPEND_PATH, "/sys/power/state", 17u)) {
+        platform_log("suspend_hook_refused", 1);
+        return;
+    }
+    if (*go == ho && *gc == hc) {           /* still ours from an ON without OFF */
+        WS_STATE->srv.suspend_hook = 1;
+        platform_log("suspend_hook", 2);
+        return;
+    }
+    if (*go == ho || *gc == hc) {
+        platform_log("suspend_hook_refused", 2);
+        return;
+    }
+    WS_STATE->got_open_orig = *go;
+    WS_STATE->got_close_orig = *gc;
+    WS_STATE->susp_fd = 0;
+    WS_STATE->resumed = 0;
+    *gc = hc;                               /* close first: it only acts once open has */
+    __asm__ volatile("dmb" ::: "memory");
+    *go = ho;
+    __asm__ volatile("dmb" ::: "memory");
+    WS_STATE->srv.suspend_hook = 1;
+    platform_log("suspend_hook", 1);
+}
+
+static void suspend_hook_remove(void) {
+    volatile uint32_t *go = (volatile uint32_t *)IM_OPEN_GOT;
+    volatile uint32_t *gc = (volatile uint32_t *)IM_CLOSE_GOT;
+    if (*go == (uint32_t)im_open_hook && WS_STATE->got_open_orig) *go = WS_STATE->got_open_orig;
+    __asm__ volatile("dmb" ::: "memory");
+    if (*gc == (uint32_t)im_close_hook && WS_STATE->got_close_orig) *gc = WS_STATE->got_close_orig;
+    __asm__ volatile("dmb" ::: "memory");
+    WS_STATE->srv.suspend_hook = 0;
+}
+
+/* On im.elf's thread, inside its open of /sys/power/state, bounded: stop the
+ * AP and unload our modules while the chip still answers, then WL_REG_ON low.
+ * On a chip already dead: SIGKILL the daemons only, no ioctl. */
+static void presuspend(void) {
+    ws_clock_ops clk;
+    int rc = 0;
+    if (!WS_STATE->ready) return;
+    WS_STATE->srv.suspending = 1;           /* the worker stops and starts nothing */
+    platform_log("presuspend", WS_STATE->srv.presuspends + 1u);
+    clk.ctx = 0;
+    clk.now_ms = platform_now_cb;
+    clk.sleep_ms = child_sleep_ms;
+    if (ws_wait_flag_clear(&WS_STATE->ap_busy, 1500u, 10u, &clk) != 0)
+        platform_log("presuspend_wait", 1500u);
+    chip_check_kmsg();
+    if (ap_owns_modules()) {
+        kill_daemons_cb(0);
+        rc = WS_STATE->srv.chip_dead ? (int)WS_AP_REFUSED : run_ap("suspend");
+    }
+    if (!wlan_mods_loaded()) {
+        (void)gpio_power_off_safe();
+        WS_STATE->srv.presuspend_done = 1;
+    }
+    WS_STATE->ap_up = 0;
+    WS_STATE->srv.ap_up = 0;
+    WS_STATE->srv.presuspends++;
+    WS_STATE->srv.last_presuspend_rc = (uint32_t)rc;
+    platform_log("presuspend_rc", (uint32_t)rc);
+}
+
+/* The modules are gone after a dead chip: cold start, counted as a recovery,
+ * unless the AP is meant to be down (OFF, deep standby). */
+static void dead_chip_cold_start(void) {
+    uint32_t power = WS_STATE->srv.power;
+    int rc;
+    if (!(power == WS_POWER_ACTIVE || (power == WS_POWER_STANDBY && !WS_STATE->standby_deep))) return;
+    rc = ap_cold_start();
+    if (rc == 0) {
+        WS_STATE->srv.power = WS_POWER_ACTIVE;
+        WS_STATE->srv.last_activity_ms = platform_now();
+    }
+    WS_STATE->srv.ap_recoveries++;
+    WS_STATE->srv.last_recover_rc = (uint32_t)rc;
+    platform_log("ap_recover", (uint32_t)rc);
+}
+
 static void ws_worker(void) {
-    uint32_t last_health_ms = 0;
+    uint32_t last_health_ms = 0, last_mono = platform_now(), last_wall = platform_sleep_clock_ms();
+    WS_STATE->worker_tid = (uint32_t)sc3(224 /*SYS_gettid*/, 0, 0, 0);
     WS_STATE->worker_running = 1;
     platform_log("worker_start", 0);
+    {
+        /* The worker is cloned from the camera's menu thread and inherits its
+         * scheduling class. A real-time worker doing long Fsys reads can
+         * starve the Wi-Fi driver's threads (bcmdhd SDIO/DPC). Record the
+         * inherited class first, then run as a normal task (SCHED_OTHER,
+         * nice 0), as the ap.sh child already does. */
+        int prm = 0;                                    /* struct sched_param */
+        int pol = sc3(SYS_sched_getscheduler, 0, 0, 0);
+        (void)sc3(SYS_sched_getparam, 0, (int)&prm, 0);
+        WS_STATE->srv.worker_policy_was = (uint32_t)pol;
+        WS_STATE->srv.worker_prio_was = (uint32_t)prm;
+        platform_log("worker_sched", (uint32_t)pol);
+        platform_log("worker_sched_prio", (uint32_t)prm);
+        prm = 0;
+        (void)sc3(SYS_sched_setscheduler, 0, 0 /* SCHED_OTHER */, (int)&prm);
+        (void)sc3(SYS_setpriority, 0 /* PRIO_PROCESS: this thread */, 0, 0);
+        WS_STATE->srv.worker_policy = (uint32_t)sc3(SYS_sched_getscheduler, 0, 0, 0);
+        platform_log("worker_sched_now", WS_STATE->srv.worker_policy);
+    }
     while (!WS_STATE->stop_flag) {
-        uint32_t beat = platform_now();
+        uint32_t beat = platform_now(), wall = platform_sleep_clock_ms();
+        int woke = 0;
         WS_STATE->srv.worker_beat_ms = beat - WS_STATE->srv.start_ms;
-        if ((uint32_t)(beat - last_health_ms) >= 5000u) {      /* every 5 s, no fork */
+        /* The sleep clock ran ahead of the monotonic one: the camera slept. */
+        if (last_wall && wall && (int32_t)((wall - last_wall) - (beat - last_mono)) > 5000) {
+            woke = 1;
+            platform_log("wake_detected", (wall - last_wall) - (beat - last_mono));
+        }
+        last_mono = beat;
+        last_wall = wall;
+        if (WS_STATE->resumed || (woke && !WS_STATE->srv.suspend_hook)) {
+            /* Back from a camera suspend. Torn down before it: cold start.
+             * Otherwise our driver stayed loaded and the chip lost power:
+             * mark it dead before anything can issue an ioctl. */
+            uint32_t plan;
+            WS_STATE->resumed = 0;
+            plan = ws_on_wake(&WS_STATE->srv, ap_owns_modules());
+            platform_log("wake", plan);
+            if (plan == WS_WAKE_DEAD) {
+                platform_log("chip_dead", WS_DEAD_WAKE);
+                (void)write_file(AP_CHIP_DEAD_MARK, "1\n", 2u, 0);
+            } else if (!WS_STATE->stop_flag) {
+                dead_chip_cold_start();
+            }
+            last_health_ms = beat;
+        } else if (WS_STATE->srv.suspending) {
+            /* Between the pre-suspend teardown and the resume: start nothing. */
+            last_health_ms = beat;
+        } else if (woke) {
+            platform_log("wake_no_suspend", 0);     /* no write seen: the kernel log decides */
+        }
+        if (woke || (uint32_t)(beat - last_health_ms) >= 5000u) chip_check_kmsg();   /* no fork */
+        if (WS_STATE->srv.suspending) {
+            /* nothing until the resume */
+        } else if (WS_STATE->srv.chip_dead) {
+            if (dead_chip_step() && !WS_STATE->stop_flag) dead_chip_cold_start();
+            last_health_ms = beat;
+        } else if (woke || (uint32_t)(beat - last_health_ms) >= 5000u) {      /* every 5 s, no fork */
             uint32_t h = ap_health_bits();
+            uint32_t power = WS_STATE->srv.power;
             last_health_ms = beat;
             if (h != WS_STATE->srv.ap_health) platform_log("ap_health", h);
             WS_STATE->srv.ap_health = h;
+            /* Only while the AP should be up: not in deep standby, not OFF. */
+            if (power == WS_POWER_ACTIVE || (power == WS_POWER_STANDBY && !WS_STATE->standby_deep)) {
+                uint32_t act = ws_ap_watch(&WS_STATE->srv, h, beat, woke);
+                if (act & WS_AP_LOST) platform_log("ap_lost", h);
+                if ((act & WS_AP_RECOVER) && !WS_STATE->stop_flag) ap_recover();
+            }
         }
         struct pollfd_ p;
         p.fd = WS_STATE->listen_fd;
@@ -1015,20 +1557,30 @@ static void ws_worker(void) {
                 (void)sc6(SYS_setsockopt, fd, SOL_SOCKET, 20 /*SO_RCVTIMEO*/,  (int)&tv,      8, 0);
                 (void)sc6(SYS_setsockopt, fd, SOL_SOCKET, 21 /*SO_SNDTIMEO*/,  (int)&tv,      8, 0);
                 (void)sc6(SYS_setsockopt, fd, SOL_SOCKET, 7  /*SO_SNDBUF*/,    (int)&sb,      4, 0);
+                {
+                    /* What the kernel granted (capped by wmem_max), for /status. */
+                    int got = 0, glen = 4;
+                    if (sc6(SYS_getsockopt, fd, SOL_SOCKET, 7 /*SO_SNDBUF*/, (int)&got, (int)&glen, 0) == 0)
+                        WS_STATE->srv.tcp_sndbuf = (uint32_t)got;
+                }
                 (void)sc6(SYS_setsockopt, fd, 6 /*IPPROTO_TCP*/, 1 /*TCP_NODELAY*/, (int)&nodelay, 4, 0);
                 k.ctx = (void *)(uint32_t)fd;
                 k.recv = sock_recv;
                 k.send = sock_send;
                 k.wait = sock_wait;
                 k.idle = sock_idle;
+                k.gone = sock_gone;
                 (void)ws_http_serve(&WS_STATE->srv, &k);
                 ml_close(fd);
             }
         }
         maintenance();
-        if (WS_STATE->srv.q.ack != WS_STATE->saved_ack) {
-            save_state(WS_STATE->srv.q.ack, WS_STATE->srv.acked_index);
+        /* Per-file acks can record a photo without moving the watermark:
+         * save on either change, here on the worker, never on the menu thread. */
+        if (WS_STATE->srv.q.ack != WS_STATE->saved_ack || WS_STATE->srv.acks != WS_STATE->saved_acks) {
+            save_state(ws_saved_ack(&WS_STATE->srv), ws_saved_floor(&WS_STATE->srv));
             WS_STATE->saved_ack = WS_STATE->srv.q.ack;
+            WS_STATE->saved_acks = WS_STATE->srv.acks;
         }
     }
     platform_log("worker_stop", 0);
@@ -1204,6 +1756,7 @@ __attribute__((used)) void ws_on(int on) {
 
     if (!on) {
         ws_clock_ops clk;
+        suspend_hook_remove();                 /* im.elf's open/close back to libc */
         WS_STATE->stop_flag = 1;
         clk.ctx = 0;
         clk.now_ms = platform_now_cb;
@@ -1213,7 +1766,7 @@ __attribute__((used)) void ws_on(int on) {
             platform_log("worker_stop_timeout", 4000u);
         if (WS_STATE->ready) {
             ws_power_off(&WS_STATE->srv);      /* AP down + WL_REG_ON low */
-            save_state(WS_STATE->srv.q.ack, WS_STATE->srv.acked_index);
+            save_state(ws_saved_ack(&WS_STATE->srv), ws_saved_floor(&WS_STATE->srv));
         }
         WS_STATE->ready = 0;
         platform_log("mod_off", 0);
@@ -1224,6 +1777,21 @@ __attribute__((used)) void ws_on(int on) {
     if (WS_STATE->ready) {
         platform_log("on_already_active", 0);
         return;
+    }
+    {
+        /* A chip found dead before the last OFF: start only once its modules
+         * are gone (the background unload left at OFF may still run, or be
+         * stuck in D state: then nothing of ours touches the driver). */
+        int fd = ml_open(AP_CHIP_DEAD_MARK, O_RDONLY);
+        if (fd >= 0) {
+            ml_close(fd);
+            if (wlan_mods_loaded()) {
+                platform_log("on_refused_chip_dead", 0);
+                return;
+            }
+            (void)sc3(SYS_unlink, (int)AP_CHIP_DEAD_MARK, 0, 0);
+        }
+        WS_STATE->kmsg_seen = kmsg_sdio_fail_ms();     /* older failures are not this ON's */
     }
     if (fsys_resolve() != 0) {
         platform_log("on_refused_fsys", 0);
@@ -1241,6 +1809,7 @@ __attribute__((used)) void ws_on(int on) {
     } else {
         WS_STATE->disc_max_idx = 0;
     }
+    if (WS_STATE->custom_folder) cfg.scan_budget = 32u;   /* throttle Fsys in the first sweep */
     cfg.camera_id = 0xA6400000u | (uint32_t)(LIBFSYS_FNV4096 & 0x00FFFFFFu);
     write_effective_cfg(&cfg);
 
@@ -1274,6 +1843,7 @@ __attribute__((used)) void ws_on(int on) {
     fs.ctx = 0; fs.stat = wfs_stat; fs.open = wfs_open; fs.read = wfs_read; fs.close = wfs_close;
     plat.ctx = 0; plat.now_ms = platform_now_cb; plat.log = platform_log_cb;
     plat.set_power = platform_set_power; plat.should_stop = platform_should_stop;
+    plat.yield = platform_yield;
     ws_init(&WS_STATE->srv, &cfg, &fs, &plat, WS_STATE->io, sizeof(WS_STATE->io));
     WS_STATE->srv.standby_deep = WS_STATE->standby_deep;
     platform_log("standby_cfg", standby_cfg);
@@ -1289,19 +1859,24 @@ __attribute__((used)) void ws_on(int on) {
             copy_val(WS_STATE->srv.fw, sizeof(WS_STATE->srv.fw), "ILCE-6400", 9);
         }
     }
-    saved_ack = load_state(&WS_STATE->srv.acked_index);
-    if (saved_ack > 0) {
-        WS_STATE->srv.q.ack = (uint32_t)saved_ack;
-        WS_STATE->srv.q.head = (uint32_t)saved_ack;
-    }
-    if (WS_STATE->disc_max_idx > WS_STATE->srv.acked_index && WS_STATE->disc_max_idx < 9999u) {
-        WS_STATE->srv.acked_index = WS_STATE->disc_max_idx;
-        WS_STATE->srv.next_index = WS_STATE->disc_max_idx + 1u;
-        WS_STATE->srv.discovering = 0;
+    /* Before the restore: the delivered record is keyed by the folder in use. */
+    if (WS_STATE->custom_folder) plan_folder();
+    {
+        /* The worker is not running yet: the streaming buffer can hold the
+         * record. Cap REC + 2 so an overlong file reads REC + 1 bytes and
+         * fails the exact-length check. */
+        uint32_t saved_acked = 0, rec_len = 0;
+        saved_ack = load_state(&saved_acked);
+        if (read_file("/tmp_bt/wifisync/delivered.bin", (char *)WS_STATE->io,
+                      WS_DELIVERED_REC + 2u, &rec_len) != 0) rec_len = 0;
+        (void)ws_restore(&WS_STATE->srv, saved_ack > 0 ? (uint32_t)saved_ack : 0u, saved_acked,
+                         WS_STATE->io, rec_len, WS_STATE->custom_folder != 0u,
+                         WS_STATE->disc_max_idx);
     }
     WS_STATE->last_cap_seen = WS_STATE->srv.capture_count;
     WS_STATE->rediscover_pending = 0;
     WS_STATE->saved_ack = WS_STATE->srv.q.ack;
+    WS_STATE->saved_acks = WS_STATE->srv.acks;
 
     WS_STATE->listen_fd = bind_listener(8765);
     platform_log("listen_fd", (uint32_t)WS_STATE->listen_fd);
@@ -1338,6 +1913,7 @@ __attribute__((used)) void ws_on(int on) {
         WS_STATE->ready = 0;
         return;
     }
+    suspend_hook_install();
     platform_log("mod_active", 0);
 }
 
