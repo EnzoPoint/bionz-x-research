@@ -221,6 +221,36 @@ rmmod() {{ echo "rmmod $*" >> "$T/calls"; }}
         self.assertIn("retry_ms 5000 200 ap_completed", text)
         self.assertNotIn("|| sleep 1; i=$((i+1))", text)
 
+    def run_up(self, wpa_starts: bool) -> tuple[int, list[str]]:
+        cfg = self.root / "dir" / "wifisync.cfg"
+        cfg.write_text("ssid=T\npsk=testtest1\nchannel=36\nwidth=80\n", encoding="utf-8")
+        self.proc(400, "wpa_supplicant")
+        start = 'echo 400 > "$DIR/wpa.pid"' if wpa_starts else "return 1"
+        calls = self.run_ap(f"""
+CFG="$DIR/wifisync.cfg"
+insmod() {{ echo "insmod $1" >> "$T/calls"; }}
+wlan_present() {{ true; }}
+ap_completed() {{ false; }}
+tee() {{ cat > /dev/null; }}
+wl() {{ case "$*" in *bands*) echo "b a" ;; *chanspec) echo "36/80" ;; esac; }}
+wpa_supplicant() {{ {start}; }}
+up; echo "rc=$?" >> "$T/calls"
+""")
+        return int([c for c in calls if c.startswith("rc=")][-1][3:]), calls
+
+    def test_up_fails_without_wpa_supplicant(self) -> None:
+        rc, _ = self.run_up(wpa_starts=False)
+        self.assertEqual(rc, 5)
+        self.assertIn("wpa_not_running", (self.root / "dir" / "ap.log").read_text(encoding="utf-8"))
+
+    def test_up_succeeds_with_wpa_supplicant(self) -> None:
+        rc, _ = self.run_up(wpa_starts=True)
+        self.assertEqual(rc, 0)
+
+    def test_standby_and_active_report_wl_failure(self) -> None:
+        text = SCRIPT.read_text(encoding="utf-8")
+        self.assertIn('standby) wl -i "$IFACE" pm 2 2>>"$LOG" && echo', text)
+        self.assertIn('active) wl -i "$IFACE" pm 0 2>>"$LOG" && echo', text)
 
 if __name__ == "__main__":
     unittest.main()
