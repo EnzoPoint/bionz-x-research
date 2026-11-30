@@ -36,6 +36,9 @@ class ResumeDownloadTest {
         val ranges: MutableList<String> = Collections.synchronizedList(ArrayList())
         @Volatile var cutAfter = -1
         @Volatile var ignoreRange = false
+
+        /** X-File-Name, as WiFiSync sends it; null: an answer without it. */
+        @Volatile var fileName: String? = null
         private val crc = CRC32().apply { update(body) }.value
             .let { String.format(Locale.US, "%08x", it) }
 
@@ -69,6 +72,7 @@ class ResumeDownloadTest {
                 append("Content-Length: ${body.size - start}\r\n")
                 append("X-File-Size: ${body.size}\r\n")
                 append("X-CRC32: ${if (ranged) crc else "pending"}\r\n")
+                fileName?.let { append("X-File-Name: $it\r\n") }
                 if (ranged) append("Content-Range: bytes $start-${body.size - 1}/${body.size}\r\n")
                 append("Connection: close\r\n\r\n")
             }
@@ -174,6 +178,53 @@ class ResumeDownloadTest {
             val dl = client.downloadWithResume(entry, part, { _, _ -> })
             // A 200 answer: the partial file starts over, nothing is appended twice.
             assertEquals(0L, dl!!.resumedFromBytes)
+            assertArrayEquals(body, part.readBytes())
+        }
+    }
+
+    /**
+     * The camera numbers its queue again from 1 after an OFF/ON, so a seq read
+     * from an older manifest can mean another photo. Its bytes must never be
+     * saved under the listed photo's name.
+     */
+    @Test
+    fun aSeqThatNowMeansAnotherPhotoIsNotDownloaded() {
+        Camera(body).use { cam ->
+            cam.fileName = "DSC00042.ARW"
+            val part = File(dir, "DSC00001.ARW.part")
+            try {
+                client(cam).downloadWithResume(entry, part, { _, _ -> })
+                fail("the bytes of DSC00042.ARW were taken for ${entry.name}")
+            } catch (e: CameraHttpException) {
+                assertTrue(e.message, e.message!!.contains("DSC00042.ARW"))
+            }
+            assertEquals("nothing of the other photo is kept", 0L, if (part.isFile) part.length() else 0L)
+        }
+    }
+
+    @Test
+    fun aResumeNeverAppendsAnotherPhotosBytes() {
+        Camera(body).use { cam ->
+            val part = File(dir, "DSC00001.ARW.part")
+            part.writeBytes(body.copyOf(300_000))
+            cam.fileName = "DSC00042.ARW"
+            try {
+                client(cam).downloadWithResume(entry, part, { _, _ -> })
+                fail("the bytes of DSC00042.ARW were appended to ${entry.name}")
+            } catch (_: CameraHttpException) {
+            }
+            // The bytes kept are still this photo's: a later attempt resumes them.
+            assertArrayEquals(body.copyOf(300_000), part.readBytes())
+        }
+    }
+
+    @Test
+    fun theListedPhotoIsDownloadedWhenTheCameraNamesIt() {
+        Camera(body).use { cam ->
+            cam.fileName = entry.name
+            val part = File(dir, "DSC00001.ARW.part")
+            val dl = client(cam).downloadWithResume(entry, part, { _, _ -> })
+            assertEquals(body.size.toLong(), dl!!.sizeBytes)
             assertArrayEquals(body, part.readBytes())
         }
     }
