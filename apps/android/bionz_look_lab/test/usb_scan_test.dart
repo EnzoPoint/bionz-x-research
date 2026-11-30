@@ -128,4 +128,25 @@ void main() {
     expect(a.firmware, '');
     expect(a.buildStatus, BuildStatus.single);
   });
+
+  test('the native side\'s codes beside its texts', () {
+    final scan = CameraScan.fromMap({
+      'stage': 'done',
+      'installBlockers': [
+        'The one-time USB debugger setup is done from a '
+            'computer, with the Mod Manager.',
+      ],
+      'installBlockerCodes': ['needs_computer'],
+    });
+    expect(scan.firstBlockerCode, 'needs_computer');
+    expect(const CameraScan(stage: 'done').firstBlockerCode, 'generic');
+    final failed = ModInstallResult.fromMap({
+      'success': false,
+      'message': 'USB exchange failed: timeout. Nothing was written.',
+      'code': 'usb_lost',
+    });
+    expect(failed.code, 'usb_lost');
+    expect(ModInstallResult.fromMap({'success': false}).code, 'generic');
+    expect(ModInstallResult.failed('x', code: 'busy').code, 'busy');
+  });
 }

@@ -25,7 +25,10 @@ import 'package:bionz_look_lab/models/look_models.dart';
 import 'package:bionz_look_lab/models/sync_models.dart';
 import 'package:bionz_look_lab/services/camera_wifi.dart';
 import 'package:bionz_look_lab/services/connection_test.dart';
+import 'package:bionz_look_lab/models/mods_models.dart';
+import 'package:bionz_look_lab/models/phone_mods.dart';
 import 'package:bionz_look_lab/services/mods_bridge.dart';
+import 'package:bionz_look_lab/services/phone_mods_bridge.dart';
 import 'package:bionz_look_lab/services/sync_bridge.dart';
 import 'package:bionz_look_lab/ui/camera_status.dart';
 import 'package:flutter/services.dart';
@@ -708,6 +711,7 @@ Future<void> _pumpApp(
   String language = 'en',
   SyncBridge? bridge,
   ModsBridge? mods,
+  PhoneModsBridge? phoneMods,
   bool still = false,
   SyncSnapshot? live,
 }) async {
@@ -733,6 +737,7 @@ Future<void> _pumpApp(
     BionzLookLabApp(
       bridge: bridge ?? _SampleBridge(live: live),
       modsBridge: mods,
+      phoneModsBridge: phoneMods,
       initialLanguage: language,
     ),
   );
@@ -851,117 +856,272 @@ final _searchingScenes = <String, (String, _Scene)>{
   'fr_device_searching': ('fr', (t) => _openCamera(t, 'Détails de la synchro')),
 };
 
-/// The Mods tab, on one of its sections.
-Future<void> _openMods(WidgetTester tester, [String? section]) async {
-  await _openTab(tester, 'Mods');
-  if (section != null) {
-    await tester.tap(find.text(section));
-    await tester.pumpAndSettle();
-  }
+/// The phone's mod files and install, in memory: one plan that adds the
+/// Open Gate step, keeps the touch mod and removes the smoother screen.
+class _GoldenPhone extends PhoneModsBridge {
+  _GoldenPhone({this.plan = _goldenPlan, this.result = _goldenDone});
+
+  final ModPlanPreview plan;
+  final ModInstallResult result;
+
+  @override
+  Future<PhoneModsState> state() async => const PhoneModsState();
+
+  @override
+  Future<CustomImport> importCustomMod() async =>
+      const CustomImport(PhoneModsState());
+
+  @override
+  Future<PhoneModsState> removeCustomMod(String id) async =>
+      const PhoneModsState();
+
+  @override
+  Future<ModPlanPreview> planMods(List<String> mods) async => plan;
+
+  @override
+  Future<ModInstallResult> installMods({
+    required List<String> mods,
+    required bool acknowledged,
+    void Function(ModInstallProgress)? onProgress,
+  }) async => result;
 }
 
-/// Mods & Tweaks ([section]) scrolled so one part's [title] sits near the top.
-Future<void> _modsPartAtTop(
-  WidgetTester t,
-  String section,
-  String title,
-) async {
-  await _openMods(t, section);
-  final f = find.text(title);
-  await t.ensureVisible(f);
+const _goldenPlan = ModPlanPreview(
+  hasChanges: true,
+  requiresConfirmation: true,
+  warnings: [
+    'Open Gate 3:2 (Sensor Stage): Emulator-verified (Unicorn + live '
+        'sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 unbinned 3:2 '
+        'in stock 16:9 container). Test this stage before Full.',
+  ],
+  add: [
+    PlannedMod(
+      'open_gate_sensor',
+      'Open Gate 3:2 (Sensor Stage)',
+      'OpenGateSensor.mod',
+    ),
+  ],
+  keep: [
+    PlannedMod(
+      'menu_touch_full',
+      'Menu Touch Full (MTF2)',
+      'MenuTouchFull.mod',
+    ),
+  ],
+  remove: ['RearLcd60fps.mod'],
+);
+
+const _goldenDone = ModInstallResult(
+  success: true,
+  message: 'Installed',
+  wrote: true,
+  receiptPath: '/data/mod-manager/receipts/install-receipt-1.json',
+  receipt: {
+    'mlv2_sync': {
+      'mods_pushed': [
+        {'filename': 'OpenGateSensor.mod'},
+      ],
+      'mods_removed': ['RearLcd60fps.mod'],
+    },
+  },
+);
+
+const _goldenStopped = ModInstallResult(
+  success: false,
+  message:
+      'USB exchange failed: timeout. Restart the camera: what was copied is '
+      'in RAM only.',
+  code: 'usb_lost',
+  wrote: true,
+  step: '[mlv2_sync] Pushing OpenGateSensor.mod with read-back verification...',
+);
+
+const _goldenRefused = ModPlanPreview(
+  hasChanges: true,
+  phoneBlockers: [
+    "This install needs about 1100 KiB in the camera's /tmp_bt RAM disk "
+        '(1 MiB), more than the 900 KiB the phone allows: restart the camera '
+        'first (it empties /tmp_bt), then detect it again. Nothing was written.',
+  ],
+  phoneBlockerCodes: ['no_room'],
+);
+
+/// The Mods tab.
+Future<void> _openMods(WidgetTester tester) => _openTab(tester, 'Mods');
+
+/// The Mods tab scrolled so [finder] sits near the top of the screen.
+Future<void> _modsAtTop(WidgetTester t, Finder finder) async {
+  await _openMods(t);
+  await t.scrollUntilVisible(
+    finder,
+    200,
+    scrollable: find
+        .descendant(
+          of: find.byKey(const ValueKey('modsScroll')),
+          matching: find.byType(Scrollable),
+        )
+        .first,
+  );
   await t.pumpAndSettle();
-  await t.drag(f, Offset(0, 90 - t.getTopLeft(f).dy));
+  await t.drag(finder, Offset(0, 90 - t.getTopLeft(finder).dy));
   await t.pumpAndSettle();
+}
+
+Future<void> _tapMods(WidgetTester t, Finder finder) async {
+  await t.ensureVisible(finder);
+  await t.pumpAndSettle();
+  await t.tap(finder);
+  await t.pumpAndSettle();
+}
+
+/// Up to the "Before you install" sheet.
+Future<void> _modsPlan(WidgetTester t) async {
+  await _openMods(t);
+  await _tapMods(t, find.byKey(const ValueKey('phoneMod-open_gate_sensor')));
+  await t.tap(find.byKey(const ValueKey('installMods')));
+  await t.pumpAndSettle();
+}
+
+/// Ticks both boxes of the sheet and confirms: [install] or not.
+Future<void> _modsConfirm(WidgetTester t, {bool install = false}) async {
+  await _modsPlan(t);
+  await _tapMods(t, find.byKey(const ValueKey('phoneModsBattery')));
+  await _tapMods(t, find.byKey(const ValueKey('phoneModsAcknowledge')));
+  await _tapMods(t, find.byKey(const ValueKey('phoneModsContinue')));
+  if (install) {
+    await t.tap(find.byKey(const ValueKey('phoneModsConfirm')));
+    await t.pumpAndSettle();
+  }
 }
 
 /// Mods tab scenes: (language, camera, scene). Committed on the phone and
 /// the unfolded landscape screen, in English and French.
 final _modsScenes = <String, (String, ModsBridge Function(), _Scene)>{
-  // What the phone shows today: no USB transport yet.
-  'mods_setup': ('en', FakeModsBridge.new, (t) => _openMods(t)),
-  'mods_setup_no_camera': ('en', FakeModsBridge.noCamera, (t) => _openMods(t)),
-  'mods_setup_no_debugger': (
-    'en',
-    FakeModsBridge.withoutDebugger,
-    (t) => _openMods(t),
-  ),
-  'mods_setup_ready': ('en', FakeModsBridge.ready, (t) => _openMods(t)),
-  'mods_catalog': (
-    'en',
-    FakeModsBridge.ready,
-    (t) => _openMods(t, 'Mods & Tweaks'),
-  ),
-  'mods_guides': ('en', FakeModsBridge.new, (t) => _openMods(t, 'Guides')),
-  'mods_guide': (
-    'en',
-    FakeModsBridge.new,
-    (t) async {
-      await _openMods(t, 'Guides');
-      await t.tap(find.text('Undo and restore'));
-      await t.pumpAndSettle();
-    },
-  ),
-  'fr_mods_setup_no_debugger': (
-    'fr',
-    FakeModsBridge.withoutDebugger,
-    (t) => _openMods(t),
-  ),
-  'fr_mods_catalog': (
-    'fr',
-    FakeModsBridge.ready,
-    (t) => _openMods(t, 'Mods et ajustements'),
-  ),
-  'fr_mods_guides': ('fr', FakeModsBridge.new, (t) => _openMods(t, 'Guides')),
+  'mods_unavailable': ('en', FakeModsBridge.new, _openMods),
+  'mods_no_camera': ('en', FakeModsBridge.noCamera, _openMods),
+  'mods_plugged': ('en', FakeModsBridge.plugged, _openMods),
+  'mods_card_mounted': ('en', FakeModsBridge.cardMounted, _openMods),
+  'mods_needs_setup': ('en', FakeModsBridge.withoutDebugger, _openMods),
+  'mods_ready': ('en', FakeModsBridge.ready, _openMods),
+  'fr_mods_no_camera': ('fr', FakeModsBridge.noCamera, _openMods),
+  'fr_mods_needs_setup': ('fr', FakeModsBridge.withoutDebugger, _openMods),
+  'fr_mods_ready': ('fr', FakeModsBridge.ready, _openMods),
 };
 
-/// Phone only: the catalog further down, a row opened, and the tweaks.
-final _modsPhoneScenes = <String, (String, _Scene)>{
-  'mods_catalog_details': (
+/// Phone only: the list, a mod's sheet, the folds, help, and the install
+/// (language, phone side, scene), camera ready.
+final _modsPhoneScenes = <String, (String, PhoneModsBridge Function(), _Scene)>{
+  'mods_list': (
     'en',
-    (t) async {
-      await _openMods(t, 'Mods & Tweaks');
-      final row = find.text('Arrivederci (ARRI Classic Look)');
-      await t.ensureVisible(row);
-      await t.tap(row);
-      await t.pumpAndSettle();
-      // The opened row near the top of the screen.
-      await t.drag(row, Offset(0, 120 - t.getTopLeft(row).dy));
-      await t.pumpAndSettle();
-    },
+    _GoldenPhone.new,
+    (t) => _modsAtTop(t, find.text('Choose your mods')),
   ),
-  'mods_catalog_tweaks': (
+  'mods_more': (
     'en',
+    _GoldenPhone.new,
     (t) async {
-      await _openMods(t, 'Mods & Tweaks');
-      await t.drag(
-        find.text('Mods that run in memory'),
-        const Offset(0, -4000),
+      await _modsAtTop(t, find.text('Choose your mods'));
+      await _tapMods(
+        t,
+        find.text('3 more mods, not available from this phone'),
       );
-      await t.pumpAndSettle();
+      await _modsAtTop(
+        t,
+        find.text('3 more mods, not available from this phone'),
+      );
     },
   ),
-  // "Your own .mod files" and the install of everything ticked.
-  'mods_catalog_own': (
+  'mods_sheet': (
     'en',
-    (t) => _modsPartAtTop(t, 'Mods & Tweaks', 'Your own .mod files'),
+    _GoldenPhone.new,
+    (t) async {
+      await _openMods(t);
+      await _tapMods(t, find.text('Open Gate video, step 1'));
+    },
   ),
-  // Why permanent tweaks stay on the computer, and its steps there.
-  'mods_catalog_howto': (
-    'en',
-    (t) => _modsPartAtTop(t, 'Mods & Tweaks', 'Permanent tweaks'),
-  ),
-  'fr_mods_catalog_howto': (
+  'fr_mods_sheet': (
     'fr',
-    (t) => _modsPartAtTop(t, 'Mods et ajustements', 'Ajustements permanents'),
+    _GoldenPhone.new,
+    (t) async {
+      await _openMods(t);
+      await _tapMods(t, find.text('Vidéo Open Gate, étape 1'));
+      await _tapMods(t, find.text('Détails du Mod Manager (ordinateur)'));
+    },
+  ),
+  'mods_own': (
+    'en',
+    _GoldenPhone.new,
+    (t) async {
+      await _modsAtTop(t, find.text('Your own .mod files (advanced)'));
+      await _tapMods(t, find.text('Your own .mod files (advanced)'));
+    },
+  ),
+  'mods_permanent': (
+    'en',
+    _GoldenPhone.new,
+    (t) => _modsAtTop(t, find.text('Permanent changes')),
+  ),
+  'fr_mods_permanent': (
+    'fr',
+    _GoldenPhone.new,
+    (t) async {
+      await _modsAtTop(t, find.text('Changements permanents'));
+      await _tapMods(t, find.text("Comment faire sur l'ordinateur"));
+    },
+  ),
+  'mods_details': (
+    'en',
+    _GoldenPhone.new,
+    (t) async {
+      await _openMods(t);
+      await _tapMods(t, find.byKey(const ValueKey('modsTechDetails')));
+      await _modsAtTop(t, find.text('Technical details'));
+    },
+  ),
+  'mods_help': (
+    'en',
+    _GoldenPhone.new,
+    (t) async {
+      await _openMods(t);
+      await _tapMods(t, find.byKey(const ValueKey('modsHelp')));
+    },
+  ),
+  'mods_guide': (
+    'en',
+    _GoldenPhone.new,
+    (t) async {
+      await _openMods(t);
+      await _tapMods(t, find.byKey(const ValueKey('modsHelp')));
+      await _tapMods(t, find.text('Camera not found?'));
+    },
   ),
   'fr_mods_guide': (
     'fr',
+    _GoldenPhone.new,
     (t) async {
-      await _openMods(t, 'Guides');
-      await t.tap(find.text('Brancher votre appareil'));
-      await t.pumpAndSettle();
+      await _openMods(t);
+      await _tapMods(t, find.byKey(const ValueKey('modsHelp')));
+      await _tapMods(t, find.text('Brancher votre appareil'));
     },
   ),
+  'mods_plan': ('en', _GoldenPhone.new, _modsPlan),
+  'fr_mods_plan': ('fr', _GoldenPhone.new, _modsPlan),
+  'mods_confirm': ('en', _GoldenPhone.new, _modsConfirm),
+  'mods_done': ('en', _GoldenPhone.new, (t) => _modsConfirm(t, install: true)),
+  'mods_stopped': (
+    'en',
+    () => _GoldenPhone(result: _goldenStopped),
+    (t) async {
+      await _modsConfirm(t, install: true);
+      await _tapMods(t, find.byKey(const ValueKey('installFailureDetails')));
+    },
+  ),
+  'fr_mods_stopped': (
+    'fr',
+    () => _GoldenPhone(result: _goldenStopped),
+    (t) => _modsConfirm(t, install: true),
+  ),
+  'mods_refused': ('en', () => _GoldenPhone(plan: _goldenRefused), _modsPlan),
 };
 
 void main() {
@@ -1127,13 +1287,19 @@ void main() {
     for (final MapEntry(key: name, value: (language, mods, scene))
         in _modsScenes.entries) {
       testWidgets('${w.name} $name', skip: _skip, (tester) async {
-        await _pumpApp(tester, w, language: language, mods: mods());
+        await _pumpApp(
+          tester,
+          w,
+          language: language,
+          mods: mods(),
+          phoneMods: _GoldenPhone(),
+        );
         await scene(tester);
         await _expectScreen(w, name);
       });
     }
   }
-  for (final MapEntry(key: name, value: (language, scene))
+  for (final MapEntry(key: name, value: (language, phoneMods, scene))
       in _modsPhoneScenes.entries) {
     testWidgets('phone $name', skip: _skip, (tester) async {
       await _pumpApp(
@@ -1141,6 +1307,7 @@ void main() {
         _phone,
         language: language,
         mods: FakeModsBridge.ready(),
+        phoneMods: phoneMods(),
       );
       await scene(tester);
       await _expectScreen(_phone, name);

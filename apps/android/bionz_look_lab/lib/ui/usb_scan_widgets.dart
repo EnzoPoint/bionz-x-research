@@ -5,32 +5,29 @@ import '../l10n/l10n.dart';
 import '../models/usb_scan.dart';
 import 'tokens.dart';
 
-/// What to watch for when the camera is plugged into the phone, seen on
-/// an Android phone: Android offers to "set up" (format) the camera's
-/// card; a plain USB-C to micro-USB cable leaves the phone in device mode.
+/// The one warning that protects the photos, in full before the camera is
+/// plugged in: Android offers to "set up" (format) the camera's card. The
+/// other cable notes (OTG adapter, "USB controlled by", do not unplug) are
+/// in the steps and in "Camera not found?".
 class UsbSafetyNotice extends StatelessWidget {
   const UsbSafetyNotice({super.key});
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final lines = [
-      l.usbSafetyAdapter,
-      l.usbSafetyThisDevice,
-      l.usbSafetyUnplug,
-    ];
     return Container(
       key: const ValueKey('usbSafetyNotice'),
-      padding: const EdgeInsets.all(Space.md),
+      width: double.infinity,
+      padding: const EdgeInsets.all(Space.sm),
       decoration: const BoxDecoration(
-        color: LabColors.surface,
+        color: LabColors.background,
         border: Border(left: BorderSide(color: LabColors.danger, width: 3)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(l.usbSafetyTitle, style: LabType.label),
-          const SizedBox(height: Space.xs),
+          const SizedBox(height: Space.xxs),
           Text(
             l.usbSafetyFormat,
             style: LabType.body.copyWith(
@@ -38,17 +35,25 @@ class UsbSafetyNotice extends StatelessWidget {
               fontWeight: FontWeight.w700,
             ),
           ),
-          for (final line in lines) ...[
-            const SizedBox(height: Space.xs),
-            Text(
-              line,
-              style: LabType.caption.copyWith(color: LabColors.inkSoft),
-            ),
-          ],
         ],
       ),
     );
   }
+}
+
+/// The same warning in one line, once the camera is plugged in.
+class UsbSafetyReminder extends StatelessWidget {
+  const UsbSafetyReminder({super.key});
+
+  @override
+  Widget build(BuildContext context) => Text(
+    context.l10n.usbSafetyFormatShort,
+    key: const ValueKey('usbSafetyReminder'),
+    style: LabType.caption.copyWith(
+      color: LabColors.danger,
+      fontWeight: FontWeight.w700,
+    ),
+  );
 }
 
 /// The scan's raw log, folded, with a copy button; the last install's

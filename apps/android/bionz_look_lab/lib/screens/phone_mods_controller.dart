@@ -32,9 +32,11 @@ class PhoneModsController extends ChangeNotifier {
 
   bool importing = false;
 
-  /// The last import: the file added, or the Mac's reason for refusing it.
+  /// The last import: the file added, or the Mac's reason for refusing it
+  /// with the native side's code for it (plain words are chosen by it).
   String? importedName;
   String? importError;
+  String? importErrorCode;
 
   bool installing = false;
   ModInstallProgress? progress;
@@ -78,6 +80,7 @@ class PhoneModsController extends ChangeNotifier {
         if (id != null) selected.add(id);
       } else if (state.importErrorLate != null) {
         importError = state.importErrorLate;
+        importErrorCode = state.importErrorCodeLate;
         importedName = null;
       }
     } catch (_) {
@@ -210,12 +213,14 @@ class PhoneModsController extends ChangeNotifier {
     if (importing) return;
     importing = true;
     importError = null;
+    importErrorCode = null;
     importedName = null;
     _notify();
     try {
       final r = await bridge.importCustomMod();
       state = r.state;
       importError = r.error;
+      importErrorCode = r.errorCode;
       final added = r.added;
       if (added != null) {
         importedName = added.filename;
@@ -224,6 +229,7 @@ class PhoneModsController extends ChangeNotifier {
       }
     } catch (e) {
       importError = '$e';
+      importErrorCode = 'read';
     }
     importing = false;
     _notify();
@@ -241,7 +247,10 @@ class PhoneModsController extends ChangeNotifier {
   Future<ModPlanPreview> plan(ModsCameraStatus? status) async {
     final usb = status?.usb;
     if (usb == null || !usb.done) {
-      return ModPlanPreview.failed('The camera was not read.');
+      return ModPlanPreview.failed(
+        'The camera was not read.',
+        code: 'not_read',
+      );
     }
     try {
       return await bridge.planMods(orderedSelection);
@@ -264,6 +273,7 @@ class PhoneModsController extends ChangeNotifier {
     if (!ready) {
       final refused = ModInstallResult.failed(
         'The camera was not read, or cannot take the install now. Nothing was written.',
+        code: 'not_ready',
       );
       if (!installing) {
         progress = null;

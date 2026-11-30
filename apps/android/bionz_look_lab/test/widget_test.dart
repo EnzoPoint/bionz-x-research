@@ -1195,7 +1195,7 @@ void main() {
     expect(find.text('A6400-TYPED'), findsOneWidget);
   });
 
-  testWidgets('Mods is a tab between Gallery and Settings, opening on Setup',
+  testWidgets('Mods is a tab between Gallery and Settings, opening on the camera',
       (WidgetTester tester) async {
     await tester.pumpWidget(
       BionzLookLabApp(
@@ -1214,7 +1214,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(_ringProgress(tester, 'Mods'), 1);
     expect(_ringProgress(tester, 'Home'), 0);
-    expect(find.text('No camera connected'), findsOneWidget);
+    expect(find.text('Plug in your camera'), findsOneWidget);
   });
 
   testWidgets('With animations off the ring moves to Mods at once',
@@ -1230,9 +1230,9 @@ void main() {
     expect(_ringProgress(tester, 'Home'), 0);
   });
 
-  testWidgets('The Mods tab keeps its section and reads the camera on each visit',
+  testWidgets('The Mods tab keeps its ticks and looks at the camera on each visit',
       (WidgetTester tester) async {
-    final mods = FakeModsBridge.noCamera();
+    final mods = FakeModsBridge.ready();
     await tester.pumpWidget(
       BionzLookLabApp(bridge: _FakeSyncBridge(), modsBridge: mods),
     );
@@ -1241,13 +1241,17 @@ void main() {
 
     await tester.tap(find.byTooltip('Mods'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Guides'));
+    expect(find.text('Install 1 mod'), findsOneWidget);
+    final tick = find.byKey(const ValueKey('phoneMod-open_gate_sensor'));
+    await tester.ensureVisible(tick);
+    await tester.pumpAndSettle();
+    await tester.tap(tick);
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Home'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Mods'));
     await tester.pumpAndSettle();
-    expect(find.text('How mods work'), findsOneWidget);
+    expect(find.text('Install 2 mods'), findsOneWidget);
     expect(mods.scans, 2);
   });
 
@@ -1259,9 +1263,10 @@ void main() {
         (call) async {
       calls.add(call.method);
       return {
-        'stage': 'no_camera',
-        'message': 'No Sony camera on USB.',
-        'log': ['+    0 ms  Read-only scan'],
+        'stage': 'not_read',
+        'usbVendorId': 0x054C,
+        'usbProductId': 0x0CA8,
+        'log': ['+    0 ms  Passive check'],
       };
     });
     addTearDown(() => tester.binding.defaultBinaryMessenger
@@ -1276,7 +1281,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Mods'));
     await tester.pumpAndSettle();
-    final detect = find.byKey(const ValueKey('modsDetectCamera'));
+    final detect = find.byKey(const ValueKey('modsCheckCamera'));
     await tester.ensureVisible(detect);
     await tester.pumpAndSettle();
     calls.clear();

@@ -4,312 +4,204 @@ import 'package:flutter/services.dart';
 import '../l10n/l10n.dart';
 import '../models/mods_models.dart';
 import '../models/phone_mods.dart';
-import '../ui/lab_icons.dart';
-import '../ui/photo_widgets.dart';
+import '../ui/lab_widgets.dart';
+import '../ui/mods_labels.dart';
+import '../ui/mods_widgets.dart';
 import '../ui/tokens.dart';
 import 'mods_tab.dart';
 import 'phone_mods_controller.dart';
 
-/// "Your own .mod files": the button that adds one (Android's file picker,
-/// then the Mac's "+ Add Custom .mod" checks), what it does, and the files
-/// added, each ticked or not for the next install.
-class PhoneOwnMods extends StatelessWidget {
-  const PhoneOwnMods({super.key, required this.phone, required this.ui});
-
-  final PhoneModsController phone;
-  final ModManagerUi ui;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l10n;
-    final busy = phone.importing;
-    // A Material, so the rows' ink shows on the white card.
-    return Material(
-      key: const ValueKey('ownMods'),
-      color: LabColors.surface,
-      child: Padding(
-        padding: const EdgeInsets.all(Space.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            OutlinedButton.icon(
-              key: const ValueKey('addCustomMod'),
-              onPressed: busy ? null : phone.importCustom,
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(52),
-                side: BorderSide(
-                  color: busy ? LabColors.line : LabColors.ink,
-                  width: 1.5,
-                ),
-              ),
-              icon: LabIcon(
-                LabGlyph.filePlus,
-                size: 20,
-                color: busy ? LabColors.muted : LabColors.ink,
-              ),
-              label: Text(l.phoneModsAddCustom),
-            ),
-            const SizedBox(height: Space.xs),
-            Text(
-              l.phoneModsAddCustomHelp,
-              style: LabType.caption.copyWith(color: LabColors.ink),
-            ),
-            const SizedBox(height: Space.xxs),
-            Text(
-              l.phoneModsCustomNote,
-              style: LabType.caption.copyWith(color: LabColors.warning),
-            ),
-            if (phone.importError != null) ...[
-              const SizedBox(height: Space.xs),
-              Text(
-                l.phoneModsRefused(phone.importError!),
-                key: const ValueKey('customRefused'),
-                style: LabType.caption.copyWith(color: LabColors.danger),
-              ),
-            ] else if (phone.importedName != null) ...[
-              const SizedBox(height: Space.xs),
-              Text(
-                l.phoneModsAdded(phone.importedName!),
-                style: LabType.caption.copyWith(color: LabColors.live),
-              ),
-            ],
-            for (final c in phone.state.custom) ...[
-              const SizedBox(height: Space.xs),
-              const Divider(height: 1),
-              _CustomChoice(entry: c, phone: phone, ui: ui),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The install of everything ticked above, catalog mods and own files: one
-/// button, off until a camera read says the phone can install, and why not.
-class PhoneInstallPanel extends StatelessWidget {
-  const PhoneInstallPanel({super.key, required this.controller});
+/// The bar fixed at the bottom of the Mods tab: the screen's one action,
+/// named for what it does ("Check the camera" until the camera is checked,
+/// then "Install 2 mods"), and one line saying why it waits or that
+/// nothing is written before the confirmation.
+class ModsInstallBar extends StatelessWidget {
+  const ModsInstallBar({super.key, required this.controller});
 
   final ModsController controller;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final phone = controller.phoneMods;
-    final target = phone.target;
-    final build = phone.build;
-    final ready = controller.canInstallMods;
-    final count = phone.orderedSelection.length;
-    final go = ready && count > 0;
+    final c = controller;
+    final phase = ModsPhase.of(c.status);
+    final usb = c.status?.usb;
+    final count = c.onPhone ? c.phoneMods.orderedSelection.length : 0;
+    final check = c.reading || phase == ModsPhase.attached;
+    final VoidCallback? onPressed;
+    final String? note;
+    var ready = false;
+    if (check) {
+      onPressed = c.scanning ? null : c.scan;
+      note = c.reading ? null : l.modsCheckReadOnly;
+    } else if (usb == null || !usb.done) {
+      onPressed = null;
+      note = l.phoneModsNeedsScan;
+    } else {
+      final why = _whyNot(l);
+      ready = why == null && count > 0;
+      onPressed = ready
+          ? () => startPhoneModsInstall(context, controller)
+          : null;
+      note =
+          why ?? (count == 0 ? l.phoneModsNoneSelected : l.phoneModsReadyNote);
+    }
     return Material(
-      key: const ValueKey('phoneMods'),
       color: LabColors.surface,
-      child: Padding(
-        padding: const EdgeInsets.all(Space.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Semantics(
-              header: true,
-              child: Text(
-                l.phoneModsTitle,
-                style: LabType.heading.copyWith(fontSize: 18),
+      child: DecoratedBox(
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: LabColors.line)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              Space.gutter,
+              Space.sm,
+              Space.gutter,
+              Space.sm,
+            ),
+            child: MaxWidth(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  FilledButton(
+                    key: ValueKey(check ? 'modsCheckCamera' : 'installMods'),
+                    onPressed: onPressed,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                    ),
+                    child: Text(
+                      check ? l.modsDetect : l.phoneModsInstallSelected(count),
+                    ),
+                  ),
+                  if (note != null) ...[
+                    const SizedBox(height: Space.xxs),
+                    Text(
+                      note,
+                      key: const ValueKey('modsBarNote'),
+                      style: LabType.caption.copyWith(
+                        color: ready ? LabColors.live : LabColors.inkSoft,
+                        fontWeight: ready ? FontWeight.w700 : null,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
-            if (target != null) ...[
-              const SizedBox(height: Space.xxs),
-              Text(
-                build == null || build.isEmpty
-                    ? l.phoneModsForModel(target.model, target.firmware)
-                    : l.phoneModsFor(target.model, target.firmware, build),
-                style: LabType.caption,
-              ),
-            ],
-            const SizedBox(height: Space.xs),
-            Text(l.phoneModsIntro, style: LabType.body),
-            const SizedBox(height: Space.md),
-            FilledButton(
-              key: const ValueKey('installMods'),
-              onPressed: go
-                  ? () => startPhoneModsInstall(context, controller)
-                  : null,
-              child: Text(l.phoneModsInstallSelected(count)),
-            ),
-            const SizedBox(height: Space.xs),
-            Text(
-              _note(l, ready, count),
-              style: LabType.label.copyWith(
-                color: go ? LabColors.live : LabColors.muted,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
 
-  String _note(AppLocalizations l, bool ready, int count) {
-    final usb = controller.status?.usb;
-    if (usb == null || !usb.done) return l.phoneModsNeedsScan;
-    final t = controller.phoneMods.target;
+  /// Why the checked camera cannot take an install now, or null.
+  String? _whyNot(AppLocalizations l) {
+    final c = controller;
+    final usb = c.status!.usb!;
+    final t = c.onPhone ? c.phoneMods.target : null;
     if (usb.detect != null &&
         t != null &&
         t.loaderRelease != null &&
         !usb.identityConfirmed(t.model, t.firmware)) {
       return l.phoneModsIdentityUnconfirmed(t.model, t.firmware);
     }
-    if (!ready) {
-      return usb.installBlockers.isEmpty
-          ? l.phoneModsNeedsScan
-          : l.phoneModsBlockedNote(usb.installBlockers.first);
-    }
-    return count == 0 ? l.phoneModsNoneSelected : l.phoneModsReadyNote;
-  }
-}
-
-/// "ILCE-6400, firmware 2.00, build 8.2.5.7": the camera the files must be
-/// made for, as far as the phone knows it.
-String _cameraWords(PhoneModsController phone) {
-  final t = phone.target;
-  if (t == null) return '';
-  final b = phone.build;
-  return '${t.model}, firmware ${t.firmware}'
-      '${b == null || b.isEmpty ? '' : ', build $b'}';
-}
-
-/// One of the owner's own .mod files: its tick, name, the Mod Manager's
-/// "Custom" label, its header facts and the phone's check note.
-class _CustomChoice extends StatelessWidget {
-  const _CustomChoice({
-    required this.entry,
-    required this.phone,
-    required this.ui,
-  });
-
-  final CustomModEntry entry;
-  final PhoneModsController phone;
-  final ModManagerUi ui;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l10n;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Checkbox(
-          key: ValueKey('phoneMod-${entry.id}'),
-          value: phone.selected.contains(entry.id),
-          onChanged: (v) => phone.toggle(entry.id, v ?? false),
-          semanticLabel: entry.filename,
-        ),
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.only(top: Space.sm),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        entry.filename,
-                        style: LabType.code.copyWith(
-                          fontSize: 13,
-                          color: LabColors.ink,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: Space.xs),
-                    LabBadge(
-                      ui.status('custom', l.localeName),
-                      background: LabColors.surface,
-                      color: LabColors.inkSoft,
-                      outlined: true,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '${entry.title} · ${entry.summary}',
-                  locale: const Locale('en'),
-                  style: LabType.caption,
-                ),
-                const SizedBox(height: Space.xxs),
-                Wrap(
-                  spacing: Space.xxs,
-                  runSpacing: Space.xxs,
-                  children: [
-                    LabBadge(
-                      'SMOD v${entry.version}',
-                      background: entry.version == 1
-                          ? LabColors.warning
-                          : LabColors.surface,
-                      color: entry.version == 1
-                          ? LabColors.surface
-                          : LabColors.inkSoft,
-                      outlined: entry.version != 1,
-                    ),
-                    if (entry.autoOn)
-                      LabBadge(
-                        l.phoneModsAutoOn,
-                        background: LabColors.warning,
-                        color: LabColors.surface,
-                      ),
-                  ],
-                ),
-                const SizedBox(height: Space.xxs),
-                Text(
-                  l.phoneModsCustomCheck(_cameraWords(phone)),
-                  style: LabType.caption.copyWith(color: LabColors.warning),
-                ),
-              ],
-            ),
-          ),
-        ),
-        IconButton(
-          key: ValueKey('removeCustom-${entry.id}'),
-          tooltip: l.phoneModsRemoveCustom(entry.filename),
-          onPressed: () => phone.removeCustom(entry.id),
-          icon: const LabIcon(LabGlyph.close, size: 18, color: LabColors.muted),
-        ),
-      ],
+    if (c.canInstallMods) return null;
+    if (usb.installBlockers.isEmpty) return l.phoneModsNeedsScan;
+    final reason = l.modsErrorText(
+      usb.firstBlockerCode,
+      _facts(c, const ModPlanPreview()),
     );
+    return l.phoneModsBlockedNote(afterColon(reason));
   }
 }
 
-/// The install: the preview (plan_install() on the last camera read), an
-/// explanation with the plan (what is copied, kept and REMOVED from the
-/// camera's memory), the battery check, a separate tick for the plan's
-/// warnings, a confirm dialog that repeats them, then a progress view that
-/// cannot be dismissed while the camera is written, and each mod's status.
+/// What a plain refusal or failure may name, for [plan] on [c]'s camera,
+/// with the mods' plain [names].
+ModsErrorFacts _facts(
+  ModsController c,
+  ModPlanPreview plan, {
+  bool wrote = false,
+  _Names? names,
+}) {
+  final t = c.target;
+  final phone = c.phoneMods;
+  final selected = phone.orderedSelection.toSet();
+  final ticked = [
+    for (final m in t?.mods ?? const <CatalogMod>[])
+      if (selected.contains(m.id)) m,
+  ];
+  // Two ticked mods of one exclusive group.
+  final groups = <String, List<CatalogMod>>{};
+  for (final m in ticked) {
+    if (m.exclusiveGroup case final g?) (groups[g] ??= []).add(m);
+  }
+  final pair = groups.values.where((g) => g.length > 1).firstOrNull;
+  String title(CatalogMod m) => names?.l.modTitle(m.id) ?? m.title;
+  return ModsErrorFacts(
+    wrote: wrote,
+    names: [for (final f in plan.remove) names?.ofFile(f) ?? f].join(', '),
+    first: pair == null ? '' : title(pair[0]),
+    second: pair == null ? '' : title(pair[1]),
+    count: selected.length,
+    max: t?.maxActiveMods ?? 0,
+    model: phone.target?.model ?? t?.model ?? '',
+    firmware: phone.target?.firmware ?? t?.firmware ?? '',
+  );
+}
+
+/// The plain names an install shows: a catalog mod by its plain title, a
+/// file of the owner's by its file name.
+class _Names {
+  _Names(this.l, this.target);
+
+  final AppLocalizations l;
+  final ModsTarget? target;
+
+  CatalogMod? _byFile(String filename) {
+    final lower = filename.toLowerCase();
+    return target?.mods
+        .where((m) => m.filename.toLowerCase() == lower)
+        .firstOrNull;
+  }
+
+  String ofFile(String filename) {
+    final m = _byFile(filename);
+    return m == null ? filename : (l.modTitle(m.id) ?? m.title);
+  }
+
+  String ofPlanned(PlannedMod m) => m.id.startsWith('custom:')
+      ? m.filename
+      : (l.modTitle(m.id) ?? ofFile(m.filename));
+
+  /// "Open Gate video, step 1: Only tested in simulation so far. …" for
+  /// each mod of [plan] that has a warning, in the app's language.
+  List<(String, String)> warnings(ModPlanPreview plan) => [
+    for (final p in [...plan.add, ...plan.update, ...plan.keep])
+      if (_byFile(p.filename) case final m? when m.warning != null)
+        (ofPlanned(p), l.modShortWarning(m)!),
+  ];
+}
+
+/// The install: the preview (plan_install() on the last check), refused
+/// with template A when it cannot run; "Before you install" (what
+/// changes, what is REMOVED, the three things to know, the battery tick
+/// and a separate tick for the warnings); a confirm dialog that repeats
+/// the removals and names the warnings read; then a progress view that
+/// cannot be dismissed while the camera is written, and each mod's status
+/// (templates B and C when it stops).
 Future<void> startPhoneModsInstall(
   BuildContext context,
   ModsController controller,
 ) async {
   final phone = controller.phoneMods;
-  final l = context.l10n;
   final plan = await phone.plan(controller.status);
   if (!context.mounted) return;
   if (plan.blockers.isNotEmpty || !plan.hasChanges) {
     await showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        key: const ValueKey('phoneModsBlocked'),
-        title: Text(l.phoneModsBlockedTitle),
-        content: SingleChildScrollView(
-          child: Text(
-            plan.blockers.isEmpty
-                ? l.phoneModsNothingToDo
-                : plan.blockers.join('\n\n'),
-          ),
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(l.close),
-          ),
-        ],
-      ),
+      builder: (ctx) => _Refusal(controller: controller, plan: plan),
     );
     return;
   }
@@ -317,42 +209,12 @@ Future<void> startPhoneModsInstall(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (_) => _Explanation(plan: plan),
+    builder: (_) => _BeforeInstall(plan: plan, controller: controller),
   );
   if (acknowledged == null || !context.mounted) return;
   final confirmed = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(l.installConfirmTitle),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(l.phoneModsConfirmBody(plan.push.length, plan.remove.length)),
-            if (plan.remove.isNotEmpty) ...[
-              const SizedBox(height: Space.sm),
-              _RemoveList(names: plan.remove),
-            ],
-            if (plan.warnings.isNotEmpty) ...[
-              const SizedBox(height: Space.sm),
-              _Warnings(warnings: plan.warnings),
-            ],
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(ctx).pop(false),
-          child: Text(l.cancel),
-        ),
-        FilledButton(
-          key: const ValueKey('phoneModsConfirm'),
-          onPressed: () => Navigator.of(ctx).pop(true),
-          child: Text(l.modsInstall),
-        ),
-      ],
-    ),
+    builder: (ctx) => _Confirm(plan: plan, controller: controller),
   );
   if (confirmed != true || !context.mounted) return;
   // The camera may have left while the dialogs were open: then the refusal
@@ -366,14 +228,89 @@ Future<void> startPhoneModsInstall(
   await showDialog<void>(
     context: context,
     barrierDismissible: false,
-    builder: (_) => _Progress(phone: phone),
+    builder: (_) => _Progress(controller: controller),
   );
   await running;
-  // The camera changed: read it again before offering anything else.
+  // The camera changed: check it again before offering anything else.
   await controller.scan();
 }
 
-/// The mods an install deletes from the camera's memory, in red.
+/// Template A: refused before anything is written. The plain reasons, that
+/// nothing was written, the raw texts folded.
+class _Refusal extends StatelessWidget {
+  const _Refusal({required this.controller, required this.plan});
+
+  final ModsController controller;
+  final ModPlanPreview plan;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final codes = plan.blockers.isEmpty ? ['nothing_to_do'] : plan.blockerCodes;
+    final facts = _facts(controller, plan, names: _Names(l, controller.target));
+    final reasons = {for (final c in codes) l.modsErrorText(c, facts)};
+    final detect = controller.status?.usb?.detect;
+    String read(String key) {
+      final v = detect?[key];
+      return v is String && v.isNotEmpty ? v : '—';
+    }
+
+    return AlertDialog(
+      key: const ValueKey('phoneModsBlocked'),
+      title: Text(l.phoneModsBlockedTitle),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final r in reasons)
+              Padding(
+                padding: const EdgeInsets.only(bottom: Space.xs),
+                child: Text(r, style: LabType.body),
+              ),
+            Text(
+              l.installFailedNothing,
+              style: LabType.body.copyWith(fontWeight: FontWeight.w700),
+            ),
+            if (plan.blockers.isNotEmpty)
+              ModsFold(
+                key: const ValueKey('refusalDetails'),
+                title: l.techDetails,
+                children: [
+                  if (codes.contains('identity'))
+                    Text(
+                      l.modsErrIdentity(
+                        read('model_name'),
+                        read('model_code'),
+                        read('firmware_version'),
+                      ),
+                      style: LabType.caption.copyWith(color: LabColors.ink),
+                    ),
+                  for (final b in plan.blockers)
+                    Padding(
+                      padding: const EdgeInsets.only(top: Space.xxs),
+                      child: SelectableText(
+                        b,
+                        style: LabType.code.copyWith(fontSize: 11),
+                      ),
+                    ),
+                ],
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l.close),
+        ),
+      ],
+    );
+  }
+}
+
+/// The mods an install removes from the camera, in red, with what is not
+/// touched and how to keep them.
 class _RemoveList extends StatelessWidget {
   const _RemoveList({required this.names});
 
@@ -382,12 +319,9 @@ class _RemoveList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return Container(
+    return ModsRuleBlock(
       key: const ValueKey('phoneModsRemoveList'),
-      padding: const EdgeInsets.all(Space.sm),
-      decoration: const BoxDecoration(
-        border: Border(left: BorderSide(color: LabColors.danger, width: 3)),
-      ),
+      color: LabColors.danger,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -398,13 +332,16 @@ class _RemoveList extends StatelessWidget {
           for (final n in names)
             Text(
               '· $n',
-              style: LabType.code.copyWith(
-                fontSize: 12,
+              style: LabType.caption.copyWith(
                 color: LabColors.danger,
                 fontWeight: FontWeight.w700,
               ),
             ),
           const SizedBox(height: Space.xxs),
+          Text(
+            l.phoneModsRemoveSafe,
+            style: LabType.caption.copyWith(color: LabColors.ink),
+          ),
           Text(l.phoneModsRemoveExplain, style: LabType.caption),
         ],
       ),
@@ -412,48 +349,64 @@ class _RemoveList extends StatelessWidget {
   }
 }
 
-/// The plan's warnings (catalog and custom mods), in the catalog's English.
+/// The warnings of the mods an install adds or keeps, in the app's
+/// language, the computer's English folded.
 class _Warnings extends StatelessWidget {
-  const _Warnings({required this.warnings});
+  const _Warnings({required this.lines, required this.english});
 
-  final List<String> warnings;
+  final List<(String, String)> lines;
+  final List<String> english;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return Column(
+    final style = LabType.caption.copyWith(color: LabColors.warning);
+    return ModsRuleBlock(
       key: const ValueKey('phoneModsWarnings'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          l.phoneModsWarnings,
-          style: LabType.label.copyWith(color: LabColors.warning),
-        ),
-        for (final w in warnings)
-          Padding(
-            padding: const EdgeInsets.only(top: Space.xxs),
-            child: Text(
-              w,
-              locale: const Locale('en'),
-              style: LabType.caption.copyWith(color: LabColors.warning),
-            ),
+      color: LabColors.warning,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            l.phoneModsWarnings,
+            style: LabType.label.copyWith(color: LabColors.warning),
           ),
-      ],
+          for (final (mod, warning) in lines)
+            Padding(
+              padding: const EdgeInsets.only(top: Space.xxs),
+              child: Text(l.phoneModsWarningLine(mod, warning), style: style),
+            ),
+          if (lines.isEmpty)
+            for (final w in english)
+              Text(w, locale: const Locale('en'), style: style),
+          if (lines.isNotEmpty && english.isNotEmpty)
+            ModsFold(
+              title: l.modsCatalogText,
+              dense: true,
+              children: [
+                for (final w in english)
+                  Text(w, locale: const Locale('en'), style: LabType.caption),
+              ],
+            ),
+        ],
+      ),
     );
   }
 }
 
-/// Pops true or false (the owner's tick for the warnings), or null to stop.
-class _Explanation extends StatefulWidget {
-  const _Explanation({required this.plan});
+/// "Before you install": pops true or false (the owner's tick for the
+/// warnings), or null to stop.
+class _BeforeInstall extends StatefulWidget {
+  const _BeforeInstall({required this.plan, required this.controller});
 
   final ModPlanPreview plan;
+  final ModsController controller;
 
   @override
-  State<_Explanation> createState() => _ExplanationState();
+  State<_BeforeInstall> createState() => _BeforeInstallState();
 }
 
-class _ExplanationState extends State<_Explanation> {
+class _BeforeInstallState extends State<_BeforeInstall> {
   bool _battery = false;
   bool _warningsRead = false;
 
@@ -461,103 +414,215 @@ class _ExplanationState extends State<_Explanation> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final p = widget.plan;
+    final names = _Names(l, widget.controller.target);
     final needsAck = p.requiresConfirmation;
-    Widget list(String title, List<String> names) => Padding(
+    final warnings = names.warnings(p);
+    Widget list(String title, List<String> items) => Padding(
       padding: const EdgeInsets.only(bottom: Space.sm),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(title, style: LabType.label),
-          for (final n in names)
-            Text('· $n', style: LabType.code.copyWith(fontSize: 12)),
+          for (final n in items)
+            Text('· $n', style: LabType.body.copyWith(color: LabColors.ink)),
         ],
       ),
     );
+    final body = LabType.body.copyWith(color: LabColors.ink);
     final canGo = _battery && (!needsAck || _warningsRead);
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(
-          Space.gutter,
-          0,
-          Space.gutter,
-          Space.lg,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              l.phoneModsPlanTitle,
-              style: LabType.heading.copyWith(fontSize: 18),
-            ),
-            const SizedBox(height: Space.sm),
-            if (p.remove.isNotEmpty) ...[
-              _RemoveList(names: p.remove),
-              const SizedBox(height: Space.sm),
-            ],
-            if (p.push.isNotEmpty) list(l.phoneModsCopy, p.push),
-            if (p.keep.isNotEmpty)
-              list(l.phoneModsKeep, [for (final m in p.keep) m.filename]),
-            if (p.keptFromComputer.isNotEmpty)
-              list(l.phoneModsKeptTitle, p.keptFromComputer),
-            for (final b in [
-              l.phoneModsWhat,
-              l.installWhere,
-              l.phoneModsUndo,
-              l.phoneModsChecked,
-              l.installRules,
-            ]) ...[
-              Text(b, style: LabType.body),
-              const SizedBox(height: Space.sm),
-            ],
-            if (p.warnings.isNotEmpty) ...[
-              _Warnings(warnings: p.warnings),
-              const SizedBox(height: Space.sm),
-            ],
-            CheckboxListTile(
-              key: const ValueKey('phoneModsBattery'),
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              value: _battery,
-              onChanged: (v) => setState(() => _battery = v ?? false),
-              title: Text(l.installBatteryOk, style: LabType.label),
-            ),
-            if (needsAck)
-              CheckboxListTile(
-                key: const ValueKey('phoneModsAcknowledge'),
-                contentPadding: EdgeInsets.zero,
-                controlAffinity: ListTileControlAffinity.leading,
-                value: _warningsRead,
-                onChanged: (v) => setState(() => _warningsRead = v ?? false),
-                title: Text(l.phoneModsAcknowledge, style: LabType.label),
-              ),
-            const SizedBox(height: Space.sm),
-            Row(
+    final height = MediaQuery.sizeOf(context).height;
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: height * 0.9),
+      child: SafeArea(
+        child: SingleChildScrollView(
+          key: const ValueKey('phoneModsPlan'),
+          padding: const EdgeInsets.fromLTRB(
+            Space.gutter,
+            0,
+            Space.gutter,
+            Space.lg,
+          ),
+          child: MaxWidth(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: Text(l.cancel),
+                Text(
+                  l.phoneModsPlanTitle,
+                  style: LabType.heading.copyWith(fontSize: 22),
                 ),
-                const Spacer(),
-                FilledButton(
-                  key: const ValueKey('phoneModsContinue'),
-                  onPressed: canGo
-                      ? () => Navigator.of(context).pop(_warningsRead)
-                      : null,
-                  child: Text(l.installContinue),
+                ModsHeading(l.phoneModsChangesTitle),
+                if (p.add.isNotEmpty || p.update.isNotEmpty)
+                  list(l.phoneModsCopy, [
+                    for (final m in [...p.add, ...p.update]) names.ofPlanned(m),
+                  ]),
+                if (p.keep.isNotEmpty)
+                  list(l.phoneModsKeep, [
+                    for (final m in p.keep) names.ofPlanned(m),
+                  ]),
+                if (p.keptFromComputer.isNotEmpty)
+                  list(l.phoneModsKeptTitle, [
+                    for (final f in p.keptFromComputer) names.ofFile(f),
+                  ]),
+                if (p.remove.isNotEmpty) ...[
+                  _RemoveList(
+                    names: [for (final f in p.remove) names.ofFile(f)],
+                  ),
+                  const SizedBox(height: Space.xs),
+                ],
+                Text(
+                  l.phoneModsIntro,
+                  style: LabType.caption.copyWith(color: LabColors.inkSoft),
+                ),
+                ModsHeading(l.phoneModsKnowTitle),
+                for (final b in [
+                  l.phoneModsWhat,
+                  l.installWhere,
+                  l.phoneModsUndo,
+                  l.phoneModsCheckedShort,
+                ])
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: Space.xs),
+                    child: Text(b, style: body),
+                  ),
+                ModsFold(
+                  key: const ValueKey('phoneModsCheckedFold'),
+                  title: l.phoneModsCheckedTitle,
+                  dense: true,
+                  children: [Text(l.phoneModsChecked, style: LabType.caption)],
+                ),
+                ModsFold(
+                  key: const ValueKey('phoneModsTechFold'),
+                  title: l.techDetails,
+                  dense: true,
+                  children: [
+                    Text(l.installWhereTech, style: LabType.caption),
+                    for (final f in [...p.push, ...p.remove])
+                      Text(f, style: LabType.code.copyWith(fontSize: 11.5)),
+                  ],
+                ),
+                if (warnings.isNotEmpty || p.warnings.isNotEmpty) ...[
+                  const SizedBox(height: Space.sm),
+                  _Warnings(lines: warnings, english: p.warnings),
+                ],
+                const SizedBox(height: Space.sm),
+                Text(
+                  l.installRules,
+                  style: body.copyWith(fontWeight: FontWeight.w700),
+                ),
+                CheckboxListTile(
+                  key: const ValueKey('phoneModsBattery'),
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  value: _battery,
+                  onChanged: (v) => setState(() => _battery = v ?? false),
+                  title: Text(l.installBatteryOk, style: LabType.label),
+                ),
+                if (needsAck)
+                  CheckboxListTile(
+                    key: const ValueKey('phoneModsAcknowledge'),
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    value: _warningsRead,
+                    onChanged: (v) =>
+                        setState(() => _warningsRead = v ?? false),
+                    title: Text(l.phoneModsAcknowledge, style: LabType.label),
+                  ),
+                const SizedBox(height: Space.sm),
+                Row(
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: Text(l.cancel),
+                    ),
+                    const Spacer(),
+                    FilledButton(
+                      key: const ValueKey('phoneModsContinue'),
+                      onPressed: canGo
+                          ? () => Navigator.of(context).pop(_warningsRead)
+                          : null,
+                      child: Text(l.installContinue),
+                    ),
+                  ],
                 ),
               ],
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _Progress extends StatelessWidget {
-  const _Progress({required this.phone});
+/// "Write to the camera now?": what goes where, the removals again in red,
+/// the warnings read by their titles.
+class _Confirm extends StatelessWidget {
+  const _Confirm({required this.plan, required this.controller});
 
-  final PhoneModsController phone;
+  final ModPlanPreview plan;
+  final ModsController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final names = _Names(l, controller.target);
+    final warned = [for (final (mod, _) in names.warnings(plan)) mod];
+    return AlertDialog(
+      title: Text(l.installConfirmTitle),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              l.phoneModsConfirmBody(plan.push.length, plan.remove.length),
+              style: LabType.body,
+            ),
+            if (plan.remove.isNotEmpty) ...[
+              const SizedBox(height: Space.sm),
+              _RemoveList(
+                names: [for (final f in plan.remove) names.ofFile(f)],
+              ),
+            ],
+            if (warned.isNotEmpty || plan.warnings.isNotEmpty) ...[
+              const SizedBox(height: Space.sm),
+              Text(
+                l.phoneModsConfirmWarnings(
+                  warned.isEmpty ? plan.warnings.join('; ') : warned.join(', '),
+                ),
+                key: const ValueKey('phoneModsWarnings'),
+                style: LabType.caption.copyWith(
+                  color: LabColors.warning,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: Text(l.cancel),
+        ),
+        FilledButton(
+          key: const ValueKey('phoneModsConfirm'),
+          onPressed: () => Navigator.of(context).pop(true),
+          child: Text(l.modsInstall),
+        ),
+      ],
+    );
+  }
+}
+
+/// The install as it runs (cannot be dismissed), then its result: done,
+/// or stopped with template B (nothing written) or C (written in working
+/// memory: a restart erases it).
+class _Progress extends StatelessWidget {
+  const _Progress({required this.controller});
+
+  final ModsController controller;
+
+  PhoneModsController get phone => controller.phoneMods;
 
   @override
   Widget build(BuildContext context) {
@@ -598,20 +663,26 @@ class _Progress extends StatelessWidget {
     final l = context.l10n;
     final p = phone.progress ?? const ModInstallProgress(step: 'scan');
     final upload = p.total > 0;
+    final names = _Names(l, controller.target);
+    String uploading() {
+      final file = (p.path ?? '').split('/').last;
+      final bare = file.replaceAll(RegExp(r'^\.|\.part$|\.tmp$'), '');
+      final name = (p.path ?? '').contains('/mlv2/')
+          ? l.modsLoaderName
+          : names.ofFile(bare);
+      return l.installUploaded(name, (100 * p.done / p.total).round());
+    }
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(l.installStep(p.step), style: LabType.label),
-        if (p.message.isNotEmpty) ...[
-          const SizedBox(height: Space.xxs),
-          // The Mac's own step message, as its Guided Setup shows it.
-          Text(p.message, locale: const Locale('en'), style: LabType.caption),
-        ],
         if (upload)
           Text(
-            l.installUploaded(p.path ?? '', p.done, p.total),
-            style: LabType.caption,
+            uploading(),
+            key: const ValueKey('installUploaded'),
+            style: LabType.caption.copyWith(color: LabColors.ink),
           ),
         const SizedBox(height: Space.sm),
         LinearProgressIndicator(value: upload ? p.done / p.total : null),
@@ -623,6 +694,25 @@ class _Progress extends StatelessWidget {
             fontWeight: FontWeight.w700,
           ),
         ),
+        ModsFold(
+          key: const ValueKey('installProgressDetails'),
+          title: l.techDetails,
+          dense: true,
+          children: [
+            // The Mac's own step message, as its Guided Setup shows it.
+            if (p.message.isNotEmpty)
+              Text(
+                p.message,
+                locale: const Locale('en'),
+                style: LabType.caption,
+              ),
+            if (upload)
+              Text(
+                '${p.path ?? ''} ${p.done}/${p.total}',
+                style: LabType.code.copyWith(fontSize: 11),
+              ),
+          ],
+        ),
       ],
     );
   }
@@ -632,6 +722,26 @@ class _Progress extends StatelessWidget {
     final log = [...r.logs, if (r.logs.isNotEmpty) '', ...r.log].join('\n');
     final plan = phone.installedPlan ?? const ModPlanPreview();
     final outcomes = modOutcomes(r, plan);
+    final names = _Names(l, controller.target);
+    final warnings = r.success
+        ? names.warnings(plan)
+        : const <(String, String)>[];
+    final stepId = RegExp(r'^\[([a-z0-9_]+)\]').firstMatch(r.step ?? '')?[1];
+    final logFold = ModsFold(
+      key: const ValueKey('installLog'),
+      title: l.modsRawLog,
+      dense: true,
+      children: [
+        SelectableText(log, style: LabType.code.copyWith(fontSize: 10)),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(
+            onPressed: () => Clipboard.setData(ClipboardData(text: log)),
+            child: Text(l.modsCopyLog),
+          ),
+        ),
+      ],
+    );
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -639,35 +749,20 @@ class _Progress extends StatelessWidget {
         if (r.success)
           Text(l.phoneModsDoneBody, style: LabType.body)
         else ...[
-          Text(r.message, style: LabType.body),
-          if (r.step != null) ...[
-            const SizedBox(height: Space.xs),
-            Text(
-              l.installStoppedAt(r.step!),
-              locale: const Locale('en'),
-              style: LabType.caption,
+          Text(
+            l.modsErrorText(
+              r.code,
+              _facts(controller, plan, wrote: r.wrote, names: names),
             ),
-          ],
+            key: const ValueKey('installFailureReason'),
+            style: LabType.body,
+          ),
           const SizedBox(height: Space.xs),
           Text(
             r.wrote ? l.installFailedRam : l.installFailedNothing,
-            style: LabType.caption,
+            key: const ValueKey('installFailureWritten'),
+            style: LabType.body.copyWith(fontWeight: FontWeight.w700),
           ),
-        ],
-        for (final name in r.reloadPending) ...[
-          const SizedBox(height: Space.xs),
-          Text(
-            l.phoneModsReloadPending(name),
-            style: LabType.caption.copyWith(color: LabColors.warning),
-          ),
-        ],
-        if (r.receiptPath != null) ...[
-          const SizedBox(height: Space.xs),
-          Text(l.installReceiptSaved, style: LabType.caption),
-        ],
-        if (plan.warnings.isNotEmpty) ...[
-          const SizedBox(height: Space.sm),
-          _Warnings(warnings: plan.warnings),
         ],
         const SizedBox(height: Space.sm),
         for (final e in outcomes.entries)
@@ -675,40 +770,71 @@ class _Progress extends StatelessWidget {
             key: ValueKey('outcome-${e.key}'),
             padding: const EdgeInsets.only(bottom: 2),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
                   child: Text(
-                    e.key,
-                    style: LabType.code.copyWith(fontSize: 12),
+                    names.ofFile(e.key),
+                    style: LabType.caption.copyWith(color: LabColors.ink),
                   ),
                 ),
-                Text(
-                  l.phoneModsOutcome(e.value.name),
-                  style: LabType.caption.copyWith(
-                    color: e.value == ModOutcome.notDone
-                        ? LabColors.warning
-                        : LabColors.live,
-                    fontWeight: FontWeight.w700,
+                const SizedBox(width: Space.xs),
+                Flexible(
+                  child: Text(
+                    l.phoneModsOutcome(e.value.name),
+                    textAlign: TextAlign.end,
+                    style: LabType.caption.copyWith(
+                      color: e.value == ModOutcome.notDone
+                          ? LabColors.warning
+                          : LabColors.live,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ],
             ),
           ),
-        ExpansionTile(
-          key: const ValueKey('installLog'),
-          tilePadding: EdgeInsets.zero,
-          title: Text(l.modsRawLog, style: LabType.label),
-          children: [
-            SelectableText(log, style: LabType.code.copyWith(fontSize: 10)),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: () => Clipboard.setData(ClipboardData(text: log)),
-                child: Text(l.modsCopyLog),
+        for (final name in r.reloadPending) ...[
+          const SizedBox(height: Space.xs),
+          Text(
+            l.phoneModsReloadPending(names.ofFile(name)),
+            style: LabType.caption.copyWith(color: LabColors.warning),
+          ),
+        ],
+        for (final (mod, warning) in warnings) ...[
+          const SizedBox(height: Space.xs),
+          Text(
+            l.phoneModsWarningLine(mod, warning),
+            style: LabType.caption.copyWith(color: LabColors.warning),
+          ),
+        ],
+        if (r.receiptPath != null) ...[
+          const SizedBox(height: Space.xs),
+          Text(l.installReceiptSaved, style: LabType.caption),
+        ],
+        if (r.success)
+          logFold
+        else
+          ModsFold(
+            key: const ValueKey('installFailureDetails'),
+            title: l.techDetails,
+            children: [
+              if (r.step != null)
+                Text(
+                  l.installStoppedAt(
+                    stepId == null
+                        ? r.step!
+                        : '${l.installStep(stepId)} (${r.step})',
+                  ),
+                  style: LabType.caption,
+                ),
+              SelectableText(
+                r.message,
+                style: LabType.code.copyWith(fontSize: 11),
               ),
-            ),
-          ],
-        ),
+              logFold,
+            ],
+          ),
       ],
     );
   }

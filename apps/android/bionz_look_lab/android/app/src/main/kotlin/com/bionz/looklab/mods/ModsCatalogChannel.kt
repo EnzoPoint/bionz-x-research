@@ -109,7 +109,7 @@ class ModsCatalogChannel(private val activity: Activity, messenger: BinaryMessen
             activity.startActivityForResult(intent, REQUEST_PICK_MOD)
             pendingPick = result
         } catch (_: ActivityNotFoundException) {
-            result.success(mapOf("error" to "No file picker on this phone."))
+            result.success(mapOf("error" to ModsErrors.NO_PICKER, "error_code" to "no_picker"))
         }
     }
 
@@ -137,7 +137,7 @@ class ModsCatalogChannel(private val activity: Activity, messenger: BinaryMessen
             val outcome = try {
                 importFrom(uri)
             } catch (t: Throwable) {
-                mapOf("error" to (t.message ?: t.javaClass.simpleName))
+                mapOf("error" to (t.message ?: t.javaClass.simpleName), "error_code" to ModsErrors.READ)
             }
             lastImport = outcome - "lastImport"
             main.post { channel.invokeMethod("customModsChanged", null) }
@@ -159,9 +159,9 @@ class ModsCatalogChannel(private val activity: Activity, messenger: BinaryMessen
             val added = input.use { mods.store.import(name, it) }
             mapOf("added" to added.toMap() - "path")
         } catch (e: SmodError) {
-            mapOf("error" to e.message)
+            mapOf("error" to e.message, "error_code" to ModsErrors.importCode(e.message))
         } catch (e: IOException) {
-            mapOf("error" to (e.message ?: "Could not read the file."))
+            mapOf("error" to (e.message ?: "Could not read the file."), "error_code" to ModsErrors.READ)
         }
         return state() + outcome
     }
