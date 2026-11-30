@@ -88,6 +88,65 @@ Uint8List _photo(String dcfName) {
       .readAsBytesSync();
 }
 
+/// Two lanes: a new shot arriving ahead of a long backfill (the camera acks
+/// files one by one), the next new shot "up next", one just done, and older
+/// photos that a long press can ask for now.
+SyncSnapshot _lanesSnapshot() {
+  const mb = 1024 * 1024;
+  final base = _liveSnapshot(previews: true);
+  CameraQueueItem item(
+    int n, {
+    CameraItemState state = CameraItemState.onCamera,
+    double received = 0,
+    bool preview = true,
+    bool priority = false,
+    bool canAsk = false,
+  }) => CameraQueueItem(
+    seqId: n,
+    dcfName: 'DSC0$n.ARW',
+    sizeBytes: 24 * mb,
+    hasPreview: preview,
+    state: state,
+    receivedBytes: (received * 24 * mb).round(),
+    priority: priority,
+    canAsk: canAsk,
+  );
+  return SyncSnapshot(
+    serviceRunning: true,
+    connectionState: 'Connected',
+    cameraId: base.cameraId,
+    powerState: base.powerState,
+    chanspec: base.chanspec,
+    queueLen: 651,
+    activeFile: 'DSC01853.ARW',
+    progress: 0.35,
+    speedMbps: 6.5,
+    syncedCount: 2431,
+    hookName: base.hookName,
+    recentFiles: base.recentFiles,
+    cameraQueue: [
+      item(1853, state: CameraItemState.receiving, received: 0.35),
+      item(1852, priority: true, preview: false),
+      item(1851, state: CameraItemState.saving),
+      item(1850, canAsk: true),
+      item(1849, canAsk: true),
+      item(1848, canAsk: true),
+      item(1847, canAsk: true),
+    ],
+    live: LiveSession(
+      filesDone: 2431,
+      filesTotal: 3082,
+      bytesDone: 30 * 1024 * mb,
+      bytesRemaining: (7.3 * 1024 * mb).round(),
+      rateBytesPerSec: 6.5 * mb,
+      newArriving: 2,
+      olderDone: 2431,
+      olderTotal: 3080,
+      olderBytesRemaining: (6.8 * 1024 * mb).round(),
+    ),
+  );
+}
+
 /// Live gallery: the camera's queue during a sync session. With previews,
 /// every RAW already shows as its preview (a JPG has none) while the full
 /// files arrive oldest first, the oldest at 62 %. Without previews (an older
@@ -924,6 +983,16 @@ void main() {
       await _expectScreen(w, 'live_home_no_preview');
     });
   }
+  for (final w in [_phone, _landscape]) {
+    testWidgets('${w.name} live_home_lanes', skip: _skip, (tester) async {
+      await _pumpApp(tester, w, live: _lanesSnapshot());
+      await _expectScreen(w, 'live_home_lanes');
+    });
+  }
+  testWidgets('phone fr_live_home_lanes', skip: _skip, (tester) async {
+    await _pumpApp(tester, _phone, language: 'fr', live: _lanesSnapshot());
+    await _expectScreen(_phone, 'fr_live_home_lanes');
+  });
   testWidgets('phone fr_live_home', skip: _skip, (tester) async {
     await _pumpApp(
       tester,
