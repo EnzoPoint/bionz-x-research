@@ -17,11 +17,16 @@ class CameraArt extends StatelessWidget {
     required this.width,
     this.showDisc = true,
     this.asset = kCameraPhotoAsset,
+    this.prism = false,
   });
 
   final double width;
   final bool showDisc;
   final String asset;
+
+  /// Painted camera only: a viewfinder hump over the mount (a7-style body)
+  /// instead of the flat a6000-series top.
+  final bool prism;
 
   static const double aspect = 1.4;
 
@@ -53,7 +58,7 @@ class CameraArt extends StatelessWidget {
               child: LocalAssetImage(
                 asset,
                 fit: BoxFit.contain,
-                fallback: const CustomPaint(painter: _MirrorlessPainter()),
+                fallback: CustomPaint(painter: _MirrorlessPainter(prism: prism)),
               ),
             ),
           ],
@@ -64,9 +69,11 @@ class CameraArt extends StatelessWidget {
 }
 
 class _MirrorlessPainter extends CustomPainter {
-  const _MirrorlessPainter();
+  const _MirrorlessPainter({this.prism = false});
 
-  static const _lens = Offset(134, 84);
+  final bool prism;
+
+  Offset get _lens => prism ? const Offset(124, 84) : const Offset(134, 84);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -126,11 +133,33 @@ class _MirrorlessPainter extends CustomPainter {
     for (var x = 73.0; x < 92; x += 3) {
       canvas.drawLine(Offset(x, 32.5), Offset(x, 37.5), knurl);
     }
-    canvas.drawRRect(
-      RRect.fromLTRBR(122, 33, 154, 38.5, const Radius.circular(1)),
-      fill,
-    );
-    canvas.drawLine(const Offset(126, 35.5), const Offset(150, 35.5), knurl);
+    if (prism) {
+      // Viewfinder hump centred over the mount, hot shoe on top of it.
+      final x = _lens.dx;
+      canvas.drawPath(
+        Path()
+          ..moveTo(x - 30, 39)
+          ..lineTo(x - 19, 17)
+          ..quadraticBezierTo(x - 18, 15, x - 15, 15)
+          ..lineTo(x + 15, 15)
+          ..quadraticBezierTo(x + 18, 15, x + 19, 17)
+          ..lineTo(x + 30, 39)
+          ..close(),
+        fill..color = LabColors.bodyDark,
+      );
+      fill.color = LabColors.bodyEdge;
+      canvas.drawRRect(
+        RRect.fromLTRBR(x - 14, 10, x + 14, 15.5, const Radius.circular(1)),
+        fill,
+      );
+      canvas.drawLine(Offset(x - 10, 12.5), Offset(x + 10, 12.5), knurl);
+    } else {
+      canvas.drawRRect(
+        RRect.fromLTRBR(122, 33, 154, 38.5, const Radius.circular(1)),
+        fill,
+      );
+      canvas.drawLine(const Offset(126, 35.5), const Offset(150, 35.5), knurl);
+    }
 
     // AF assist lamp and lens release button.
     canvas.drawCircle(
@@ -190,7 +219,7 @@ class _MirrorlessPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _MirrorlessPainter old) => false;
+  bool shouldRepaint(covariant _MirrorlessPainter old) => old.prism != prism;
 }
 
 /// Six-blade aperture mark, used for the editor's central button.

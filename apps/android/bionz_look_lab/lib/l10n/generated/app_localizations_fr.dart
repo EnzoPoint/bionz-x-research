@@ -751,4 +751,271 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get cameraLinkSavedTip =>
       'Vous aviez rejoint le réseau de l\'appareil à la main ? Oubliez-le dans les réglages Wi-Fi d\'Android : Android peut réutiliser ce réseau enregistré, et l\'avoir marqué « sans internet ».';
+
+  @override
+  String get groupSetup => 'Configuration';
+
+  @override
+  String get obReplayTitle => 'Refaire la configuration';
+
+  @override
+  String obReplayDetail(String model) {
+    return 'Appareil : $model. Langue, Wi-Fi, autorisations et pellicule, étape par étape.';
+  }
+
+  @override
+  String get obReplayAction => 'Ouvrir';
+
+  @override
+  String obStepOf(int step, int total) {
+    return 'Étape $step sur $total';
+  }
+
+  @override
+  String get obContinue => 'Continuer';
+
+  @override
+  String get obBack => 'Retour';
+
+  @override
+  String get obClose => 'Fermer la configuration';
+
+  @override
+  String get obSkipSetup => 'Passer';
+
+  @override
+  String get obWelcomeLead =>
+      'Vos photos arrivent sur votre téléphone au fil de la prise de vue, ';
+
+  @override
+  String get obWelcomeStrong => 'avec votre rendu pellicule.';
+
+  @override
+  String get obWelcomeBody =>
+      'Sans compte ni internet : l\'appareil crée son propre Wi-Fi et votre téléphone s\'y connecte directement.';
+
+  @override
+  String get obWelcomeStart => 'Commencer';
+
+  @override
+  String get obLanguageTitle => 'Langue';
+
+  @override
+  String get obLanguageBody =>
+      'Choisissez la langue de l\'application. Vous pourrez la changer plus tard dans les Réglages.';
+
+  @override
+  String obLanguageSystemDetail(String name) {
+    return 'Comme le téléphone ($name)';
+  }
+
+  @override
+  String get obCameraTitle => 'Votre appareil';
+
+  @override
+  String get obCameraBody =>
+      'Les photos passent par WiFiSync, un mod qui tourne sur l\'appareil. Pour l\'instant, il existe pour un seul boîtier.';
+
+  @override
+  String get obGroupSupported => 'Compatible WiFiSync';
+
+  @override
+  String get obGroupNotYet => 'Pas encore compatible';
+
+  @override
+  String obCameraFirmware(String first, String second) {
+    return 'Firmware 2.00, dans ses deux versions internes ($first et $second). Chacune a son propre paquet WiFiSync.';
+  }
+
+  @override
+  String get obCameraEarly =>
+      'WiFiSync est récent : le projet l\'a vérifié hors ligne, mais il n\'a pas encore tourné sur un appareil.';
+
+  @override
+  String get obNotYetDetail =>
+      'Ces boîtiers figurent dans la liste du projet, mais WiFiSync n\'existe pas encore pour eux.';
+
+  @override
+  String obCameraUnsupportedNote(String model) {
+    return 'Le $model ne peut pas encore envoyer ses photos à l\'application. Vous pouvez quand même finir la configuration et faire le tour.';
+  }
+
+  @override
+  String get obInstallTitle => 'Installer WiFiSync sur l\'appareil';
+
+  @override
+  String get obInstallBody =>
+      'Cela se fait une fois, depuis un ordinateur. L\'application ne peut pas installer de mods : elle reçoit seulement les photos.';
+
+  @override
+  String get obInstall1Title => 'Installer le Mod Loader';
+
+  @override
+  String get obInstall1Detail =>
+      'Avec le Mod Manager sur un ordinateur, l\'appareil branché en USB en mode Stockage de masse.';
+
+  @override
+  String get obInstall2Title => 'Ajouter WiFiSync sur la carte';
+
+  @override
+  String get obInstall2Detail =>
+      'Copiez WiFiSync.mod et wifisync.cfg dans le dossier mods de la carte. Le fichier .cfg contient le nom et le mot de passe du Wi-Fi de l\'appareil.';
+
+  @override
+  String get obInstall3Title => 'L\'activer';
+
+  @override
+  String get obInstall3Detail =>
+      'Sur l\'appareil : MENU → Mods → WiFiSync, puis appuyez au centre de la molette. Le premier démarrage prend quelques secondes.';
+
+  @override
+  String get obInstallNote =>
+      'WiFiSync vit dans la mémoire de l\'appareil : éteindre l\'appareil le décharge. Désactivez WiFiSync avant d\'éteindre l\'appareil.';
+
+  @override
+  String get obInstallGuide => 'Ouvrir le guide d\'installation';
+
+  @override
+  String obInstallGuideFailed(String url) {
+    return 'Impossible d\'ouvrir le lien. Sur un ordinateur, allez sur $url';
+  }
+
+  @override
+  String obInstallUnsupported(String model) {
+    return 'WiFiSync n\'existe pas encore pour le $model : rien à installer pour l\'instant.';
+  }
+
+  @override
+  String get obWifiTitle => 'Wi-Fi de l\'appareil';
+
+  @override
+  String get obWifiBody =>
+      'Quand WiFiSync est activé, l\'appareil crée son propre réseau Wi-Fi et votre téléphone s\'y connecte. Pas besoin d\'internet.';
+
+  @override
+  String get obWifiCfgHint =>
+      'Reprenez le nom et le mot de passe de ssid= et psk= dans wifisync.cfg.';
+
+  @override
+  String get obWifiPasswordLength =>
+      'Un mot de passe Wi-Fi compte de 8 à 63 caractères.';
+
+  @override
+  String get obUseDefaults => 'Valeurs par défaut';
+
+  @override
+  String get obPermsTitle => 'Autorisations';
+
+  @override
+  String get obPermsBody =>
+      'Android vous les demande une par une. Autorisez ce que vous voulez : chaque ligne dit ce qui change si vous refusez.';
+
+  @override
+  String get obPermNotifTitle => 'Notifications';
+
+  @override
+  String get obPermNotifReason =>
+      'Affiche la progression et un bouton Arrêter pendant les transferts.';
+
+  @override
+  String get obPermNotifSkip =>
+      'Sans elles, la synchro tourne quand même, mais son état n\'apparaît pas dans vos notifications.';
+
+  @override
+  String get obPermNearbyTitle => 'Appareils Wi-Fi à proximité';
+
+  @override
+  String get obPermNearbyReason =>
+      'Permet à l\'application d\'utiliser le Wi-Fi de l\'appareil photo. Jamais pour vous localiser.';
+
+  @override
+  String get obPermLocationTitle => 'Position';
+
+  @override
+  String get obPermLocationReason =>
+      'Sur cette version d\'Android, l\'accès au Wi-Fi passe par la position. L\'application ne s\'en sert pas.';
+
+  @override
+  String get obPermWifiSkip =>
+      'Sans elle, l\'application risque de ne pas rejoindre seule le Wi-Fi de l\'appareil ; le rejoindre depuis les réglages Android reste possible.';
+
+  @override
+  String get obPermBatteryTitle => 'Batterie sans restriction';
+
+  @override
+  String get obPermBatteryReason => 'Les transferts continuent écran éteint.';
+
+  @override
+  String get obPermBatterySkip =>
+      'Sans elle, Android peut mettre les transferts en pause écran éteint.';
+
+  @override
+  String get obPermAllow => 'Autoriser';
+
+  @override
+  String get obPermAllowed => 'Autorisé';
+
+  @override
+  String get obPermOpenSettings => 'Ouvrir les réglages';
+
+  @override
+  String get obPermBlocked => 'Désactivé dans les réglages Android.';
+
+  @override
+  String get obPermSkipNow => 'Passer pour l\'instant';
+
+  @override
+  String get obPermLater =>
+      'Vous pourrez les changer plus tard dans les réglages Android.';
+
+  @override
+  String get obLookTitle => 'Pellicule à l\'arrivée';
+
+  @override
+  String get obLookBody =>
+      'Choisissez un rendu appliqué à chaque photo dès son arrivée, ou aucun. L\'original reste toujours tel que l\'appareil l\'a pris.';
+
+  @override
+  String get obDoneTitle => 'C\'est prêt';
+
+  @override
+  String get obDoneBody =>
+      'Activez WiFiSync sur l\'appareil, puis lancez la synchro. Vos nouvelles photos arrivent sur l\'Accueil en quelques secondes.';
+
+  @override
+  String obDoneBodyUnsupported(String model) {
+    return 'WiFiSync ne tourne pas encore sur le $model : aucune photo n\'arrivera. Tout le reste est prêt.';
+  }
+
+  @override
+  String get obSumLanguage => 'Langue';
+
+  @override
+  String get obSumCamera => 'Appareil';
+
+  @override
+  String get obSumWifi => 'Wi-Fi de l\'appareil';
+
+  @override
+  String get obSumPermissions => 'Autorisations';
+
+  @override
+  String obSumPermsCount(int granted, int total) {
+    return '$granted sur $total autorisées';
+  }
+
+  @override
+  String get obSumLook => 'Pellicule';
+
+  @override
+  String get obChange => 'Modifier';
+
+  @override
+  String get obStartSyncing => 'Lancer la synchro';
+
+  @override
+  String get obLater => 'Plus tard';
+
+  @override
+  String get obOpenApp => 'Ouvrir l\'application';
 }

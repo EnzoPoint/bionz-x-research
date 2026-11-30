@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
 import '../models/sync_models.dart';
+import '../onboarding/setup_store.dart';
 import '../services/sync_bridge.dart';
 import '../ui/camera_art.dart';
 import '../ui/lab_icons.dart';
@@ -72,10 +73,19 @@ class DeviceScreen extends StatelessWidget {
     );
   }
 
-  Widget _stage(double maxWidth) => Padding(
-    padding: const EdgeInsets.fromLTRB(0, Space.md, 0, Space.lg),
-    child: Center(child: CameraArt(width: math.min(maxWidth * 0.8, 360))),
-  );
+  Widget _stage(BuildContext context, double maxWidth) {
+    final camera = SetupScope.cameraOf(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(0, Space.md, 0, Space.lg),
+      child: Center(
+        child: CameraArt(
+          width: math.min(maxWidth * 0.8, 360),
+          asset: camera.localAsset,
+          prism: camera.prism,
+        ),
+      ),
+    );
+  }
 
   Widget _tiles(BuildContext context) => Row(
     children: [
@@ -137,7 +147,7 @@ class DeviceScreen extends StatelessWidget {
             child: ListView(
               padding: EdgeInsets.zero,
               children: [
-                _stage(width),
+                _stage(context, width),
                 Gutter(child: _tiles(context)),
                 const SizedBox(height: Space.md),
                 const _SheetTop(),
@@ -169,7 +179,7 @@ class DeviceScreen extends StatelessWidget {
                       constraints: const BoxConstraints(maxWidth: 460),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
-                        children: [_stage(460), _tiles(context)],
+                        children: [_stage(context, 460), _tiles(context)],
                       ),
                     ),
                   ),
@@ -327,7 +337,7 @@ class _Details extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'ILCE-6400',
+                      SetupScope.cameraOf(context).code,
                       style: LabType.product.copyWith(fontSize: 34),
                     ),
                     const SizedBox(height: 6),

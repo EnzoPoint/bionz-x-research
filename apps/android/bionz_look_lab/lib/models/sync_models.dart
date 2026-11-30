@@ -52,6 +52,28 @@ class SyncConfig {
         'autoSuggestWifi': autoSuggestWifi,
         'arwInstantPreview': arwInstantPreview,
       };
+
+  /// The camera connection as typed in Settings or in the setup: an empty
+  /// field keeps the saved value, the port is clamped to 1024..65535.
+  SyncConfig withTypedFields({
+    String? ssid,
+    String? psk,
+    String? host,
+    String? port,
+  }) {
+    String keep(String? typed, String saved) {
+      final t = typed?.trim() ?? '';
+      return t.isEmpty ? saved : t;
+    }
+
+    final typedPort = int.tryParse(port?.trim() ?? '') ?? this.port;
+    return copyWith(
+      ssid: keep(ssid, this.ssid),
+      psk: keep(psk, this.psk),
+      host: keep(host, this.host),
+      port: typedPort.clamp(1024, 65535),
+    );
+  }
 }
 
 class SyncedFile {
