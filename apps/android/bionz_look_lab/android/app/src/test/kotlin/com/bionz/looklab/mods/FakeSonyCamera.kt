@@ -37,9 +37,22 @@ class FakeDaemon(
     val execs = mutableListOf<String>()
     var hooks = "stock"
     var tmpBtWritable = true
+    var mountWorks = false
     var guardInstallOutput: String? = null
     var corruptUploadTo: String? = null
     var uptime = 4242.17
+    val memReads = mutableListOf<Long>()
+
+    /** The three ILCE-6400 hooks at reference + view bias (-0x61000): stock or v2 bytes. */
+    private fun hookBytes(address: Long, size: Int): ByteArray {
+        val defs = Mlv2Layouts.ALL.getValue("ilce_6400").hooks
+        val idx = defs.indexOfFirst { (it.second - 0x61000L) == address }
+        if (idx < 0) return ByteArray(size)
+        if (hooks != "v2") return STOCK[idx].copyOf(size)
+        val entries = listOf(0x05662B01L, 0x05662B51L, 0x05662B61L)
+        val branch = Mlv2Layouts.expectedBranches(entries, 0x27B8000L)[idx]
+        return (branch + TAILS[idx]).copyOf(size)
+    }
 
     fun handle(request: ByteArray): ByteArray {
         val q = ByteBuffer.wrap(request).order(ByteOrder.LITTLE_ENDIAN)
@@ -65,6 +78,12 @@ class FakeDaemon(
                 frame(op, id, data.copyOfRange(from, minOf(data.size, from + arg1)))
             }
             3 -> exec(op, id, String(request, 32, length))
+            4 -> {
+                val size = ByteBuffer.wrap(request, 32, 4).order(ByteOrder.LITTLE_ENDIAN).int
+                memReads += arg1.toLong() and 0xFFFFFFFFL
+                frame(op, id, hookBytes(arg1.toLong() and 0xFFFFFFFFL, size))
+            }
+            13 -> frame(op, id, status = -38)
             else -> frame(op, id, status = -38) // ENOSYS, like the v1 daemon for unknown ops
         }
     }
@@ -75,7 +94,26 @@ class FakeDaemon(
         val guardState = "STATE hooks=$hooks v1_build=-1 shim=${if (hooks == "v2") "shim" else "zero"}"
         val chunk = Regex("^echo -ne '((?:\\\\x[0-9a-f]{2})*)' (>|>>) (\\S+)$").matchEntire(text)
         return when {
+            text == ExecCommand.CatUptime.text -> {
+                val t = "%.2f 3999.01\n".format(java.util.Locale.US, uptime)
+                uptime += 30.5
+                out(t)
+            }
+            text.startsWith("cat /proc/") && text.endsWith("/comm") -> {
+                val pid = text.removePrefix("cat /proc/").removeSuffix("/comm")
+                out(processes.lines().firstOrNull { it.startsWith("$pid ") }?.substringAfter(' ')?.plus("\n") ?: "")
+            }
+            text == ExecCommand.TestCore.text -> if (ExecTemplates.CORE in files) out("YES\n") else out("", 1)
+            text == ExecCommand.ListMods.text -> out(
+                files.keys.filter { it.startsWith("/tmp_bt/mods/") && it.endsWith(".mod") && !it.substringAfterLast('/').startsWith(".") }
+                    .sorted().joinToString("") { "$it\n" },
+            )
+            text == ExecCommand.TailLoaderLog.text -> out(
+                files["/tmp_bt/mods/mod_loader.log"]?.toString(Charsets.UTF_8)?.lines()?.filter { it.isNotEmpty() }?.takeLast(20)
+                    ?.joinToString("\n", postfix = "\n") ?: "",
+            )
             text == ExecCommand.MakeStage.text -> if (tmpBtWritable) out("OK\n") else out("", 1)
+            text == ExecCommand.MountStage.text -> if (mountWorks) out("OK\n") else out("", 1)
             chunk != null -> {
                 val hex = chunk.groupValues[1].split("\\x").filter { it.isNotEmpty() }
                 var bytes = ByteArray(hex.size) { hex[it].toInt(16).toByte() }
@@ -108,6 +146,13 @@ class FakeDaemon(
     }
 
     companion object {
+        val STOCK = listOf(
+            "044600af51b100f5c23303f52b731960".unhex(),
+            "2de9f04f9bb006af044607f120004ff0".unhex(),
+            "00f5c23303f52c732de9f043".unhex(),
+        )
+        val TAILS = listOf("00bf00bf00bf00bf".unhex(), "00bf00bf00bf4ff0".unhex(), "2de9f043".unhex())
+
         /** Owner's camera on 29/11: view bias -0x61000, testcmd bias +0x27b8000. */
         val MAPS = "00008000-01e3c000 r-xp 00000000 1f:07 512 /usr/bin/im.elf\n" +
             "05660000-0566a000 rw-p 00000000 00:00 0\n" +
@@ -163,6 +208,21 @@ class FakeSonyCamera(
     private var sense = Sense.OK
     private var daemonReply: ByteArray? = null
     private var modelArmed = false
+    private var updaterCommand = 0
+    val updaterCommands = mutableListOf<Int>()
+    var firmware = 0x0200
+
+    /** PMCA SonyUpdaterCamera reply: header (responseId 1 = ERR_OK) + InitResponse or QueryVersionResponse. */
+    private fun updaterReply(command: Int): ByteArray {
+        val body = if (command == 1) {
+            ByteBuffer.allocate(20).order(ByteOrder.LITTLE_ENDIAN).putInt(0x10000).putInt(0x10000).putInt(1000).array()
+        } else {
+            ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putShort((firmware and 0xFF).toShort()).putShort((firmware shr 8).toShort())
+                .putShort((firmware and 0xFF).toShort()).putShort((firmware shr 8).toShort()).array()
+        }
+        return ByteBuffer.allocate(512).order(ByteOrder.LITTLE_ENDIAN).putInt(body.size).putShort(0x100).putShort(command.toShort())
+            .putShort(1).putShort(0).put(ByteArray(20)).put(body).array()
+    }
 
     override fun bulkOut(data: ByteArray, length: Int, timeoutMs: Int): Int {
         onTransfer()
@@ -248,7 +308,7 @@ class FakeSonyCamera(
 
     private fun commandIn() {
         when (cdb[0].toInt() and 0xFF) {
-            0x12 -> ok(inquiry())
+            0x12 -> ok(inquiry().copyOf(cdb[4].toInt() and 0xFF))
             0x03 -> ok(ByteArray(18).also {
                 it[0] = 0x70
                 it[2] = sense.key.toByte()
@@ -267,6 +327,7 @@ class FakeSonyCamera(
                     busyDebuggerReads > 0 -> { busyDebuggerReads--; fail(Sense.SONY_BUSY) }
                     else -> ok(daemonReply.also { daemonReply = null })
                 }
+                0 -> ok(updaterReply(updaterCommand))
                 else -> fail(Sense.ILLEGAL_COMMAND)
             }
             else -> fail(Sense.ILLEGAL_COMMAND)
@@ -276,6 +337,11 @@ class FakeSonyCamera(
     private fun commandOut(data: ByteArray) {
         if (cdb[0].toInt() and 0xFF != 0x7A) return fail(Sense.ILLEGAL_COMMAND)
         when (feature()) {
+            0 -> {
+                updaterCommand = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN).getShort(6).toInt()
+                updaterCommands += updaterCommand
+                ok(null)
+            }
             1 -> if (busyModelRequests > 0) {
                 busyModelRequests--
                 fail(Sense.SONY_BUSY)

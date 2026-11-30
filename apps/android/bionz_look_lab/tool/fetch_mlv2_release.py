@@ -13,7 +13,7 @@ before anything is sent to the camera. ``core.bin``, ``mlv2.req`` and
 ``src/a6400/mod_manager/tools_bundle.py``.
 
 Usage:
-    python3 tool/fetch_mlv2_release.py --from DIR   # copy DIR/core.bin, ...
+    python3 tool/fetch_mlv2_release.py --from DIR   # copy DIR/core.bin, ..., DIR/build.json
     python3 tool/fetch_mlv2_release.py --download   # from the GitHub release
     python3 tool/fetch_mlv2_release.py --clean      # remove them after a build
 
@@ -37,6 +37,8 @@ PINS = {
     "mlv2.req": (1_136, "02dd9b7d2319674d8d4874c067b73dde0ecaf6614830215361c1ae69f91e2e10"),
     "mlv2_guard_arm": (692_700, "ff42c9a8462c403d0cd32f1dc38cec217e49e579b478493ce1ee3596fe09dc36"),
     "MenuTouchFull.mod": (3_016, "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"),
+    # validate_mlv2_build() checks core.bin and mlv2.req against it, as on the Mac.
+    "build.json": (1_036, "c33fe2868f502f18efd34cce1ad922f207e68a8d1f86dcf6110ad8b7a73b1166"),
 }
 
 
