@@ -410,7 +410,8 @@ interface LiveSyncIo {
  *
  * Everything moves between files: a download in flight is never paused or
  * aborted, for a new shot, a "Get it now" or Stop (the camera restarted when
- * downloads were closed mid-file and resumed). New arrivals are seen by a
+ * downloads were closed mid-file and resumed). Stop keeps the camera link
+ * until the worker has left, a minute at most (runAfterWorker). New arrivals are seen by a
  * /status check between files; a photo asked for becomes the next file (its
  * preview first when it has none). Bytes kept after a lost link are resumed
  * at most once every five minutes (ResumeBudget), else the file starts over.
