@@ -460,12 +460,24 @@ class CameraHttpClient(
                 }
                 resolver.update(uri, publishValues, null, null)
                 ok = true
-                return "$relPath/$fileName"
+                // MediaStore never replaces a file: a name already taken in the
+                // folder is saved as "DSC00001 (1).JPG". The location is the one
+                // recorded, and the one deleted if the camera refuses this copy.
+                return "$relPath/${savedNameOf(context, uri) ?: fileName}"
             } finally {
                 if (!ok) {
                     resolver.delete(uri, null, null)
                 }
             }
+        }
+
+        /** The name MediaStore gave the item at [uri]; null when it does not say. */
+        private fun savedNameOf(context: Context, uri: Uri): String? = try {
+            context.contentResolver
+                .query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)
+                ?.use { c -> if (c.moveToFirst()) c.getString(0)?.takeIf { it.isNotEmpty() } else null }
+        } catch (_: Exception) {
+            null
         }
 
         /** Deletes the gallery item saved at [location] ("DCIM/BionzLookLab/DSC00001.ARW"). */
