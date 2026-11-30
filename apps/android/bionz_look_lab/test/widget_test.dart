@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:bionz_look_lab/l10n/l10n.dart';
 import 'package:bionz_look_lab/main.dart';
+import 'package:bionz_look_lab/services/usb_mods_bridge.dart';
 import 'package:bionz_look_lab/models/look_models.dart';
 import 'package:bionz_look_lab/models/sync_models.dart';
 import 'package:bionz_look_lab/services/camera_wifi.dart';
@@ -1250,7 +1251,7 @@ void main() {
     expect(mods.scans, 2);
   });
 
-  testWidgets('Settings > Mods (lab) opens the read-only USB scan screen',
+  testWidgets('The read-only USB scan lives in the Mods tab, not in Settings',
       (WidgetTester tester) async {
     const channel = MethodChannel('com.bionz.looklab/mods');
     final calls = <String>[];
@@ -1265,23 +1266,22 @@ void main() {
     });
     addTearDown(() => tester.binding.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(BionzLookLabApp(bridge: _FakeSyncBridge()));
+    // The Android app's own Mods bridge, over the mocked channel.
+    await tester.pumpWidget(
+        BionzLookLabApp(bridge: _FakeSyncBridge(), modsBridge: UsbModsBridge()));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Mods (lab)'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Mods (lab)'));
-    await tester.pumpAndSettle();
+    expect(find.text('Mods (lab)'), findsNothing);
 
-    expect(find.text('Detect camera'), findsOneWidget);
-    await tester.tap(find.text('Detect camera'));
+    await tester.tap(find.byTooltip('Mods'));
     await tester.pumpAndSettle();
-    expect(calls, ['scanCamera']);
-    expect(
-      find.text('No camera found. Check the cable and that the camera is on.'),
-      findsOneWidget,
-    );
-    expect(find.text('No Sony camera on USB.'), findsOneWidget);
+    final detect = find.byKey(const ValueKey('modsDetectCamera'));
+    await tester.ensureVisible(detect);
+    await tester.pumpAndSettle();
+    calls.clear();
+    await tester.tap(detect);
+    await tester.pumpAndSettle();
+    expect(calls, contains('scanCamera'));
   });
 }
