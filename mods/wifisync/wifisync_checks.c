@@ -1477,6 +1477,34 @@ static void run_wait_checks(void) {
                                         ws_on_refused_needs_down(WS_WAIT_TIMED_OUT));
 }
 
+/* A client that sends its request one byte a second must not hold the
+ * single worker for 2,047 receive timeouts: the head has WS_REQ_DEADLINE_MS
+ * in all, and OFF ends the wait at once. */
+static uint32_t g_trickle_recvs;
+static int trickle_recv(void *ctx, void *buf, uint32_t len) {
+    (void)ctx; (void)len;
+    g_trickle_recvs++;
+    g_fs.now += 1000u;
+    *(char *)buf = 'G';
+    return 1;
+}
+static void run_request_deadline_checks(void) {
+    ws_conn k;
+    reset_all();
+    ws_memset(&k, 0, sizeof(k));
+    k.ctx = &g_conn;
+    k.recv = trickle_recv;
+    k.send = fc_send;
+    g_trickle_recvs = 0;
+    chk("request_head_deadline", ws_http_serve(&g_srv, &k) == -1 &&
+                                 g_trickle_recvs == WS_REQ_DEADLINE_MS / 1000u);
+    g_trickle_recvs = 0;
+    g_fs.reads = 1;
+    g_stop_at_read = 1;                     /* OFF: should_stop() is true */
+    chk("request_head_stops_at_off", ws_http_serve(&g_srv, &k) == -1 && g_trickle_recvs == 0u);
+    g_stop_at_read = 0;
+}
+
 /* /status with every field at its widest: a full ring of 4 GiB files,
  * every counter at 4294967295, the longest folder, fw string and action.
  * It must be served, with WS_STATUS_MARGIN bytes to spare for new fields. */
@@ -2441,6 +2469,7 @@ int ws_run_checks(void) {
     run_dead_chip_checks();
     run_log_checks();
     run_status_widest_checks();
+    run_request_deadline_checks();
 
     return (int)g_check_fail;
 }
