@@ -454,6 +454,7 @@ class WifiSyncForegroundService : Service() {
                 postProcessExecutor.execute {
                     // Still owned by a post-process or grade task: leave it.
                     if (!stagedInUse.add(vf.path)) return@execute
+                    var keep = false
                     try {
                         if (!store.isSynced(camId, vf.name)) {
                             val t0 = System.nanoTime()
@@ -481,9 +482,12 @@ class WifiSyncForegroundService : Service() {
                             log("Recovered ${vf.name} (pub=${pubMs}ms) -> $savedPath")
                         }
                     } catch (t: Throwable) {
+                        // Acked already: kept for the next start rather than lost
+                        // (once recorded, that start just deletes it).
+                        keep = true
                         log("Recovery failed (${vf.name}): ${t.message}")
                     } finally {
-                        releaseStaged(vf)
+                        if (keep) keepStaged(vf) else releaseStaged(vf)
                     }
                 }
             }
@@ -671,10 +675,12 @@ class WifiSyncForegroundService : Service() {
         stagedInUse.add(verifiedFile.path)
         postProcessExecutor.execute {
             var handedToGrader = false
+            var saved = savedFirst != null
             try {
                 val pubT0 = System.nanoTime()
                 val savedPath = savedFirst?.location
                     ?: CameraHttpClient.publishToMediaStore(this, verifiedFile, entry.name)
+                saved = true
                 val pubMs = (System.nanoTime() - pubT0) / 1_000_000L
                 val record = SyncedFileRecord(
                     cameraId = cameraId,
@@ -726,7 +732,8 @@ class WifiSyncForegroundService : Service() {
             } catch (t: Throwable) {
                 log("Post-process failed (${entry.name}): ${t.message}")
             } finally {
-                if (!handedToGrader) releaseStaged(verifiedFile)
+                // Acked but not saved: kept for drainVerifiedStaging at the next start.
+                if (!saved) keepStaged(verifiedFile) else if (!handedToGrader) releaseStaged(verifiedFile)
             }
         }
         return dl
@@ -885,6 +892,12 @@ class WifiSyncForegroundService : Service() {
     private fun releaseStaged(file: File) {
         file.delete()
         stagedInUse.remove(file.path)
+    }
+
+    /** A staged photo whose save failed after its ack: the next start saves it again. */
+    private fun keepStaged(file: File) {
+        stagedInUse.remove(file.path)
+        log("Kept ${file.name} in app storage; it will be saved at the next start")
     }
 
     private fun log(message: String) {
