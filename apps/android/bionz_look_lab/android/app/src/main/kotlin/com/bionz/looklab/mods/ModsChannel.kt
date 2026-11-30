@@ -29,6 +29,10 @@ import java.util.concurrent.atomic.AtomicBoolean
  *   into the camera's RAM (see [ModInstaller]); installProgress() is called on
  *   the Dart side as it goes. A JSON receipt (no serial) is kept in the app's
  *   files, mods-receipts/.
+ * - installMods({mods, push, remove, acknowledged, fallbackModel}) -> Map:
+ *   Mod Loader v2 once, then the plan of the mods switched on (catalog and
+ *   custom, see [PhoneModSync]); same progress and receipt. A refusal before
+ *   any USB command answers success false, step check_files.
  * - Calls usbChanged() on the Dart side when a USB device comes or goes.
  *
  * As soon as the camera is plugged in and USB access is granted, the
@@ -50,6 +54,7 @@ class ModsChannel(context: Context, messenger: BinaryMessenger) {
     private val scanner = CameraScanner(
         AndroidUsbHost(this.context),
         artifactProblems = { VerifiedArtifacts.problems(artifacts) },
+        extraModFiles = { PhoneMods.customNames(this.context) },
     )
     private val executor = Executors.newSingleThreadExecutor()
     private val busy = AtomicBoolean(false)
@@ -74,6 +79,15 @@ class ModsChannel(context: Context, messenger: BinaryMessenger) {
                 "peekCamera" -> run(result, scanner::peek)
                 "scanCamera" -> run(result, scanner::scan)
                 "installTouchMod" -> install(result, call.argument<String>("fallbackModel"))
+                "installMods" -> {
+                    val ids = call.argument<List<String>>("mods").orEmpty()
+                    val push = call.argument<List<String>>("push").orEmpty().toSet()
+                    val remove = call.argument<List<String>>("remove").orEmpty().toSet()
+                    val acknowledged = call.argument<Boolean>("acknowledged") == true
+                    install(result, call.argument<String>("fallbackModel")) {
+                        PhoneMods.get(context).request(ids, push, remove, acknowledged)
+                    }
+                }
                 else -> result.notImplemented()
             }
         }
@@ -121,14 +135,21 @@ class ModsChannel(context: Context, messenger: BinaryMessenger) {
         }
     }
 
-    private fun install(result: MethodChannel.Result, fallbackModel: String?) {
+    private fun install(result: MethodChannel.Result, fallbackModel: String?, sync: (() -> ModSyncRequest)? = null) {
         if (!busy.compareAndSet(false, true)) {
             result.error("BUSY", "A camera operation is already running", null)
             return
         }
         executor.execute {
             try {
-                val outcome = scanner.install(artifacts, fallbackModel) { p: InstallProgress ->
+                val request = try {
+                    sync?.invoke()
+                } catch (e: InstallRefused) {
+                    val message = e.message ?: "Refused"
+                    main.post { result.success(refusedBeforeUsb(message)) }
+                    return@execute
+                }
+                val outcome = scanner.install(artifacts, fallbackModel, sync = request) { p: InstallProgress ->
                     main.post {
                         channel.invokeMethod(
                             "installProgress",
@@ -145,6 +166,19 @@ class ModsChannel(context: Context, messenger: BinaryMessenger) {
             }
         }
     }
+
+    /** The shape of InstallResult.toMap() for a request refused before any USB command. */
+    private fun refusedBeforeUsb(message: String): Map<String, Any?> = mapOf(
+        "success" to false,
+        "step" to InstallStep.CHECK_FILES.wire,
+        "message" to message,
+        "wrote" to false,
+        "cleanup" to "not needed",
+        "release" to ReleaseBuild5.TAG,
+        "facts" to emptyMap<String, Any?>(),
+        "commandsSent" to emptyMap<String, Int>(),
+        "log" to listOf("Install refused before any USB command: $message"),
+    )
 
     private fun saveReceipt(map: Map<String, Any?>): String? = try {
         val dir = File(context.filesDir, "mods-receipts").apply { mkdirs() }
