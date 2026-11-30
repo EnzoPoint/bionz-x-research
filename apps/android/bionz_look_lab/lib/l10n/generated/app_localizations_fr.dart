@@ -485,6 +485,60 @@ class AppLocalizationsFr extends AppLocalizations {
   String get connectionSaved => 'Connexion à l\'appareil enregistrée.';
 
   @override
+  String get testConnection => 'Tester la connexion';
+
+  @override
+  String get testingConnection => 'Test en cours…';
+
+  @override
+  String get testingConnectionLong =>
+      'Enregistrement, puis question à l\'appareil…';
+
+  @override
+  String testOk(String id) {
+    return 'L\'appareil $id a répondu. Tout est prêt.';
+  }
+
+  @override
+  String testOkBand(String id, String band) {
+    return 'L\'appareil $id a répondu, en Wi-Fi $band. Tout est prêt.';
+  }
+
+  @override
+  String get testNotOnCameraWifi =>
+      'Votre téléphone n\'est pas sur le Wi-Fi de l\'appareil. Vérifiez le nom et le mot de passe du réseau, puis rejoignez-le dans les réglages Wi-Fi d\'Android.';
+
+  @override
+  String get testPasswordInvalid =>
+      'Ce mot de passe ne peut pas être le bon : un mot de passe Wi-Fi compte de 8 à 63 caractères.';
+
+  @override
+  String get testNoAnswer =>
+      'L\'appareil ne répond pas. Vérifiez qu\'il est allumé et proche du téléphone.';
+
+  @override
+  String get testWifiSyncOff =>
+      'Le Wi-Fi de l\'appareil fonctionne, mais WiFiSync n\'est pas lancé. Ouvrez WiFiSync sur l\'appareil.';
+
+  @override
+  String get testUnknown =>
+      'Le test n\'a pas pu aboutir. Réessayez dans un instant.';
+
+  @override
+  String get addressCustomNotice =>
+      'L\'app utilise une autre adresse que celle de l\'appareil.';
+
+  @override
+  String get useDefaultAddress => 'Utiliser l\'adresse de l\'appareil';
+
+  @override
+  String get defaultAddressRestored => 'Adresse de l\'appareil rétablie.';
+
+  @override
+  String get testWrongAddressHint =>
+      'Votre téléphone est bien sur le Wi-Fi de l\'appareil, mais l\'app le cherche à une autre adresse.';
+
+  @override
   String get instantPreview => 'Aperçu immédiat des RAW';
 
   @override

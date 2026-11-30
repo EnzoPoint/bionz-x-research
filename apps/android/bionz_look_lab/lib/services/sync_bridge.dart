@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../models/look_models.dart';
 import '../models/sync_models.dart';
 import 'camera_wifi.dart';
+import 'connection_test.dart';
 
 abstract class SyncBridge {
   Stream<SyncSnapshot> get events;
@@ -50,7 +51,8 @@ abstract class SyncBridge {
   Future<List<CameraHistory>> clearSyncHistory();
 }
 
-class PlatformSyncBridge implements SyncBridge, CameraWifiJoining {
+class PlatformSyncBridge
+    implements SyncBridge, CameraWifiJoining, ConnectionTesting {
   static const MethodChannel _method = MethodChannel('com.bionz.looklab/sync');
   static const EventChannel _event = EventChannel('com.bionz.looklab/events');
 
@@ -357,6 +359,26 @@ class PlatformSyncBridge implements SyncBridge, CameraWifiJoining {
       );
     } on MissingPluginException {
       return const [];
+    }
+  }
+
+  @override
+  Future<ConnectionTestResult> testConnection({
+    required String host,
+    required int port,
+  }) async {
+    try {
+      final raw = await _method.invokeMethod<Map<dynamic, dynamic>>(
+        'testConnection',
+        {'host': host, 'port': port},
+      );
+      return raw == null
+          ? const ConnectionTestResult.failure(ConnectionProblem.unknown)
+          : ConnectionTestResult.fromMap(raw);
+    } on MissingPluginException {
+      return const ConnectionTestResult.failure(ConnectionProblem.unknown);
+    } on PlatformException {
+      return const ConnectionTestResult.failure(ConnectionProblem.unknown);
     }
   }
 }
