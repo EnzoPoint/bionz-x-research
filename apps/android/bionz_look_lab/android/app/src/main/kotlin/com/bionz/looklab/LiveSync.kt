@@ -861,3 +861,80 @@ class LivePreviewCache(private val dir: File) {
         private fun safe(name: String) = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
     }
 }
+
+/** A verified copy left in staging, of [cameraId]; [folder] "" when unknown. */
+data class StagedFile(val cameraId: String, val folder: String, val file: File)
+
+/**
+ * Where a camera file lives on its way to the phone, under [root] (the app's
+ * files folder): its partial file while it downloads, then its verified copy
+ * until it is saved. Keyed by the camera, the card folder, and the file's size
+ * and date, so two photos of the same name (another folder, or the camera's
+ * numbering started again) never resume or replace each other's bytes. Not by
+ * seq: it starts again every camera session, and a camera back from sleep may
+ * come back as a new session that should resume the bytes already here.
+ */
+class IncomingFiles(private val root: File) {
+
+    fun partOf(cameraId: String, entry: ManifestEntry) =
+        File(dirOf(PARTS, cameraId, entry), safe(entry.name) + ".part")
+
+    fun stagedOf(cameraId: String, entry: ManifestEntry) =
+        File(dirOf(STAGED, cameraId, entry), safe(entry.name))
+
+    /**
+     * Deletes the partial files of [cameraId] the camera no longer lists, the
+     * older flat ones ("parts/<camera>/<name>.part") included.
+     */
+    fun retainParts(cameraId: String, entries: List<ManifestEntry>) {
+        val keep = entries.mapTo(HashSet()) { partOf(cameraId, it).path }
+        val dir = File(root, "$PARTS/${safe(cameraId)}")
+        dir.walkBottomUp().forEach { f ->
+            if (f.isFile && f.path !in keep) f.delete()
+            // Only empty folders go.
+            if (f.isDirectory && f != dir) f.delete()
+        }
+    }
+
+    /** Every staged copy, of every camera, older flat layout included. */
+    fun staged(): List<StagedFile> {
+        val out = ArrayList<StagedFile>()
+        for (camDir in File(root, STAGED).listFiles().orEmpty()) {
+            if (!camDir.isDirectory) continue
+            camDir.walkTopDown().filter { it.isFile }.forEach { f ->
+                val parts = f.relativeTo(camDir).path.split(File.separatorChar)
+                // <folder>/<size>-<date>/<name>, or <name> before folders.
+                val folder = if (parts.size == 3 && parts[0] != NO_FOLDER) parts[0] else ""
+                out.add(StagedFile(camDir.name, folder, f))
+            }
+        }
+        return out
+    }
+
+    /** Deletes [file]'s folders when empty, never the camera's own. */
+    fun pruneAfter(file: File) {
+        var dir = file.parentFile
+        // "verified/<camera>/<folder>/<size>-<date>": the last two only.
+        while (dir != null && dir.relativeTo(root).path.split(File.separatorChar).size >= 3) {
+            if (!dir.delete()) return
+            dir = dir.parentFile
+        }
+    }
+
+    private fun dirOf(kind: String, cameraId: String, entry: ManifestEntry): File {
+        val folder = if (entry.folder.isEmpty()) NO_FOLDER else safe(entry.folder)
+        return File(root, "$kind/${safe(cameraId)}/$folder/${entry.sizeBytes}-${entry.mtime}")
+    }
+
+    companion object {
+        private const val PARTS = "parts"
+        private const val STAGED = "verified"
+        private const val NO_FOLDER = "_"
+
+        /** Names come from the camera: nothing can leave its folder. */
+        fun safe(name: String): String {
+            val s = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            return if (s.isEmpty() || s.all { it == '.' }) "_" else s
+        }
+    }
+}

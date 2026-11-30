@@ -118,6 +118,9 @@ class WifiSyncForegroundService : Service() {
     private val landed: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val livePreviews by lazy { LookLabImageIO.livePreviews(this) }
 
+    // Partial and verified files on their way in (keyed by folder, size and date).
+    private val incoming by lazy { IncomingFiles(filesDir) }
+
     /** Highest seq seen in this camera session (0: none yet); newer previews come first. */
     private var seenMaxSeq = 0
 
@@ -630,54 +633,51 @@ class WifiSyncForegroundService : Service() {
     }
 
     private fun drainVerifiedStaging() {
-        val root = File(filesDir, "verified")
-        val camDirs = root.listFiles() ?: return
-        for (camDir in camDirs) {
-            if (!camDir.isDirectory) continue
-            val camId = camDir.name
-            val staged = camDir.listFiles() ?: continue
-            for (vf in staged) {
-                if (!vf.isFile) continue
-                postProcessExecutor.execute {
-                    // Still owned by a post-process or grade task: leave it.
-                    if (!stagedInUse.add(vf.path)) return@execute
-                    var keep = false
-                    try {
-                        // Acked already: saved again unless a row holds these very
-                        // bytes (the name alone may be another folder's photo).
-                        val crcHex = CameraHttpClient.computeFileCrc32Hex(vf)
-                        if (!store.hasSameFile(camId, vf.name, vf.length(), crcHex)) {
-                            val t0 = System.nanoTime()
-                            val savedPath = SaveFolder.saverFor(this, ::log)?.save(vf, vf.name)?.location
-                                ?: CameraHttpClient.publishToMediaStore(this, vf, vf.name)
-                            val pubMs = (System.nanoTime() - t0) / 1_000_000L
-                            val record = SyncedFileRecord(
-                                cameraId = camId,
-                                dcfName = vf.name,
-                                seqId = 0,
-                                sizeBytes = vf.length(),
-                                crc32Hex = crcHex,
-                                localPath = savedPath,
-                                syncedAtMs = System.currentTimeMillis()
-                            )
-                            store.recordSynced(record)
-                            postTransferHook.onFileVerified(record, vf)
-                            updateState {
-                                syncedCount = store.totalCount()
-                                recentFiles = store.recentFiles()
-                                hookName = postTransferHook.name
-                            }
-                            liveFileLanded(vf.name, record.sizeBytes)
-                            log("Recovered ${vf.name} (pub=${pubMs}ms) -> $savedPath")
+        for ((camId, folder, vf) in incoming.staged()) {
+            postProcessExecutor.execute {
+                // Still owned by a post-process or grade task: leave it.
+                if (!stagedInUse.add(vf.path)) return@execute
+                var keep = false
+                try {
+                    // Acked already: saved again unless a row holds these very
+                    // bytes (the name alone may be another folder's photo).
+                    val crcHex = CameraHttpClient.computeFileCrc32Hex(vf)
+                    if (!store.hasSameFile(camId, vf.name, vf.length(), crcHex)) {
+                        val t0 = System.nanoTime()
+                        val shownName = store.publishName(
+                            camId,
+                            ManifestEntry(0, vf.name, vf.extension, vf.length(), 0L, crcHex, folder)
+                        )
+                        val savedPath = SaveFolder.saverFor(this, ::log)?.save(vf, shownName)?.location
+                            ?: CameraHttpClient.publishToMediaStore(this, vf, shownName)
+                        val pubMs = (System.nanoTime() - t0) / 1_000_000L
+                        val record = SyncedFileRecord(
+                            cameraId = camId,
+                            dcfName = vf.name,
+                            seqId = 0,
+                            sizeBytes = vf.length(),
+                            crc32Hex = crcHex,
+                            localPath = savedPath,
+                            syncedAtMs = System.currentTimeMillis(),
+                            folder = folder
+                        )
+                        store.recordSynced(record)
+                        postTransferHook.onFileVerified(record, vf)
+                        updateState {
+                            syncedCount = store.totalCount()
+                            recentFiles = store.recentFiles()
+                            hookName = postTransferHook.name
                         }
-                    } catch (t: Throwable) {
-                        // Acked already: kept for the next start rather than lost
-                        // (once recorded, that start just deletes it).
-                        keep = true
-                        log("Recovery failed (${vf.name}): ${t.message}")
-                    } finally {
-                        if (keep) keepStaged(vf) else releaseStaged(vf)
+                        liveFileLanded(vf.name, record.sizeBytes)
+                        log("Recovered ${vf.name} (pub=${pubMs}ms) -> $savedPath")
                     }
+                } catch (t: Throwable) {
+                    // Acked already: kept for the next start rather than lost
+                    // (once recorded, that start just deletes it).
+                    keep = true
+                    log("Recovery failed (${vf.name}): ${t.message}")
+                } finally {
+                    if (keep) keepStaged(vf) else releaseStaged(vf)
                 }
             }
         }
@@ -815,7 +815,7 @@ class WifiSyncForegroundService : Service() {
         shouldPause: () -> Boolean,
         watermarkCap: Int
     ): DownloadResult? {
-        val partFile = partFileOf(cameraId, entry.name)
+        val partFile = incoming.partOf(cameraId, entry)
         // A folder chosen in Settings (null: the gallery). See SaveFolder.kt.
         val folderSaver = SaveFolder.saverFor(this, ::log)
         // Another folder's photo of the same name gets its folder number.
@@ -850,9 +850,10 @@ class WifiSyncForegroundService : Service() {
         val elapsedSec = maxOf(dlMs / 1000.0, 0.01)
         val finalMbs = (dl.sizeBytes - dl.resumedFromBytes) / (1024.0 * 1024.0) / elapsedSec
 
-        val verifiedDir = File(filesDir, "verified/$cameraId")
-        verifiedDir.mkdirs()
-        val verifiedFile = File(verifiedDir, entry.name)
+        // Staged by folder, size and date: a same-name photo never replaces
+        // this copy while it is being saved.
+        val verifiedFile = incoming.stagedOf(cameraId, entry)
+        verifiedFile.parentFile?.mkdirs()
         verifiedFile.delete()
         if (!partFile.renameTo(verifiedFile)) {
             throw IOException("Failed to stage verified file ${entry.name}")
@@ -1035,7 +1036,7 @@ class WifiSyncForegroundService : Service() {
         // A preview, or a partial file, only lives while its photo is still
         // listed by the camera.
         livePreviews.retainOnly(entries.map { it.name })
-        retainPartsOnly(status.cameraId, entries)
+        incoming.retainParts(status.cameraId, entries)
         val pass = LiveSyncPass(
             io = ServiceLiveIo(client, status, liveGen),
             entries = entries,
@@ -1054,15 +1055,6 @@ class WifiSyncForegroundService : Service() {
                 seenMaxSeq = maxOf(seenMaxSeq, pass.maxSeq)
             }
         }
-    }
-
-    private fun partFileOf(cameraId: String, name: String) =
-        File(filesDir, "parts/$cameraId/$name.part")
-
-    /** Deletes the partial files of photos the camera no longer lists. */
-    private fun retainPartsOnly(cameraId: String, entries: List<ManifestEntry>) {
-        val keep = entries.mapTo(HashSet()) { partFileOf(cameraId, it.name).name }
-        File(filesDir, "parts/$cameraId").listFiles()?.forEach { if (it.name !in keep) it.delete() }
     }
 
     /** The full file is saved and listed: its preview and its camera tile go. */
@@ -1125,7 +1117,7 @@ class WifiSyncForegroundService : Service() {
             return if (dl != null) {
                 TransferEnd.Done(dl)
             } else {
-                TransferEnd.Paused(partFileOf(cameraId, entry.name).length())
+                TransferEnd.Paused(incoming.partOf(cameraId, entry).length())
             }
         }
 
@@ -1164,6 +1156,7 @@ class WifiSyncForegroundService : Service() {
 
     private fun releaseStaged(file: File) {
         file.delete()
+        incoming.pruneAfter(file)
         stagedInUse.remove(file.path)
     }
 

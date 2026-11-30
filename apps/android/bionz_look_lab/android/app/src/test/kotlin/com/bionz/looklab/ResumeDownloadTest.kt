@@ -177,4 +177,24 @@ class ResumeDownloadTest {
             assertArrayEquals(body, part.readBytes())
         }
     }
+
+    @Test
+    fun anotherFoldersPartIsNeverResumedIntoThisPhoto() {
+        Camera(body).use { cam ->
+            val incoming = IncomingFiles(dir)
+            val other = entry.copy(seqId = 1, folder = "100MSDCF", mtime = 1L)
+            val mine = entry.copy(seqId = 2, folder = "101MSDCF", mtime = 2L)
+            // A leftover partial file of the other folder's DSC00001.ARW.
+            incoming.partOf("cam", other).apply {
+                parentFile!!.mkdirs()
+                writeBytes(ByteArray(300_000) { 7 })
+            }
+            val part = incoming.partOf("cam", mine)
+            part.parentFile!!.mkdirs()
+            val dl = client(cam).downloadWithResume(mine, part, { _, _ -> })
+            assertEquals("no Range: nothing of this photo was here", listOf("-"), cam.ranges.toList())
+            assertEquals(0L, dl!!.resumedFromBytes)
+            assertArrayEquals(body, part.readBytes())
+        }
+    }
 }
