@@ -23,7 +23,7 @@ data class Release(
  * Release mlv2-layout-build-5 of ivica00/bionz-x-research (MIT), the files
  * the Mac Mod Manager pins in src/a6400/mod_manager/tools_bundle.py, plus
  * MenuTouchFull.mod (SMOD v2) of the same release, for FW 2.00 (8.2.5.7).
- * The files are not in git: tool/fetch_mlv2_release.sh puts them in
+ * The files are not in git: tool/fetch_mlv2_release.py puts them in
  * android/app/src/main/assets/mlv2/ for a build, checking these hashes.
  */
 object ReleaseBuild5 {

@@ -6,7 +6,7 @@ import '../models/usb_scan.dart';
 import 'tokens.dart';
 
 /// What to watch for when the camera is plugged into the phone, seen on
-/// the owner's Samsung: Android offers to "set up" (format) the camera's
+/// an Android phone: Android offers to "set up" (format) the camera's
 /// card; a plain USB-C to micro-USB cable leaves the phone in device mode.
 class UsbSafetyNotice extends StatelessWidget {
   const UsbSafetyNotice({super.key});
