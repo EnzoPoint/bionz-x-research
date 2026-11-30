@@ -670,3 +670,108 @@ holds this profile. Still unverified on a real ILCE-6400A:
   `trampoline_arrives_as_the_original_code`), the literal word included: in this file it
   carries `R_ARM_RELATIVE` and the trampoline reads it from the running library
   ([README, Camera profiles](../mods/wifisync/README.md#camera-profiles)).
+
+### More bodies from camera dumps
+
+Four more bodies were read offline from owners' dumps: their `/usr` and root partitions,
+in a container without network, never executed; from the settings partition, only the two
+Wi-Fi power-pin units. Nothing below has run on one of these cameras or in an emulator.
+
+| | ILCE-6100 | ILCE-7RM3A | ILCE-7C 2.00 | ZV-E10 2.02 |
+| --- | --- | --- | --- | --- |
+| Root `version.txt` | `38115_03.2021040601` | `37161_01.2021032401` | `39119_05.2021111501` | `30110_05.2025031501` |
+| Sony CE Linux | `8.2.6.0` | `8.2.6.0` | `8.2.6.0` | `8.2.7.6` |
+| `libInfraFsys.so` | the `8.2.6.0` file (same SHA-256) | the `8.2.6.0` file | 427,984 bytes, a newer generation | 428,492 bytes, the 7C's code |
+| `libmpr.so` | its own file (`2a6ed00d...`), but the `8.2.6.0` size, FNV-1a of 4096 bytes and `ConPutWriteStill` (`+0x00869D24`, literal word `0x00B1B624`) | its own file; `ConPutWriteStill` `+0x0084AA04` | `+0x0089D4B4` | `+0x0089D740` |
+| `ConPutWriteStill` first 12 bytes | the replayed ones | the replayed ones | the replayed ones | the replayed ones |
+| `im.elf` | the `8.2.6.0` file | the `8.2.6.0` file | its own; one writer at `0x94CC` | its own; one writer at `0x9548` |
+| `libWlanResource.so`, the six modules, `wpa_supplicant`, `wpa_cli`, `wl`, `dhcpd`, BusyBox, the 30 nvram files | the `8.2.6.0` files | the `8.2.6.0` files, but `compat`, `cfg80211`, `mmc_core` and `bcmdhd.ko` rebuilt (same vermagic; `mmc_core` differs only in its build ID) | new; no `wpa_cli` | new; no `wpa_cli`, no `iw` |
+| WL_REG_ON, Backup `0x00F905ED` / `0x00F905EE` | 9 / 18 (`Backup.bin` and `.bak`) | 9 / 18 (`Backup.bin` and `.bak`) | no settings partition in the dump | settings removed from the image |
+| Profile | `ilce6100-fwunk-8260` | `ilce7rm3a-fwunk-8260` | not added: see below | not added: see below |
+
+**ILCE-7RM3A and ILCE-6100.** `analyze` made `ilce7rm3a-fwunk-8260.json` and
+`ilce6100-fwunk-8260.json` (the tool reads `root/version.txt` beside the `/usr` tree); `verify`
+passes on each dump's files, and the Unicorn suite passes every `profile_<id>` check on them,
+`mod_picks_it_from_its_libraries_and_body` included. The menu version is not in the files
+read (`firmware` is `unknown`). Both have the `8.2.6.0` suspend-hook section (same `im.elf`).
+Their `camera_id`s are `0xA6442AD5` (ILCE-6100) and `0xA6E7A869` (ILCE-7RM3A): on any body but
+the ILCE-6400 the tool mixes the body code in, where `libInfraFsys.so` alone would give both
+the ILCE-6400 `8.2.6.0`'s `0xA6C5B626`. In both `libmpr.so` files `ConPutWriteStill` has one
+direct caller (`+0x52B152`, `+0x51BCDC`) that ignores `r0` and keeps only callee-saved
+registers, and no other library or program in `/usr/lib` or `/usr/bin` names the symbol, so
+the capture hook's `bx lr` stub is as harmless there as on the three other builds. The ILCE-6100's `libmpr.so` differs from the ILCE-6400 `8.2.6.0` one
+but has its size, first 4096 bytes and `ConPutWriteStill`: only the body code (`38115`
+against `38111`) tells the two profiles apart, and the suite checks that the `8.2.6.0`
+libraries pick the ILCE-6100 profile on body `38115` and the ILCE-6400 one on `38111`
+(`firmware_<version>:not_taken_for_<id>`).
+
+**ILCE-7C and ZV-E10: Fsys entries not accepted.** `analyze` flags `Fsys_Open`, `Fsys_Close`
+and `Fsys_FindNext` (first bytes differ). The rule is to accept new identity bytes only
+when the function is the 6400's with nothing but addresses, register allocation or
+scheduling changed. The 7C and ZV-E10 functions are the same code as each other (literal
+pools aside), but against ILCE-6400 `8.2.6.0`:
+
+- `Fsys_FindNext`: the same instruction sequence. The first instruction loads a literal
+  4 bytes further (`ldr r1, [pc, #332]` becomes `#336`: the identity bytes), and the
+  offsets inside Sony's per-drive structure moved (`+0x954` to `+0xE1C` for the device
+  mutex, `+0x1340`+`0x1C` to `+0x5700`+`0xE4`, `+0x920` to `+0xDE8`, `+0x1440`+`0x18` to
+  `+0x5800`+`0xE0`). Equivalent.
+- `Fsys_Read` (identity bytes unchanged): the same sequence with the same structure offsets
+  moved, and one table index computed differently.
+- `Fsys_Open`: 2,192 bytes on the 6400, 256 on the 7C. The 7C function keeps the argument
+  checks and the error codes (`0x80000030` null path or handle, `0x80000010` not
+  initialised), then calls an unexported helper (`+0x1C988`, 1,848 bytes, also called from
+  two other functions). Wrapper and helper make the same named calls as the 6400 function
+  (one more `fsysDepLog_FuncOut_FsysOpen`), but after normalising addresses and registers
+  only 116 of the 6400's 761 lines line up. Not equivalent under the rule.
+- `Fsys_Close`: 512 bytes on the 6400, 200 on the 7C, the body moved into an unexported
+  helper (`+0x175AC`). Not equivalent under the rule.
+- `Fsys_Stat` (identity bytes unchanged): its stack frame grows from 88 to 1,056 bytes (the
+  path work buffer) before `PrFILE_fstat` fills the caller's buffer; whether that buffer
+  still holds the size at `+0` and the time at `+0x18`, as `wfs_stat()` reads them, was not
+  checked. `Fsys_FindFirst` (444 to 492 bytes) was not compared in detail.
+- The library gains an asynchronous write queue, `Fsys_WriteFile`, `Fsys_FTruncate` and a
+  UTF-8 code page in place of the ASCII one.
+
+So no 7C or ZV-E10 profile is in the package: on those bodies the mod refuses ON
+(`camera_profile_none`), as `check` predicts. What would settle it: compare the two helpers
+with the 6400 function bodies, and the buffers `PrFILE_fstat`, `PrFILE_fsfirst` and
+`PrFILE_fsnext` fill with what the mod reads (size at `+0` and time at `+0x18` of the
+32-byte stat buffer; the name pointer at `+0` of the 2,112-byte find buffer).
+
+**Radio file.** Sony's `libWlanResource.so` builds the `bcmdhd` arguments from templates
+([E0407](evidence/0407-bcm4339-insmod-args-and-zve10-diff.md)); the index comes from Backup
+`0xA50006` and was not read.
+
+- ILCE-6100 and ILCE-7RM3A: the default `high/bcm4339_H_14.txt` is there with the ILCE-6400's
+  SHA-256 (`ccode=XR`, `regrev=88`). Nothing to change.
+- ILCE-7C and ZV-E10: there is no `high/` folder. The templates use
+  `2_4GHz_high_5GHz_high/bcm4339_H_H_%02d.txt`, `2_4GHz_low_5GHz_high/bcm4339_L_H_%02d.txt`
+  and `2_4GHz_low_5GHz_low/bcm4339_L_L_%02d.txt` (27 files each, plus a `rank*.txt` the
+  templates never name). The file with the 6400 file's `ccode=XR` and `regrev=88`, at the
+  same index, is `2_4GHz_high_5GHz_high/bcm4339_H_H_14.txt` on both. Every profile now
+  names its radio file (`radio.nvram`, default `high/bcm4339_H_14.txt`), and the mod passes
+  it to `ap.sh` as `nvram=` unless `wifisync.cfg` sets one
+  ([README, Camera profiles](../mods/wifisync/README.md#camera-profiles)); a 7C or ZV-E10
+  profile would carry `2_4GHz_high_5GHz_high/bcm4339_H_H_14.txt`. On a camera,
+  `cat /sys/module/bcmdhd/parameters/nvram_path` while Sony's own Wi-Fi is on shows the
+  file Sony chose.
+- Seen on the way, fixed since: `write_effective_cfg()` wrote `ssid`, `psk`, `channel`,
+  `width` and `standby` only, so `nvram=`, `country=` and `allow_2g=` in
+  `A:/mods/wifisync.cfg` never reached `ap.sh`. It now passes them on, in a safe shape only.
+
+**AP programs.** No body has `tee` or `printf`; all have `usleep`, `insmod`, `rmmod` and
+`ifconfig` as BusyBox applets. BusyBox is 1.29.3 (the ILCE-6400 binary) on the ILCE-6100 and
+ILCE-7RM3A, 1.29.3 rebuilt in 2021 on the ILCE-7C, 1.34.1 (the ILCE-6400A binary) on the
+ZV-E10. Every Wi-Fi module has the vermagic `3.0.27_nl-rt106+ SMP preempt mod_unload ARMv7`.
+
+**WL_REG_ON.** The ILCE-6100 and ILCE-7RM3A `libWlanResource.so` is the ILCE-6400 `8.2.6.0`
+file. `initializePort_bcm4339` on the ILCE-7C is the 6400's but for its trace line number,
+and on the ZV-E10 the 6400A's; all read Backup `0x00F905ED`/`0x00F905EE` and call ioctl
+`0xC0104702`, as the mod does with its fixed group 9, bit 18.
+
+**Emulators.** None was tried. `emulators/qemu-a6400` defines a `sony-a6100` machine, never
+booted with real ILCE-6100 firmware; booting this dump there and building Mod Loader v2 for
+it is a task of its own. There is no ILCE-7RM3A machine, and Mod Loader v2 has no ILCE-7RM3A
+target yet, so WiFiSync cannot be loaded on that body today. `emulators/qemu-a7c` needs the settings partition, which the
+ILCE-7C dump does not have, and no 7C profile is in the package.
