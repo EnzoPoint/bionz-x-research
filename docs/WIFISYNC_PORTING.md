@@ -345,7 +345,7 @@ tool never picks one candidate among several.
 | Fsys identity bytes (6 to 8 per entry) | `fsys_resolve()` | bytes at the symbols | compared: `libs` says whether they equal the pinned ones, and notes a common shift of the six offsets |
 | Fsys calling contract (buffer sizes, flags) | `fsys_resolve()`, `wfs_*`, `find_buf` | disassembly of each function ([receipt, section 3](evidence/external-wifisync-retail-200/README.md)) | no |
 | Wi-Fi modules, firmware, nvram | `wifisync_ap.sh` (`/usr/kmod/*.ko`, `/usr/wlan/bcm/bcm4339.bin`, `/usr/share/network/nvram/high/...`) | files in `/usr` | presence, size and SHA-256: `libs` on an `/usr` tree |
-| Programs the AP script runs: `wpa_supplicant`, `wpa_cli` (AP readiness, `ap_completed()`), `wl`, `dhcpd` | `wifisync_ap.sh` | files in `/usr` and the root tree | presence: `libs` (with `--root` for `/bin` and `/sbin`); a missing one is a `REVIEW:` line, its replacement is manual |
+| Programs the AP script runs: `wpa_supplicant`, `wpa_cli` (AP readiness, `ap_completed()`; without it the script falls back to `ap_seen()`), `wl`, `dhcpd` | `wifisync_ap.sh` | files in `/usr` and the root tree | presence: `libs` (with `--root` for `/bin` and `/sbin`); a missing one is a `REVIEW:` line, its replacement is manual (not for `wpa_cli`) |
 | Driver behaviour: module names in `/proc/modules`, kernel log lines of an SDIO failure | `wifisync_ap.sh`, `ws_kmsg_sdio_fail_ms()` in `wifisync_core.c` | strings of the body's `bcmdhd.ko`, `/proc/modules` on the camera | no |
 | WL_REG_ON GPIO (group 9, bit 18 on the ILCE-6400) | `wifisync_mod.c`, `WLAN_GPIO_GROUP`, `WLAN_GPIO_BIT`, `SONY_GPIO_CMD_SET_MODE` | Backup IDs `0x00F905ED`/`0x00F905EE` (`tools/native_camera/wifi_5ghz_bootstrap.sh`) | no |
 | `camera_id` in `/status` | derived from `LIBFSYS_FNV4096` | none | nothing to do |
@@ -481,6 +481,7 @@ The hook profile is committed as `mods/wifisync/hook_profiles/ilce6400a-fw101-82
 (addresses and hashes only): `check` on that `im.elf` names it. Left for a person: that
 build's root and `/usr` trees have no `wpa_cli` (not checked by the tool on this file set,
 which has no `/usr` tree; `libs` with the trees reports it), so the AP readiness check
-needs another tool; the WL_REG_ON pin must be read from that camera's configuration, not
+uses the script's fallback (`ap_seen()`: `wpa.log` and `wlan0`'s operstate, not yet seen on
+a camera); the WL_REG_ON pin must be read from that camera's configuration, not
 copied from the ILCE-6400; Mod Loader v2 has never run on a physical ILCE-6400A (previous
 section).

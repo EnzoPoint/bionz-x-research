@@ -83,9 +83,23 @@ class WifiSyncScriptTest(unittest.TestCase):
         for target in re.findall(r'>>?\s*("[^"]+"|[^\s;&|)]+)', text):
             clean = target.strip('"')
             self.assertTrue(
-                clean.startswith("$DIR/") or clean in ("$LOG", "$STATE", "/dev/null"),
+                clean.startswith("$DIR/") or clean in ("$LOG", "$STATE", "/dev/null")
+                or clean == "$PROC/sys/net/$1",                # tune(), below
                 f"unexpected redirect target: {target}",
             )
+        self.assertNotIn("tee ", text)
+
+    def test_only_the_four_buffer_sizes_are_tuned(self) -> None:
+        import re
+
+        text = SCRIPT.read_text(encoding="utf-8")
+        self.assertEqual(text.count('> "$PROC/sys/net/$1"'), 1)
+        self.assertEqual(re.findall(r"^\s*tune (\S+) (.+)$", text, re.M), [
+            ("core/wmem_max", "1048576"),
+            ("core/rmem_max", "1048576"),
+            ("ipv4/tcp_wmem", "'4096 131072 1048576'"),
+            ("ipv4/tcp_rmem", "'4096 131072 1048576'"),
+        ])
 
     def test_config_example_covers_every_key(self) -> None:
         text = CFG.read_text(encoding="utf-8")
@@ -148,9 +162,9 @@ class WifiSyncAdapterLifecycleTest(unittest.TestCase):
 
 
 class WifiSyncApBehaviourTest(unittest.TestCase):
-    """Runs ap.sh's own functions in a sandbox: /proc, the module list and
-    every command that would touch the system (kill, ifconfig, rmmod, sleep,
-    usleep) are replaced, and each call is recorded."""
+    """Runs ap.sh's own functions in a sandbox: /proc, /sys, the module list
+    and every command that would touch the system (kill, ifconfig, rmmod,
+    sleep, usleep) are replaced, and each call is recorded."""
 
     def setUp(self) -> None:
         self.shell = shutil.which("sh")
@@ -180,7 +194,7 @@ class WifiSyncApBehaviourTest(unittest.TestCase):
         nap = 'usleep() { echo "usleep $*" >> "$T/calls"; }' if usleep else "usleep() { return 127; }"
         script = f"""
 . "$T/lib.sh"
-DIR="$T/dir"; LOG="$DIR/ap.log"; STATE="$DIR/ap.state"; PROC="$T/proc"
+DIR="$T/dir"; LOG="$DIR/ap.log"; STATE="$DIR/ap.state"; PROC="$T/proc"; SYS="$T/sys"
 loaded() {{ grep -q "^$1 " "$T/modules" 2>/dev/null; }}
 kill() {{ echo "kill $*" >> "$T/calls"; }}
 sleep() {{ echo "sleep $*" >> "$T/calls"; }}
@@ -262,24 +276,149 @@ down""", modules="bcmdhd 1 0 - Live 0x0\nmmcioWrapper 1 0 - Live 0x0\n")
         text = SCRIPT.read_text(encoding="utf-8")
         self.assertIn("retry_ms 3000 100 wlan_present", text)
         self.assertIn("retry_ms 5000 200 ap_completed", text)
+        self.assertIn("retry_ms 5000 200 ap_seen", text)
         self.assertNotIn("|| sleep 1; i=$((i+1))", text)
 
-    def run_up(self, wpa_starts: bool) -> tuple[int, list[str]]:
+    TUNED = {
+        "core/wmem_max": "1048576",
+        "core/rmem_max": "1048576",
+        "ipv4/tcp_wmem": "4096 131072 1048576",
+        "ipv4/tcp_rmem": "4096 131072 1048576",
+    }
+
+    def run_up(self, wpa_starts: bool, wpa_cli: str | None = None, wpa_log: str = "",
+               operstate: str | None = None, wpa_pid: int = 400,
+               net_dirs: tuple[str, ...] = ("core", "ipv4")) -> tuple[int, list[str]]:
+        """`up`, its PATH holding only the host tools it needs: no `tee` (as
+        on both cameras) and no `wpa_cli` unless `wpa_cli` names the state a
+        fake one reports. The fake wpa_supplicant writes `wpa_log` to wpa.log;
+        `operstate` is wlan0's; `net_dirs` are the /proc/sys/net folders."""
         cfg = self.root / "dir" / "wifisync.cfg"
         cfg.write_text("ssid=T\npsk=testtest1\nchannel=36\nwidth=80\n", encoding="utf-8")
         self.proc(400, "wpa_supplicant")
-        start = 'echo 400 > "$DIR/wpa.pid"' if wpa_starts else "return 1"
+        bindir = self.root / "bin"
+        bindir.mkdir()
+        for tool in ("cat", "chmod", "grep", "mv", "rm"):
+            os.symlink(shutil.which(tool), bindir / tool)
+        if wpa_cli is not None:
+            fake = bindir / "wpa_cli"
+            fake.write_text(f'#!/bin/sh\necho "wpa_cli $*" >> "$T/calls"\necho "wpa_state={wpa_cli}"\n',
+                            encoding="utf-8")
+            fake.chmod(0o755)
+        net = self.root / "sys" / "class" / "net" / "wlan0"
+        net.mkdir(parents=True)
+        if operstate is not None:
+            (net / "operstate").write_text(operstate + "\n", encoding="utf-8")
+        for d in net_dirs:
+            (self.root / "proc" / "sys" / "net" / d).mkdir(parents=True)
+        for key in self.TUNED:
+            if key.split("/")[0] in net_dirs:
+                (self.root / "proc" / "sys" / "net" / key).write_text("0\n", encoding="utf-8")
+        (self.root / "wpa.log.in").write_text(wpa_log, encoding="utf-8")
+        start = (f'echo {wpa_pid} > "$DIR/wpa.pid"; cat "$T/wpa.log.in" > "$DIR/wpa.log"'
+                 if wpa_starts else "return 1")
         calls = self.run_ap(f"""
+PATH="$T/bin"
 CFG="$DIR/wifisync.cfg"
 insmod() {{ echo "insmod $1" >> "$T/calls"; }}
 wlan_present() {{ true; }}
-ap_completed() {{ false; }}
-tee() {{ cat > /dev/null; }}
 wl() {{ case "$*" in *bands*) echo "b a" ;; *chanspec) echo "36/80" ;; esac; }}
 wpa_supplicant() {{ {start}; }}
 up; echo "rc=$?" >> "$T/calls"
 """)
         return int([c for c in calls if c.startswith("rc=")][-1][3:]), calls
+
+    def ap_log(self) -> str:
+        return (self.root / "dir" / "ap.log").read_text(encoding="utf-8")
+
+    def tuned(self) -> dict[str, str]:
+        out = {}
+        for key in self.TUNED:
+            f = self.root / "proc" / "sys" / "net" / key
+            if f.exists():
+                out[key] = f.read_text(encoding="utf-8").strip()
+        return out
+
+    CONNECTED = ("wlan0: CTRL-EVENT-CONNECTED - Connection to 02:00:00:00:00:01 "
+                 "completed (auth) [id=0 id_str=]\n")
+
+    def test_up_with_wpa_cli_asks_it_as_before(self) -> None:
+        rc, calls = self.run_up(wpa_starts=True, wpa_cli="COMPLETED", operstate="dormant")
+        self.assertEqual(rc, 0)
+        d = self.root / "dir"
+        self.assertEqual([c for c in calls if c.startswith("wpa_cli")],
+                         [f"wpa_cli -p {d}/ctrl -i wlan0 status"])
+        self.assertNotIn("usleep 200000", calls)
+        log = self.ap_log()
+        self.assertNotIn("ap_not_completed", log)
+        self.assertNotIn("no_wpa_cli", log)
+        # The buffer sizes are written without `tee`, which neither camera has.
+        self.assertEqual(self.tuned(), self.TUNED)
+
+    def test_up_with_wpa_cli_still_logs_a_wait_that_ran_out(self) -> None:
+        # Unchanged behaviour (a guard: it passes on the old script too).
+        rc, calls = self.run_up(wpa_starts=True, wpa_cli="SCANNING", operstate="up",
+                                wpa_log=self.CONNECTED)
+        self.assertEqual(rc, 0)
+        self.assertEqual(calls.count("usleep 200000"), 25)
+        self.assertEqual(len([c for c in calls if c.startswith("wpa_cli")]), 26)
+        log = self.ap_log()
+        self.assertIn("ap_not_completed", log)
+        self.assertNotIn("no_wpa_cli", log)
+
+    def test_up_without_wpa_cli_reads_the_supplicant_log(self) -> None:
+        # ILCE-6400A: no wpa_cli. The AP's COMPLETED shows in wpa.log at once,
+        # with no 5 s wait and no false ap_not_completed.
+        rc, calls = self.run_up(wpa_starts=True, operstate="dormant", wpa_log=self.CONNECTED)
+        self.assertEqual(rc, 0)
+        self.assertNotIn("usleep 200000", calls)
+        log = self.ap_log()
+        self.assertNotIn("ap_not_completed", log)
+        self.assertIn("no_wpa_cli: ap_completed (wpa_log)", log)
+
+    def test_up_without_wpa_cli_reads_operstate(self) -> None:
+        rc, calls = self.run_up(wpa_starts=True, operstate="up")
+        self.assertEqual(rc, 0)
+        self.assertNotIn("usleep 200000", calls)
+        log = self.ap_log()
+        self.assertNotIn("ap_not_completed", log)
+        self.assertIn("no_wpa_cli: ap_completed (operstate)", log)
+
+    def test_up_without_wpa_cli_unconfirmed_is_not_a_failure(self) -> None:
+        # Neither sign within the same 5 s as today: said as unconfirmed, the
+        # AP still counts as up while our wpa_supplicant runs.
+        rc, calls = self.run_up(wpa_starts=True, operstate="dormant")
+        self.assertEqual(rc, 0)
+        self.assertEqual(calls.count("usleep 200000"), 25)
+        log = self.ap_log()
+        self.assertNotIn("ap_not_completed", log)
+        self.assertIn("no_wpa_cli: ap_unconfirmed (operstate dormant)", log)
+        self.assertIn("up ok 36/80", log)
+
+    def test_up_without_wpa_cli_needs_the_daemon_alive(self) -> None:
+        # The log line alone is not enough: the wpa_supplicant that wrote it
+        # died (its pid is gone), so nothing is confirmed and `up` fails.
+        rc, calls = self.run_up(wpa_starts=True, operstate="up", wpa_log=self.CONNECTED,
+                                wpa_pid=401)
+        self.assertEqual(rc, 5)
+        self.assertEqual(calls.count("usleep 200000"), 25)
+        log = self.ap_log()
+        self.assertNotIn("ap_not_completed", log)
+        self.assertIn("no_wpa_cli: ap_unconfirmed (operstate up)", log)
+        self.assertIn("wpa_not_running", log)
+
+    def test_up_tunes_buffers_and_says_so(self) -> None:
+        self.run_up(wpa_starts=True, operstate="up")
+        self.assertEqual(self.tuned(), self.TUNED)
+        self.assertIn("net_buffers core/wmem_max=applied core/rmem_max=applied "
+                      "ipv4/tcp_wmem=applied ipv4/tcp_rmem=applied", self.ap_log())
+
+    def test_up_says_which_tuning_was_not_applied(self) -> None:
+        rc, _ = self.run_up(wpa_starts=True, operstate="up", net_dirs=("core",))
+        self.assertEqual(rc, 0)
+        self.assertEqual(self.tuned(), {k: v for k, v in self.TUNED.items() if k.startswith("core/")})
+        self.assertIn("net_buffers core/wmem_max=applied core/rmem_max=applied "
+                      "ipv4/tcp_wmem=not_applied ipv4/tcp_rmem=not_applied", self.ap_log())
 
     def test_up_starts_new_logs(self) -> None:
         # /tmp_bt is a 1 MiB tmpfs: each `up` keeps one previous ap.log and

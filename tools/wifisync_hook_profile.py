@@ -1423,8 +1423,8 @@ def fingerprint_libs(directory: Path, layout: Path | None = None, root: Path | N
     report["ap_tools"] = ap_tools(usr, root) if tree else "not checked: give the /usr tree (and --root)"
     if tree and report["ap_tools"]["wpa_cli"] is None:
         review.append("wpa_cli not found" + ("" if root is not None else " under /usr (add --root to look in /bin "
-                      "and /sbin too)") + ": wifisync_ap.sh's ap_completed() needs it, so the AP readiness "
-                      "check would fail (a 5 s wait, then ap_not_completed): give that check another tool")
+                      "and /sbin too)") + ": wifisync_ap.sh then checks the AP with ap_seen() (wpa.log and "
+                      "wlan0's operstate, no_wpa_cli lines in ap.log), not yet seen on a camera")
     report["notes"], report["review"] = notes, review
     return report
 
