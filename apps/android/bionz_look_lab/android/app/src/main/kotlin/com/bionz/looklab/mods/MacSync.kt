@@ -144,9 +144,15 @@ class MacSync(
         beforeFirstWrite()
 
         emit("mlv2_sync", "running", "Running mlv2_guard check against live firmware hooks...")
-        push(dbg, UploadPath.GUARD, build.guard)
-        push(dbg, UploadPath.REQUEST, build.request)
-        exec(dbg, ExecCommand.ChmodGuard, check = true)
+        try {
+            push(dbg, UploadPath.GUARD, build.guard)
+            push(dbg, UploadPath.REQUEST, build.request)
+            exec(dbg, ExecCommand.ChmodGuard, check = true)
+        } catch (e: Exception) {
+            // Unlike the Mac, which leaves them: a guard cut short would hold most of the camera's 1 MiB /tmp_bt.
+            if (e !is MscTransportException) runCatching { exec(dbg, ExecCommand.RemoveGuard) }
+            throw e
+        }
         val op: String
         try {
             val checkOut = exec(dbg, ExecCommand.Guard(GuardOp.CHECK))
