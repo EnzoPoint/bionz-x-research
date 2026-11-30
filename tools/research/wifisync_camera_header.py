@@ -2,11 +2,13 @@
 """Generate mods/wifisync/wifisync_camera_profiles.h from mods/wifisync/camera_profiles/*.json.
 
 Each JSON file is a camera profile written by tools/wifisync_hook_profile.py (analyze): for one
-body and firmware build, the two library fingerprints WiFiSync matches at ON, the capture hook
-site in libmpr.so, the six Fsys entry points of libInfraFsys.so, the suspend-hook ranges of
-im.elf (when that build has them) and what /status reports. The header holds them as one
-table, in file name order: the mod uses the first profile whose libraries are the running
-ones, and refuses ON when none is. It also lists one capture trampoline per profile for
+body and firmware build, the body code (from the root file system's version.txt) and the two
+library fingerprints WiFiSync matches at ON, the capture hook site in libmpr.so, the six Fsys
+entry points of libInfraFsys.so, the suspend-hook ranges of im.elf (when that build has them)
+and what /status reports. The header holds them as one table, in file name order: the mod uses
+the first profile whose body and libraries are the running ones, and refuses ON when none is.
+Two bodies may share library fingerprints (the ILCE-6100 and ILCE-6400 8.2.6.0 do): the body
+code tells them apart. It also lists one capture trampoline per profile for
 mods/wifisync/wifisync_hook.S.
 
     python -m tools.research.wifisync_camera_header           # rewrite the header
@@ -60,7 +62,11 @@ MAX_RANGE = 4096
 IM_ADDR_LIMIT = 0x04000000         # below the lowest library of the reference layouts
 # The C table's strings and their sizes; "model" is the profile's identity.body.
 STRINGS = (("id", 24), ("target", 16), ("build", 8), ("model", 12), ("firmware", 8))
-PROFILE_BYTES = sum(n for _, n in STRINGS) + 4 * (2 + 3 + 3 + 4 + 4 * len(FSYS_KEYS) + 1 + 20)
+PROFILE_BYTES = sum(n for _, n in STRINGS) + 4 * (2 + 1 + 3 + 3 + 4 + 4 * len(FSYS_KEYS) + 1 + 20)
+# The root file system's /version.txt, e.g. "38111_03.2019052701": the digits before "_" name
+# the body (38111 ILCE-6400, 38115 ILCE-6100, 38117 ILCE-6400A), the rest the build. The mod
+# reads it at ON and uses a profile only on its own body.
+SYSTEM_VERSION_RE = re.compile(r"^([0-9]{1,7})_[0-9A-Za-z.]{1,24}$")
 SUSPEND_OFFSET = PROFILE_BYTES - 4 * 20
 ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,22}$")
 TARGET_RE = re.compile(r"^[a-z0-9_]{1,15}$")
@@ -190,8 +196,12 @@ def validate(p: dict, name: str) -> dict:
             continue
         if LONG_HEX_RE.search(s):
             raise ProfileError(f"{name}{where}: long hex run: a profile carries no firmware bytes")
-    ident = _dict(p["identity"], f"{name} identity", {"body", "firmware", "build", "target"},
-                  {"system_version"})
+    ident = _dict(p["identity"], f"{name} identity", {"body", "firmware", "build", "target", "system_version"})
+    m = SYSTEM_VERSION_RE.match(ident["system_version"]) if isinstance(ident["system_version"], str) else None
+    if not m:
+        raise ProfileError(f"{name} identity.system_version: the root file system's version.txt, "
+                           "digits, '_', then the build (e.g. 38111_03.2019052701)")
+    body_code = int(m.group(1))
     status = {"model": _text(ident["body"], f"{name} identity.body", 11),
               "firmware": _text(ident["firmware"], f"{name} identity.firmware", 7),
               "build": _text(ident["build"], f"{name} identity.build", 7),
@@ -228,7 +238,7 @@ def validate(p: dict, name: str) -> dict:
     fns = [_site(sites[site], f"{name} {site}", "libInfraFsys.so", sym, prints["libInfraFsys.so"][0], "identity")
            for site, sym in zip(FSYS_SITES, FSYS_SYMBOLS)]
     suspend = None if p["suspend_hook"] is None else validate_suspend(p["suspend_hook"], name)
-    return {"id": p["id"], "label": p["label"], **status, "camera_id": camera_id,
+    return {"id": p["id"], "label": p["label"], **status, "camera_id": camera_id, "body_code": body_code,
             "mpr": prints["libmpr.so"], "fsys_print": prints["libInfraFsys.so"],
             "capture": capture, "literal": literal, "fsys": fns, "suspend": suspend}
 
@@ -262,7 +272,7 @@ def _halves(x: int) -> list[int]:
 def table_words(v: dict) -> tuple[bytes, list[int]]:
     """One ws_camera_profile as the C compiler lays it out: the string bytes, then the words."""
     raw = b"".join(v[k].encode().ljust(n, b"\0") for k, n in STRINGS)
-    words = _halves(v["camera_id"])
+    words = _halves(v["camera_id"]) + [v["body_code"]]
     for size, fnv in (v["mpr"], v["fsys_print"]):
         words += [size, *_halves(fnv)]
     for off, n, h in [v["capture"], *v["fsys"]]:
@@ -298,10 +308,10 @@ def load_profiles(directory: Path = PROFILES, layout: Path = LAYOUT) -> list[dic
         except json.JSONDecodeError as exc:
             raise ProfileError(f"{f.name}: {exc}") from exc
         v = validate(p, f.name)
-        key = (v["mpr"], v["fsys_print"])
+        key = (v["mpr"], v["fsys_print"], v["body_code"])
         if key in seen:
-            raise ProfileError(f"{f.name}: the same libraries as {seen[key]} (the first would always win); "
-                               "add the build to that profile's also_seen_on instead")
+            raise ProfileError(f"{f.name}: the same libraries and body as {seen[key]} (the first would always "
+                               "win); add the build to that profile's also_seen_on instead")
         seen[key] = f.name
         for what, word in zip(("literal address", "resume word"), trampoline_words(v, ref_lo)):
             if not ref_lo <= word < ref_hi:
@@ -330,8 +340,9 @@ def render(profiles: list[dict], layout: Path = LAYOUT) -> str:
         " * mods/wifisync/camera_profiles/ (one per body and firmware build).",
         " * Do not edit: change or add a profile (docs/WIFISYNC_PORTING.md), then run",
         " *   python -m tools.research.wifisync_camera_header",
-        " * At ON the mod uses the first profile whose libmpr.so and libInfraFsys.so have the running",
-        " * files' size and FNV-1a of their first 4096 bytes; with none it refuses ON. Hashes and the",
+        " * At ON the mod uses the first profile of the running body (body_code, from /version.txt)",
+        " * whose libmpr.so and libInfraFsys.so have the running files' size and FNV-1a of their",
+        " * first 4096 bytes; with none it refuses ON. Hashes and the",
         " * camera_id are FNV-1a 32 / 32-bit values in two 16-bit halves, so that no word of this",
         " * table looks like a library address to tools/research/pack_mod_v2.py. */",
         "#ifndef WIFISYNC_CAMERA_PROFILES_H",
@@ -404,6 +415,7 @@ def render(profiles: list[dict], layout: Path = LAYOUT) -> str:
         "    char     model[12];",
         "    char     firmware[8];",
         "    uint32_t camera_id_lo, camera_id_hi;   /* /status camera_id */",
+        "    uint32_t body_code;         /* /version.txt up to its \"_\" (38111 ILCE-6400, 38117 ILCE-6400A) */",
         "    ws_lib_print mpr;           /* /usr/lib/libmpr.so */",
         "    ws_lib_print fsys;          /* /usr/lib/libInfraFsys.so */",
         "    ws_lib_code capture;        /* MprMonCtrl::ConPutWriteStill: the 12 bytes the capture hook replaces */",
@@ -425,7 +437,7 @@ def render(profiles: list[dict], layout: Path = LAYOUT) -> str:
         lines.append(f"    /* {i}. {v['id']}: {v['label']} */")
         lines.append(f"    {{ {_c_str(v['id'])}, {_c_str(v['target'])}, {_c_str(v['build'])}, "
                      f"{_c_str(v['model'])}, {_c_str(v['firmware'])},")
-        lines.append(f"      {h(v['camera_id'])},")
+        lines.append(f"      {h(v['camera_id'])}, {v['body_code']}u,")
         lines.append(f"      {{ {v['mpr'][0]}u, {h(v['mpr'][1])} }},   /* libmpr.so */")
         lines.append(f"      {{ {v['fsys_print'][0]}u, {h(v['fsys_print'][1])} }},   /* libInfraFsys.so */")
         off, n_, hh = v["capture"]

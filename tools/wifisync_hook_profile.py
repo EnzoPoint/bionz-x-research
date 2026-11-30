@@ -1006,15 +1006,35 @@ FIRMWARE_FILES = {
     "libInfraFsys.so": ("lib/libInfraFsys.so", "libInfraFsys.so"),
 }
 UPDATER_USR = "firmware.tar_unpacked/0700_part_image/dev/nflasha15_unpacked"
+# The root file system's version.txt (nflasha7, "/" on the camera): next to the files in a flat
+# folder, in root/ beside an extracted usr/ (tools/fw_profiles' cache), or in an unpacked updater.
+VERSION_TXT = ("version.txt", "../root/version.txt", "root/version.txt",
+               "firmware.tar_unpacked/0700_part_image/dev/nflasha7_unpacked/version.txt")
+SYSTEM_VERSION_RE = re.compile(r"^([0-9]{1,7})_[0-9A-Za-z.]{1,24}$")
 
 
 def firmware_files(directory: Path) -> dict[str, Path | None]:
-    """im.elf, libmpr.so and libInfraFsys.so in a firmware folder, None when absent."""
+    """im.elf, libmpr.so, libInfraFsys.so and version.txt in a firmware folder, None when absent."""
     out: dict[str, Path | None] = {}
     for name, rels in FIRMWARE_FILES.items():
         out[name] = next((directory / base / rel for base in ("", UPDATER_USR) for rel in rels
                           if (directory / base / rel).is_file()), None)
+    out["version.txt"] = next((directory / rel for rel in VERSION_TXT if (directory / rel).is_file()), None)
     return out
+
+
+def system_version(files: dict[str, Path | None]) -> str | None:
+    """The first line of version.txt (e.g. 38111_03.2019052701), when given and well formed."""
+    path = files.get("version.txt")
+    if path is None:
+        return None
+    text = path.read_bytes()[:64].split(b"\n")[0].strip().decode("ascii", "replace")
+    return text if SYSTEM_VERSION_RE.match(text) else None
+
+
+def body_code_of(system_version: str) -> int:
+    """The body part of a system version: the digits before "_" (38111 for the ILCE-6400)."""
+    return int(system_version.split("_", 1)[0])
 
 
 def extract_from_dump(dump: Path, dest: Path, inner: str = "/bin/im.elf") -> None:
@@ -1265,20 +1285,27 @@ def camera_id_of(fsys_fnv: int) -> int:
     return 0xA6400000 | (fsys_fnv & 0x00FFFFFF)
 
 
-def library_match(profiles: list[dict], mpr: dict | None, fsys: dict | None) -> str | None:
+def library_match(profiles: list[dict], mpr: dict | None, fsys: dict | None,
+                  body_code: int | None = None) -> str | None:
     """The id of the first profile whose two library fingerprints (size, FNV-1a of the first
-    4096 bytes) are these: the profile the mod would pick on this body."""
+    4096 bytes) are these, on this body when its code is known: the profile the mod would pick."""
     if not mpr or not fsys:
         return None
     for p in profiles:
         lm, lf = p["files"]["libmpr.so"], p["files"]["libInfraFsys.so"]
-        if (lm["size"], lm["fnv1a32_first_4096"], lf["size"], lf["fnv1a32_first_4096"]) == (
+        if (lm["size"], lm["fnv1a32_first_4096"], lf["size"], lf["fnv1a32_first_4096"]) != (
                 mpr["size"], mpr["fnv1a32_first_4096"], fsys["size"], fsys["fnv1a32_first_4096"]):
+            continue
+        if body_code is None or body_code_of(p["identity"]["system_version"]) == body_code:
             return p["id"]
     return None
 
 
 CAMERA_METHOD = (
+    "identity.system_version: the first line of the root file system's /version.txt. Its digits "
+    "before '_' name the body (38111 ILCE-6400, 38115 ILCE-6100, 38117 ILCE-6400A); the mod reads "
+    "/version.txt at ON and uses a profile only on that body, since two bodies can share library "
+    "fingerprints.",
     "files: libmpr.so and libInfraFsys.so, size, SHA-256 and 32-bit FNV-1a of the first 4096 "
     "bytes, the fingerprint the mod reads from /usr/lib at ON. The first profile with both "
     "fingerprints is used; with none, ON is refused.",
@@ -1298,8 +1325,9 @@ STRING_LIMITS = {"target": 15, "body": 11, "firmware": 7, "build": 7}
 
 
 def analyze_camera(files: dict[str, Path | None], ident: str, label: str, identity: dict) -> Analysis:
-    """A full camera profile from one firmware's im.elf, libmpr.so and libInfraFsys.so.
-    ``identity``: body, firmware, build (as tools/fw_profiles names them) and target."""
+    """A full camera profile from one firmware's im.elf, libmpr.so, libInfraFsys.so and the root
+    file system's version.txt. ``identity``: body, firmware, build (as tools/fw_profiles names
+    them) and target; system_version when version.txt is not among the files."""
     if not ID_RE.match(ident) or len(ident) > 23:
         raise AnalysisError(f"--id {ident!r}: letters, digits, '.', '_' or '-', 23 at most")
     for k, n in STRING_LIMITS.items():
@@ -1312,6 +1340,12 @@ def analyze_camera(files: dict[str, Path | None], ident: str, label: str, identi
         if files.get(lib) is None:
             raise AnalysisError(f"{lib} not found: a camera profile needs both libraries "
                                 "(--firmware-dir, --libs or --from-dump)")
+    sv = identity.get("system_version") or system_version(files)
+    if not sv or not SYSTEM_VERSION_RE.match(sv):
+        raise AnalysisError("the root file system's version.txt was not found (or not as 38111_03.2019052701): "
+                            "it names the body; give --system-version or a folder that holds it")
+    if files.get("version.txt") is not None and system_version(files) not in (None, sv):
+        raise AnalysisError(f"--system-version {sv} differs from {files['version.txt']}")
     rep: list[str] = []
     prints = {lib: library_print(files[lib].read_bytes()) for lib in ("libmpr.so", "libInfraFsys.so")}
     for name, v in prints.items():
@@ -1340,7 +1374,7 @@ def analyze_camera(files: dict[str, Path | None], ident: str, label: str, identi
         "schema": CAMERA_SCHEMA,
         "id": ident,
         "label": label,
-        "identity": {k: identity[k] for k in ("body", "firmware", "build", "target")},
+        "identity": {**{k: identity[k] for k in ("body", "firmware", "build", "target")}, "system_version": sv},
         "camera_id": hx(camera_id_of(fsys_fnv)),
         "files": prints,
         "sites": {CON_PUT_SITE: capture, **fsys},
@@ -1376,6 +1410,11 @@ def verify_camera(profile: dict, files: dict[str, Path | None]) -> list[tuple[st
             out.append(("libraries_analysis", False, str(exc)))
         fnv = int(profile["files"]["libInfraFsys.so"]["fnv1a32_first_4096"], 16)
         out.append(("camera_id", profile["camera_id"] == hx(camera_id_of(fnv)), profile["camera_id"]))
+    sv = system_version(files)
+    if sv is not None:
+        out.append(("system_version", sv == profile["identity"]["system_version"], sv))
+    else:
+        out.append(("version.txt_present", False, "give the root file system's version.txt (body identity)"))
     sec = profile.get("suspend_hook")
     if sec and files.get("im.elf") is not None:
         out += [(f"suspend_{n}", ok, d) for n, ok, d in verify(sec, Image.from_file(files["im.elf"]))]
@@ -1408,7 +1447,9 @@ def fingerprint_libs(directory: Path, layout: Path | None = None, root: Path | N
             found[lib] = {"file": str(path), **prints.get(lib, {}), "error": str(exc)}
             review.append(str(exc))
     profiles = load_camera_profiles()
-    match = library_match(profiles, prints.get("libmpr.so"), prints.get("libInfraFsys.so"))
+    sv = system_version(files)
+    match = library_match(profiles, prints.get("libmpr.so"), prints.get("libInfraFsys.so"),
+                          body_code_of(sv) if sv else None)
     notes = []
     if all(k in sites for k in FSYS_SITES.values()):
         for p in profiles:
@@ -1418,7 +1459,7 @@ def fingerprint_libs(directory: Path, layout: Path | None = None, root: Path | N
                 notes.append(f"the six Fsys entries are at the {p['id']} offsets" if d == 0 else
                              f"the six Fsys entries are those of {p['id']} shifted by "
                              f"{'+' if d > 0 else '-'}{abs(d):#x}")
-    report = {"libraries": found, "profile_match": match}
+    report = {"libraries": found, "system_version": sv, "profile_match": match}
     if layout is not None:
         bases = {}
         for line in layout.read_text(encoding="utf-8").splitlines():
@@ -1509,8 +1550,11 @@ def _check(files: dict[str, Path | None], source: str, directory: Path) -> int:
     prints = {lib: library_print(files[lib].read_bytes()) for lib in ("libmpr.so", "libInfraFsys.so")
               if files.get(lib) is not None}
     rc = 0
+    sv = system_version(files)
+    print(f"version.txt: {sv}" if sv else "version.txt not found: the body is not checked (the mod checks it)")
     if len(prints) == 2:
-        match = library_match(profiles, prints["libmpr.so"], prints["libInfraFsys.so"])
+        match = library_match(profiles, prints["libmpr.so"], prints["libInfraFsys.so"],
+                              body_code_of(sv) if sv else None)
         for lib, v in prints.items():
             print(f"{lib}: {v['size']} bytes, FNV-1a 4096 {v['fnv1a32_first_4096']}")
         if match:
@@ -1588,6 +1632,8 @@ def main(argv: list[str] | None = None) -> int:
             p.add_argument("--label", required=True, help="body, firmware and build, in words")
             p.add_argument("--body", "--model", dest="body", help="the body (/status model), e.g. ILCE-6400A")
             p.add_argument("--firmware", help="/status firmware (the menu version), e.g. 1.01")
+            p.add_argument("--system-version", help="the root file system's version.txt, when not in the folder "
+                           "(e.g. 38111_03.2019052701: its digits before '_' name the body)")
             p.add_argument("--build", help="/status build (Sony CE Linux), e.g. 8.2.7.6")
             p.add_argument("--target", help="/status target name, e.g. ilce_6400a")
             p.add_argument("--out", type=Path, help="write the profile JSON here")
@@ -1634,7 +1680,8 @@ def _run(args, files: dict[str, Path | None], source: str) -> int:
         bad = [r for r in results if not r[1]]
         print(f"{len(results) - len(bad)}/{len(results)} checks pass for {profile['id']} on {source}")
         return 1 if bad else 0
-    identity = {"body": args.body, "firmware": args.firmware, "build": args.build, "target": args.target}
+    identity = {"body": args.body, "firmware": args.firmware, "build": args.build, "target": args.target,
+                "system_version": args.system_version}
     try:
         res = analyze_camera(files, args.id, args.label, identity)
     except AnalysisError as exc:
