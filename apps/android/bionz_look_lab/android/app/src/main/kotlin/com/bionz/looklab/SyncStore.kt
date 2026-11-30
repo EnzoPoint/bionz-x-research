@@ -331,6 +331,20 @@ class SyncStore(context: Context) :
     }
 
     companion object {
+        /**
+         * Opens the store for [block] and closes it after, also when [block]
+         * throws: for a one-off read or write outside the sync service, which
+         * keeps its own store open.
+         */
+        fun <T> open(context: Context, block: (SyncStore) -> T): T {
+            val store = SyncStore(context)
+            try {
+                return block(store)
+            } finally {
+                store.close()
+            }
+        }
+
         private const val DB_NAME = "bionz_wifisync.db"
         private const val DB_VERSION = 5
         private const val COLUMNS =

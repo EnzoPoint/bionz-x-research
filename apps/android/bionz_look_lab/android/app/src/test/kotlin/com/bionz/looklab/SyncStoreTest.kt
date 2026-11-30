@@ -4,7 +4,9 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -44,6 +46,30 @@ class SyncStoreTest {
     /** The camera offering the file [record] saved, with the same size and CRC-32. */
     private fun offered(name: String) =
         ManifestEntry(1, name, "ARW", 24_000_000L, 0L, "01020304")
+
+    @Test
+    fun aStoreOpenedForOneCallIsClosedAfterIt() {
+        store.recordSynced(record("cam", "DSC00001.ARW", 1_000L))
+        var db: SQLiteDatabase? = null
+
+        val history = SyncStore.open(context) {
+            db = it.readableDatabase
+            it.cameraHistory()
+        }
+
+        assertEquals(listOf("cam"), history.map { it["cameraId"] })
+        assertFalse("closed after the call", db!!.isOpen)
+
+        try {
+            SyncStore.open(context) {
+                db = it.readableDatabase
+                throw IllegalStateException("query failed")
+            }
+            fail("the error must reach the caller")
+        } catch (_: IllegalStateException) {
+        }
+        assertFalse("closed after a failed call too", db!!.isOpen)
+    }
 
     @Test
     fun forgettingACameraHidesItsPhotosButTheyStayReceived() {
