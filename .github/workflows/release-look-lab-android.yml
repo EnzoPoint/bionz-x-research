@@ -1,0 +1,343 @@
+name: Release BIONZ Look Lab Android (test build)
+
+# One click from the Actions tab (Run workflow, branch app-experimental) builds
+# the Android app and the WiFiSync camera mod from the selected branch, checks
+# them, and publishes a test pre-release with the APK, WiFiSync.mod and
+# SHA256SUMS.txt. Pushing a look-lab-android-v* tag does the same for that
+# tag. GitHub-hosted runners only; the only credential is GITHUB_TOKEN, and only
+# the last job may write (it creates the release).
+
+on:
+  push:
+    tags:
+      - "look-lab-android-v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag. Empty: look-lab-android-test-<UTC date>-<short commit>. Must start with look-lab-android- and not exist yet."
+        type: string
+        required: false
+        default: ""
+      draft:
+        description: "Create the release as a draft (only people with write access see it)"
+        type: boolean
+        default: false
+      prerelease:
+        description: "Mark the release as a pre-release"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  APP_DIR: apps/android/bionz_look_lab
+  # The version the app's local release builds and tests use (Dart 3.14.0;
+  # pubspec.yaml needs Dart ^3.13.7).
+  FLUTTER_VERSION: "3.50.1"
+  JAVA_VERSION: "21"
+  # android/app/build.gradle.kts ndkVersion (its ndk-build task calls this exact folder).
+  ANDROID_NDK_VERSION: "28.2.13676358"
+  # compileSdk = flutter.compileSdkVersion, 36 in Flutter 3.50.1.
+  ANDROID_PLATFORM: "android-36"
+  PYTHON_VERSION: "3.15.2"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  prepare:
+    name: Resolve release tag
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - name: Resolve the tag and check it is free
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            tag="${INPUT_TAG:-look-lab-android-test-$(date -u +%Y%m%d)-${GITHUB_SHA::8}}"
+            if [[ ! "$tag" =~ ^look-lab-android-[A-Za-z0-9._-]+$ ]]; then
+              printf 'Got: %q\n' "$tag"
+              echo "::error::The tag must start with look-lab-android- and use only letters, digits, '.', '_' and '-'."
+              exit 1
+            fi
+            if out=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" 2>&1); then
+              echo "::error::Tag $tag already exists. Leave the tag field empty or choose a new tag."
+              exit 1
+            elif ! grep -q "HTTP 404" <<<"$out"; then
+              echo "$out"
+              echo "::error::Could not check whether tag $tag exists."
+              exit 1
+            fi
+          fi
+          echo "Release tag: $tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  build-apk:
+    name: Android APK
+    needs: [prepare]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      apk: ${{ steps.package.outputs.apk }}
+      signer: ${{ steps.package.outputs.signer }}
+      flutter: ${{ steps.toolchain.outputs.flutter }}
+    defaults:
+      run:
+        working-directory: ${{ env.APP_DIR }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+
+      - name: Install Android SDK platform and NDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            "platforms;$ANDROID_PLATFORM" "ndk;$ANDROID_NDK_VERSION" > /dev/null
+          test -x "$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION/ndk-build"
+
+      - name: Print toolchain versions
+        id: toolchain
+        run: |
+          flutter --version
+          java -version
+          grep Pkg.Revision "$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION/source.properties"
+          version=$(flutter --version --machine | python3 -c 'import json, sys; t = sys.stdin.read(); d = json.loads(t[t.index("{"):]); print(d["frameworkVersion"] + " (Dart " + d["dartSdkVersion"] + ")")')
+          echo "flutter=$version" >> "$GITHUB_OUTPUT"
+
+      # The mod binaries are git-ignored; without them the Mods tab says every
+      # mod is missing from this version of the app. Both tools check each
+      # file's size and SHA-256 against their pins.
+      - name: Fetch pinned Mod Loader v2 and catalog mods
+        run: |
+          python3 tool/fetch_mlv2_release.py --download
+          python3 tool/fetch_mods.py --download
+
+      - name: Get Dart packages (pubspec.lock as committed)
+        run: flutter pub get --enforce-lockfile
+
+      - name: Run Flutter tests (pixel goldens run on macOS only and are skipped here)
+        run: flutter test
+
+      - name: Build release APK (debug-signed)
+        run: flutter build apk --release
+
+      - name: Scan the APK (private images, Mod Loader v2, catalog mods)
+        run: |
+          (cd "$GITHUB_WORKSPACE" && python3 -m unittest -q tests.test_look_lab_android_apk_check)
+          unzip -l build/app/outputs/flutter-apk/app-release.apk
+          python3 tool/check_apk_contents.py build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Name the APK, record its signer and SHA-256
+        id: package
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          apk="BIONZ-Look-Lab-Android-$TAG.apk"
+          dist="$GITHUB_WORKSPACE/dist"
+          mkdir -p "$dist"
+          cp build/app/outputs/flutter-apk/app-release.apk "$dist/$apk"
+          apksigner="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)/apksigner"
+          "$apksigner" verify --print-certs "$dist/$apk" | tee "$RUNNER_TEMP/signer.txt"
+          # The notes say "debug-signed": check it ("V2 Signer: certificate DN: ..., CN=Android Debug").
+          grep -q 'certificate DN: .*CN=Android Debug' "$RUNNER_TEMP/signer.txt"
+          signer=$(sed -n 's/^.*[Ss]igner.* certificate SHA-256 digest: //p' "$RUNNER_TEMP/signer.txt" | head -n 1)
+          test -n "$signer"
+          (cd "$dist" && sha256sum "$apk" | tee apk.sha256)
+          echo "apk=$apk" >> "$GITHUB_OUTPUT"
+          echo "signer=$signer" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: look-lab-android-apk
+          if-no-files-found: error
+          path: |
+            dist/*.apk
+            dist/apk.sha256
+
+  build-wifisync:
+    name: WiFiSync mod
+    needs: [prepare]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      gcc: ${{ steps.toolchain.outputs.gcc }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install ARMv7 cross-compiler and Python test dependencies
+        id: toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-arm-linux-gnueabi binutils-arm-linux-gnueabi
+          python3 -m pip install --disable-pip-version-check -r requirements.txt
+          dpkg-query -W gcc-arm-linux-gnueabi binutils-arm-linux-gnueabi
+          arm-linux-gnueabi-gcc --version | head -n 1
+          echo "gcc=$(arm-linux-gnueabi-gcc --version | head -n 1)" >> "$GITHUB_OUTPUT"
+
+      # One package for every camera profile in mods/wifisync/camera_profiles/
+      # (mods/wifisync/README.md, Build). Built twice in different folders: the
+      # SHA-256 must not change.
+      - name: Build WiFiSync.mod twice and compare
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/wifisync"
+          bash mods/wifisync/build_wsl.sh "$out/first" --target multi
+          bash mods/wifisync/build_wsl.sh "$out/second" --target multi
+          first=$(sha256sum < "$out/first/WiFiSync.mod" | cut -d' ' -f1)
+          second=$(sha256sum < "$out/second/WiFiSync.mod" | cut -d' ' -f1)
+          if [[ "$first" != "$second" ]]; then
+            echo "::error::WiFiSync.mod is not reproducible: $first then $second"
+            exit 1
+          fi
+          mkdir -p dist
+          cp "$out/first/WiFiSync.mod" dist/WiFiSync.mod
+          (cd dist && sha256sum WiFiSync.mod | tee wifisync.sha256)
+
+      # Checks that need no firmware file (mods/wifisync/README.md, Tests and
+      # receipts). Not run, because they read firmware files: the firmware
+      # contracts (tools.research.wifisync_contracts), the profile tool's
+      # firmware tests, and Unicorn's per-profile checks (skipped, --allow-skip).
+      - name: Run WiFiSync host checks (no firmware)
+        run: |
+          set -euo pipefail
+          checks="$RUNNER_TEMP/wifisync-host"
+          mkdir -p "$checks"
+          gcc -std=c11 -Wall -Wextra -Werror -O2 -Imods/wifisync -o "$checks/wifisync_checks" \
+            mods/wifisync/wifisync_core.c mods/wifisync/wifisync_checks.c mods/wifisync/test_checks_host.c
+          "$checks/wifisync_checks"
+          python3 mods/wifisync/test_wifisync_host.py
+          python3 mods/wifisync/test_wifisync_unicorn.py "$RUNNER_TEMP/wifisync/first" --allow-skip
+          python3 -m unittest -q tests.test_wifisync_scripts tests.test_wifisync_client_crc_pending \
+            tests.test_wifisync_client_folder_key tests.test_wifisync_hook_profile
+
+      - name: Upload WiFiSync.mod
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: wifisync-mod
+          if-no-files-found: error
+          path: |
+            dist/WiFiSync.mod
+            dist/wifisync.sha256
+
+  release:
+    name: Publish test release
+    needs: [prepare, build-apk, build-wifisync]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v8.0.2
+        with:
+          path: release
+          merge-multiple: true
+
+      - name: Check the files and write SHA256SUMS.txt
+        working-directory: release
+        run: |
+          sha256sum -c apk.sha256 wifisync.sha256
+          cat apk.sha256 wifisync.sha256 > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          APK: ${{ needs.build-apk.outputs.apk }}
+          SIGNER: ${{ needs.build-apk.outputs.signer }}
+          FLUTTER: ${{ needs.build-apk.outputs.flutter }}
+          GCC: ${{ needs.build-wifisync.outputs.gcc }}
+          REF_TYPE: ${{ github.ref_type }}
+          DRAFT: ${{ inputs.draft }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          server="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          notes="$RUNNER_TEMP/look-lab-android-release-notes.md"
+          cat >"$notes" <<EOF
+          Test build of the **BIONZ Look Lab** Android app and the **WiFiSync** camera mod, made by GitHub Actions from $REF_TYPE \`$GITHUB_REF_NAME\` at commit [\`$GITHUB_SHA\`]($server/commit/$GITHUB_SHA) ([build log]($server/actions/runs/$GITHUB_RUN_ID)). Not a stable release.
+
+          > **Debug-signed test build.** The APK is signed with a throwaway Android debug key created on the build machine for this run. The repository has no release signing key and this workflow uses no secret. Each run creates a new key, so Android refuses to install this APK over one from another run: uninstall that one first (this deletes the app's data). Signing certificate SHA-256: \`$SIGNER\`.
+
+          ### Files
+
+          | File | What it is |
+          | :--- | :--- |
+          | \`$APK\` | The Android app, \`flutter build apk --release\` with Flutter $FLUTTER. Android 10 or newer; its RAW decoder is built for 64-bit ARM phones only. It carries Mod Loader v2 and the catalog mods from their pinned sources (\`tool/fetch_mlv2_release.py\`, \`tool/fetch_mods.py\`), checked by size and SHA-256. |
+          | \`WiFiSync.mod\` | The WiFiSync camera mod: one SMOD v2 package for Mod Loader v2, built from \`mods/wifisync/\` at this commit, with every camera profile of \`mods/wifisync/camera_profiles/\`. The mod picks the profile at ON from the body and its libraries. |
+          | \`SHA256SUMS.txt\` | SHA-256 of the two files above: \`sha256sum -c SHA256SUMS.txt\`. |
+
+          The .mod's supported bodies and how each was tested are in [mods/wifisync/README.md]($server/blob/$GITHUB_SHA/mods/wifisync/README.md#camera-profiles). Read it before the first ON on a body.
+
+          ### Install WiFiSync (RAM-only)
+
+          - Mod Loader v2 must already be installed on the camera.
+          - Copy \`WiFiSync.mod\` to the card as \`mods/WiFiSync.mod\`; the same file serves every supported body. Put your own passphrase in \`mods/wifisync.cfg\` (example: [mods/wifisync/wifisync.cfg]($server/blob/$GITHUB_SHA/mods/wifisync/wifisync.cfg); the built-in and example passphrases are public).
+          - Switch it ON in MENU > Mods > WiFiSync. A body or firmware build without a profile refuses ON before the mod reads or writes anything else; the reason is in \`/tmp_bt/mods/wifisync.log\` (see the README).
+          - It runs in RAM only: switching it OFF or restarting the camera removes it. Switch it OFF before powering the camera off.
+          - **When the camera is connected to the phone by USB, never tap Android's "Set up USB drive" notification: it formats the camera's card.**
+
+          ### Checks run before publishing
+
+          - \`flutter test\` (the pixel golden tests run on macOS only and are skipped on this Linux runner).
+          - \`tool/check_apk_contents.py\` on the APK: no image outside the committed \`assets/cameras/\` and Android's \`res/\`, nothing but README files from the private \`assets/local/\`, and every Mod Loader v2 file and every mod listed in \`phone_mods.json\` present with its pinned SHA-256.
+          - WiFiSync: the package built twice with the same SHA-256; the core host checks; the end-to-end protocol matrix against the host server (with the adapter-shim checks on Linux); the Cortex-A5 Unicorn run of the core and packaging checks; the WiFiSync script, client and profile-tool unit tests. The checks of each camera profile against its firmware files need those files and are skipped on the runner.
+
+          Built on GitHub's Ubuntu 24.04 runner: Flutter $FLUTTER, Temurin JDK $JAVA_VERSION, Android NDK $ANDROID_NDK_VERSION, $GCC.
+          EOF
+          flags=(--latest=false)
+          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+            flags+=(--verify-tag --prerelease)
+          else
+            flags+=(--target "$GITHUB_SHA")
+            if [[ "$DRAFT" == "true" ]]; then flags+=(--draft); fi
+            if [[ "$PRERELEASE" == "true" ]]; then flags+=(--prerelease); fi
+          fi
+          gh release create "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "BIONZ Look Lab Android $TAG (test build)" \
+            --notes-file "$notes" \
+            "${flags[@]}" \
+            "release/$APK" \
+            release/WiFiSync.mod \
+            release/SHA256SUMS.txt
