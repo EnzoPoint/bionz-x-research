@@ -61,7 +61,11 @@ LITERAL_FROM_HOOK = ((0x0A + 4) & ~3) + CON_PUT_REPLAY[10] * 4
 MAX_RANGE = 4096
 IM_ADDR_LIMIT = 0x04000000         # below the lowest library of the reference layouts
 # The C table's strings and their sizes; "model" is the profile's identity.body.
-STRINGS = (("id", 24), ("target", 16), ("build", 8), ("model", 12), ("firmware", 8))
+STRINGS = (("id", 24), ("target", 16), ("build", 8), ("model", 12), ("firmware", 8), ("nvram", 48))
+# The body's radio file (under /usr/share/network/nvram) that ap.sh loads unless wifisync.cfg
+# names one; the ILCE-6400's when a profile does not say.
+DEFAULT_NVRAM = "high/bcm4339_H_14.txt"
+NVRAM_RE = re.compile(r"^(?!/)(?!.*\.\.)[A-Za-z0-9._/-]{1,47}$")
 PROFILE_BYTES = sum(n for _, n in STRINGS) + 4 * (2 + 1 + 3 + 3 + 4 + 4 * len(FSYS_KEYS) + 1 + 20)
 # The root file system's /version.txt, e.g. "38111_03.2019052701": the digits before "_" name
 # the body (38111 ILCE-6400, 38115 ILCE-6100, 38117 ILCE-6400A), the rest the build. The mod
@@ -73,7 +77,7 @@ TARGET_RE = re.compile(r"^[a-z0-9_]{1,15}$")
 HEX32_RE = re.compile(r"^0x[0-9a-f]{8}$")
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 LONG_HEX_RE = re.compile(r"[0-9a-fA-F]{24,}")
-TOP_KEYS = {"schema", "id", "label", "identity", "camera_id", "files", "sites",
+TOP_KEYS = {"schema", "id", "label", "identity", "camera_id", "radio", "files", "sites",
             "suspend_hook", "notes", "also_seen_on", "tool", "method"}
 SUSPEND_KEYS = {"im_elf", "log_id", "ranges", "got", "evidence"}
 
@@ -182,7 +186,7 @@ def validate_suspend(s, name: str) -> dict:
 
 def validate(p: dict, name: str) -> dict:
     """Check one camera profile; return the values the header needs."""
-    p = _dict(p, name, TOP_KEYS - {"notes", "also_seen_on"}, {"notes", "also_seen_on"})
+    p = _dict(p, name, TOP_KEYS - {"notes", "also_seen_on", "radio"}, {"notes", "also_seen_on", "radio"})
     if p["schema"] != SCHEMA:
         raise ProfileError(f"{name}: schema must be {SCHEMA!r}")
     if not isinstance(p["id"], str) or not ID_RE.match(p["id"]):
@@ -209,6 +213,10 @@ def validate(p: dict, name: str) -> dict:
     if not TARGET_RE.match(status["target"]):
         raise ProfileError(f"{name} identity.target: lowercase letters, digits and '_'")
     camera_id = _hex32(p["camera_id"], f"{name} camera_id")
+    radio = _dict(p.get("radio", {"nvram": DEFAULT_NVRAM}), f"{name} radio", {"nvram"})
+    if not isinstance(radio["nvram"], str) or not NVRAM_RE.match(radio["nvram"]):
+        raise ProfileError(f"{name} radio.nvram: a relative path under /usr/share/network/nvram, letters, digits, "
+                           "'.', '_', '-', '/', 47 at most, no '..'")
     files = p["files"]
     if not isinstance(files, dict) or not {"libmpr.so", "libInfraFsys.so"} <= set(files):
         raise ProfileError(f"{name} files: needs libmpr.so and libInfraFsys.so")
@@ -238,7 +246,8 @@ def validate(p: dict, name: str) -> dict:
     fns = [_site(sites[site], f"{name} {site}", "libInfraFsys.so", sym, prints["libInfraFsys.so"][0], "identity")
            for site, sym in zip(FSYS_SITES, FSYS_SYMBOLS)]
     suspend = None if p["suspend_hook"] is None else validate_suspend(p["suspend_hook"], name)
-    return {"id": p["id"], "label": p["label"], **status, "camera_id": camera_id, "body_code": body_code,
+    return {"id": p["id"], "label": p["label"], **status, "nvram": radio["nvram"],
+            "camera_id": camera_id, "body_code": body_code,
             "mpr": prints["libmpr.so"], "fsys_print": prints["libInfraFsys.so"],
             "capture": capture, "literal": literal, "fsys": fns, "suspend": suspend}
 
@@ -301,7 +310,7 @@ def load_profiles(directory: Path = PROFILES, layout: Path = LAYOUT) -> list[dic
     if not files:
         raise ProfileError(f"no profile in {directory}")
     ref_lo, ref_hi, ranges = mpr_reference(layout)
-    out, seen = [], {}
+    out, seen, ids = [], {}, {}
     for f in files:
         try:
             p = json.loads(f.read_text(encoding="utf-8"))
@@ -313,6 +322,10 @@ def load_profiles(directory: Path = PROFILES, layout: Path = LAYOUT) -> list[dic
             raise ProfileError(f"{f.name}: the same libraries and body as {seen[key]} (the first would always "
                                "win); add the build to that profile's also_seen_on instead")
         seen[key] = f.name
+        if v["camera_id"] in ids:
+            raise ProfileError(f"{f.name}: camera_id {v['camera_id']:#010x} is {ids[v['camera_id']]}'s too: "
+                               "the phone tells bodies apart by it")
+        ids[v["camera_id"]] = f.name
         for what, word in zip(("literal address", "resume word"), trampoline_words(v, ref_lo)):
             if not ref_lo <= word < ref_hi:
                 raise ProfileError(f"{f.name}: {what} {word:#x} is outside libmpr.so in {layout.name}: "
@@ -414,6 +427,7 @@ def render(profiles: list[dict], layout: Path = LAYOUT) -> str:
         "    char     build[8];",
         "    char     model[12];",
         "    char     firmware[8];",
+        "    char     nvram[48];         /* the body's radio file for ap.sh, unless wifisync.cfg names one */",
         "    uint32_t camera_id_lo, camera_id_hi;   /* /status camera_id */",
         "    uint32_t body_code;         /* /version.txt up to its \"_\" (38111 ILCE-6400, 38117 ILCE-6400A) */",
         "    ws_lib_print mpr;           /* /usr/lib/libmpr.so */",
@@ -437,6 +451,7 @@ def render(profiles: list[dict], layout: Path = LAYOUT) -> str:
         lines.append(f"    /* {i}. {v['id']}: {v['label']} */")
         lines.append(f"    {{ {_c_str(v['id'])}, {_c_str(v['target'])}, {_c_str(v['build'])}, "
                      f"{_c_str(v['model'])}, {_c_str(v['firmware'])},")
+        lines.append(f"      {_c_str(v['nvram'])},")
         lines.append(f"      {h(v['camera_id'])}, {v['body_code']}u,")
         lines.append(f"      {{ {v['mpr'][0]}u, {h(v['mpr'][1])} }},   /* libmpr.so */")
         lines.append(f"      {{ {v['fsys_print'][0]}u, {h(v['fsys_print'][1])} }},   /* libInfraFsys.so */")

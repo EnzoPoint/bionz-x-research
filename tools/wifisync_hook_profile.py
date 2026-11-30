@@ -1279,10 +1279,18 @@ def fsys_of(path: Path) -> tuple[dict, list[str]]:
     return out, review
 
 
-def camera_id_of(fsys_fnv: int) -> int:
-    """The /status camera_id: 0xA64 and the low 24 bits of libInfraFsys.so's 4 KiB FNV-1a, as
-    wifisync_mod.c derived it before camera profiles (a6e41f02 = 8.2.5.7, a6c5b626 = 8.2.6.0)."""
-    return 0xA6400000 | (fsys_fnv & 0x00FFFFFF)
+ILCE_6400_BODY = 38111
+DEFAULT_NVRAM = "high/bcm4339_H_14.txt"
+
+
+def camera_id_of(fsys_fnv: int, body_code: int = ILCE_6400_BODY) -> int:
+    """The /status camera_id, which the phone maps to a body: 0xA64 and the low 24 bits of
+    libInfraFsys.so's 4 KiB FNV-1a, as wifisync_mod.c derived it before camera profiles
+    (a6e41f02 = 8.2.5.7, a6c5b626 = 8.2.6.0), for the ILCE-6400; other bodies (several share
+    that library: the ILCE-6100 and ILCE-7RM3A have the 8.2.6.0 one) mix in the FNV-1a of
+    their body code. The header generator refuses two profiles with one camera_id."""
+    mix = 0 if body_code == ILCE_6400_BODY else fnv1a32(str(body_code).encode()) & 0x00FFFFFF
+    return 0xA6400000 | ((fsys_fnv ^ mix) & 0x00FFFFFF)
 
 
 def library_match(profiles: list[dict], mpr: dict | None, fsys: dict | None,
@@ -1370,12 +1378,14 @@ def analyze_camera(files: dict[str, Path | None], ident: str, label: str, identi
         except AnalysisError as exc:
             notes.append(f"no suspend-hook section: {exc}")
     fsys_fnv = int(prints["libInfraFsys.so"]["fnv1a32_first_4096"], 16)
+    nvram = identity.get("nvram") or DEFAULT_NVRAM
     profile = {
         "schema": CAMERA_SCHEMA,
         "id": ident,
         "label": label,
         "identity": {**{k: identity[k] for k in ("body", "firmware", "build", "target")}, "system_version": sv},
-        "camera_id": hx(camera_id_of(fsys_fnv)),
+        "camera_id": hx(camera_id_of(fsys_fnv, body_code_of(sv))),
+        "radio": {"nvram": nvram},
         "files": prints,
         "sites": {CON_PUT_SITE: capture, **fsys},
         "suspend_hook": suspend,
@@ -1409,7 +1419,8 @@ def verify_camera(profile: dict, files: dict[str, Path | None]) -> list[tuple[st
         except AnalysisError as exc:
             out.append(("libraries_analysis", False, str(exc)))
         fnv = int(profile["files"]["libInfraFsys.so"]["fnv1a32_first_4096"], 16)
-        out.append(("camera_id", profile["camera_id"] == hx(camera_id_of(fnv)), profile["camera_id"]))
+        want = hx(camera_id_of(fnv, body_code_of(profile["identity"]["system_version"])))
+        out.append(("camera_id", profile["camera_id"] == want, f"{profile['camera_id']} != {want}"))
     sv = system_version(files)
     if sv is not None:
         out.append(("system_version", sv == profile["identity"]["system_version"], sv))
@@ -1634,6 +1645,8 @@ def main(argv: list[str] | None = None) -> int:
             p.add_argument("--firmware", help="/status firmware (the menu version), e.g. 1.01")
             p.add_argument("--system-version", help="the root file system's version.txt, when not in the folder "
                            "(e.g. 38111_03.2019052701: its digits before '_' name the body)")
+            p.add_argument("--nvram", help=f"the body's radio file under /usr/share/network/nvram "
+                           f"(default {DEFAULT_NVRAM}, the ILCE-6400's)")
             p.add_argument("--build", help="/status build (Sony CE Linux), e.g. 8.2.7.6")
             p.add_argument("--target", help="/status target name, e.g. ilce_6400a")
             p.add_argument("--out", type=Path, help="write the profile JSON here")
@@ -1681,7 +1694,7 @@ def _run(args, files: dict[str, Path | None], source: str) -> int:
         print(f"{len(results) - len(bad)}/{len(results)} checks pass for {profile['id']} on {source}")
         return 1 if bad else 0
     identity = {"body": args.body, "firmware": args.firmware, "build": args.build, "target": args.target,
-                "system_version": args.system_version}
+                "system_version": args.system_version, "nvram": args.nvram}
     try:
         res = analyze_camera(files, args.id, args.label, identity)
     except AnalysisError as exc:
