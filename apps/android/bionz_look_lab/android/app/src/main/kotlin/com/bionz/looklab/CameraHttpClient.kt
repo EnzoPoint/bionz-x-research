@@ -382,7 +382,8 @@ class CameraHttpClient(
             ext = item.optString("ext", ""),
             sizeBytes = item.optLong("size", 0L),
             mtime = item.optLong("mtime", 0L),
-            crc32Hex = item.optString("crc32", "").lowercase(Locale.US),
+            // null until the camera has read the file; optString would give "null".
+            crc32Hex = if (item.isNull("crc32")) "" else item.getString("crc32").lowercase(Locale.US),
             folder = if (item.isNull("folder")) "" else item.getString("folder")
         )
 
