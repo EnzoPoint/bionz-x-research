@@ -205,6 +205,23 @@ rmmod() {{ echo "rmmod $*" >> "$T/calls"; }}
         self.assertFalse((d / "wpa.pid").exists())
         self.assertFalse((d / "dhcpd.pid").exists())
 
+    def test_owned_kept_when_rmmod_fails(self) -> None:
+        # rmmod failed: the driver still loaded is ours. Dropping `owned` would
+        # make it look like Sony's Wi-Fi, and `up` would refuse until a restart.
+        d = self.root / "dir"
+        (d / "owned").write_text("", encoding="utf-8")
+        self.run_ap("down", modules="bcmdhd 1 0 - Live 0x0\n")
+        self.assertTrue((d / "owned").exists())
+        self.assertIn("rmmod_failed", (d / "ap.log").read_text(encoding="utf-8"))
+
+    def test_owned_removed_when_modules_go(self) -> None:
+        d = self.root / "dir"
+        (d / "owned").write_text("", encoding="utf-8")
+        self.run_ap("""
+rmmod() { echo "rmmod $*" >> "$T/calls"; grep -v "^$1 " "$T/modules" > "$T/m2"; mv "$T/m2" "$T/modules"; }
+down""", modules="bcmdhd 1 0 - Live 0x0\nmmcioWrapper 1 0 - Live 0x0\n")
+        self.assertFalse((d / "owned").exists())
+
     def test_waits_stay_bounded_without_usleep(self) -> None:
         # `up` waits 3 s for wlan0 and 5 s for the AP: 30 + 25 pauses with
         # usleep, and whole seconds (3 + 5) without it, never 30 + 25 s.
