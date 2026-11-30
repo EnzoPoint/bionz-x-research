@@ -1056,4 +1056,34 @@ void main() {
       expect(bridge.thumbsAsked, contains('101MSDCF/DSC00001.ARW'));
     });
   });
+
+  group('a photo the camera will not serve', () {
+    testWidgets('is said, while the others keep coming', (tester) async {
+      await _pump(
+        tester,
+        SyncSnapshot(
+          serviceRunning: true,
+          connectionState: 'Connected',
+          cameraId: 'a6e41f02',
+          live: LiveSession.fromMap({
+            'filesTotal': 3,
+            'filesDone': 2,
+            'unreadable': 1,
+          }),
+        ),
+      );
+      expect(
+        find.text(
+          '1 photo could not be read from the camera: the others keep '
+          'coming, and it is asked for again later.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    test('in French too', () {
+      final fr = lookupAppLocalizations(const Locale('fr'));
+      expect(fr.liveUnreadable(2), startsWith("2 photos n'ont pas pu être lues"));
+    });
+  });
 }

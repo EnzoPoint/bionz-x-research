@@ -1371,6 +1371,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get connectCameraHint => 'Connect your camera';
 
   @override
+  String liveUnreadable(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count photos could not be read from the camera: the others keep coming, and they are asked for again later.',
+      one: '1 photo could not be read from the camera: the others keep coming, and it is asked for again later.',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get obGroupModsOnly => 'Mods only, from a computer';
 
   @override

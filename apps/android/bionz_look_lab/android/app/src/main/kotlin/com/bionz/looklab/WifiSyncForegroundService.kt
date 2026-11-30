@@ -131,6 +131,9 @@ class WifiSyncForegroundService : Service() {
 
     // One Range resume every 5 min at most, across runs (worker thread only).
     private val resumeBudget = ResumeBudget()
+
+    /** Files the camera refuses (/file 503, 404, 410), set aside so the others come. Worker thread only. */
+    private val unreadableFiles = UnreadableFiles()
     private var cameraSessions = CameraSessionTracker()
     private val landed: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val livePreviews by lazy { LookLabImageIO.livePreviews(this) }
@@ -1064,6 +1067,7 @@ class WifiSyncForegroundService : Service() {
         previewPolicy.forgetAnswer()
         cameraSessions = CameraSessionTracker()
         priorityRequests.clear()
+        unreadableFiles.clear()
         landed.clear()
         seenMaxSeq = 0
         livePreviews.clear()
@@ -1104,6 +1108,7 @@ class WifiSyncForegroundService : Service() {
         // listed by the camera.
         livePreviews.retainOnly(entries.map { it.key })
         incoming.retainParts(status.cameraId, entries)
+        unreadableFiles.retainOnly(entries.map { it.key })
         val pass = LiveSyncPass(
             io = ServiceLiveIo(client, status, liveGen, gen),
             entries = entries,
@@ -1112,7 +1117,8 @@ class WifiSyncForegroundService : Service() {
             freshAfterSeq = if (seenMaxSeq > 0) seenMaxSeq else Int.MAX_VALUE,
             perFileAcks = status.perFileAcks,
             requests = priorityRequests,
-            resumes = resumeBudget
+            resumes = resumeBudget,
+            unreadable = unreadableFiles
         )
         var outcome = LiveSyncPass.Outcome.STOPPED
         try {

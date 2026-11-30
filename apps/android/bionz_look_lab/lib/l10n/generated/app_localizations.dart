@@ -2306,6 +2306,12 @@ abstract class AppLocalizations {
   /// **'Connect your camera'**
   String get connectCameraHint;
 
+  /// No description provided for @liveUnreadable.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 photo could not be read from the camera: the others keep coming, and it is asked for again later.} other{{count} photos could not be read from the camera: the others keep coming, and they are asked for again later.}}'**
+  String liveUnreadable(int count);
+
   /// No description provided for @obGroupModsOnly.
   ///
   /// In en, this message translates to:

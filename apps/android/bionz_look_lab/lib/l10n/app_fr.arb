@@ -381,6 +381,7 @@
   "obSetUpNow": "Configurer",
   "obDoneBodyWifiLater": "Quand l'appareil est allumé avec WiFiSync, connectez-le depuis l'Accueil ou Réglages › Connexion à l'appareil.",
   "connectCameraHint": "Connecter votre appareil",
+  "liveUnreadable": "{count, plural, =1{1 photo n'a pas pu être lue sur l'appareil : les autres continuent d'arriver, elle sera redemandée plus tard.} other{{count} photos n'ont pas pu être lues sur l'appareil : les autres continuent d'arriver, elles seront redemandées plus tard.}}",
   "obGroupModsOnly": "Mods seulement, depuis un ordinateur",
   "obModsOnlyDetail": "WiFiSync n'existe pas encore pour cet appareil, mais le Mod Manager sur ordinateur a des mods pour lui.",
   "obCameraModsFirmware": "Mods pour le firmware {firmware}, depuis un ordinateur",

@@ -443,6 +443,7 @@ class LiveSession {
     this.olderDone = 0,
     this.olderTotal = 0,
     this.olderBytesRemaining = 0,
+    this.unreadable = 0,
   });
 
   final int filesDone;
@@ -471,6 +472,10 @@ class LiveSession {
   final int olderDone;
   final int olderTotal;
   final int olderBytesRemaining;
+
+  /// Photos the camera keeps refusing (deleted on the card while queued, or
+  /// unreadable): set aside while the others come, asked for again later.
+  final int unreadable;
 
   /// The priority lane has something: the bar shows both lanes.
   bool get twoLanes => newArriving + askedArriving > 0;
@@ -518,6 +523,7 @@ class LiveSession {
       askedArriving: i('askedArriving'),
       olderDone: i('olderDone'),
       olderTotal: i('olderTotal'),
+      unreadable: i('unreadable'),
       olderBytesRemaining: i('olderBytesRemaining'),
     );
   }

@@ -224,7 +224,9 @@ data class LiveSyncView(
     /** The background lane: the backlog's files done, in all, and the bytes left. */
     val olderDone: Int = 0,
     val olderTotal: Int = 0,
-    val olderBytesRemaining: Long = 0L
+    val olderBytesRemaining: Long = 0L,
+    /** Files the camera keeps refusing, set aside for now (see [UnreadableFiles]). */
+    val unreadable: Int = 0
 ) {
     /** previewsSupported is left out while the camera has not answered. */
     fun sessionMap(): Map<String, Any> = buildMap {
@@ -241,6 +243,7 @@ data class LiveSyncView(
         put("olderDone", olderDone)
         put("olderTotal", olderTotal)
         put("olderBytesRemaining", olderBytesRemaining)
+        put("unreadable", unreadable)
     }
 
     companion object {
@@ -283,6 +286,61 @@ class PriorityRequests {
 
     /** True once after new requests came in. */
     fun takeChanged(): Boolean = changed.getAndSet(false)
+}
+
+/**
+ * Files the camera will not serve: /file answers 503, 404 or 410 (a photo
+ * deleted on the card while it was queued, or one it cannot read), by
+ * ManifestEntry.key. Each refusal sets the file aside for a growing wait (2 s,
+ * then twice as long each time, 10 min at most) while the files after it come;
+ * after [UNREADABLE_AFTER] refusals in a row it counts as unreadable for the
+ * app ("1 photo could not be read"). It is asked for again whenever its wait
+ * is over, and forgotten once served or no longer listed. Only with per-file
+ * acks: a cumulative ack would pass it. Kept by the sync service across passes;
+ * only its worker thread uses it.
+ */
+class UnreadableFiles(
+    private val firstWaitNanos: Long = 2_000L * 1_000_000L,
+    private val maxWaitNanos: Long = 10L * 60_000L * 1_000_000L
+) {
+    private class Refusals(var count: Int, var retryAt: Long)
+
+    private val byKey = HashMap<String, Refusals>()
+
+    /** The camera refused [key] once more, at [now]. */
+    fun refused(key: String, now: Long) {
+        val r = byKey.getOrPut(key) { Refusals(0, 0L) }
+        r.count++
+        // Doubled per refusal; 2^20 times the first wait is already past the cap.
+        r.retryAt = now + minOf(maxWaitNanos, firstWaitNanos shl minOf(r.count - 1, 20))
+    }
+
+    /** It came, or the phone has it: no longer set aside. */
+    fun served(key: String) {
+        byKey.remove(key)
+    }
+
+    /** Set aside, and its wait is not over at [now]. */
+    fun isWaiting(key: String, now: Long) = byKey[key]?.let { now < it.retryAt } ?: false
+
+    /** Refused [UNREADABLE_AFTER] times in a row or more. */
+    fun isUnreadable(key: String) = (byKey[key]?.count ?: 0) >= UNREADABLE_AFTER
+
+    /** Forgets every file the camera no longer lists. */
+    fun retainOnly(keys: Collection<String>) {
+        byKey.keys.retainAll(keys.toSet())
+    }
+
+    fun clear() = byKey.clear()
+
+    companion object {
+        const val UNREADABLE_AFTER = 3
+
+        /** A refusal of this file, not a lost link or a camera that restarted. */
+        fun isRefusal(t: Throwable) = t is CameraHttpException && t.httpCode in REFUSALS
+
+        private val REFUSALS = setOf(404, 410, 503)
+    }
 }
 
 /**
@@ -440,7 +498,8 @@ class LiveSyncPass(
     /** The camera acks each file on its own: full files may leave seq order. */
     private val perFileAcks: Boolean = false,
     private val requests: PriorityRequests = PriorityRequests(),
-    private val resumes: ResumeBudget = ResumeBudget()
+    private val resumes: ResumeBudget = ResumeBudget(),
+    private val unreadable: UnreadableFiles = UnreadableFiles()
 ) {
     enum class Outcome { DONE, STOPPED, CAMERA_RESTARTED }
 
@@ -599,6 +658,12 @@ class LiveSyncPass(
     private fun newArrivalsCanJump() =
         fullsMayJump() || (previews.enabled && previews.supported != false)
 
+    /**
+     * Its full file may be asked for now. A file the camera refused waits its
+     * turn again (per-file acks only: see [UnreadableFiles]).
+     */
+    private fun fullDue(i: Item) = !perFileAcks || !unreadable.isWaiting(i.entry.key, nanoTime())
+
     private fun nextStep(): Step? {
         val pending = items.values.filter { !it.acked }
         if (pending.isEmpty()) return null
@@ -609,14 +674,15 @@ class LiveSyncPass(
         // 1. Asked for, newest request first: its preview, then its full file.
         val asked = pending.filter { it.askedAt > 0L }.sortedBy { it.askedAt }
         previewOf(asked)?.let { return Step.Preview(it) }
-        if (fullsMayJump()) asked.lastOrNull()?.let { return Step.Full(it) }
+        if (fullsMayJump()) asked.lastOrNull { fullDue(it) }?.let { return Step.Full(it) }
         // 2. New arrivals: previews newest first, then full files oldest first.
         val (fresh, backlog) = pending.filter { it.askedAt == 0L }.partition { it.fresh }
         previewOf(fresh)?.let { return Step.Preview(it) }
-        if (fullsMayJump()) fresh.firstOrNull()?.let { return Step.Full(it) }
-        // 3. The backlog: previews newest first, then full files strictly in seq order.
+        if (fullsMayJump()) fresh.firstOrNull { fullDue(it) }?.let { return Step.Full(it) }
+        // 3. The backlog: previews newest first, then full files strictly in seq order
+        // (past a file the camera refuses, with per-file acks).
         previewOf(backlog)?.let { return Step.Preview(it) }
-        return Step.Full(pending.first())
+        return pending.firstOrNull { fullDue(it) }?.let { Step.Full(it) }
     }
 
     /**
@@ -683,6 +749,7 @@ class LiveSyncPass(
             io.ack(item.entry, item.entry.sizeBytes, item.entry.crc32Hex, watermarkCap(item))
             item.acked = true
             requests.done(item.entry.key)
+            unreadable.served(item.entry.key)
             publish()
             return
         }
@@ -694,7 +761,19 @@ class LiveSyncPass(
         val mayResume = io.keptBytes(item.entry) <= 0L || resumes.takeResume(startNanos)
         if (!mayResume) io.log("Starting ${item.entry.name} over: one resume every 5 min at most")
         publish()
-        val end = io.transfer(item.entry, transferControl(item, mayResume))
+        val end = try {
+            io.transfer(item.entry, transferControl(item, mayResume))
+        } catch (t: Throwable) {
+            inflight = null
+            // One photo the camera will not serve must not hold the others
+            // back: set aside, the next ones come (per-file acks only).
+            if (!perFileAcks || !UnreadableFiles.isRefusal(t)) throw t
+            unreadable.refused(item.entry.key, nanoTime())
+            item.received = 0L
+            io.log("Camera refused ${item.entry.key}: ${t.message}; trying the next files")
+            publish()
+            return
+        }
         inflight = null
         when (end) {
             is TransferEnd.Paused -> {
@@ -706,6 +785,7 @@ class LiveSyncPass(
                 item.downloaded = true
                 item.acked = true
                 requests.done(item.entry.key)
+                unreadable.served(item.entry.key)
                 session.fileDone(
                     item.entry.sizeBytes,
                     end.result.sizeBytes - end.result.resumedFromBytes,
@@ -799,7 +879,8 @@ class LiveSyncPass(
             olderBytesRemaining = maxOf(
                 0L,
                 older.sumOf { it.entry.sizeBytes - it.received } + extraPendingBytes
-            )
+            ),
+            unreadable = waiting.count { unreadable.isUnreadable(it.entry.key) }
         )
     }
 

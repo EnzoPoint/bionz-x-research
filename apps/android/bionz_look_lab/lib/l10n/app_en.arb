@@ -462,6 +462,8 @@
   "obSetUpNow": "Set up",
   "obDoneBodyWifiLater": "When the camera is on with WiFiSync, connect it from Home or Settings › Camera connection.",
   "connectCameraHint": "Connect your camera",
+  "liveUnreadable": "{count, plural, =1{1 photo could not be read from the camera: the others keep coming, and it is asked for again later.} other{{count} photos could not be read from the camera: the others keep coming, and they are asked for again later.}}",
+  "@liveUnreadable": {"placeholders": {"count": {"type": "int"}}},
   "obGroupModsOnly": "Mods only, from a computer",
   "obModsOnlyDetail": "WiFiSync is not built for this camera yet, but the Mod Manager on a computer has mods for it.",
   "obCameraModsFirmware": "Mods for firmware {firmware}, from a computer",
