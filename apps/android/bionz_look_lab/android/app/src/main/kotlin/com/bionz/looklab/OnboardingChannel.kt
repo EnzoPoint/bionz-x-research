@@ -34,7 +34,8 @@ class OnboardingChannel(
             "getSetupState" -> result.success(
                 mapOf(
                     "completed" to prefs().getBoolean(KEY_ONBOARDING_DONE, false),
-                    "cameraModel" to prefs().getString(KEY_CAMERA_MODEL, null)
+                    "cameraModel" to prefs().getString(KEY_CAMERA_MODEL, null),
+                    "wifiPending" to prefs().getBoolean(KEY_WIFI_PENDING, false)
                 )
             )
             "setOnboardingCompleted" -> {
@@ -47,6 +48,10 @@ class OnboardingChannel(
                 val edit = prefs().edit()
                 if (model == null) edit.remove(KEY_CAMERA_MODEL) else edit.putString(KEY_CAMERA_MODEL, model)
                 edit.apply()
+                result.success(null)
+            }
+            "setWifiPending" -> {
+                prefs().edit().putBoolean(KEY_WIFI_PENDING, args["pending"] as? Boolean ?: false).apply()
                 result.success(null)
             }
             "getPermissionStates" -> result.success(permissionStates())
@@ -160,6 +165,7 @@ class OnboardingChannel(
         private const val BLOCKED = "blocked"
         private const val KEY_ONBOARDING_DONE = "onboardingCompleted"
         private const val KEY_CAMERA_MODEL = "cameraModel"
+        private const val KEY_WIFI_PENDING = "wifiPending"
         private const val KEY_ASKED = "askedPermissions"
     }
 }

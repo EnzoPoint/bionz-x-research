@@ -343,5 +343,11 @@
   "obChange": "Change",
   "obStartSyncing": "Start syncing",
   "obLater": "Later",
-  "obOpenApp": "Open the app"
+  "obOpenApp": "Open the app",
+
+  "obWifiLater": "Set up later",
+  "obSumWifiLater": "To do later",
+  "obSetUpNow": "Set up",
+  "obDoneBodyWifiLater": "When the camera is on with WiFiSync, connect it from Home or Settings › Camera connection.",
+  "connectCameraHint": "Connect your camera"
 }

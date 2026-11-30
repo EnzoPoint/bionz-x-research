@@ -1013,4 +1013,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get obOpenApp => 'Open the app';
+
+  @override
+  String get obWifiLater => 'Set up later';
+
+  @override
+  String get obSumWifiLater => 'To do later';
+
+  @override
+  String get obSetUpNow => 'Set up';
+
+  @override
+  String get obDoneBodyWifiLater =>
+      'When the camera is on with WiFiSync, connect it from Home or Settings › Camera connection.';
+
+  @override
+  String get connectCameraHint => 'Connect your camera';
 }

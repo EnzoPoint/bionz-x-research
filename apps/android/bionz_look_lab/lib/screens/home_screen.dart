@@ -503,6 +503,8 @@ class _HomeScreenState extends State<HomeScreen> {
           onOpenPhoto: _openEditor,
           onPhotoActions: _showPhotoActions,
           onSeeAll: () => setState(() => _tab = 2),
+          // Settings opens on Camera connection.
+          onConnectCamera: () => setState(() => _tab = 3),
           onStartService: widget.bridge.startService,
           onSyncNow: widget.bridge.syncNow,
         );
