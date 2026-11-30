@@ -15,7 +15,7 @@ Related: [mod README](../mods/wifisync/README.md),
 
 ```text
 im.elf (ILCE-6400 2.00)
-├── WiFiSync.mod (SMOD v2, 66,288 B, 315,392 B bss, 1 hook)
+├── WiFiSync.mod (SMOD v2, 66,864 B, 315,392 B bss, 1 hook)
 │   ├── ConPutWriteStill hook ──► capture counter + timestamp (O(1))
 │   ├── HTTP :8765 ◄── worker thread (SYS_clone, 64 KiB mmap stack)
 │   │     ├── /status /events /manifest /file /ack /preview
@@ -26,7 +26,7 @@ im.elf (ILCE-6400 2.00)
 ```
 
 All writable state lives in the loader-allocated bss (`struct ws_mod_state`,
-311,560 bytes: `ws_server` with its 1,250-byte delivered bitmap + 256 KiB
+312,824 bytes: `ws_server` with its two 1,250-byte listing bitmaps, its 1,250-byte delivered bitmap + 256 KiB
 streaming buffer + Fsys table + flags; page-aligned for the loader).
 Nothing is allocated from `im.elf`'s heap. The worker stack is a separate
 64 KiB `mmap2`.

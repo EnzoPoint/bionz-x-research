@@ -2,7 +2,7 @@
 
 | | |
 | :--- | :--- |
-| **Status** | **Proof of concept.** Earlier builds of this branch ran on one ILCE-6400 (`8.2.5.7`) in supervised sessions (AP up on 36/80, `ap_health` 15; a camera suspend with the driver loaded rebooted the camera, which the suspend handling below addresses). This build has run on no camera and no emulator: it is verified offline (362 host checks, 392 Unicorn checks for `8.2.5.7`, 168 end-to-end TCP checks, 88 adapter-shim checks; [E0698](../../docs/evidence/0698-wifisync-camera-side-mod.md) for the first version) |
+| **Status** | **Proof of concept.** Earlier builds of this branch ran on one ILCE-6400 (`8.2.5.7`) in supervised sessions (AP up on 36/80, `ap_health` 15; a camera suspend with the driver loaded rebooted the camera, which the suspend handling below addresses). This build has run on no camera and no emulator: it is verified offline (369 host checks, 399 Unicorn checks for `8.2.5.7`, 168 end-to-end TCP checks, 108 adapter-shim checks; [E0698](../../docs/evidence/0698-wifisync-camera-side-mod.md) for the first version) |
 | **Tested on** | Earlier POC builds only, on one ILCE-6400 `8.2.5.7`; not this build |
 | **Known issues** | None reported; the physical 5 GHz AP gate is open |
 | **Not tested yet** | The 5 GHz access point on a camera, transfer speed, battery drain |
@@ -23,7 +23,7 @@ separate workstream.
 
 | Item | State |
 | --- | --- |
-| Camera-side core (queue, Smart Single-Best, HTTP/Range/CRC-32, power machine) | written, host-tested (366 checks: 358 portable, 8 with real processes), Cortex-A5 Unicorn-tested |
+| Camera-side core (queue, Smart Single-Best, HTTP/Range/CRC-32, power machine) | written, host-tested (369 checks: 361 portable, 8 with real processes), Cortex-A5 Unicorn-tested |
 | `WiFiSync.mod` build (SMOD v2 + RLC1 + SMNU, 1 hook) | builds reproducibly; packaging checked offline; `8.2.5.7` target built and packaging-checked offline, **not run on a camera** |
 | Read-only Sony Fsys contract (`Open/Read/Close/Stat`) | disassembly-verified; prologue identity checks in the mod |
 | 5 GHz AP script (`bcmdhd` + `wpa_supplicant` AP mode + `dhcpd`) | written, POSIX-checked; **not yet run on a camera** |
@@ -46,7 +46,7 @@ separate workstream.
 | `wifisync_host.c` | x86-64 reference server (same core, real sockets/files); `--state-dir` stands in for OFF/ON, `--camera-cfg` applies the camera's folder-mode values. `--cfg` parses a `wifisync.cfg` like the mod, `--print-cfg` prints the result and exits. |
 | `test_wifisync_host.py` | Protocol matrix over TCP (discovery, Smart rule, resume, ack, events, burst). |
 | `test_wifisync_unicorn.py` | Runs the core on Cortex-A5 Thumb in Unicorn + strict `.mod` packaging checks. |
-| `test_checks_host.c`, `wifisync_checks.c` | 358 portable assertions shared by both runners; `test_checks_host.c` adds 8 host-only checks with real processes. |
+| `test_checks_host.c`, `wifisync_checks.c` | 361 portable assertions shared by both runners; `test_checks_host.c` adds 8 host-only checks with real processes. |
 | `test_adapter_shim.c`, `test_adapter_shim_sys.c` | Host shim that executes `wifisync_mod.c` (built with `-DWS_ADAPTER_SHIM`: syscalls, clone and barriers go to an emulator): `run_ap` and its wrapper, the worker loop, `sock_send`, OFF, ON, `ap_health_bits`. Linux only. |
 | `fuzz_preview.c` | Fuzz harness for the `/preview` TIFF walker under AddressSanitizer; a tool, not run by the suite (build line in its header). |
 
@@ -68,15 +68,15 @@ the bytes at `+0x008791A4` of the `8.2.6.0` `libmpr.so` were not read. The
 mod's library size check is a second barrier for the worker only; it does not
 remove a hook.
 
-The output is `artifacts/tests/wifisync-build/WiFiSync.mod` (66,288 bytes for
-`ilce_6400_8257` and 66,284 for the default target at this revision; SHA-256
-`dc0d3ba8b1809a94eae21c563276ef7415b4657a6684ed22e6f3b3906491b0e2` for the
-default target and `f4eaeefe9c7eacddb486d4e5f2055cd0ce1ac27be50e62b40aed8a7b23997be2`
-for `ilce_6400_8257`, the latter reproduced by two builds) plus `pack.json`, the
+The output is `artifacts/tests/wifisync-build/WiFiSync.mod` (66,864 bytes for
+`ilce_6400_8257` and 66,860 for the default target at this revision; SHA-256
+`442f185abc9e9d95faaed6acb951193e3c9451435d90514d764791b0bea56952` for the
+default target and `bd02c065f5394cbbf14d7ba1d3399169a4c6b6ffbd205103611cf5e9c22b7b22`
+for `ilce_6400_8257`, both reproduced by two builds) plus `pack.json`, the
 disassembly and the symbol map. The build enforces: no absolute/GOT
 relocations, no libc/`__aeabi_*` helpers, no TBB/TBH jump table, a single RLC1
 word (the hook resume address), and an exact `--bss` derived from
-`sizeof(struct ws_mod_state)` (311,560 bytes, 315,392 page-aligned). Mod
+`sizeof(struct ws_mod_state)` (312,824 bytes, 315,392 page-aligned). Mod
 Loader v2 bounds an SMOD v2 file by code + bss <= 1 MiB
 (`tools/native_camera/mlv2/core.c`); the Unicorn packaging check keeps the
 file under 128 KiB and file + bss within that 1 MiB, as a tripwire for code
@@ -639,7 +639,7 @@ it never keeps the camera awake.
 ## Tests and receipts
 
 ```bash
-# 366 core checks on x86-64 (358 shared assertions + 8 host-only process checks; real files/sockets in the matrix below)
+# 369 core checks on x86-64 (361 shared assertions + 8 host-only process checks; real files/sockets in the matrix below)
 wsl.exe --exec bash -lc "cd '/mnt/c/.../a6400 project' && \
   gcc -std=c11 -Wall -Wextra -Werror -O2 -Imods/wifisync \
   -o artifacts/tests/wifisync/host/wifisync_checks \
@@ -647,7 +647,7 @@ wsl.exe --exec bash -lc "cd '/mnt/c/.../a6400 project' && \
   mods/wifisync/test_checks_host.c && \
   ./artifacts/tests/wifisync/host/wifisync_checks"
 
-# end-to-end protocol matrix (168 checks; on Linux also the 93 adapter-shim checks) -> artifacts/tests/wifisync-host-matrix/receipt.json
+# end-to-end protocol matrix (168 checks; on Linux also the 108 adapter-shim checks) -> artifacts/tests/wifisync-host-matrix/receipt.json
 wsl.exe --exec bash -lc "cd '/mnt/c/.../a6400 project' && python3 mods/wifisync/test_wifisync_host.py"
 
 # the adapter itself (wifisync_mod.c) under a host shim, Linux only: its raw
@@ -655,7 +655,7 @@ wsl.exe --exec bash -lc "cd '/mnt/c/.../a6400 project' && python3 mods/wifisync/
 # test_wifisync_host.py on Linux and by `python -m unittest discover -s tests`
 python3 -m unittest tests.test_wifisync_adapter_shim
 
-# Cortex-A5 Thumb + packaging + suspend-hook profiles (396 checks for 8.2.5.7; 394 + 2 skips for the live build without its libmpr.so) -> artifacts/tests/wifisync-unicorn/receipt.json
+# Cortex-A5 Thumb + packaging + suspend-hook profiles (399 checks for 8.2.5.7; 397 + 2 skips for the live build without its libmpr.so) -> artifacts/tests/wifisync-unicorn/receipt.json
 # (--im-elf PATH also checks the profile of another im.elf)
 .\venv\Scripts\python.exe mods\wifisync\test_wifisync_unicorn.py artifacts\tests\wifisync-build --no-build
 # same for the 8.2.5.7 target -> artifacts/tests/wifisync-unicorn/receipt-ilce_6400_8257.json
