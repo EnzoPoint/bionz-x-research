@@ -9,6 +9,7 @@ import '../ui/motion.dart';
 import '../ui/photo_widgets.dart';
 import '../ui/tokens.dart';
 import 'mods_install_flow.dart';
+import 'mods_phone_install.dart';
 import 'mods_tab.dart';
 
 /// Mods & Tweaks, grouped as on the Mod Manager's page of that name:
@@ -52,6 +53,10 @@ class _ModsCatalogSectionState extends State<ModsCatalogSection> {
           _FirstMod(mod: first, controller: widget.controller),
           const SizedBox(height: Space.xl),
         ],
+        if (widget.controller case final c?) ...[
+          PhoneModsSection(controller: c, target: t),
+          const SizedBox(height: Space.xl),
+        ],
         SectionHeader(
           l.modsRuntimeTitle,
           trailing: const _PersistenceTag(ModPersistence.ramOnly),
@@ -78,6 +83,7 @@ class _ModsCatalogSectionState extends State<ModsCatalogSection> {
                 details: _ModDetails(mod: m),
                 open: _open.contains('mod-${m.id}'),
                 onToggle: () => _toggle('mod-${m.id}'),
+                where: _phoneWhere(l, t, m.id),
               ),
           ],
         ),
@@ -105,6 +111,19 @@ class _ModsCatalogSectionState extends State<ModsCatalogSection> {
         ),
       ],
     );
+  }
+
+  /// Where a mod installs from, for the body the phone's manifest is for:
+  /// the phone when its file is published for this camera build and in this
+  /// app build; null (computer only) otherwise.
+  String? _phoneWhere(AppLocalizations l, ModsTarget t, String id) {
+    final phone = widget.controller?.phoneMods;
+    final pin = phone?.manifest?.pin(id);
+    if (phone == null || pin == null || phone.manifest?.model != t.model) {
+      return null;
+    }
+    if (!pin.available) return l.phoneModsNotForCamera;
+    return phone.installable(id) ? l.phoneModsOnPhone : l.phoneModsNotInBuild;
   }
 }
 
@@ -198,6 +217,7 @@ class _CatalogRow extends StatelessWidget {
     required this.open,
     required this.onToggle,
     this.warning,
+    this.where,
   });
 
   final String title;
@@ -207,6 +227,9 @@ class _CatalogRow extends StatelessWidget {
   final Widget details;
   final bool open;
   final VoidCallback onToggle;
+
+  /// Where it installs from; "Computer only for now" when null.
+  final String? where;
 
   @override
   Widget build(BuildContext context) {
@@ -272,7 +295,7 @@ class _CatalogRow extends StatelessWidget {
                   ...badges,
                   const SizedBox(width: Space.xxs),
                   Text(
-                    l.modsComputerOnly,
+                    where ?? l.modsComputerOnly,
                     style: LabType.caption.copyWith(
                       color: LabColors.inkSoft,
                       fontWeight: FontWeight.w700,

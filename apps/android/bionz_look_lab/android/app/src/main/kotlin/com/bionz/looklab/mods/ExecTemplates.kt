@@ -71,7 +71,7 @@ enum class GuardOp(val word: String) { CHECK("check"), INSTALL("install"), UPGRA
 class ModFileName(val name: String) {
     init {
         try {
-            Smod.validateFilename(name)
+            Smod.validateModFilename(name)
         } catch (e: SmodError) {
             throw IllegalArgumentException(e.message)
         }

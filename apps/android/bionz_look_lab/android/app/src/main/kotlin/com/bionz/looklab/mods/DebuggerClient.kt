@@ -114,7 +114,7 @@ class DebuggerClient(
         sequence = (sequence + 1) and 0xFFFFFFFFL
         val id = sequence
         val reply = DebuggerProtocol.decodeMemory(exchange(DebuggerProtocol.encodeMemory(id, pid, address, size)), id)
-        log("debugger MEM id=$id pid=$pid addr=${Smod.hex8(address)} size=$size -> status ${reply.status}, ${reply.payload.size} bytes")
+        log("debugger MEM id=$id pid=$pid addr=${Smod.hex32(address)} size=$size -> status ${reply.status}, ${reply.payload.size} bytes")
         if (reply.status < 0) throw DebuggerStatusException(reply.status, reply.payload)
         if (reply.payload.size != size) throw DebuggerProtocolException("Short successful process-memory read")
         return reply.payload

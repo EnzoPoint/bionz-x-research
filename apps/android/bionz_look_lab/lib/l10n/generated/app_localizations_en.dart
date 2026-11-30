@@ -2011,4 +2011,134 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get installReadyNote =>
       'Ready: the camera was read and matches the release.';
+
+  @override
+  String get phoneModsTitle => 'Install from the phone';
+
+  @override
+  String phoneModsFor(String model, String firmware, String build) {
+    return 'For $model · firmware $firmware · build $build';
+  }
+
+  @override
+  String get phoneModsIntro =>
+      'Tick the mods you want in the camera\'s memory. One install copies Mod Loader once, then each mod. A mod you untick that is in the camera\'s memory is removed from it.';
+
+  @override
+  String get phoneModsOnPhone => 'Phone or computer';
+
+  @override
+  String get phoneModsNotForCamera => 'Not available for your camera yet';
+
+  @override
+  String get phoneModsNotInBuild => 'Not in this build of the app';
+
+  @override
+  String get phoneModsCustomTitle => 'Custom .mod files';
+
+  @override
+  String get phoneModsCustomNote =>
+      'Checked like the Mod Manager\'s + Add Custom .mod. A .mod file does not say which camera it was made for: only add files made for yours.';
+
+  @override
+  String get phoneModsCustomBadge => 'CUSTOM';
+
+  @override
+  String get phoneModsAddCustom => 'Add custom .mod';
+
+  @override
+  String phoneModsRemoveCustom(String name) {
+    return 'Remove $name';
+  }
+
+  @override
+  String phoneModsAdded(String name) {
+    return 'Added: $name';
+  }
+
+  @override
+  String phoneModsRefused(String reason) {
+    return 'Not added: $reason';
+  }
+
+  @override
+  String phoneModsInstallSelected(int count) {
+    return 'Install ($count)';
+  }
+
+  @override
+  String get phoneModsNoneSelected => 'Tick at least one mod.';
+
+  @override
+  String get phoneModsBlockedTitle => 'Not possible now';
+
+  @override
+  String get phoneModsNothingToDo =>
+      'Nothing to change: the camera already has these mods, and Mod Loader is running.';
+
+  @override
+  String get phoneModsPlanTitle => 'Install mods from the phone';
+
+  @override
+  String get phoneModsCopy => 'Copied into the camera\'s memory';
+
+  @override
+  String get phoneModsKeep => 'Already in the camera\'s memory, left as is';
+
+  @override
+  String get phoneModsRemove =>
+      'Removed from the camera\'s memory (unticked here)';
+
+  @override
+  String get phoneModsWhat =>
+      'The phone copies Mod Loader v2 into the camera\'s memory and switches it on in the running camera program, then copies and removes the mods listed above. It takes about a minute, more for big mods.';
+
+  @override
+  String get phoneModsUndo =>
+      'To undo: turn the camera off. What was copied goes away and nothing needs restoring, except where a warning below says otherwise.';
+
+  @override
+  String get phoneModsChecked =>
+      'Checked before writing: the fingerprints (SHA-256) of Mod Loader and of each catalog mod, each custom file again with the Mod Manager\'s checks, the camera model and its software layout. The installer then checks the camera program\'s exact bytes and stops if anything differs.';
+
+  @override
+  String get phoneModsWarnings => 'Read before you continue';
+
+  @override
+  String phoneModsConfirmBody(int copy, int remove) {
+    return 'Mod Loader v2 goes into the camera\'s RAM, $copy mod files are copied there and $remove removed. Turning the camera off removes them.';
+  }
+
+  @override
+  String get phoneModsProgressTitle => 'Installing mods';
+
+  @override
+  String get phoneModsStepMods => 'Copying and removing mods';
+
+  @override
+  String get phoneModsDoneBody =>
+      'On the camera: MENU → Mods, then switch each mod on. Turning the camera off removes them.';
+
+  @override
+  String phoneModsOutcome(String outcome) {
+    String _temp0 = intl.Intl.selectLogic(outcome, {
+      'installed': 'Installed',
+      'alreadyThere': 'Already there',
+      'removed': 'Removed',
+      'other': 'Not done',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get phoneModsNeedsScan =>
+      'Needs a camera read first: Setup, then Detect camera.';
+
+  @override
+  String phoneModsBlockedNote(String reason) {
+    return 'Blocked: $reason';
+  }
+
+  @override
+  String get phoneModsReadyNote => 'Ready to install the ticked mods.';
 }

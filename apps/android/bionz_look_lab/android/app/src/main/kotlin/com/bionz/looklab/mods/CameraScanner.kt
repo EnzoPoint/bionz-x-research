@@ -79,8 +79,9 @@ interface PhoneBundle {
     fun catalog(): Map<String, Any?>
 
     /**
-     * plan_install()'s selection: {"runtime_mods": {id: on}, "pmca_tweaks": {}}.
-     * Every mod it switches on goes through the same plan and sync, one or many.
+     * The selection the scan's own plan uses (the Mac's starting toggles):
+     * {"runtime_mods": {id: on}, "pmca_tweaks": {}}. The owner's selection
+     * goes to [CameraScanner.plan] and [CameraScanner.install].
      */
     fun selection(): Map<String, Any?> = CameraScanner.TOUCH_MOD_SELECTION
 
@@ -98,9 +99,11 @@ interface PhoneBundle {
  * - [scan]: CameraService.detect_camera() (PMCA identity with the updater's
  *   INIT/QUERY_VERSION, then the debugger session: INFO, uptime, im.elf,
  *   maps, the three hooks by MEM read, core.bin, the staged mods, the loader
- *   log), then plan_install() for "Menu Touch Full ON", as the Mac's Guided
- *   Setup does.
- * - [install]: execute_install() of that plan (see [MacSync]).
+ *   log), then plan_install() for the starting selection; whether the phone
+ *   can install on this camera at all.
+ * - [plan]: plan_install() of the owner's selection (catalog and custom
+ *   mods), shown before the confirm.
+ * - [install]: the GUI's start_install() of that plan (see [MacSync]).
  *
  * The interface stays claimed while the camera is plugged in (Android's
  * storage driver is kept off the card).
@@ -122,11 +125,17 @@ class CameraScanner(
     @Volatile
     private var unplugged = false
 
-    /** detect_camera() and plan_install() of the last scan, for [install]. */
-    private class LastScan(val device: String, val detect: Map<String, Any?>, val plan: Map<String, Any?>, val mlv2: Map<String, Any?>)
+    /** detect_camera() of the last scan, for [plan] and [install]. */
+    private class LastScan(val device: String, val detect: Map<String, Any?>, val mlv2: Map<String, Any?>)
+
+    /** The plan the owner was shown for a selection ([plan]): the only one [install] runs. */
+    private class Preview(val device: String, val selection: Map<String, Any?>, val plan: Map<String, Any?>)
 
     @Volatile
     private var last: LastScan? = null
+
+    @Volatile
+    private var preview: Preview? = null
 
     fun isHeld(deviceName: String): Boolean = synchronized(lock) { held?.first?.name == deviceName }
 
@@ -139,7 +148,10 @@ class CameraScanner(
         synchronized(lock) {
             if (held?.first?.name == deviceName) dropHeld()
         }
-        if (last?.device == deviceName) last = null
+        if (last?.device == deviceName) {
+            last = null
+            preview = null
+        }
     }
 
     fun release() = synchronized(lock) { dropHeld() }
@@ -169,6 +181,7 @@ class CameraScanner(
         val report = ScanReport(clock)
         unplugged = false
         last = null
+        preview = null
         report.log("Read-only scan, as the Mac's detect_camera(): no write in this session.")
         val (device, selection) = selectCamera(report) ?: return report
         current = device
@@ -190,11 +203,11 @@ class CameraScanner(
                 report.mlv2Status = mlv2
                 report.log("detect_camera(): state ${detect["state"]}, model ${detect["model_name"]}, firmware ${detect["firmware_version"]}, hooks ${detect["mlv2_hook_state"]}")
                 bundle?.let { b ->
-                    val plan = MacPlan.plan(b.selection(), b.catalog(), detect, mlv2)
-                    report.plan = plan
-                    report.installBlockers = phoneBlockers(plan)
-                    last = LastScan(device.name, detect, plan, mlv2)
-                    report.log("plan_install(): ${if (report.installBlockers.isEmpty()) "ready" else report.installBlockers.joinToString("; ")}")
+                    val catalog = b.catalog()
+                    report.plan = MacPlan.plan(b.selection(), catalog, detect, mlv2)
+                    report.installBlockers = cameraBlockers(catalog, detect, mlv2)
+                    last = LastScan(device.name, detect, mlv2)
+                    report.log("Install from the phone: ${if (report.installBlockers.isEmpty()) "possible" else report.installBlockers.joinToString("; ")}")
                 }
             } catch (e: MscTransportException) {
                 return transportFailure(report, link)
@@ -207,26 +220,47 @@ class CameraScanner(
     }
 
     /**
-     * The Mac GUI's start_install(): detect_camera() and plan_install() again,
-     * then execute_install(), confirmed by the user (the Mac's
-     * confirmed_permanent). The new plan must be the one the user confirmed
-     * (same files to add, update and remove), else nothing is written.
-     * [onEvent] gets the Mac's progress events and upload chunk counts.
+     * plan_install() of the owner's [selection] on the last scan's
+     * detect_camera(), plus "phone_blockers" (what the phone will not do).
+     * Nothing is sent to the camera. This is the plan the explanation shows,
+     * and the only one [install] runs for that selection.
      */
-    fun install(confirmed: Boolean, onEvent: (Map<String, Any?>) -> Unit = {}): Map<String, Any?> {
+    fun plan(selection: Map<String, Any?>): Map<String, Any?> {
+        val scan = last ?: return linkedMapOf("has_changes" to false, "blocking_errors" to listOf("Detect the camera first."))
+        val b = bundle ?: return linkedMapOf("has_changes" to false, "blocking_errors" to listOf("No Mod Loader v2 build in this app."))
+        val plan = MacPlan.plan(selection, b.catalog(), scan.detect, scan.mlv2)
+        preview = Preview(scan.device, selection, plan)
+        return LinkedHashMap(plan).apply { put("phone_blockers", phoneBlockers(plan)) }
+    }
+
+    /**
+     * The Mac GUI's start_install() for [selection]: detect_camera() and
+     * plan_install() again, then execute_install(), confirmed by the user
+     * (the Mac's confirmed_permanent). It runs only after [plan] showed the
+     * plan for the same selection, and only if the new plan adds, updates
+     * and removes the same files; else nothing is written. [onEvent] gets
+     * the Mac's progress events and upload chunk counts.
+     */
+    fun install(
+        confirmed: Boolean,
+        selection: Map<String, Any?>,
+        onEvent: (Map<String, Any?>) -> Unit = {},
+    ): Map<String, Any?> {
         val report = ScanReport(clock)
         val scan = last ?: return failure(report, "Detect the camera first.", emptyList())
         val b = bundle ?: return failure(report, "No Mod Loader v2 build in this app.", emptyList())
         val build = b.build() ?: return failure(report, (scan.mlv2["error"] as? String) ?: "No Mod Loader v2 build in this app.", emptyList())
-        val blockers = phoneBlockers(scan.plan)
+        val shown = preview?.takeIf { it.device == scan.device && it.selection == selection }
+            ?: return failure(report, "The install plan for these mods was not shown: nothing was written.", emptyList())
+        val blockers = phoneBlockers(shown.plan) + nothingToDo(shown.plan)
         if (blockers.isNotEmpty()) return failure(report, blockers.joinToString("; "), emptyList())
-        val (device, selection) = selectCamera(report) ?: return failure(report, report.message ?: "No camera", emptyList())
+        val (device, msc) = selectCamera(report) ?: return failure(report, report.message ?: "No camera", emptyList())
         if (device.name != scan.device) return failure(report, "Another camera is plugged in: detect it first.", emptyList())
         current = device
         unplugged = false
         try {
             if (!host.hasPermission(device)) return failure(report, "USB access is not granted: detect the camera first.", emptyList())
-            val link = claimAndHold(device, selection, report)
+            val link = claimAndHold(device, msc, report)
                 ?: return failure(report, "Could not open the camera's USB interface: ${report.openError}", emptyList())
             // start_install(): "Scanning camera and verifying tools...", read-only.
             onEvent(mapOf("step" to "scan", "status" to "running", "message" to "Scanning camera and verifying tools..."))
@@ -238,14 +272,14 @@ class CameraScanner(
                 val detect = MacDetect({ scanPmca.detectMscCamera() }) {
                     session(scanPmca, scanExt, report, GateSession.scan(scanAllow), scanAllow)
                 }.detectCamera(scan.mlv2)
-                MacPlan.plan(b.selection(), b.catalog(), detect, scan.mlv2)
+                MacPlan.plan(selection, b.catalog(), detect, scan.mlv2)
             } catch (e: MscTransportException) {
                 synchronized(lock) { if (held?.second === link) dropHeld() }
                 return failure(report, "USB exchange failed: ${e.message}. Nothing was written.", emptyList())
             }
-            val again = phoneBlockers(plan)
+            val again = phoneBlockers(plan) + nothingToDo(plan)
             if (again.isNotEmpty()) return failure(report, again.joinToString("; "), emptyList())
-            if (planFiles(plan) != planFiles(scan.plan)) {
+            if (planFiles(plan) != planFiles(shown.plan)) {
                 return failure(report, "The camera changed since it was read: detect it again. Nothing was written.", emptyList())
             }
             val allow = MemAllowList()
@@ -266,6 +300,7 @@ class CameraScanner(
                 chunks = { path, done, total -> onEvent(mapOf("step" to "upload", "path" to path, "done" to done, "total" to total)) },
             )
             last = null
+            preview = null
             return try {
                 val receipt = sync.executeInstall(plan, scan.mlv2, confirmed)
                 linkedMapOf(
@@ -318,16 +353,27 @@ class CameraScanner(
             }
         }
 
-    /** What stops the phone where the Mac would go on: Senser steps, nothing to do. */
+    /** The plan's blocking errors, then what the phone leaves to the computer (Senser). */
     private fun phoneBlockers(plan: Map<String, Any?>): List<String> = buildList {
         (plan["blocking_errors"] as? List<*>).orEmpty().forEach { add(it.toString()) }
-        if (plan["needs_debugger_bootstrap"] == true) {
-            add("The one-time USB debugger setup is done from a computer, with the Mod Manager.")
-        }
-        if (isEmpty() && plan["has_changes"] != true) {
-            add("Nothing to install: Menu Touch Full is already on the camera and Mod Loader v2 is running.")
-        }
+        if (plan["needs_debugger_bootstrap"] == true) add(NEEDS_COMPUTER)
     }
+
+    /** The GUI's "no_changes" answer, as a reason not to open a session. */
+    private fun nothingToDo(plan: Map<String, Any?>): List<String> =
+        if (plan["has_changes"] == true) emptyList() else listOf(NOTHING_TO_DO)
+
+    /**
+     * Whether any install can run on this camera from the phone, whatever
+     * the owner switches on: plan_install()'s camera checks (an empty
+     * selection), the one-time debugger setup, the Mod Loader v2 build.
+     */
+    private fun cameraBlockers(catalog: Map<String, Any?>, detect: Map<String, Any?>, mlv2: Map<String, Any?>): List<String> = buildList {
+        val empty = MacPlan.plan(PhoneModSync.selectionOf(emptyList()), catalog, detect, mlv2)
+        (empty["blocking_errors"] as? List<*>).orEmpty().forEach { add(it.toString()) }
+        if (detect["connected"] == true && detect["debugger_active"] != true) add(NEEDS_COMPUTER)
+        if (mlv2["available"] != true) add((mlv2["error"] as? String) ?: "No Mod Loader v2 build in this app.")
+    }.distinct()
 
     private fun failure(report: ScanReport, message: String, logs: List<String>): Map<String, Any?> = linkedMapOf(
         "success" to false,
@@ -416,7 +462,10 @@ class CameraScanner(
     }
 
     companion object {
-        /** The phone's selection: the Mac's Guided Setup with only Menu Touch Full ON. */
+        const val NEEDS_COMPUTER = "The one-time USB debugger setup is done from a computer, with the Mod Manager."
+        const val NOTHING_TO_DO = "Nothing to install: the camera already matches the mods switched on."
+
+        /** The scan's starting selection: only Menu Touch Full ON. */
         val TOUCH_MOD_SELECTION: Map<String, Any?> = linkedMapOf(
             "runtime_mods" to linkedMapOf("menu_touch_full" to true),
             "pmca_tweaks" to linkedMapOf<String, Any?>(),
@@ -456,7 +505,7 @@ class ScanReport(private val clock: Clock) {
     /** validate_mlv2_build() of the build the app carries. */
     var mlv2Status: Map<String, Any?>? = null
 
-    /** plan_install() for Menu Touch Full ON. */
+    /** plan_install() for the starting selection ([PhoneBundle.selection]). */
     var plan: Map<String, Any?>? = null
     var installBlockers: List<String> = listOf("The camera was not read")
 

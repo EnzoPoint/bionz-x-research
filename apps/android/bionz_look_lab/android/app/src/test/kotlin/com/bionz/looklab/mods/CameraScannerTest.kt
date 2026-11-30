@@ -255,7 +255,7 @@ class CameraScannerTest {
     @Test
     fun installNeedsAScanFirstAndWritesNothingOtherwise() {
         val host = FakeHost(listOf(a6400))
-        val result = CameraScanner(host, FakeClock()).install(confirmed = true)
+        val result = CameraScanner(host, FakeClock()).install(confirmed = true, selection = CameraScanner.TOUCH_MOD_SELECTION)
         assertEquals(false, result["success"])
         assertEquals("Detect the camera first.", result["message"])
         assertTrue(host.camera.cdbs.isEmpty())

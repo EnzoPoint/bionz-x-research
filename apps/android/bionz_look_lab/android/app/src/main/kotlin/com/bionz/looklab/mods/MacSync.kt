@@ -208,7 +208,7 @@ class MacSync(
             }
             val base = result.second
             if (base == 0L) throw MacFailure("RuntimeError", "Hot-reload returned invalid base 0x0 for ${name.name}")
-            if (smod["has_reloc"] == true) {
+            if (smod.hasReloc) {
                 allow.allow(imPid, base, 4)
                 if (dbg.memory(imPid, base, 4).size != 4) {
                     throw MacFailure("RuntimeError", "Hot-reload could not read relocated code at ${pyHex(base)} for ${name.name}")
@@ -287,7 +287,7 @@ class MacSync(
                 val tmpl = data.copyOfRange(off + 24, off + 24 + size)
                 Triple(target, size) { base: Long ->
                     val out = tmpl.copyOf()
-                    if (fixup != Smod.NO_FIXUP) {
+                    if (fixup != Smod.V2_NO_FIXUP) {
                         val bb = java.nio.ByteBuffer.wrap(out).order(java.nio.ByteOrder.LITTLE_ENDIAN)
                         bb.putInt(fixup, ((bb.getInt(fixup).toLong() + base) and 0xFFFFFFFFL).toInt())
                     }

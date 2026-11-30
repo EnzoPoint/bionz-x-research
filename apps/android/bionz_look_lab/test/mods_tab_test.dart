@@ -193,8 +193,18 @@ void main() {
       expect(_inRow('tweak-$id', find.byType(ButtonStyleButton)), findsNothing);
       expect(_inRow('tweak-$id', find.byType(Switch)), findsNothing);
     }
-    // Every runtime mod but the touch mod is computer only too.
-    expect(find.text('Computer only for now'), findsNWidgets(5 + 4));
+    // Runtime mods say where they install from (phone_mods.json): the phone
+    // when a file is published for build 8.2.5.7, else not yet.
+    expect(find.text('Computer only for now'), findsNWidgets(4));
+    for (final id in ['arrivederci', 'open_gate_sensor', 'open_gate_32']) {
+      expect(_inRow('mod-$id', find.text('Phone or computer')), findsOneWidget);
+    }
+    for (final id in ['rear_lcd_60fps', 'mods_tab_look']) {
+      expect(
+        _inRow('mod-$id', find.text('Not available for your camera yet')),
+        findsOneWidget,
+      );
+    }
   });
 
   testWidgets('A row opens on the catalog details', (tester) async {
@@ -328,7 +338,7 @@ void main() {
       find.text("Détectez d'abord l'appareil dans Mise en route."),
       findsOneWidget,
     );
-    expect(find.text("Sur ordinateur pour l'instant"), findsNWidgets(9));
+    expect(find.text("Sur ordinateur pour l'instant"), findsNWidgets(4));
     expect(
       find.text(
         "Utilisez l'écran tactile dans les menus de l'appareil : "
