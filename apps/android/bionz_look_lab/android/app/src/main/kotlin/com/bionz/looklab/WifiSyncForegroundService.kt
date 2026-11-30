@@ -120,8 +120,8 @@ class WifiSyncForegroundService : Service() {
     private val logSchedule = CameraLogSchedule()
     private var cameraHasLog = true
 
-    // One Range resume a minute at most, one pause per file (worker thread only).
-    private var resumeBudget = ResumeBudget()
+    // One Range resume every 5 min at most, across runs (worker thread only).
+    private val resumeBudget = ResumeBudget()
     private var cameraSessions = CameraSessionTracker()
     private val landed: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val livePreviews by lazy { LookLabImageIO.livePreviews(this) }
@@ -1011,7 +1011,6 @@ class WifiSyncForegroundService : Service() {
         previewPolicy.forgetAnswer()
         cameraSessions = CameraSessionTracker()
         priorityRequests.clear()
-        resumeBudget = ResumeBudget()
         landed.clear()
         seenMaxSeq = 0
         livePreviews.clear()

@@ -272,15 +272,16 @@ class PriorityRequests {
 }
 
 /**
- * How gently the sync resumes. A Range resume of a file whose CRC the camera
- * does not know yet makes it read the whole file first (about 25 s for a RAW
- * at 1 MB/s, on a thread the camera needs): at most one a minute, and a file
- * is paused for the priority lane at most once. Kept by the sync service for
- * the whole run, across passes; only its worker thread uses it.
+ * How rarely the sync resumes a file with a Range request. Bytes are only
+ * kept after a genuine link loss (the sync never pauses a download itself),
+ * and even then at most one resume every five minutes: a Range resume of a
+ * file whose CRC the camera does not know yet makes it read the whole file
+ * first, and the camera restarted under such resumes. Otherwise the file
+ * comes again from its start. Kept by the sync service across runs; only its
+ * worker thread uses it.
  */
 class ResumeBudget(private val intervalNanos: Long = RESUME_INTERVAL_MS * 1_000_000L) {
     private var lastResume: Long? = null
-    private val pausedOnce = HashSet<String>()
 
     /** A resume now would be within the budget. */
     fun canResume(now: Long) = lastResume.let { it == null || now - it >= intervalNanos }
@@ -292,18 +293,8 @@ class ResumeBudget(private val intervalNanos: Long = RESUME_INTERVAL_MS * 1_000_
         return true
     }
 
-    fun pausedBefore(name: String) = name in pausedOnce
-
-    fun notePause(name: String) {
-        pausedOnce.add(name)
-    }
-
-    fun fileDone(name: String) {
-        pausedOnce.remove(name)
-    }
-
     companion object {
-        const val RESUME_INTERVAL_MS = 60_000L
+        const val RESUME_INTERVAL_MS = 300_000L
     }
 }
 
@@ -410,12 +401,12 @@ interface LiveSyncIo {
  * jump too, each acked right after its verified download, and the phone's
  * watermark never passes a file it has not acked.
  *
- * New arrivals are seen by a /status check between files, never by pausing one.
- * A download is paused at a chunk boundary only for a photo the user asked for,
- * at most once per file, never past half way, and only when its Range resume
- * fits the budget (one a minute, ResumeBudget): resuming a file whose CRC the
- * camera does not know yet makes it read the whole file first. Stop pauses the
- * download in flight too.
+ * Everything moves between files: a download in flight is never paused or
+ * aborted, for a new shot, a "Get it now" or Stop (the camera restarted when
+ * downloads were closed mid-file and resumed). New arrivals are seen by a
+ * /status check between files; a photo asked for becomes the next file (its
+ * preview first when it has none). Bytes kept after a lost link are resumed
+ * at most once every five minutes (ResumeBudget), else the file starts over.
  * With per-file acks, records above the oldest pending one hold camera queue
  * slots, so full files stop jumping while the camera is short of them
  * (ring_free) and the oldest pending file comes next. A preview is never acked
@@ -613,40 +604,16 @@ class LiveSyncPass(
         return Step.Full(pending.first())
     }
 
-    /** [step] is worth pausing the download of [x] for. */
-    private fun preempts(step: Step, x: Item): Boolean {
-        if (step.item === x) return false
-        // A preview the user asked for is quick: it goes even before another
-        // requested file; anything else must rank above the file in flight.
-        return rank(step.item) > rank(x) || (step is Step.Preview && rank(step.item) == 2)
-    }
-
     /**
-     * [x] may be paused for the priority lane: under half in, never paused
-     * before, and its resume would be within the budget (one a minute).
-     * Resuming costs the camera a read of the whole file for its CRC.
+     * Asked after each chunk of a download. It never pauses it, not even for
+     * Stop: closing a download mid-file and resuming it later made the camera
+     * restart. A photo asked for meanwhile shows as "Up next" at once and comes
+     * right after this file.
      */
-    private fun mayPreempt(x: Item) =
-        x.received < x.entry.sizeBytes * NO_PREEMPT_AFTER &&
-            !resumes.pausedBefore(x.entry.name) &&
-            resumes.canResume(nanoTime())
-
-    /**
-     * Asked after each chunk of [x]'s download. Only Stop or a real priority
-     * item (a photo asked for) pauses it; new shots are looked for between
-     * files, never by pausing one.
-     */
-    private fun shouldPause(x: Item): Boolean {
-        if (!io.keepGoing()) return true
+    private fun duringDownload(): Boolean {
         if (requests.takeChanged()) {
             noteRequests()
             publish()
-            val step = nextStep()
-            if (step != null && preempts(step, x) && mayPreempt(x)) {
-                io.log("Paused ${x.entry.name} for ${step.item.entry.name}")
-                resumes.notePause(x.entry.name)
-                return true
-            }
         }
         return false
     }
@@ -707,10 +674,10 @@ class LiveSyncPass(
         inflight = item
         val startNanos = nanoTime()
         inflightBaseRx = -1L
-        // Bytes kept from before are resumed only within the budget; otherwise
-        // the file comes again from its start.
+        // Bytes kept from a lost link are resumed only within the budget;
+        // otherwise the file comes again from its start.
         val mayResume = io.keptBytes(item.entry) <= 0L || resumes.takeResume(startNanos)
-        if (!mayResume) io.log("Starting ${item.entry.name} over: one resume a minute at most")
+        if (!mayResume) io.log("Starting ${item.entry.name} over: one resume every 5 min at most")
         publish()
         val end = io.transfer(item.entry, object : TransferControl {
             override fun progress(receivedBytes: Long): LiveSyncView {
@@ -722,7 +689,7 @@ class LiveSyncPass(
                 return view()
             }
 
-            override fun shouldPause() = shouldPause(item)
+            override fun shouldPause() = duringDownload()
 
             override val watermarkCap = watermarkCap(item)
 
@@ -739,7 +706,6 @@ class LiveSyncPass(
                 item.downloaded = true
                 item.acked = true
                 requests.done(item.entry.name)
-                resumes.fileDone(item.entry.name)
                 session.fileDone(
                     item.entry.sizeBytes,
                     end.result.sizeBytes - end.result.resumedFromBytes,
@@ -816,9 +782,6 @@ class LiveSyncPass(
     companion object {
         /** How often new arrivals are checked between steps. */
         const val POLL_INTERVAL_MS = 2_000L
-
-        /** A file at least this far in is never paused for the priority lane. */
-        const val NO_PREEMPT_AFTER = 0.5
 
         /** Queue slots left under which full files stop jumping, and over which they may again. */
         const val RING_LOW = 32
