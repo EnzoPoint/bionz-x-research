@@ -1149,7 +1149,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get obCameraEarly =>
-      'WiFiSync is new: the project has checked it offline, but it has not run on a camera yet.';
+      'WiFiSync is new: it has run on a real ILCE-6400 on firmware 2.00 (build 8.2.5.7). Build 8.2.6.0 has only been checked offline.';
 
   @override
   String get obNotYetDetail =>

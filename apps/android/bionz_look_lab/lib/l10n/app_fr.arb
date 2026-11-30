@@ -316,7 +316,7 @@
   "obGroupSupported": "Compatible WiFiSync",
   "obGroupNotYet": "Pas encore compatible",
   "obCameraFirmware": "Firmware 2.00, dans ses deux versions internes ({first} et {second}). Chacune a son propre paquet WiFiSync.",
-  "obCameraEarly": "WiFiSync est récent : le projet l'a vérifié hors ligne, mais il n'a pas encore tourné sur un appareil.",
+  "obCameraEarly": "WiFiSync est récent : il a tourné sur un vrai ILCE-6400 en firmware 2.00 (version interne 8.2.5.7). La version interne 8.2.6.0 n'a été vérifiée que hors ligne.",
   "obNotYetDetail": "Ces boîtiers figurent dans la liste du projet, mais WiFiSync n'existe pas encore pour eux.",
   "obCameraUnsupportedNote": "Le {model} ne peut pas encore envoyer ses photos à l'application. Vous pouvez quand même finir la configuration et faire le tour.",
   "obInstallTitle": "Installer WiFiSync sur l'appareil",

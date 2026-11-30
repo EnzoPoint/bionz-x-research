@@ -110,7 +110,8 @@ void main() {
     // ILCE-6400 is preselected: the only body WiFiSync supports.
     expect(find.text('Works with WiFiSync'), findsWidgets);
     expect(find.textContaining('8.2.6.0 and 8.2.5.7'), findsOneWidget);
-    expect(find.textContaining('not run on a camera yet'), findsOneWidget);
+    // WiFiSync has run on a real camera (8.2.5.7); 8.2.6.0 is offline only.
+    expect(find.textContaining('has run on a real ILCE-6400'), findsOneWidget);
 
     await _tapText(tester, 'ZV-E10');
     expect(store.cameraModel, 'zv_e10');

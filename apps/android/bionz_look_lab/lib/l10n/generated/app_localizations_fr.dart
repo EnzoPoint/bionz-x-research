@@ -1162,7 +1162,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get obCameraEarly =>
-      'WiFiSync est récent : le projet l\'a vérifié hors ligne, mais il n\'a pas encore tourné sur un appareil.';
+      'WiFiSync est récent : il a tourné sur un vrai ILCE-6400 en firmware 2.00 (version interne 8.2.5.7). La version interne 8.2.6.0 n\'a été vérifiée que hors ligne.';
 
   @override
   String get obNotYetDetail =>

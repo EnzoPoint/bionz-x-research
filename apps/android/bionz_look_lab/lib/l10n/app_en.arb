@@ -393,7 +393,7 @@
   "obGroupNotYet": "Not supported yet",
   "obCameraFirmware": "Firmware 2.00, both builds ({first} and {second}). Each build has its own WiFiSync package.",
   "@obCameraFirmware": {"placeholders": {"first": {"type": "String"}, "second": {"type": "String"}}},
-  "obCameraEarly": "WiFiSync is new: the project has checked it offline, but it has not run on a camera yet.",
+  "obCameraEarly": "WiFiSync is new: it has run on a real ILCE-6400 on firmware 2.00 (build 8.2.5.7). Build 8.2.6.0 has only been checked offline.",
   "obNotYetDetail": "These cameras are in the project's camera list, but WiFiSync is not built for them yet.",
   "obCameraUnsupportedNote": "The {model} can't send photos to the app yet. You can still finish the setup and look around.",
   "@obCameraUnsupportedNote": {"placeholders": {"model": {"type": "String"}}},

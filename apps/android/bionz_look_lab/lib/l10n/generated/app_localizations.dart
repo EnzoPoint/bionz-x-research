@@ -1925,7 +1925,7 @@ abstract class AppLocalizations {
   /// No description provided for @obCameraEarly.
   ///
   /// In en, this message translates to:
-  /// **'WiFiSync is new: the project has checked it offline, but it has not run on a camera yet.'**
+  /// **'WiFiSync is new: it has run on a real ILCE-6400 on firmware 2.00 (build 8.2.5.7). Build 8.2.6.0 has only been checked offline.'**
   String get obCameraEarly;
 
   /// No description provided for @obNotYetDetail.

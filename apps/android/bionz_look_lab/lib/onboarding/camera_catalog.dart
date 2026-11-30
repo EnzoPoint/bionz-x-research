@@ -13,8 +13,10 @@ import 'package:flutter/foundation.dart';
 ///   `--target ilce_6400_8257` pins 8.2.5.7, the public updater's build
 ///   (receipt: `docs/evidence/external-wifisync-retail-200/README.md`).
 ///   No other body is mentioned, so every other one is "not supported yet".
-/// - The same README says WiFiSync has not run on a camera yet (verified
-///   offline); the setup says so too.
+/// - The same README still says WiFiSync has not run on a camera yet
+///   (verified offline). Since 2026-11-29 it has run on a real ILCE-6400 on
+///   firmware 2.00, build 8.2.5.7; build 8.2.6.0 is still checked offline
+///   only. The setup says exactly that (obCameraEarly).
 enum WifiSyncSupport { supported, notYet }
 
 @immutable
