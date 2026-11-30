@@ -98,7 +98,7 @@ unloads `bcmdhd` and drives WL_REG_ON low.
 
 | Endpoint | Method | Purpose |
 | --- | --- | --- |
-| `/status` | GET | JSON: `camera_id`, `fw`, `target`, `build`, `model` and `firmware` (the camera the package is for, see [Without the suspend hook](#without-the-suspend-hook)), `queue_len`, `queue_head`, `ack`, `power_state`, `ap_chanspec`, `ap_width`, `captures`, `files_served`, `errors`, `uptime_ms`, `next_index`, `discovering`, and for a progress bar `queue_ready` (files still to fetch; unlike `queue_len` it skips a `.JPG` superseded by its `.ARW`) and `bytes_pending` (their total size, may exceed 2^32), `ap_up` (the mod's view of the AP), `ap_rc` (last `ap.sh` exit code; 124 = timed out and killed), `standby_deep` (effective standby mode; the submenu overrides `standby=`), `weak_passphrase` (1: the AP passphrase is a published one, the built-in default, which a `psk` under 8 characters also becomes, or the sample of `wifisync.cfg`; anyone nearby who knows it can join, fetch and acknowledge photos; ON is not refused, `weak_passphrase 1` is logged), `ap_health` (checked every 5 s without forking: 1 wlan0 exists, 2 operstate up, 4 bcmdhd loaded, 8 wpa_supplicant alive, 16 operstate down), `last_ap_action`, `last_ap_ms` and `worker_beat_ms` (uptime ms), and `ack_mode` (`"per_file"`: a client may download and ack out of order), `acked_ahead` (records acked above the watermark) and `ring_free` (records the queue can still take, `1024 - queue_len`), the transfer timing since ON (see [Transfer timing](#transfer-timing)), `ap_recoveries` (AP recoveries since ON) and `last_recover_rc` (0 = AP back; otherwise `ap.sh up`'s code, 126 = stopped by OFF, 254 = WLAN chip not powered; 122 = refused, the chip may be dead, 123 = an older `ap.sh` call of ours still alive), `chip_dead` (0, or why the chip may be dead: 1 the kernel logged SDIO failures, 2 the driver stayed loaded across a camera suspend, 3 found dead before an OFF), `restart_needed` (1: the chip is dead with our modules loaded, Wi-Fi stays off until the camera restarts), `wakes` (camera wakes seen since ON), `suspend_hook` (1: the pre-suspend teardown is armed), `suspend_protection` (`"hook"`, `"unavailable for this firmware build"` or `"none"` while OFF), `listing_abandoned` (card listings cut this ON, see [Card listings](#card-listings)), `presuspends` and `last_presuspend_rc` (`ap.sh suspend`'s code, 0 = nothing of ours loaded, 122 = chip already dead, 123 = an older call still alive) |
+| `/status` | GET | JSON: `camera_id`, `fw`, `target`, `build`, `model` and `firmware` (the camera the package is for, see [Without the suspend hook](#without-the-suspend-hook)), `queue_len`, `queue_head`, `ack`, `power_state`, `ap_chanspec`, `ap_width`, `captures`, `files_served`, `errors`, `uptime_ms`, `next_index`, `discovering`, and for a progress bar `queue_ready` (files still to fetch; unlike `queue_len` it skips a `.JPG` superseded by its `.ARW`) and `bytes_pending` (their total size, may exceed 2^32), `ap_up` (the mod's view of the AP), `ap_rc` (last `ap.sh` exit code; 124 = timed out and killed), `standby_deep` (effective standby mode; the submenu overrides `standby=`), `weak_passphrase` (1: the AP passphrase is a published one, the built-in default, which a `psk` under 8 characters also becomes, or the sample of `wifisync.cfg`; anyone nearby who knows it can join, fetch and acknowledge photos; ON is not refused, `weak_passphrase 1` is logged), `ap_health` (checked every 5 s without forking: 1 wlan0 exists, 2 operstate up, 4 bcmdhd loaded, 8 wpa_supplicant alive, 16 operstate down), `last_ap_action`, `last_ap_ms` and `worker_beat_ms` (uptime ms), and `ack_mode` (`"per_file"`: a client may download and ack out of order), `acked_ahead` (records acked above the watermark) and `ring_free` (records the queue can still take, `1024 - queue_len`), the transfer timing since ON (see [Transfer timing](#transfer-timing)), `ap_recoveries` (AP recoveries since ON) and `last_recover_rc` (0 = AP back; otherwise `ap.sh up`'s code, 126 = stopped by OFF, 254 = WLAN chip not powered; 122 = refused, the chip may be dead, 123 = an older `ap.sh` call of ours still alive), `chip_dead` (0, or why the chip may be dead: 1 the kernel logged SDIO failures, 2 the driver stayed loaded across a camera suspend, 3 found dead before an OFF, 4 without the hook, OFF found no look by the worker for more than 10 s), `restart_needed` (1: the chip is dead with our modules loaded, Wi-Fi stays off until the camera restarts), `wakes` (camera wakes seen since ON), `suspend_hook` (1: the pre-suspend teardown is armed), `suspend_protection` (`"hook"`, `"unavailable for this firmware build"` or `"none"` while OFF), `listing_abandoned` (card listings cut this ON, see [Card listings](#card-listings)), `presuspends` and `last_presuspend_rc` (`ap.sh suspend`'s code, 0 = nothing of ours loaded, 122 = chip already dead, 123 = an older call still alive) |
 | `/log` | GET | The last 32 log lines kept in RAM, oldest first, as `ms message value`, where `ms` is the monotonic clock since the camera booted (not since ON, unlike `uptime_ms`, `last_ap_ms` and `worker_beat_ms` in `/status`) (`ap_call_up` is logged before each `ap.sh` call, `ap_timeout` and `ap_rc` after it); each request adds `req <route> <seq> <range start>` before it is served and `req_end <rc> <ms>` after it. The same lines go to `/tmp_bt/mods/wifisync.log`, which stops just under 64 KiB with one `log_full` line |
 | `/events?since=N` | GET | Long poll (20 s): returns immediately when a scan enqueues a photo or the capture hook fires (`"woke":true`; after a bare capture notice `head` may not have advanced yet) |
 | `/manifest?since=N` | GET | Bounded page of unacknowledged files (`seq_id`, `name`, `ext`, `size`, `mtime`, `crc32` or `null`) |
@@ -272,12 +272,16 @@ definition was found). Every walk:
 * looks at 12,000 entries at most; a walk that reaches that cap before
   FindNext says the end counts as cut;
 * stops when OFF or a suspend is asked, and at a deadline: 3 s for all the
-  listing of one ON on the menu thread, 15 s for one listing on the worker
-  (which serves nothing meanwhile);
+  listing of one ON on the menu thread, 8 s for one listing on the worker
+  (which serves nothing meanwhile; the Android app waits 10 s for an answer);
+* sleeps 5 ms after every 50 ms of walking, on both threads;
 * is used whole or not at all: a walk cut part way changes no folder, prefix
   or number (`dcim_listing_abandoned` in `/log`, `listing_abandoned` in
-  `/status`). In folder mode the capped blind sweep applies, and the worker
-  lists the folder again (up to three times, 30 s apart); once listed, the
+  `/status`). A cut walk of `A:/DCIM` (looking for the newest folder) counts
+  the same. In folder mode the capped blind sweep applies, and the worker
+  lists the folder again (up to three times, 30 s apart), falling back to
+  the newest DCF folder like ON when `folder=` names one with no photo (the
+  delivered record is then read again for that folder); once listed, the
   first sweep starts again over what it found.
 
 A listing is trusted to name every photo of the folder, with one guard: a
@@ -295,6 +299,16 @@ The first sweep tests stems against the floor of the ON (`sweep_floor`), not
 the one acks raise during the session: the phone acks the new-capture
 window's photos while the sweep runs, and a raised floor skipped the stems
 not reached yet for the session.
+
+The card scan runs once a second on the worker and works 150 ms at most
+each time (`WS_SCAN_SLICE_MS`), so background discovery stays under about
+20% of a CPU however slow Fsys lookups are (a stat in a 3,000-entry FAT
+folder is not cheap). With a full ring (1,024 records) nothing more can be
+queued: past the first sweep the scan then does no card work until acks
+free room, and in the first sweep a listing lets the first refusal end the
+sweep (the rest of the listed range is walked by the backfill as room
+appears). Without a listing the first sweep still probes on, time-sliced,
+to find where the card's run ends.
 
 ### ON after OFF
 
@@ -367,10 +381,21 @@ can block in D state, and the next sleep then reboots the camera (the
 captured crash: `wl` and `ifconfig`; whether a command that is the first to
 touch the dead chip blocks the same way is not known). So without the hook
 `ap.sh standby` and `active` (`wl pm`) are never run: the AP stays at full
-power. `ap.sh down` is still run at OFF, with `standby=deep` and in a
-recovery, and it is not safe after a sleep nobody saw. On such a body: turn WiFiSync OFF before the camera
-sleeps; after a sleep with WiFiSync ON, restart the camera instead of
-pressing OFF. Build `ac57a84f`, without probe or hook, came through the one
+power, and `standby=deep` (which is `ap.sh down` and `up` again) is refused
+(`standby_deep_refused_no_hook`).
+
+At OFF, `ap.sh down` (`ifconfig`, `wl`, `rmmod`) runs only when no sleep can
+have happened since the worker's last look. The worker stamps the clocks at
+each look that saw no sleep (each maintenance pass, also inside long
+requests). OFF logs `off_no_chip_commands <why>`, marks the chip dead,
+SIGKILLs our daemons by pidfile and leaves the modules (restart the camera
+to get Wi-Fi back) when: 2 the clocks that count a sleep (BOOTTIME,
+REALTIME) ran more than 5 s ahead of the monotonic one since the stamp; 1
+the kernel log shows a new SDIO failure; 4 the worker has not looked for more
+than 10 s, taken as the shortest power-save delay (`chip_dead` 4). A
+recovery (`ap_recover`) still runs `ap.sh down`, behind the kernel-log gate
+only. On such a body, turning WiFiSync OFF before the camera sleeps is
+still the safe order. Build `ac57a84f`, without probe or hook, came through the one
 sleep that was logged: a catch-up was under way and the AP at full power, so
 it ran no command on the chip after the wake.
 
