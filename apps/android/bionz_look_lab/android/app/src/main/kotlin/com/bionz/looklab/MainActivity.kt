@@ -56,7 +56,10 @@ class MainActivity : FlutterActivity() {
             }
 
         // Mods (lab): read-only camera scan over USB.
-        modsChannel = ModsChannel(this, flutterEngine.dartExecutor.binaryMessenger)
+        modsChannel = ModsChannel(this, flutterEngine.dartExecutor.binaryMessenger).also {
+            // Opened by plugging the camera in: claim its interface at once.
+            it.handleIntent(intent)
+        }
 
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, EVENT_CHANNEL)
             .setStreamHandler(object : EventChannel.StreamHandler {
@@ -428,6 +431,11 @@ class MainActivity : FlutterActivity() {
             "presets" to store.listPresets().map { it.toMap() },
             "autoApplyPresetId" to store.getAutoApplyPresetId()
         )
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        modsChannel?.handleIntent(intent)
     }
 
     override fun onRequestPermissionsResult(

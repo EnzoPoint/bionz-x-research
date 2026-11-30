@@ -17,6 +17,12 @@ interface UsbHost {
 
     /** Opens the device and claims the interface with force = true. Throws on failure. */
     fun open(device: DeviceInfo, selection: Selection.Msc): UsbLink
+
+    /**
+     * Removable storage volumes Android knows, as "description: state"
+     * (mounted, unmountable, ...). Read only, for the log.
+     */
+    fun storageVolumes(): List<String> = emptyList()
 }
 
 enum class PermissionOutcome { ALREADY_GRANTED, GRANTED, DENIED, TIMED_OUT, UNPLUGGED }
@@ -88,38 +94,69 @@ class CameraScanner(
     permissionTimeoutMs: Long = 60_000,
 ) {
     private val gate = PermissionGate(host, permissionTimeoutMs)
+    private val lock = Any()
+
+    /**
+     * The camera interface this app holds while the camera stays plugged in.
+     * Holding the claim keeps Android's storage driver off the camera's card
+     * (Samsung offers to "set up", i.e. format, a card it cannot mount).
+     * Nothing is sent to the camera while it is only held.
+     */
+    private var held: Pair<DeviceInfo, UsbLink>? = null
 
     @Volatile
     private var current: DeviceInfo? = null
 
     @Volatile
-    private var link: UsbLink? = null
-
-    @Volatile
     private var unplugged = false
 
-    /** Android reported a detach: stop waiting, close the link, end the scan. */
+    /** True while the interface of [deviceName] is claimed by this app. */
+    fun isHeld(deviceName: String): Boolean = synchronized(lock) { held?.first?.name == deviceName }
+
+    /** Android reported a detach: stop waiting, release the interface, end any scan. */
     fun onDetached(deviceName: String) {
-        if (current?.name != deviceName) return
-        unplugged = true
-        gate.cancel()
-        link?.close()
+        if (current?.name == deviceName) {
+            unplugged = true
+            gate.cancel()
+        }
+        synchronized(lock) {
+            if (held?.first?.name == deviceName) dropHeld()
+        }
     }
 
+    /** Releases the held interface (app closing). */
+    fun release() = synchronized(lock) { dropHeld() }
+
+    private fun dropHeld() {
+        held?.second?.close()
+        held = null
+    }
+
+    /**
+     * Passive check for the Mods tab: lists USB devices and, when Android
+     * already allows it, claims the camera's interface at once. Sends no
+     * command to the camera and never shows the permission dialog.
+     */
+    fun peek(): ScanReport {
+        val report = ScanReport(clock)
+        report.log("Passive check: nothing is sent to the camera.")
+        val (device, selection) = selectCamera(report) ?: return report
+        if (host.hasPermission(device)) {
+            claimAndHold(device, selection, report)
+        } else {
+            report.log("USB permission not granted yet: the interface is not claimed.")
+        }
+        logVolumes(report)
+        report.interfaceHeld = isHeld(device.name)
+        return report.finish(Stage.NOT_READ, "Camera on USB, not read yet.")
+    }
+
+    /** The read-only scan behind "Detect camera". */
     fun scan(): ScanReport {
         val report = ScanReport(clock)
         unplugged = false
         report.log("Read-only scan: no write, exec or memory operation exists in this step.")
-        val sony = UsbSelection.sonyDevices(host.devices())
-        sony.forEach { report.log("Sony USB device ${it.describe()}") }
-        report.usbDevices = sony.map { it.describe() }
-        val picked = UsbSelection.pick(sony)
-            ?: return report.finish(Stage.NO_CAMERA, "No Sony camera on USB.")
-        val (device, selection) = picked
-        report.usbVendorId = device.vendorId
-        report.usbProductId = device.productId
-        if (selection is Selection.Refused) return report.finish(Stage.UNSUPPORTED_MODE, selection.reason)
-        selection as Selection.Msc
+        val (device, selection) = selectCamera(report) ?: return report
         current = device
         try {
             val permission = gate.await(device)
@@ -130,26 +167,78 @@ class CameraScanner(
                 PermissionOutcome.TIMED_OUT -> return report.finish(Stage.PERMISSION_DENIED, "No answer to the USB permission dialog.")
                 PermissionOutcome.UNPLUGGED -> return report.finish(Stage.UNPLUGGED, "The camera was unplugged.")
             }
-            val opened = try {
+            val link = claimAndHold(device, selection, report)
+                ?: return report.finish(Stage.OPEN_FAILED, "Could not open the camera's USB interface: ${report.openError}")
+            logVolumes(report)
+            val result = inspect(link, report)
+            if (result.stage == Stage.TRANSPORT_ERROR || result.stage == Stage.UNPLUGGED) {
+                // A broken exchange leaves the pipe in an unknown state: start clean next time.
+                synchronized(lock) { if (held?.second === link) dropHeld() }
+                report.log("Interface released after the failure.")
+            } else {
+                report.log("Done. The interface stays claimed until the camera is unplugged.")
+            }
+            report.interfaceHeld = isHeld(device.name)
+            return result
+        } finally {
+            current = null
+        }
+    }
+
+    /** The camera to talk to, or null after finishing [report] with the reason. */
+    private fun selectCamera(report: ScanReport): Pair<DeviceInfo, Selection.Msc>? {
+        val sony = UsbSelection.sonyDevices(host.devices())
+        sony.forEach { report.log("Sony USB device ${it.describe()}") }
+        report.usbDevices = sony.map { it.describe() }
+        val picked = UsbSelection.pick(sony)
+        if (picked == null) {
+            synchronized(lock) { dropHeld() }
+            report.finish(Stage.NO_CAMERA, "No Sony camera on USB.")
+            return null
+        }
+        val (device, selection) = picked
+        report.usbVendorId = device.vendorId
+        report.usbProductId = device.productId
+        if (selection is Selection.Refused) {
+            report.finish(Stage.UNSUPPORTED_MODE, selection.reason)
+            return null
+        }
+        return device to (selection as Selection.Msc)
+    }
+
+    /** The held link for [device], claiming the interface (force) if needed. */
+    private fun claimAndHold(device: DeviceInfo, selection: Selection.Msc, report: ScanReport): UsbLink? =
+        synchronized(lock) {
+            held?.let { (heldDevice, link) ->
+                if (heldDevice.name == device.name) {
+                    report.log("Interface already claimed since the camera was plugged in.")
+                    return link
+                }
+                dropHeld()
+            }
+            val link = try {
                 host.open(device, selection)
             } catch (e: Exception) {
-                return report.finish(Stage.OPEN_FAILED, "Could not open the camera's USB interface: ${e.message}")
+                report.openError = e.message
+                report.log("Could not claim the interface: ${e.message}")
+                return null
             }
-            link = opened
+            held = device to link
             report.log(
                 "Claimed interface ${selection.interfaceIndex} (force), bulk in %02x, bulk out %02x"
                     .format(selection.inEndpoint, selection.outEndpoint),
             )
-            try {
-                return inspect(opened, report)
-            } finally {
-                opened.close()
-                link = null
-                report.log("Interface released, connection closed.")
-            }
-        } finally {
-            current = null
+            link
         }
+
+    private fun logVolumes(report: ScanReport) {
+        val volumes = try {
+            host.storageVolumes()
+        } catch (e: Exception) {
+            listOf("unreadable: ${e.message}")
+        }
+        report.storageVolumes = volumes
+        report.log("Android removable volumes: ${volumes.ifEmpty { listOf("none") }.joinToString("; ")}")
     }
 
     private fun inspect(pipe: BulkPipe, report: ScanReport): ScanReport {
@@ -318,6 +407,7 @@ enum class Stage(val wire: String) {
     UNPLUGGED("unplugged"),
     OPEN_FAILED("open_failed"),
     NOT_A_CAMERA("not_a_camera"),
+    NOT_READ("not_read"),
     TRANSPORT_ERROR("transport_error"),
     DONE("done"),
 }
@@ -353,6 +443,9 @@ class ScanReport(private val clock: Clock) {
     var tmpBtIsRam: Boolean? = null
     var pocModStaged: Boolean? = null
     var pocModMatchesRelease: Boolean? = null
+    var interfaceHeld = false
+    var storageVolumes: List<String> = emptyList()
+    var openError: String? = null
 
     private val commands = linkedMapOf<String, Int>()
 
@@ -409,6 +502,8 @@ class ScanReport(private val clock: Clock) {
         "pocModName" to CameraScanner.POC_MOD_NAME,
         "pocModStaged" to pocModStaged,
         "pocModMatchesRelease" to pocModMatchesRelease,
+        "interfaceHeld" to interfaceHeld,
+        "storageVolumes" to storageVolumes,
         "commandsSent" to commandsSent,
         "log" to log,
     )
