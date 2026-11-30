@@ -101,6 +101,12 @@ class ModsErrorsTest {
             "Mod Loader v2 release files: core.bin missing",
         )
         assertCode(
+            "loader_not_published",
+            "Install from the computer for now: no Mod Loader v2 build is published for the ILCE-6400A (the Mod Manager " +
+                "needs one built locally, --target ilce_6400a), and its firmware is not read over USB, so the phone cannot " +
+                "confirm it.",
+        )
+        assertCode(
             "file_check",
             "SHA-256 mismatch on OpenGate32.mod before upload.",
             "core.bin SHA-256 does not match build.json",

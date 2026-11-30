@@ -47,6 +47,7 @@ object ModsErrors {
         "wrong_model" to { m ->
             m.startsWith("Catalog target") || m.startsWith("Mod Loader v2 runtime mods are not qualified")
         },
+        "loader_not_published" to { m -> "no Mod Loader v2 build is published" in m },
         "no_loader" to { m ->
             "No Mod Loader v2 build" in m || "No verified Mod Loader v2 build" in m ||
                 m.startsWith("Mod Loader v2 build target") || m.startsWith("Missing Mod Loader v2 file") ||
