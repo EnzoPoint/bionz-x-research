@@ -36,6 +36,14 @@ static const ws_hook_profile ws_hook_profiles[] = {
         { 0x00008e6cu,   12u, 0x950du, 0x379au },   /* open_plt */
         { 0x00009024u,   12u, 0x2f4eu, 0xfcd3u },   /* close_plt */
       }, 0x00014c20u, 0x00014cacu },
+    /* 2. ilce6400a-fw101-8276: ILCE-6400A FW 1.01, Sony CE Linux 8.2.7.6
+     *    im.elf 23240 bytes, SHA-256 de26c4b208d9d4524a0d0e76474b626ddd5902a868c2b271d19ec1c7caffdbe5 */
+    { 0xc4b2u, 0xde26u, {
+        { 0x00009548u,   92u, 0xc62au, 0x89cbu },   /* suspend_fn */
+        { 0x0000c22eu,   17u, 0x4459u, 0xed5eu },   /* path */
+        { 0x0000912cu,   12u, 0x20e9u, 0x6951u },   /* open_plt */
+        { 0x000090e4u,   12u, 0xb1b9u, 0xe126u },   /* close_plt */
+      }, 0x000151e8u, 0x000151d0u },
 };
 
 #endif
