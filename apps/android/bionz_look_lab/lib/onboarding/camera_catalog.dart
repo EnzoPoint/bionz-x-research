@@ -13,8 +13,10 @@ import 'package:flutter/foundation.dart';
 ///   `--target ilce_6400_8257` pins 8.2.5.7, the public updater's build
 ///   (receipt: `docs/evidence/external-wifisync-retail-200/README.md`).
 ///   No other body is mentioned, so every other one is "not supported yet".
-/// - The same README says WiFiSync has not run on a camera yet (verified
-///   offline); the setup says so too.
+/// - Mods: the computer Mod Manager has a mod catalog for two targets only,
+///   SUPPORTED_CATALOG_TARGETS = ("ilce_6400", "ilce_6400a") in
+///   `src/a6400/mod_manager/catalog.py`, at firmware 2.00 and 1.01
+///   (build_catalog(): "firmware_version"). Every other body has none.
 enum WifiSyncSupport { supported, notYet }
 
 @immutable
@@ -24,6 +26,7 @@ class CameraModel {
     required this.code,
     this.nickname,
     this.support = WifiSyncSupport.notYet,
+    this.modsFirmware,
     this.prism = false,
   });
 
@@ -38,11 +41,19 @@ class CameraModel {
 
   final WifiSyncSupport support;
 
+  /// Firmware the computer Mod Manager has mods for ("2.00"), or null when
+  /// it has none for this body.
+  final String? modsFirmware;
+
   /// Viewfinder hump over the mount (a7-style bodies), for the painted
   /// camera's proportions.
   final bool prism;
 
+  /// WiFiSync is built for it: photos reach the app.
   bool get supported => support == WifiSyncSupport.supported;
+
+  /// The computer Mod Manager has mods for it.
+  bool get hasMods => modsFirmware != null;
 
   /// Name used in sentences and headlines: "Connected to a6400".
   String get shortName => nickname ?? code;
@@ -60,10 +71,14 @@ abstract final class CameraCatalog {
     code: 'ILCE-6400',
     nickname: 'a6400',
     support: WifiSyncSupport.supported,
+    modsFirmware: '2.00',
   );
 
   /// Firmware builds with a WiFiSync package. Both show 2.00 in the menu.
   static const supportedBuilds = ['8.2.6.0', '8.2.5.7'];
+
+  /// The firmware WiFiSync is built for (both [supportedBuilds]).
+  static const supportedFirmware = '2.00';
 
   /// The repository's link for WiFiSync: what it is and how to install it.
   static const installGuideUrl =
@@ -71,7 +86,12 @@ abstract final class CameraCatalog {
 
   static const models = <CameraModel>[
     defaultModel,
-    CameraModel(id: 'ilce_6400a', code: 'ILCE-6400A', nickname: 'a6400A'),
+    CameraModel(
+      id: 'ilce_6400a',
+      code: 'ILCE-6400A',
+      nickname: 'a6400A',
+      modsFirmware: '1.01',
+    ),
     CameraModel(id: 'zv_e10', code: 'ZV-E10'),
     CameraModel(id: 'ilce_6100', code: 'ILCE-6100', nickname: 'a6100'),
     CameraModel(id: 'ilce_6600', code: 'ILCE-6600', nickname: 'a6600'),
@@ -95,6 +115,18 @@ abstract final class CameraCatalog {
     if (id == null) return null;
     for (final m in models) {
       if (m.id == id) return m;
+    }
+    return null;
+  }
+
+  /// The body whose Sony model code is [code] ("ILCE-6400", as the camera
+  /// names itself over USB and in the Mod Manager), ignoring case and
+  /// spaces; null for a body the project does not list.
+  static CameraModel? byCode(String? code) {
+    final wanted = code?.trim().toUpperCase() ?? '';
+    if (wanted.isEmpty) return null;
+    for (final m in models) {
+      if (m.code == wanted) return m;
     }
     return null;
   }

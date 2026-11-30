@@ -105,6 +105,16 @@ class CameraScan {
 
   String? get model => _text('model_name');
   String? get firmware => _text('firmware_version');
+
+  /// FNV-1a (32-bit, hex) of the first 4096 bytes of the camera's
+  /// /usr/lib/libInfraFsys.so, read only: the value WiFiSync pins per build
+  /// (LIBFSYS_FNV4096), so it names the camera's build. Null until the
+  /// scan reads it.
+  String? get libFsysFnv4096 => _text('libfsys_fnv4096');
+
+  /// The camera's firmware build ("8.2.5.7") when the scan names it; null
+  /// otherwise.
+  String? get build => _text('build');
   String? get state => _text('state');
   String? get hookState => _text('mlv2_hook_state');
   String? get uptime => _text('uptime');

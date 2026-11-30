@@ -494,7 +494,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get testingConnection => 'Test en cours…';
 
   @override
-  String get testingConnectionLong => 'Test en cours…';
+  String get testingConnectionLong => 'On interroge l\'appareil…';
 
   @override
   String testOk(String id) {
@@ -508,11 +508,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get testNotOnCameraWifi =>
-      'Votre téléphone n\'est pas sur le Wi-Fi de l\'appareil. Vérifiez le nom et le mot de passe du réseau, puis rejoignez-le dans les réglages Wi-Fi d\'Android.';
+      'Votre téléphone n\'est pas sur le Wi-Fi de l\'appareil. Vérifiez le nom et le mot de passe du réseau, puis rejoignez-le dans les Paramètres Wi-Fi d\'Android.';
 
   @override
   String get testPasswordInvalid =>
-      'Ce mot de passe ne peut pas être le bon : un mot de passe Wi-Fi compte de 8 à 63 caractères.';
+      'Ce mot de passe ne peut pas marcher : un mot de passe Wi-Fi compte de 8 à 63 caractères, sans lettres accentuées.';
 
   @override
   String get testNoAnswer =>
@@ -884,7 +884,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get cameraLinkHelp =>
-      'L\'application demande à Android le réseau de l\'appareil et ne s\'en sert que pour les photos ; le reste du téléphone garde les données mobiles.';
+      'L\'app demande à Android le réseau de l\'appareil et ne s\'en sert que pour les photos ; le reste du téléphone garde les données mobiles.';
 
   @override
   String cameraLinkJoining(String ssid) {
@@ -927,7 +927,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get cameraLinkNeedsPermission =>
-      'Android demande l\'autorisation Appareils Wi-Fi à proximité (Position jusqu\'à Android 12). Autorisez-la dans les réglages de l\'application, puis touchez Se connecter.';
+      'Android demande l\'autorisation Appareils Wi-Fi à proximité (Position jusqu\'à Android 12). Autorisez-la dans les Paramètres d\'Android, à la page de l\'app, puis touchez Se connecter.';
 
   @override
   String get cameraLinkLost =>
@@ -944,7 +944,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get cameraLinkSavedTip =>
-      'Vous aviez rejoint le réseau de l\'appareil à la main ? Oubliez-le dans les réglages Wi-Fi d\'Android : Android peut réutiliser ce réseau enregistré, et l\'avoir marqué « sans internet ».';
+      'Vous aviez rejoint le réseau de l\'appareil à la main ? Oubliez-le dans les Paramètres Wi-Fi d\'Android : Android peut réutiliser ce réseau enregistré, et l\'avoir marqué « sans internet ».';
 
   @override
   String get liveSyncing => 'Synchronisation depuis l\'appareil';
@@ -1155,7 +1155,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get obLanguageBody =>
-      'Choisissez la langue de l\'application. Vous pourrez la changer plus tard dans les Réglages.';
+      'Choisissez la langue de l\'app. Vous pourrez la changer plus tard dans les Réglages.';
 
   @override
   String obLanguageSystemDetail(String name) {
@@ -1182,15 +1182,15 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get obCameraEarly =>
-      'WiFiSync est récent : le projet l\'a vérifié hors ligne, mais il n\'a pas encore tourné sur un appareil.';
+      'WiFiSync a tourné sur un ILCE-6400 en firmware 2.00, version interne 8.2.5.7, y compris une synchro reprise après la mise en veille de l\'appareil. La version 8.2.6.0 n\'est vérifiée que hors ligne pour l\'instant.';
 
   @override
   String get obNotYetDetail =>
-      'Ces boîtiers figurent dans la liste du projet, mais WiFiSync n\'existe pas encore pour eux.';
+      'Ces boîtiers figurent dans la liste du projet, mais ni WiFiSync ni les mods du Mod Manager n\'existent encore pour eux.';
 
   @override
   String obCameraUnsupportedNote(String model) {
-    return 'Le $model ne peut pas encore envoyer ses photos à l\'application. Vous pouvez quand même finir la configuration et faire le tour.';
+    return 'Le $model ne peut pas encore envoyer ses photos à l\'app. Vous pouvez quand même finir la configuration : l\'étape suivante dit ce qui marche.';
   }
 
   @override
@@ -1198,7 +1198,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get obInstallBody =>
-      'Cela se fait une fois, depuis un ordinateur. L\'application ne peut pas installer de mods : elle reçoit seulement les photos.';
+      'Cela se fait une fois, depuis un ordinateur. L\'onglet Mods du téléphone ne sait pas encore installer WiFiSync.';
 
   @override
   String get obInstall1Title => 'Installer le Mod Loader';
@@ -1234,11 +1234,6 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
-  String obInstallUnsupported(String model) {
-    return 'WiFiSync n\'existe pas encore pour le $model : rien à installer pour l\'instant.';
-  }
-
-  @override
   String get obWifiTitle => 'Wi-Fi de l\'appareil';
 
   @override
@@ -1251,7 +1246,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get obWifiPasswordLength =>
-      'Un mot de passe Wi-Fi compte de 8 à 63 caractères.';
+      'Un mot de passe Wi-Fi compte de 8 à 63 caractères, sans lettres accentuées.';
 
   @override
   String get obUseDefaults => 'Valeurs par défaut';
@@ -1279,18 +1274,18 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get obPermNearbyReason =>
-      'Permet à l\'application d\'utiliser le Wi-Fi de l\'appareil photo. Jamais pour vous localiser.';
+      'Permet à l\'app d\'utiliser le Wi-Fi de l\'appareil photo. Jamais pour vous localiser.';
 
   @override
   String get obPermLocationTitle => 'Position';
 
   @override
   String get obPermLocationReason =>
-      'Sur cette version d\'Android, l\'accès au Wi-Fi passe par la position. L\'application ne s\'en sert pas.';
+      'Sur cette version d\'Android, l\'accès au Wi-Fi passe par la position. L\'app ne s\'en sert pas.';
 
   @override
   String get obPermWifiSkip =>
-      'Sans elle, l\'application risque de ne pas rejoindre seule le Wi-Fi de l\'appareil ; le rejoindre depuis les réglages Android reste possible.';
+      'Sans elle, l\'app risque de ne pas rejoindre seule le Wi-Fi de l\'appareil ; le rejoindre depuis les Paramètres d\'Android reste possible.';
 
   @override
   String get obPermBatteryTitle => 'Batterie sans restriction';
@@ -1312,14 +1307,14 @@ class AppLocalizationsFr extends AppLocalizations {
   String get obPermOpenSettings => 'Ouvrir les réglages';
 
   @override
-  String get obPermBlocked => 'Désactivé dans les réglages Android.';
+  String get obPermBlocked => 'Désactivé dans les Paramètres d\'Android.';
 
   @override
   String get obPermSkipNow => 'Passer pour l\'instant';
 
   @override
   String get obPermLater =>
-      'Vous pourrez les changer plus tard dans les réglages Android.';
+      'Vous pourrez les changer plus tard dans les Paramètres d\'Android.';
 
   @override
   String get obLookTitle => 'Pellicule à l\'arrivée';
@@ -1370,7 +1365,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get obLater => 'Plus tard';
 
   @override
-  String get obOpenApp => 'Ouvrir l\'application';
+  String get obOpenApp => 'Ouvrir l\'app';
 
   @override
   String get obWifiLater => 'Configurer plus tard';
@@ -1389,6 +1384,187 @@ class AppLocalizationsFr extends AppLocalizations {
   String get connectCameraHint => 'Connecter votre appareil';
 
   @override
+  String get obGroupModsOnly => 'Mods seulement, depuis un ordinateur';
+
+  @override
+  String get obModsOnlyDetail =>
+      'WiFiSync n\'existe pas encore pour cet appareil, mais le Mod Manager sur ordinateur a des mods pour lui.';
+
+  @override
+  String obCameraModsFirmware(String firmware) {
+    return 'Mods pour le firmware $firmware, depuis un ordinateur';
+  }
+
+  @override
+  String obDetectedWifi(String camera) {
+    return 'Détecté en Wi-Fi : $camera';
+  }
+
+  @override
+  String obDetectedUsb(String camera) {
+    return 'Détecté en USB : $camera';
+  }
+
+  @override
+  String obDetectedDiffers(String camera) {
+    return 'L\'app a lu un $camera sur cet appareil, pas celui choisi ici.';
+  }
+
+  @override
+  String obUseDetected(String model) {
+    return 'Prendre le $model';
+  }
+
+  @override
+  String obBuildMismatch(
+    String cameraBuild,
+    String packageBuild,
+    String target,
+  ) {
+    return 'En USB, l\'appareil indique la version interne $cameraBuild, mais le WiFiSync qu\'il a fait tourner en dernier était fait pour la $packageBuild : il ne s\'allumera pas. Installez le paquet de la version $cameraBuild (cible $target).';
+  }
+
+  @override
+  String obBuildMismatchNoPackage(String cameraBuild, String packageBuild) {
+    return 'En USB, l\'appareil indique la version interne $cameraBuild, mais le WiFiSync qu\'il a fait tourner en dernier était fait pour la $packageBuild : il ne s\'allumera pas. Aucun paquet WiFiSync n\'existe encore pour la version $cameraBuild.';
+  }
+
+  @override
+  String obInstallPackage(String build, String target) {
+    return 'Votre appareil est en version interne $build : prenez le paquet WiFiSync fait pour elle (cible $target).';
+  }
+
+  @override
+  String obInstallPackageAny(String first, String second) {
+    return 'Le firmware 2.00 existe en deux versions internes : $first, et $second, celle qu\'installe la mise à jour publique de Sony. Chacune a son paquet WiFiSync : prenez celui de la version de votre appareil.';
+  }
+
+  @override
+  String obCompatTitle(String model) {
+    return 'Ce qui marche avec le $model';
+  }
+
+  @override
+  String get obCompatBody =>
+      'WiFiSync, le mod qui envoie les photos à l\'app, n\'existe pour l\'instant que pour l\'ILCE-6400 (firmware 2.00).';
+
+  @override
+  String get obCompatPhotosTitle => 'Photos en Wi-Fi';
+
+  @override
+  String obCompatPhotosNo(String model) {
+    return 'Pas encore : WiFiSync n\'existe pas pour le $model, aucune photo n\'arrive dans l\'app.';
+  }
+
+  @override
+  String get obCompatModsTitle => 'Mods';
+
+  @override
+  String obCompatModsYes(String model, String firmware) {
+    return 'Oui, depuis un ordinateur : le Mod Manager a des mods pour le $model en firmware $firmware.';
+  }
+
+  @override
+  String obCompatModsNo(String model) {
+    return 'Pas encore : le Mod Manager n\'a pas de mods pour le $model.';
+  }
+
+  @override
+  String get obCompatLooksTitle => 'Pellicules';
+
+  @override
+  String get obCompatLooksYes =>
+      'Oui : choisissez une pellicule maintenant, elle s\'appliquera aux photos dès qu\'un appareil en enverra.';
+
+  @override
+  String get obCompatOtherTitle => 'Un appareil avec WiFiSync';
+
+  @override
+  String get obCompatOtherYes =>
+      'Reconnu dès qu\'il se connecte : l\'app passe dessus d\'elle-même.';
+
+  @override
+  String cameraFirmwareFact(String version) {
+    return 'FW $version';
+  }
+
+  @override
+  String cameraBuildFact(String build) {
+    return '(version interne $build)';
+  }
+
+  @override
+  String get cameraUnknownBuild =>
+      'WiFiSync, version interne inconnue de l\'app';
+
+  @override
+  String cameraNotListed(String model) {
+    return '$model, absent de la liste du projet';
+  }
+
+  @override
+  String get cardNoWifiSync => 'Pas encore de WiFiSync pour cet appareil';
+
+  @override
+  String deviceNoWifiSyncTitle(String model) {
+    return 'WiFiSync n\'existe pas encore pour le $model';
+  }
+
+  @override
+  String get deviceNoWifiSyncBody =>
+      'Aucune photo ne peut arriver de cet appareil pour l\'instant. Si vous avez un autre appareil, changez-le ici ; un appareil avec WiFiSync est reconnu dès qu\'il se connecte.';
+
+  @override
+  String get changeCamera => 'Changer d\'appareil';
+
+  @override
+  String get syncAnyway => 'Synchroniser quand même';
+
+  @override
+  String get detectedSourceWifi => 'Détecté en Wi-Fi';
+
+  @override
+  String get detectedSourceUsb => 'Détecté en USB';
+
+  @override
+  String get detectedNone => 'Choisi dans la configuration, pas encore détecté';
+
+  @override
+  String detectedSwitched(String camera, String previous) {
+    return '$camera détecté : l\'app l\'utilise à la place du $previous.';
+  }
+
+  @override
+  String get groupCamera => 'Votre appareil';
+
+  @override
+  String get cameraReadNote =>
+      'L\'app lit le modèle et la version sur l\'appareil : en Wi-Fi quand WiFiSync répond, en USB quand l\'onglet Mods le lit.';
+
+  @override
+  String get kvModel => 'Modèle';
+
+  @override
+  String get kvFirmware => 'Firmware';
+
+  @override
+  String get kvBuild => 'Version interne';
+
+  @override
+  String get kvPackage => 'Paquet WiFiSync';
+
+  @override
+  String get kvCardFolder => 'Dossier de la carte';
+
+  @override
+  String get cardFolderAll => 'Tous les dossiers DCF';
+
+  @override
+  String historyDetailIdentified(String camera, String photos, String date) {
+    return '$camera · $photos · dernière le $date';
+  }
+
+  @override
   String get syncNowNothing => 'Rien de nouveau sur l\'appareil.';
 
   @override
@@ -1404,7 +1580,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get syncNowNotConnected =>
-      'L\'appareil n\'est pas encore connecté. L\'application continue de le chercher.';
+      'L\'appareil n\'est pas encore connecté. L\'app continue de le chercher.';
 
   @override
   String get modsTitle => 'Mods';

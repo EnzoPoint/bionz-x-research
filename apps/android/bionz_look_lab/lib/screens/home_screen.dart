@@ -6,7 +6,11 @@ import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
 import '../models/look_models.dart';
+import '../models/mods_models.dart';
 import '../models/sync_models.dart';
+import '../onboarding/camera_detection.dart';
+import '../onboarding/camera_identity.dart';
+import '../onboarding/setup_store.dart';
 import '../services/mods_bridge.dart';
 import '../services/usb_mods_bridge.dart';
 import '../services/sync_bridge.dart';
@@ -79,9 +83,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
   StreamSubscription<SyncSnapshot>? _sub;
 
+  /// The last USB read noted as the camera (see [_noteUsbRead]).
+  ModsCameraStatus? _usbNoted;
+
   @override
   void initState() {
     super.initState();
+    _mods.addListener(_noteUsbRead);
     _loadInitial();
     _sub = widget.bridge.events.listen((snap) {
       if (!mounted) return;
@@ -103,8 +111,32 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _sub?.cancel();
+    _mods.removeListener(_noteUsbRead);
     _mods.dispose();
     super.dispose();
+  }
+
+  /// The Mods tab read the camera over USB (read only): its model, from
+  /// GetModelInfo, its firmware, from the updater's QUERY_VERSION, and its
+  /// build, from the libInfraFsys.so fingerprint, are the camera's (see
+  /// CameraIdentities.fromUsb). Only a read that got the model code counts,
+  /// as for the phone's install (identityConfirmed).
+  void _noteUsbRead() {
+    final s = _mods.status;
+    if (s == null || identical(s, _usbNoted) || !s.readOverUsb) return;
+    _usbNoted = s;
+    final code = s.usb?.detect?['model_code'];
+    if (code is! String || code.isEmpty) return;
+    noteCameraReading(
+      context,
+      CameraIdentities.fromUsb(
+        model: s.usb?.model ?? s.model,
+        firmware: s.usb?.firmware ?? s.firmware,
+        fingerprint: s.usb?.libFsysFnv4096,
+        build: s.usb?.build,
+        seenAtMs: DateTime.now().millisecondsSinceEpoch,
+      ),
+    );
   }
 
   Future<void> _loadInitial() async {
@@ -246,36 +278,43 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Loads missing thumbnails, and reloads one when its file changed (the
   /// instant preview replaced by the full RAW). The current thumbnail stays
   /// on screen until the new one arrives, so the tile never goes blank.
-  /// In-flight loads are tracked per file version, not per name.
+  /// In-flight loads are tracked per file version, not per name. Every
+  /// photo listed (the phone lists at most 50, SyncStore.recentFiles) gets
+  /// one: a saved photo's thumbnail is read from the phone, whatever the
+  /// camera is doing.
   void _prefetchThumbnails(List<SyncedFile> files) {
-    for (final f in files.take(36)) {
+    for (final f in files) {
       _loadThumb(f.dcfName, '${f.crc32Hex}:${f.sizeBytes}');
     }
   }
 
-  /// Thumbnails of the camera's previews (live gallery), as they arrive. The
-  /// full file's signature differs, so its thumbnail replaces the preview.
+  /// Thumbnails of the camera's previews (live gallery), as they arrive, in
+  /// a slot of their own ([CameraQueueItem.thumbKey]): a photo still on the
+  /// camera never takes, nor keeps reloading, the thumbnail of a saved
+  /// photo of the same name.
   void _prefetchCameraPreviews(List<CameraQueueItem> items) {
     for (final c in items.where((c) => c.hasPreview).take(60)) {
-      _loadThumb(c.dcfName, 'preview:${c.sizeBytes}');
+      _loadThumb(c.thumbKey, 'preview:${c.sizeBytes}', request: c.key);
     }
   }
 
-  void _loadThumb(String name, String sig) {
-    final stale = _thumbSig[name] != sig;
-    if (stale) _thumbSig[name] = sig;
-    final loadKey = '$name|$sig';
-    if ((!stale && _thumbCache.containsKey(name)) ||
+  /// [slot]: where the thumbnail is kept; [request]: what the phone is asked
+  /// for (the slot itself when null).
+  void _loadThumb(String slot, String sig, {String? request}) {
+    final stale = _thumbSig[slot] != sig;
+    if (stale) _thumbSig[slot] = sig;
+    final loadKey = '$slot|$sig';
+    if ((!stale && _thumbCache.containsKey(slot)) ||
         _thumbLoading.contains(loadKey)) {
       return;
     }
     _thumbLoading.add(loadKey);
-    widget.bridge.loadPhotoThumbnail(name).then((bytes) {
+    widget.bridge.loadPhotoThumbnail(request ?? slot).then((bytes) {
       _thumbLoading.remove(loadKey);
       if (!mounted || bytes == null) return;
       // Ignore a late answer for a version that has since been replaced.
-      if (_thumbSig[name] != sig) return;
-      setState(() => _thumbCache[name] = bytes);
+      if (_thumbSig[slot] != sig) return;
+      setState(() => _thumbCache[slot] = bytes);
     });
   }
 
@@ -318,7 +357,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// A camera tile: its preview opens in the editor (which moves to the full
   /// file when that arrives); without a preview there is nothing to open yet.
   void _openCameraItem(CameraQueueItem item) {
-    if (item.hasPreview && _thumbFor(item.dcfName) != null) {
+    if (item.hasPreview && _thumbFor(item.thumbKey) != null) {
       _openEditor(item.asPreviewFile(_snapshot.cameraId));
       return;
     }
@@ -345,7 +384,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (item.state != CameraItemState.onCamera) return;
     final l = context.l10n;
     final stem = fileStem(item.dcfName);
-    if (item.canAsk) widget.bridge.getItNow(item.dcfName);
+    if (item.canAsk) widget.bridge.getItNow(item.key);
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -381,7 +420,10 @@ class _HomeScreenState extends State<HomeScreen> {
           initialCatalog: _catalog,
           initialPreset: activePreset,
           onCatalogChanged: (cat) => setState(() => _catalog = cat),
-          placeholder: _thumbFor(file.dcfName),
+          // A preview opened from a camera tile keeps its thumbnail in the
+          // camera's slot (CameraQueueItem.thumbKey).
+          placeholder:
+              _thumbFor(file.dcfName) ?? _thumbFor('camera:${file.dcfName}'),
           heroTag: photoHeroTag(file.dcfName),
         ),
       ),
@@ -512,8 +554,20 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_snapshot.serviceRunning) {
       _openSyncDetails();
     } else {
-      widget.bridge.startService();
+      _startSync();
     }
+  }
+
+  /// Starts the sync. For a camera WiFiSync is not built for, the camera
+  /// page opens instead: it says why no photo can come, and offers to
+  /// change the camera or to sync anyway.
+  void _startSync() {
+    final camera = SetupScope.read(context)?.camera;
+    if (camera != null && !camera.supported) {
+      _openSyncDetails();
+      return;
+    }
+    widget.bridge.startService();
   }
 
   @override
@@ -596,7 +650,7 @@ class _HomeScreenState extends State<HomeScreen> {
           thumbFor: _thumbFor,
           onOpenPhoto: _openEditor,
           onPhotoActions: _showPhotoActions,
-          onStartService: widget.bridge.startService,
+          onStartService: _startSync,
           onSyncNow: _syncNow,
         );
       case 3:
@@ -634,7 +688,7 @@ class _HomeScreenState extends State<HomeScreen> {
           onSeeAll: () => setState(() => _tab = 2),
           // Settings (the fifth tab, after Mods) opens on Camera connection.
           onConnectCamera: () => setState(() => _tab = 4),
-          onStartService: widget.bridge.startService,
+          onStartService: _startSync,
           onSyncNow: _syncNow,
         );
     }

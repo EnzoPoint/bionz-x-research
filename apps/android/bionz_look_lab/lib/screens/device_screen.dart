@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../l10n/l10n.dart';
 import '../models/sync_models.dart';
 import '../onboarding/camera_catalog.dart';
+import '../onboarding/camera_detection.dart';
 import '../onboarding/setup_store.dart';
 import '../services/sync_bridge.dart';
 import '../ui/camera_art.dart';
@@ -104,12 +105,15 @@ class _DeviceScreenState extends State<DeviceScreen> {
     const SizedBox(height: Space.lg),
     _Facts(snapshot: _s, thumbFor: widget.thumbFor),
     const SizedBox(height: Space.lg),
-    _PrimaryAction(
-      snapshot: _s,
-      onStart: widget.bridge.startService,
-      onStop: widget.bridge.stopService,
-      onSyncNow: widget.bridge.syncNow,
-    ),
+    if (!SetupScope.cameraOf(context).supported && _s.phase == CameraPhase.off)
+      _NoWifiSync(onStartAnyway: widget.bridge.startService)
+    else
+      _PrimaryAction(
+        snapshot: _s,
+        onStart: widget.bridge.startService,
+        onStop: widget.bridge.stopService,
+        onSyncNow: widget.bridge.syncNow,
+      ),
     if (!widget.batteryExempt) ...[
       const SizedBox(height: Space.md),
       _BatteryNotice(
@@ -208,12 +212,17 @@ class _DeviceScreenState extends State<DeviceScreen> {
 }
 
 /// "SONY / a6400 / ILCE-6400 · APS-C 24 MP · Wi-Fi 5 GHz": a strong name
-/// with a short spec line, as on the moodboard's product card.
+/// with a short spec line, as on the moodboard's product card; under it,
+/// what the app read from the camera (model, firmware, build) or that it
+/// has not read it yet.
 class _NameBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     final camera = SetupScope.cameraOf(context);
+    final setup = SetupScope.maybeOf(context);
+    final detected = setup?.detected;
+    final warning = mismatchWarning(l, setup?.buildMismatch);
     final isDefault = camera.code == CameraCatalog.defaultModel.code;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -239,6 +248,67 @@ class _NameBlock extends StatelessWidget {
         Text(
           isDefault ? l.cameraSpecLine : camera.code,
           style: LabType.body.copyWith(fontSize: 13),
+        ),
+        const SizedBox(height: Space.xxs),
+        Text(
+          detected == null ? l.detectedNone : detectedLine(l, detected),
+          style: LabType.caption,
+        ),
+        if (warning != null) ...[
+          const SizedBox(height: Space.xxs),
+          Text(
+            warning,
+            style: LabType.caption.copyWith(color: LabColors.warning),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// In place of "Start syncing" for a camera WiFiSync is not built for:
+/// why no photo can come, a way to change the camera, and a quiet way to
+/// sync anyway (a camera that does run WiFiSync is then detected and
+/// replaces the choice).
+class _NoWifiSync extends StatelessWidget {
+  const _NoWifiSync({required this.onStartAnyway});
+
+  final VoidCallback onStartAnyway;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final camera = SetupScope.cameraOf(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          l.deviceNoWifiSyncTitle(camera.code),
+          style: LabType.heading.copyWith(fontSize: 18),
+        ),
+        const SizedBox(height: Space.xxs),
+        Text(l.deviceNoWifiSyncBody, style: LabType.body),
+        const SizedBox(height: Space.md),
+        FilledButton(
+          onPressed: () {
+            final setup = SetupScope.read(context);
+            Navigator.of(context).pop();
+            setup?.replay(from: SetupStep.camera);
+          },
+          style: FilledButton.styleFrom(minimumSize: const Size(0, 54)),
+          child: Text(l.changeCamera),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: Space.xxs),
+          child: Center(
+            child: TextButton(
+              onPressed: onStartAnyway,
+              child: Text(
+                l.syncAnyway,
+                style: LabType.label.copyWith(color: LabColors.inkSoft),
+              ),
+            ),
+          ),
         ),
       ],
     );
@@ -549,6 +619,8 @@ class _TechnicalDetails extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final s = snapshot;
+    final detected = SetupScope.maybeOf(context)?.detected;
+    String or(String v) => v.isEmpty ? '—' : v;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -592,6 +664,14 @@ class _TechnicalDetails extends StatelessWidget {
                     _kv(l.kvChannel, s.chanspec),
                     _kv(l.kvAddress, '${s.host}:${s.port}'),
                     _kv(l.kvCameraId, s.cameraId.isEmpty ? '—' : s.cameraId),
+                    _kv(l.kvModel, or(detected?.modelCode ?? '')),
+                    _kv(l.kvFirmware, or(detected?.firmware ?? '')),
+                    _kv(l.kvBuild, or(detected?.build ?? '')),
+                    _kv(l.kvPackage, or(detected?.target ?? '')),
+                    _kv(
+                      l.kvCardFolder,
+                      s.allFolders ? l.cardFolderAll : or(s.cardFolder),
+                    ),
                     _kv(l.kvPower, l.powerState(s.powerState)),
                     _kv(l.kvPipeline, s.hookName),
                     if (s.lastError.isNotEmpty)

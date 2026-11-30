@@ -560,7 +560,8 @@ class LiveSyncPassTest {
         cache.put("DSC00002.ARW", byteArrayOf(2))
         cache.put("../escape.ARW", byteArrayOf(3))
         assertTrue(cache.has("DSC00001.ARW"))
-        assertEquals(dir, cache.get("../escape.ARW")!!.parentFile)
+        val escape = cache.get("../escape.ARW")!!.canonicalPath
+        assertTrue(escape, escape.startsWith(dir.canonicalPath + File.separator))
         assertFalse(File(root, "escape.ARW.jpg").exists())
 
         cache.retainOnly(listOf("DSC00002.ARW"))
@@ -844,5 +845,41 @@ class LiveSyncPassTest {
         assertTrue(io.statusChecks >= 4)
         assertEquals(0, io.statusDuringTransfer)
         assertTrue(io.calls.none { it.startsWith("pause") })
+    }
+
+    // ---- Two card folders holding the same name ----
+
+    @Test
+    fun getItNowNamesTheFileByFolderAndNameNotTheNameAlone() {
+        val io = FakeIo()
+        val older = arw(1).copy(name = "DSC00001.ARW", crc32Hex = "aaaa0001", folder = "100MSDCF")
+        val newer = arw(2).copy(name = "DSC00001.ARW", crc32Hex = "bbbb0002", folder = "101MSDCF")
+        val requests = PriorityRequests().apply { ask(newer.key) }
+        pass(io, listOf(older, newer, arw(3)), requests = requests, perFileAcks = true).run()
+
+        // Only the asked file jumps: the other folder's photo of that name waits its turn.
+        assertEquals(listOf("preview 2", "full 2", "ack 2"), io.calls.take(3))
+        assertTrue(io.calls.contains("ack 1"))
+        assertEquals(0, requests.orderOf("101MSDCF/DSC00001.ARW"))
+        // The tiles say their folder, so the app tells them apart.
+        val tiles = io.views.first().items
+        assertEquals(
+            setOf("100MSDCF/DSC00001.ARW", "101MSDCF/DSC00001.ARW", "DSC00003.ARW"),
+            tiles.map { it.key }.toSet()
+        )
+        assertEquals("101MSDCF", tiles.first { it.seqId == 2 }.toMap()["folder"])
+    }
+
+    @Test
+    fun aFailedPreviewOfOneFolderDoesNotBlockTheSameNameInAnother() {
+        val policy = PreviewPolicy()
+        val a = arw(1).copy(name = "DSC00001.ARW", folder = "100MSDCF")
+        val b = arw(2).copy(name = "DSC00001.ARW", folder = "101MSDCF")
+        policy.failed.add(a.key)
+        assertFalse(policy.wants(a))
+        assertTrue(policy.wants(b))
+        // A camera that does not say the folder: the name is the key, as before.
+        val bare = arw(3)
+        assertEquals("DSC00003.ARW", bare.key)
     }
 }

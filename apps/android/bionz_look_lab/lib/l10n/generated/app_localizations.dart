@@ -917,7 +917,7 @@ abstract class AppLocalizations {
   /// No description provided for @testPasswordInvalid.
   ///
   /// In en, this message translates to:
-  /// **'This password cannot be right: a Wi-Fi password has 8 to 63 characters.'**
+  /// **'This password can\'t work: a Wi-Fi password has 8 to 63 characters, without accented letters.'**
   String get testPasswordInvalid;
 
   /// No description provided for @testNoAnswer.
@@ -1961,19 +1961,19 @@ abstract class AppLocalizations {
   /// No description provided for @obCameraEarly.
   ///
   /// In en, this message translates to:
-  /// **'WiFiSync is new: the project has checked it offline, but it has not run on a camera yet.'**
+  /// **'WiFiSync has run on an ILCE-6400 at firmware 2.00, build 8.2.5.7, including a sync that resumed after the camera\'s power-save sleep. Build 8.2.6.0 is checked offline only so far.'**
   String get obCameraEarly;
 
   /// No description provided for @obNotYetDetail.
   ///
   /// In en, this message translates to:
-  /// **'These cameras are in the project\'s camera list, but WiFiSync is not built for them yet.'**
+  /// **'These cameras are in the project\'s camera list, but neither WiFiSync nor the Mod Manager\'s mods are built for them yet.'**
   String get obNotYetDetail;
 
   /// No description provided for @obCameraUnsupportedNote.
   ///
   /// In en, this message translates to:
-  /// **'The {model} can\'t send photos to the app yet. You can still finish the setup and look around.'**
+  /// **'The {model} can\'t send photos to the app yet. You can still finish the setup: the next step shows what works.'**
   String obCameraUnsupportedNote(String model);
 
   /// No description provided for @obInstallTitle.
@@ -1985,7 +1985,7 @@ abstract class AppLocalizations {
   /// No description provided for @obInstallBody.
   ///
   /// In en, this message translates to:
-  /// **'You do this once, on a computer. The app can\'t install mods: it only receives the photos.'**
+  /// **'You do this once, on a computer. The phone\'s Mods tab can\'t install WiFiSync yet.'**
   String get obInstallBody;
 
   /// No description provided for @obInstall1Title.
@@ -2042,12 +2042,6 @@ abstract class AppLocalizations {
   /// **'Couldn\'t open the link. On a computer, go to {url}'**
   String obInstallGuideFailed(String url);
 
-  /// No description provided for @obInstallUnsupported.
-  ///
-  /// In en, this message translates to:
-  /// **'WiFiSync isn\'t available for the {model} yet, so there is nothing to install for now.'**
-  String obInstallUnsupported(String model);
-
   /// No description provided for @obWifiTitle.
   ///
   /// In en, this message translates to:
@@ -2069,7 +2063,7 @@ abstract class AppLocalizations {
   /// No description provided for @obWifiPasswordLength.
   ///
   /// In en, this message translates to:
-  /// **'A Wi-Fi password has 8 to 63 characters.'**
+  /// **'A Wi-Fi password has 8 to 63 characters, without accented letters.'**
   String get obWifiPasswordLength;
 
   /// No description provided for @obUseDefaults.
@@ -2311,6 +2305,274 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Connect your camera'**
   String get connectCameraHint;
+
+  /// No description provided for @obGroupModsOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Mods only, from a computer'**
+  String get obGroupModsOnly;
+
+  /// No description provided for @obModsOnlyDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'WiFiSync is not built for this camera yet, but the Mod Manager on a computer has mods for it.'**
+  String get obModsOnlyDetail;
+
+  /// No description provided for @obCameraModsFirmware.
+  ///
+  /// In en, this message translates to:
+  /// **'Mods for firmware {firmware}, from a computer'**
+  String obCameraModsFirmware(String firmware);
+
+  /// No description provided for @obDetectedWifi.
+  ///
+  /// In en, this message translates to:
+  /// **'Detected over Wi-Fi: {camera}'**
+  String obDetectedWifi(String camera);
+
+  /// No description provided for @obDetectedUsb.
+  ///
+  /// In en, this message translates to:
+  /// **'Detected over USB: {camera}'**
+  String obDetectedUsb(String camera);
+
+  /// No description provided for @obDetectedDiffers.
+  ///
+  /// In en, this message translates to:
+  /// **'The app read a {camera} from this camera, not the one chosen here.'**
+  String obDetectedDiffers(String camera);
+
+  /// No description provided for @obUseDetected.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the {model}'**
+  String obUseDetected(String model);
+
+  /// No description provided for @obBuildMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Over USB the camera reads build {cameraBuild}, but the WiFiSync it last ran was made for build {packageBuild}: it will not switch on. Install the package for build {cameraBuild} (target {target}).'**
+  String obBuildMismatch(
+    String cameraBuild,
+    String packageBuild,
+    String target,
+  );
+
+  /// No description provided for @obBuildMismatchNoPackage.
+  ///
+  /// In en, this message translates to:
+  /// **'Over USB the camera reads build {cameraBuild}, but the WiFiSync it last ran was made for build {packageBuild}: it will not switch on. No WiFiSync package is made for build {cameraBuild} yet.'**
+  String obBuildMismatchNoPackage(String cameraBuild, String packageBuild);
+
+  /// No description provided for @obInstallPackage.
+  ///
+  /// In en, this message translates to:
+  /// **'Your camera runs build {build}: use the WiFiSync package made for it (build target {target}).'**
+  String obInstallPackage(String build, String target);
+
+  /// No description provided for @obInstallPackageAny.
+  ///
+  /// In en, this message translates to:
+  /// **'Firmware 2.00 comes in two builds: {first}, and {second}, the one Sony\'s public updater installs. Each has its own WiFiSync package: take the one for your camera\'s build.'**
+  String obInstallPackageAny(String first, String second);
+
+  /// No description provided for @obCompatTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'What works with the {model}'**
+  String obCompatTitle(String model);
+
+  /// No description provided for @obCompatBody.
+  ///
+  /// In en, this message translates to:
+  /// **'WiFiSync, the mod that sends photos to the app, is built for the ILCE-6400 (firmware 2.00) only so far.'**
+  String get obCompatBody;
+
+  /// No description provided for @obCompatPhotosTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Photos over Wi-Fi'**
+  String get obCompatPhotosTitle;
+
+  /// No description provided for @obCompatPhotosNo.
+  ///
+  /// In en, this message translates to:
+  /// **'Not yet: WiFiSync is not built for the {model}, so no photos arrive in the app.'**
+  String obCompatPhotosNo(String model);
+
+  /// No description provided for @obCompatModsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Mods'**
+  String get obCompatModsTitle;
+
+  /// No description provided for @obCompatModsYes.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, from a computer: the Mod Manager has mods for the {model} at firmware {firmware}.'**
+  String obCompatModsYes(String model, String firmware);
+
+  /// No description provided for @obCompatModsNo.
+  ///
+  /// In en, this message translates to:
+  /// **'Not yet: the Mod Manager has no mods for the {model}.'**
+  String obCompatModsNo(String model);
+
+  /// No description provided for @obCompatLooksTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Film looks'**
+  String get obCompatLooksTitle;
+
+  /// No description provided for @obCompatLooksYes.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes: choose a look now; it applies to photos once a camera sends some.'**
+  String get obCompatLooksYes;
+
+  /// No description provided for @obCompatOtherTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'A camera with WiFiSync'**
+  String get obCompatOtherTitle;
+
+  /// No description provided for @obCompatOtherYes.
+  ///
+  /// In en, this message translates to:
+  /// **'Recognised when it connects: the app switches to it by itself.'**
+  String get obCompatOtherYes;
+
+  /// No description provided for @cameraFirmwareFact.
+  ///
+  /// In en, this message translates to:
+  /// **'FW {version}'**
+  String cameraFirmwareFact(String version);
+
+  /// No description provided for @cameraBuildFact.
+  ///
+  /// In en, this message translates to:
+  /// **'(build {build})'**
+  String cameraBuildFact(String build);
+
+  /// No description provided for @cameraUnknownBuild.
+  ///
+  /// In en, this message translates to:
+  /// **'WiFiSync, build unknown to this app'**
+  String get cameraUnknownBuild;
+
+  /// No description provided for @cameraNotListed.
+  ///
+  /// In en, this message translates to:
+  /// **'{model}, not in the project\'s camera list'**
+  String cameraNotListed(String model);
+
+  /// No description provided for @cardNoWifiSync.
+  ///
+  /// In en, this message translates to:
+  /// **'No WiFiSync for this camera yet'**
+  String get cardNoWifiSync;
+
+  /// No description provided for @deviceNoWifiSyncTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'WiFiSync isn\'t built for the {model} yet'**
+  String deviceNoWifiSyncTitle(String model);
+
+  /// No description provided for @deviceNoWifiSyncBody.
+  ///
+  /// In en, this message translates to:
+  /// **'No photos can arrive from this camera for now. If you have another camera, change it here; a camera that runs WiFiSync is recognised when it connects.'**
+  String get deviceNoWifiSyncBody;
+
+  /// No description provided for @changeCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'Change camera'**
+  String get changeCamera;
+
+  /// No description provided for @syncAnyway.
+  ///
+  /// In en, this message translates to:
+  /// **'Start syncing anyway'**
+  String get syncAnyway;
+
+  /// No description provided for @detectedSourceWifi.
+  ///
+  /// In en, this message translates to:
+  /// **'Detected over Wi-Fi'**
+  String get detectedSourceWifi;
+
+  /// No description provided for @detectedSourceUsb.
+  ///
+  /// In en, this message translates to:
+  /// **'Detected over USB'**
+  String get detectedSourceUsb;
+
+  /// No description provided for @detectedNone.
+  ///
+  /// In en, this message translates to:
+  /// **'Chosen in the setup, not detected yet'**
+  String get detectedNone;
+
+  /// No description provided for @detectedSwitched.
+  ///
+  /// In en, this message translates to:
+  /// **'{camera} detected: the app now uses it instead of the {previous}.'**
+  String detectedSwitched(String camera, String previous);
+
+  /// No description provided for @groupCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'Your camera'**
+  String get groupCamera;
+
+  /// No description provided for @cameraReadNote.
+  ///
+  /// In en, this message translates to:
+  /// **'The app reads the model and version from the camera: over Wi-Fi when WiFiSync answers, over USB when the Mods tab reads it.'**
+  String get cameraReadNote;
+
+  /// No description provided for @kvModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Model'**
+  String get kvModel;
+
+  /// No description provided for @kvFirmware.
+  ///
+  /// In en, this message translates to:
+  /// **'Firmware'**
+  String get kvFirmware;
+
+  /// No description provided for @kvBuild.
+  ///
+  /// In en, this message translates to:
+  /// **'Build'**
+  String get kvBuild;
+
+  /// No description provided for @kvPackage.
+  ///
+  /// In en, this message translates to:
+  /// **'WiFiSync package'**
+  String get kvPackage;
+
+  /// No description provided for @kvCardFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Card folder'**
+  String get kvCardFolder;
+
+  /// No description provided for @cardFolderAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All DCF folders'**
+  String get cardFolderAll;
+
+  /// No description provided for @historyDetailIdentified.
+  ///
+  /// In en, this message translates to:
+  /// **'{camera} · {photos} · last on {date}'**
+  String historyDetailIdentified(String camera, String photos, String date);
 
   /// No description provided for @syncNowNothing.
   ///

@@ -35,7 +35,8 @@ class OnboardingChannel(
                 mapOf(
                     "completed" to prefs().getBoolean(KEY_ONBOARDING_DONE, false),
                     "cameraModel" to prefs().getString(KEY_CAMERA_MODEL, null),
-                    "wifiPending" to prefs().getBoolean(KEY_WIFI_PENDING, false)
+                    "wifiPending" to prefs().getBoolean(KEY_WIFI_PENDING, false),
+                    "detectedCamera" to prefs().getString(KEY_DETECTED_CAMERA, null)
                 )
             )
             "setOnboardingCompleted" -> {
@@ -47,6 +48,15 @@ class OnboardingChannel(
                 val model = (args["model"] as? String)?.takeIf { it.isNotEmpty() }
                 val edit = prefs().edit()
                 if (model == null) edit.remove(KEY_CAMERA_MODEL) else edit.putString(KEY_CAMERA_MODEL, model)
+                edit.apply()
+                result.success(null)
+            }
+            // What the app read from the camera (Wi-Fi and USB), as the app
+            // encodes it; kept as is.
+            "setDetectedCamera" -> {
+                val camera = (args["camera"] as? String)?.takeIf { it.isNotEmpty() }
+                val edit = prefs().edit()
+                if (camera == null) edit.remove(KEY_DETECTED_CAMERA) else edit.putString(KEY_DETECTED_CAMERA, camera)
                 edit.apply()
                 result.success(null)
             }
@@ -166,6 +176,7 @@ class OnboardingChannel(
         private const val KEY_ONBOARDING_DONE = "onboardingCompleted"
         private const val KEY_CAMERA_MODEL = "cameraModel"
         private const val KEY_WIFI_PENDING = "wifiPending"
+        private const val KEY_DETECTED_CAMERA = "detectedCamera"
         private const val KEY_ASKED = "askedPermissions"
     }
 }

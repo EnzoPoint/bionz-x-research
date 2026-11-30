@@ -1,5 +1,14 @@
 import 'dart:math' as math;
 
+/// Which file of the card a camera file is: its DCF folder and its name
+/// ("102MSDCF/DSC00001.JPG"), or the name alone when the camera does not
+/// say the folder (WiFiSync before the "folder" field). Two folders can
+/// hold the same name (numbering past DSC09999, File Number: Reset), so a
+/// name alone is not a file once folders are known. The native side builds
+/// the same key (ManifestEntry.key in SyncModels.kt).
+String cameraFileKey(String folder, String name) =>
+    folder.isEmpty ? name : '$folder/$name';
+
 class SyncConfig {
   const SyncConfig({
     this.ssid = 'A6400-5G-SYNC',
@@ -87,10 +96,26 @@ class SyncedFile {
     required this.crc32Hex,
     required this.localPath,
     required this.syncedAtMs,
-  });
+    this.folder = '',
+    String? cardName,
+  }) : cardName = cardName ?? dcfName;
 
   final String cameraId;
+
+  /// The name the photo is listed, opened and graded under on the phone:
+  /// the card's name, or "DSC00001 (102).JPG" when another folder's photo
+  /// has that name.
   final String dcfName;
+
+  /// The DCF folder it came from; "" when unknown (older cameras, rows saved
+  /// before folders).
+  final String folder;
+
+  /// Its name on the card.
+  final String cardName;
+
+  /// The camera file it is (see [cameraFileKey]).
+  String get cardKey => cameraFileKey(folder, cardName);
   final int seqId;
   final int sizeBytes;
   final String crc32Hex;
@@ -112,8 +137,16 @@ class SyncedFile {
       crc32Hex: (map['crc32'] as String?) ?? '',
       localPath: (map['localPath'] as String?) ?? '',
       syncedAtMs: (map['syncedAtMs'] as num?)?.toInt() ?? 0,
+      folder: (map['folder'] as String?) ?? '',
+      cardName: map['cardName'] as String?,
     );
   }
+
+  /// The camera tile [t] stands for this file: the same folder and card
+  /// name, or the same name when either side does not know the folder.
+  bool isFileOf(CameraQueueItem t) =>
+      t.dcfName == cardName &&
+      (t.folder.isEmpty || folder.isEmpty || t.folder == folder);
 }
 
 class SyncSnapshot {
@@ -124,6 +157,12 @@ class SyncSnapshot {
     this.host = '192.168.122.1',
     this.port = 8765,
     this.cameraId = '',
+    this.wifiSyncModel = '',
+    this.wifiSyncFirmware = '',
+    this.wifiSyncBuild = '',
+    this.wifiSyncTarget = '',
+    this.cardFolder = '',
+    this.allFolders = false,
     this.powerState = 'OFF',
     this.chanspec = '-',
     this.queueLen = 0,
@@ -151,6 +190,22 @@ class SyncSnapshot {
   final String host;
   final int port;
   final String cameraId;
+
+  /// What WiFiSync's /status says of the camera ("model", "firmware",
+  /// "build", "target"), when the mod sends it; "" otherwise (the app then
+  /// tells them from [cameraId]).
+  final String wifiSyncModel;
+  final String wifiSyncFirmware;
+  final String wifiSyncBuild;
+  final String wifiSyncTarget;
+
+  /// The DCF folder WiFiSync watches (/status "dcim_dir"); "" when the
+  /// camera does not say.
+  final String cardFolder;
+
+  /// WiFiSync follows every DCF folder of the card (/status
+  /// "all_folders").
+  final bool allFolders;
   final String powerState;
   final String chanspec;
   final int queueLen;
@@ -185,14 +240,16 @@ class SyncSnapshot {
   final List<String> logs;
 
   /// Camera tiles to show next to [files]: those of the connected camera that
-  /// are not already among them (the full file replaces its tile).
+  /// are not already among them (the full file replaces its tile). A file
+  /// of another folder with the same name does not replace it.
   List<CameraQueueItem> cameraTilesBeside(List<SyncedFile> files) {
     if (cameraQueue.isEmpty) return const [];
-    final shown = {for (final f in files) f.dcfName};
     // A landed tile stays: it shows the synced photo in its place.
     return cameraQueue
         .where(
-          (c) => c.state == CameraItemState.landed || !shown.contains(c.dcfName),
+          (c) =>
+              c.state == CameraItemState.landed ||
+              !files.any((f) => f.isFileOf(c)),
         )
         .toList(growable: false);
   }
@@ -209,6 +266,12 @@ class SyncSnapshot {
       host: (map['host'] as String?) ?? '192.168.122.1',
       port: (map['port'] as num?)?.toInt() ?? 8765,
       cameraId: (map['cameraId'] as String?) ?? '',
+      wifiSyncModel: (map['cameraModel'] as String?) ?? '',
+      wifiSyncFirmware: (map['cameraFirmware'] as String?) ?? '',
+      wifiSyncBuild: (map['cameraBuild'] as String?) ?? '',
+      wifiSyncTarget: (map['cameraTarget'] as String?) ?? '',
+      cardFolder: (map['cardFolder'] as String?) ?? '',
+      allFolders: (map['allFolders'] as bool?) ?? false,
       powerState: (map['powerState'] as String?) ?? 'OFF',
       chanspec: (map['chanspec'] as String?) ?? '-',
       queueLen: (map['queueLen'] as num?)?.toInt() ?? 0,
@@ -261,6 +324,7 @@ class CameraQueueItem {
     required this.seqId,
     required this.dcfName,
     required this.sizeBytes,
+    this.folder = '',
     this.state = CameraItemState.onCamera,
     this.hasPreview = false,
     this.receivedBytes = 0,
@@ -269,9 +333,23 @@ class CameraQueueItem {
   });
 
   final int seqId;
+
+  /// Its name on the card.
   final String dcfName;
   final int sizeBytes;
+
+  /// Its DCF folder; "" when the camera does not say.
+  final String folder;
   final CameraItemState state;
+
+  /// The camera file it is (see [cameraFileKey]): what "Get it now", its
+  /// preview and the editor ask the phone for.
+  String get key => cameraFileKey(folder, dcfName);
+
+  /// Where the app keeps its preview's thumbnail: apart from the saved
+  /// photos' (kept by their shown name), so the camera's preview is only
+  /// ever shown for a photo the phone does not have yet.
+  String get thumbKey => 'camera:$key';
 
   /// The camera's embedded preview has arrived (thumbnail available).
   final bool hasPreview;
@@ -298,12 +376,14 @@ class CameraQueueItem {
   /// full file when that arrives (same rule as the instant preview).
   SyncedFile asPreviewFile(String cameraId) => SyncedFile(
     cameraId: cameraId,
-    dcfName: dcfName,
+    dcfName: key,
     seqId: seqId,
     sizeBytes: sizeBytes,
     crc32Hex: 'preview',
     localPath: '',
     syncedAtMs: 0,
+    folder: folder,
+    cardName: dcfName,
   );
 
   factory CameraQueueItem.fromMap(Map<dynamic, dynamic> map) {
@@ -311,6 +391,7 @@ class CameraQueueItem {
       seqId: (map['seqId'] as num?)?.toInt() ?? 0,
       dcfName: (map['dcfName'] as String?) ?? '',
       sizeBytes: (map['sizeBytes'] as num?)?.toInt() ?? 0,
+      folder: (map['folder'] as String?) ?? '',
       state: switch (map['state']) {
         'receiving' => CameraItemState.receiving,
         'saving' => CameraItemState.saving,
@@ -327,18 +408,24 @@ class CameraQueueItem {
 
 /// One sync session: from the first file waiting on the camera until the
 /// camera has nothing left. Counts survive a dropped connection.
-/// Names of the synced photos shown in place of their camera tile (landed
-/// before older photos): the synced list leaves them out.
-Set<String> photosInPlace(
+/// The synced photos shown in place of their camera tile (landed before
+/// older photos), by the tile's [CameraQueueItem.key]: the synced list
+/// leaves them out.
+Map<String, SyncedFile> photosInPlace(
   List<CameraQueueItem> tiles,
   Iterable<SyncedFile> files,
 ) {
-  final names = {for (final f in files) f.dcfName};
-  return {
-    for (final t in tiles)
-      if (t.state == CameraItemState.landed && names.contains(t.dcfName))
-        t.dcfName,
-  };
+  final out = <String, SyncedFile>{};
+  for (final t in tiles) {
+    if (t.state != CameraItemState.landed) continue;
+    for (final f in files) {
+      if (f.isFileOf(t)) {
+        out[t.key] = f;
+        break;
+      }
+    }
+  }
+  return out;
 }
 
 class LiveSession {

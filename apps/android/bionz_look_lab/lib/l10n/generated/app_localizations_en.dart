@@ -508,7 +508,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get testPasswordInvalid =>
-      'This password cannot be right: a Wi-Fi password has 8 to 63 characters.';
+      'This password can\'t work: a Wi-Fi password has 8 to 63 characters, without accented letters.';
 
   @override
   String get testNoAnswer =>
@@ -1169,15 +1169,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get obCameraEarly =>
-      'WiFiSync is new: the project has checked it offline, but it has not run on a camera yet.';
+      'WiFiSync has run on an ILCE-6400 at firmware 2.00, build 8.2.5.7, including a sync that resumed after the camera\'s power-save sleep. Build 8.2.6.0 is checked offline only so far.';
 
   @override
   String get obNotYetDetail =>
-      'These cameras are in the project\'s camera list, but WiFiSync is not built for them yet.';
+      'These cameras are in the project\'s camera list, but neither WiFiSync nor the Mod Manager\'s mods are built for them yet.';
 
   @override
   String obCameraUnsupportedNote(String model) {
-    return 'The $model can\'t send photos to the app yet. You can still finish the setup and look around.';
+    return 'The $model can\'t send photos to the app yet. You can still finish the setup: the next step shows what works.';
   }
 
   @override
@@ -1185,7 +1185,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get obInstallBody =>
-      'You do this once, on a computer. The app can\'t install mods: it only receives the photos.';
+      'You do this once, on a computer. The phone\'s Mods tab can\'t install WiFiSync yet.';
 
   @override
   String get obInstall1Title => 'Install the Mod Loader';
@@ -1221,11 +1221,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String obInstallUnsupported(String model) {
-    return 'WiFiSync isn\'t available for the $model yet, so there is nothing to install for now.';
-  }
-
-  @override
   String get obWifiTitle => 'Camera Wi-Fi';
 
   @override
@@ -1237,7 +1232,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'Use the same name and password as ssid= and psk= in wifisync.cfg.';
 
   @override
-  String get obWifiPasswordLength => 'A Wi-Fi password has 8 to 63 characters.';
+  String get obWifiPasswordLength =>
+      'A Wi-Fi password has 8 to 63 characters, without accented letters.';
 
   @override
   String get obUseDefaults => 'Use defaults';
@@ -1373,6 +1369,186 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get connectCameraHint => 'Connect your camera';
+
+  @override
+  String get obGroupModsOnly => 'Mods only, from a computer';
+
+  @override
+  String get obModsOnlyDetail =>
+      'WiFiSync is not built for this camera yet, but the Mod Manager on a computer has mods for it.';
+
+  @override
+  String obCameraModsFirmware(String firmware) {
+    return 'Mods for firmware $firmware, from a computer';
+  }
+
+  @override
+  String obDetectedWifi(String camera) {
+    return 'Detected over Wi-Fi: $camera';
+  }
+
+  @override
+  String obDetectedUsb(String camera) {
+    return 'Detected over USB: $camera';
+  }
+
+  @override
+  String obDetectedDiffers(String camera) {
+    return 'The app read a $camera from this camera, not the one chosen here.';
+  }
+
+  @override
+  String obUseDetected(String model) {
+    return 'Use the $model';
+  }
+
+  @override
+  String obBuildMismatch(
+    String cameraBuild,
+    String packageBuild,
+    String target,
+  ) {
+    return 'Over USB the camera reads build $cameraBuild, but the WiFiSync it last ran was made for build $packageBuild: it will not switch on. Install the package for build $cameraBuild (target $target).';
+  }
+
+  @override
+  String obBuildMismatchNoPackage(String cameraBuild, String packageBuild) {
+    return 'Over USB the camera reads build $cameraBuild, but the WiFiSync it last ran was made for build $packageBuild: it will not switch on. No WiFiSync package is made for build $cameraBuild yet.';
+  }
+
+  @override
+  String obInstallPackage(String build, String target) {
+    return 'Your camera runs build $build: use the WiFiSync package made for it (build target $target).';
+  }
+
+  @override
+  String obInstallPackageAny(String first, String second) {
+    return 'Firmware 2.00 comes in two builds: $first, and $second, the one Sony\'s public updater installs. Each has its own WiFiSync package: take the one for your camera\'s build.';
+  }
+
+  @override
+  String obCompatTitle(String model) {
+    return 'What works with the $model';
+  }
+
+  @override
+  String get obCompatBody =>
+      'WiFiSync, the mod that sends photos to the app, is built for the ILCE-6400 (firmware 2.00) only so far.';
+
+  @override
+  String get obCompatPhotosTitle => 'Photos over Wi-Fi';
+
+  @override
+  String obCompatPhotosNo(String model) {
+    return 'Not yet: WiFiSync is not built for the $model, so no photos arrive in the app.';
+  }
+
+  @override
+  String get obCompatModsTitle => 'Mods';
+
+  @override
+  String obCompatModsYes(String model, String firmware) {
+    return 'Yes, from a computer: the Mod Manager has mods for the $model at firmware $firmware.';
+  }
+
+  @override
+  String obCompatModsNo(String model) {
+    return 'Not yet: the Mod Manager has no mods for the $model.';
+  }
+
+  @override
+  String get obCompatLooksTitle => 'Film looks';
+
+  @override
+  String get obCompatLooksYes =>
+      'Yes: choose a look now; it applies to photos once a camera sends some.';
+
+  @override
+  String get obCompatOtherTitle => 'A camera with WiFiSync';
+
+  @override
+  String get obCompatOtherYes =>
+      'Recognised when it connects: the app switches to it by itself.';
+
+  @override
+  String cameraFirmwareFact(String version) {
+    return 'FW $version';
+  }
+
+  @override
+  String cameraBuildFact(String build) {
+    return '(build $build)';
+  }
+
+  @override
+  String get cameraUnknownBuild => 'WiFiSync, build unknown to this app';
+
+  @override
+  String cameraNotListed(String model) {
+    return '$model, not in the project\'s camera list';
+  }
+
+  @override
+  String get cardNoWifiSync => 'No WiFiSync for this camera yet';
+
+  @override
+  String deviceNoWifiSyncTitle(String model) {
+    return 'WiFiSync isn\'t built for the $model yet';
+  }
+
+  @override
+  String get deviceNoWifiSyncBody =>
+      'No photos can arrive from this camera for now. If you have another camera, change it here; a camera that runs WiFiSync is recognised when it connects.';
+
+  @override
+  String get changeCamera => 'Change camera';
+
+  @override
+  String get syncAnyway => 'Start syncing anyway';
+
+  @override
+  String get detectedSourceWifi => 'Detected over Wi-Fi';
+
+  @override
+  String get detectedSourceUsb => 'Detected over USB';
+
+  @override
+  String get detectedNone => 'Chosen in the setup, not detected yet';
+
+  @override
+  String detectedSwitched(String camera, String previous) {
+    return '$camera detected: the app now uses it instead of the $previous.';
+  }
+
+  @override
+  String get groupCamera => 'Your camera';
+
+  @override
+  String get cameraReadNote =>
+      'The app reads the model and version from the camera: over Wi-Fi when WiFiSync answers, over USB when the Mods tab reads it.';
+
+  @override
+  String get kvModel => 'Model';
+
+  @override
+  String get kvFirmware => 'Firmware';
+
+  @override
+  String get kvBuild => 'Build';
+
+  @override
+  String get kvPackage => 'WiFiSync package';
+
+  @override
+  String get kvCardFolder => 'Card folder';
+
+  @override
+  String get cardFolderAll => 'All DCF folders';
+
+  @override
+  String historyDetailIdentified(String camera, String photos, String date) {
+    return '$camera · $photos · last on $date';
+  }
 
   @override
   String get syncNowNothing => 'Nothing new on the camera.';

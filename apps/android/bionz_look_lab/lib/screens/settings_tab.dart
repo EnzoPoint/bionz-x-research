@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
 import '../models/sync_models.dart';
+import '../onboarding/camera_detection.dart';
+import '../onboarding/camera_identity.dart';
 import '../onboarding/onboarding_widgets.dart' show ReplaySetupRow;
 import '../services/camera_wifi.dart';
 import '../services/connection_test.dart';
@@ -254,6 +256,20 @@ class _SettingsTabState extends State<SettingsTab> {
             onTimeout: () =>
                 const ConnectionTestResult.failure(ConnectionProblem.noAnswer),
           );
+      // The camera that answered is the camera (model, firmware, build).
+      if (result.ok && mounted) {
+        noteCameraReading(
+          context,
+          CameraIdentities.fromWifi(
+            result.cameraId,
+            model: result.cameraModel,
+            firmware: result.cameraFirmware,
+            build: result.cameraBuild,
+            target: result.cameraTarget,
+            seenAtMs: DateTime.now().millisecondsSinceEpoch,
+          ),
+        );
+      }
       // Found while sync waits between tries: try again now.
       if (result.ok && !result.syncing && widget.snapshot.serviceRunning) {
         widget.bridge.syncNow();
@@ -320,6 +336,9 @@ class _SettingsTabState extends State<SettingsTab> {
                 ],
               ),
               const SizedBox(height: Space.lg),
+              _GroupLabel(l.groupCamera),
+              const CameraIdentityRow(),
+              const SizedBox(height: Space.lg),
               _GroupLabel(l.groupHistory),
               _history(),
               Padding(
@@ -361,18 +380,7 @@ class _SettingsTabState extends State<SettingsTab> {
               const SizedBox(height: Space.lg),
               _GroupLabel(l.groupSetup),
               const ReplaySetupRow(),
-              const SizedBox(height: Space.lg),
-              _GroupLabel(l.groupLab),
-              RowGroup(
-                children: [
-                  SettingRow(
-                    title: l.modsLabEntry,
-                    subtitle: l.modsLabEntryDetail,
-                    trailing: const LabIcon(LabGlyph.arrowUpRight, size: 18),
-                    onTap: _openModsLab,
-                  ),
-                ],
-              ),
+              ..._lab(l),
             ],
           ),
         ),
@@ -381,6 +389,25 @@ class _SettingsTabState extends State<SettingsTab> {
   }
 
   Widget _language() => const _LanguagePicker();
+
+  /// Settings › Lab, with its header only while it has a row (the Mods tab
+  /// is to take over the Mods (lab) screen).
+  List<Widget> _lab(AppLocalizations l) {
+    final rows = <Widget>[
+      SettingRow(
+        title: l.modsLabEntry,
+        subtitle: l.modsLabEntryDetail,
+        trailing: const LabIcon(LabGlyph.arrowUpRight, size: 18),
+        onTap: _openModsLab,
+      ),
+    ];
+    if (rows.isEmpty) return const [];
+    return [
+      const SizedBox(height: Space.lg),
+      _GroupLabel(l.groupLab),
+      RowGroup(children: rows),
+    ];
+  }
 
   void _openModsLab() {
     Navigator.of(context).push(
@@ -392,13 +419,22 @@ class _SettingsTabState extends State<SettingsTab> {
     );
   }
 
-  /// "12 photos · last on 29 Nov 2026", in the current language.
+  /// "ILCE-6400 · firmware 2.00 · build 8.2.5.7 · 12 photos · last on
+  /// 29 Nov 2026", in the current language: the camera_id names the
+  /// WiFiSync package, so the model and version of that camera.
   String _historyDetail(CameraHistory h) {
     final l = context.l10n;
     final date = h.lastSyncedAtMs > 0
         ? LabFormat.date(context, h.lastSyncedAtMs)
         : '-';
-    return l.historyDetail(l.photoCount(h.count), date);
+    final identity = CameraIdentities.fromWifi(h.cameraId);
+    return identity == null || !identity.knowsModel
+        ? l.historyDetail(l.photoCount(h.count), date)
+        : l.historyDetailIdentified(
+            describeIdentity(l, identity),
+            l.photoCount(h.count),
+            date,
+          );
   }
 
   Future<bool> _confirm({

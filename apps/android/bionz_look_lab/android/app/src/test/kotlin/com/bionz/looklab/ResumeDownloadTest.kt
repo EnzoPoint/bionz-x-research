@@ -39,6 +39,9 @@ class ResumeDownloadTest {
 
         /** X-File-Name, as WiFiSync sends it; null: an answer without it. */
         @Volatile var fileName: String? = null
+
+        /** X-File-Folder, as the multi-folder WiFiSync sends it; null: an answer without it. */
+        @Volatile var fileFolder: String? = null
         private val crc = CRC32().apply { update(body) }.value
             .let { String.format(Locale.US, "%08x", it) }
 
@@ -73,6 +76,7 @@ class ResumeDownloadTest {
                 append("X-File-Size: ${body.size}\r\n")
                 append("X-CRC32: ${if (ranged) crc else "pending"}\r\n")
                 fileName?.let { append("X-File-Name: $it\r\n") }
+                fileFolder?.let { append("X-File-Folder: $it\r\n") }
                 if (ranged) append("Content-Range: bytes $start-${body.size - 1}/${body.size}\r\n")
                 append("Connection: close\r\n\r\n")
             }
@@ -246,6 +250,36 @@ class ResumeDownloadTest {
             assertEquals("no Range: nothing of this photo was here", listOf("-"), cam.ranges.toList())
             assertEquals(0L, dl!!.resumedFromBytes)
             assertArrayEquals(body, part.readBytes())
+        }
+    }
+
+    @Test
+    fun aSameNamedFileOfAnotherFolderIsRefusedBeforeAByteIsWritten() {
+        Camera(body).use { cam ->
+            cam.fileName = entry.name
+            cam.fileFolder = "100MSDCF"
+            val part = File(dir, "DSC00001.ARW.part")
+            try {
+                client(cam).downloadWithResume(entry.copy(folder = "101MSDCF"), part, onProgress = { _, _ -> })
+                fail("a file of another folder must not be taken for the listed one")
+            } catch (e: CameraHttpException) {
+                assertTrue(e.message!!.contains("100MSDCF/DSC00001.ARW"))
+            }
+            assertTrue("nothing written", !part.isFile || part.length() == 0L)
+        }
+    }
+
+    @Test
+    fun theListedFolderOrAnAnswerOrListingWithoutOneIsAccepted() {
+        for ((listed, served) in listOf("101MSDCF" to "101MSDCF", "" to "100MSDCF", "101MSDCF" to null)) {
+            Camera(body).use { cam ->
+                cam.fileName = entry.name
+                cam.fileFolder = served
+                val part = File(dir, "f-$listed-$served.part")
+                val result = client(cam).downloadWithResume(entry.copy(folder = listed), part, onProgress = { _, _ -> })
+                assertNotNull("$listed / $served", result)
+                assertArrayEquals(body, part.readBytes())
+            }
         }
     }
 }

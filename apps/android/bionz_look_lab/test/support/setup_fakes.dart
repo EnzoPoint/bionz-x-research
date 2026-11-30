@@ -151,6 +151,9 @@ class SetupSyncBridge implements SyncBridge, CameraWifiJoining {
   @override
   Stream<SyncSnapshot> get events => _ctrl.stream;
 
+  /// What the native side would send next (a camera answering, ...).
+  void emit(SyncSnapshot snapshot) => _ctrl.add(snapshot);
+
   @override
   Future<SyncSnapshot> getSnapshot() async =>
       SyncSnapshot(recentFiles: _files, syncedCount: _files.length);
