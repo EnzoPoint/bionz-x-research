@@ -34,6 +34,9 @@ enum LabGlyph {
 
   /// A photo still on the camera (live gallery).
   camera,
+
+  /// A document with a plus: add a file (custom .mod).
+  filePlus,
 }
 
 class LabIcon extends StatelessWidget {
@@ -393,6 +396,39 @@ class _GlyphPainter extends CustomPainter {
           stroke,
         );
         circle(12, 13, 3.6);
+      case LabGlyph.filePlus:
+        // Page with a folded corner, a plus in the middle.
+        canvas.drawPath(
+          Path()
+            ..moveTo(14, 3.5)
+            ..lineTo(7, 3.5)
+            ..arcToPoint(
+              const Offset(5.5, 5),
+              radius: const Radius.circular(1.5),
+            )
+            ..lineTo(5.5, 19)
+            ..arcToPoint(
+              const Offset(7, 20.5),
+              radius: const Radius.circular(1.5),
+            )
+            ..lineTo(17, 20.5)
+            ..arcToPoint(
+              const Offset(18.5, 19),
+              radius: const Radius.circular(1.5),
+            )
+            ..lineTo(18.5, 8)
+            ..close(),
+          stroke,
+        );
+        canvas.drawPath(
+          Path()
+            ..moveTo(14, 3.5)
+            ..lineTo(14, 8)
+            ..lineTo(18.5, 8),
+          stroke,
+        );
+        line(12, 11, 12, 17);
+        line(9, 14, 15, 14);
     }
     canvas.restore();
   }

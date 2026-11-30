@@ -28,8 +28,9 @@ flutter:
   assets:
     - assets/local/
     - assets/local/looks/
-    # Mods tab catalog, generated from the Mod Manager's catalog.py by
-    # tool/gen_mods_catalog.py. Text only: no mod binaries, no images.
+    # Mods tab catalog, generated from the Mod Manager's catalog.py and
+    # window (tools/mod_manager_ui) by tool/gen_mods_catalog.py, and the
+    # phone's pins (tool/fetch_mods.py). Text only: no mod binaries, no images.
     - assets/mods/
   shaders:
     - shaders/spektrafilm_raw.frag

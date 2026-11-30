@@ -121,12 +121,6 @@ extension ModsText on AppLocalizations {
     ModLoaderState.none => modsValueStopped,
   };
 
-  String statusBadge(ModStatus s) => switch (s) {
-    ModStatus.verified => modsBadgeVerified,
-    ModStatus.usable => modsBadgeUsable,
-    ModStatus.experimental || ModStatus.other => modsBadgeExperimental,
-  };
-
   String persistenceBadge(ModPersistence p) => switch (p) {
     ModPersistence.ramOnly => modsBadgeMemory,
     ModPersistence.permanent => modsBadgePermanent,

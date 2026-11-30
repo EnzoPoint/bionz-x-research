@@ -860,6 +860,20 @@ Future<void> _openMods(WidgetTester tester, [String? section]) async {
   }
 }
 
+/// Mods & Tweaks ([section]) scrolled so one part's [title] sits near the top.
+Future<void> _modsPartAtTop(
+  WidgetTester t,
+  String section,
+  String title,
+) async {
+  await _openMods(t, section);
+  final f = find.text(title);
+  await t.ensureVisible(f);
+  await t.pumpAndSettle();
+  await t.drag(f, Offset(0, 90 - t.getTopLeft(f).dy));
+  await t.pumpAndSettle();
+}
+
 /// Mods tab scenes: (language, camera, scene). Committed on the phone and
 /// the unfolded landscape screen, in English and French.
 final _modsScenes = <String, (String, ModsBridge Function(), _Scene)>{
@@ -919,9 +933,26 @@ final _modsPhoneScenes = <String, (String, _Scene)>{
     'en',
     (t) async {
       await _openMods(t, 'Mods & Tweaks');
-      await t.drag(find.text('Camera mods'), const Offset(0, -4000));
+      await t.drag(
+        find.text('Mods that run in memory'),
+        const Offset(0, -4000),
+      );
       await t.pumpAndSettle();
     },
+  ),
+  // "Your own .mod files" and the install of everything ticked.
+  'mods_catalog_own': (
+    'en',
+    (t) => _modsPartAtTop(t, 'Mods & Tweaks', 'Your own .mod files'),
+  ),
+  // Why permanent tweaks stay on the computer, and its steps there.
+  'mods_catalog_howto': (
+    'en',
+    (t) => _modsPartAtTop(t, 'Mods & Tweaks', 'Permanent tweaks'),
+  ),
+  'fr_mods_catalog_howto': (
+    'fr',
+    (t) => _modsPartAtTop(t, 'Mods et ajustements', 'Ajustements permanents'),
   ),
   'fr_mods_guide': (
     'fr',

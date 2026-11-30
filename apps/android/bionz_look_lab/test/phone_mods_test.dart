@@ -197,7 +197,24 @@ Future<void> _tapKey(WidgetTester tester, String key) async {
 }
 
 bool? _ticked(WidgetTester tester, String id) =>
-    tester.widget<CheckboxListTile>(find.byKey(ValueKey('phoneMod-$id'))).value;
+    tester.widget<Checkbox>(find.byKey(ValueKey('phoneMod-$id'))).value;
+
+Finder _inRow(String id, Finder matching) =>
+    find.descendant(of: find.byKey(ValueKey('mod-$id')), matching: matching);
+
+/// Opens a catalog row by its title, scrolled to the middle of the screen.
+Future<void> _tapText(WidgetTester tester, String text) async {
+  final f = find.text(text);
+  await tester.scrollUntilVisible(
+    f,
+    50,
+    scrollable: find.byType(Scrollable).first,
+  );
+  await tester.drag(find.byType(Scrollable).first, const Offset(0, 200));
+  await tester.pumpAndSettle();
+  await tester.tap(f);
+  await tester.pumpAndSettle();
+}
 
 bool _enabled(WidgetTester tester, String key) =>
     tester.widget<FilledButton>(find.byKey(ValueKey(key))).onPressed != null;
@@ -441,28 +458,40 @@ void main() {
         // Arrivederci: on the computer for now (it can leave a colour matrix in Backup.bin).
         final arri = find.byKey(const ValueKey('phoneMod-arrivederci'));
         await tester.ensureVisible(arri);
-        expect(tester.widget<CheckboxListTile>(arri).onChanged, isNull);
+        expect(tester.widget<Checkbox>(arri).onChanged, isNull);
         expect(
-          find.descendant(
-            of: arri,
-            matching: find.text('Computer only for now'),
-          ),
+          _inRow('arrivederci', find.text('Computer only for now')),
           findsOneWidget,
         );
         final rear = find.byKey(const ValueKey('phoneMod-rear_lcd_60fps'));
         await tester.ensureVisible(rear);
-        expect(tester.widget<CheckboxListTile>(rear).onChanged, isNull);
+        expect(tester.widget<Checkbox>(rear).onChanged, isNull);
         expect(
-          find.descendant(
-            of: rear,
-            matching: find.text('Not available for your camera yet'),
+          _inRow(
+            'rear_lcd_60fps',
+            find.text('Not installable from the phone yet'),
+          ),
+          findsOneWidget,
+        );
+        // The phone tools' own reason, in the row's details.
+        await _tapText(tester, 'Rear LCD 60fps (High Quality)');
+        expect(
+          _inRow(
+            'rear_lcd_60fps',
+            find.textContaining('No RearLcd60fps.mod is published'),
           ),
           findsOneWidget,
         );
         expect(
-          find.descendant(
-            of: rear,
-            matching: find.textContaining('No RearLcd60fps.mod is published'),
+          _inRow('rear_lcd_60fps', find.text('Phone app note')),
+          findsOneWidget,
+        );
+        // An installable mod names the phone's file in its details.
+        await _tapText(tester, 'Open Gate 3:2 (Sensor Stage)');
+        expect(
+          _inRow(
+            'open_gate_sensor',
+            find.text('8.2.5.7 port, emulator only, repository f958fd4e'),
           ),
           findsOneWidget,
         );
@@ -474,7 +503,9 @@ void main() {
     testWidgets('nothing for another body (6400A)', (tester) async {
       await _open(tester, model: 'ILCE-6400A');
       expect(find.byKey(const ValueKey('phoneMods')), findsNothing);
-      expect(find.text('Phone or computer'), findsNothing);
+      expect(find.byKey(const ValueKey('addCustomMod')), findsNothing);
+      expect(find.text('Install from the phone or the computer'), findsNothing);
+      expect(find.byType(Checkbox), findsNothing);
     });
 
     testWidgets('mods already in the camera start ticked', (tester) async {
@@ -792,7 +823,8 @@ void main() {
             const CustomImport(PhoneModsState(custom: [_wifi]), added: _wifi);
         await _tapKey(tester, 'addCustomMod');
         expect(find.text('Added: WiFiSyncTest.mod'), findsOneWidget);
-        expect(find.text('CUSTOM'), findsOneWidget);
+        // The Mod Manager's own label for a custom mod.
+        expect(find.text('Custom'), findsOneWidget);
         expect(_ticked(tester, 'custom:WiFiSyncTest.mod'), isTrue);
         expect(find.text('Install (2)'), findsOneWidget);
         await _tapKey(tester, 'removeCustom-custom:WiFiSyncTest.mod');
