@@ -34,7 +34,7 @@ import android.os.SystemClock
  *   comes without any window.
  *
  * So: after a first success, losing the camera (asleep, WiFiSync OFF, out
- * of range) means "searching": the link asks again with a growing pause,
+ * of range) means "searching": the link asks again with a short growing pause (capped at 15 s),
  * silently, and binds the network again when it comes back. Two quick
  * refusals in a row mean Android showed its window again and the user said
  * no: the link stops instead of asking again and again.
@@ -203,7 +203,10 @@ class CameraLink(
         )
     }
 
-    /** Asks again after a growing pause, silently; or says to tap again. */
+    /**
+     * Asks again silently after 5 s, 10 s, then 15 s at most (the camera may
+     * stay awake only about a minute); or says to tap again.
+     */
     private fun retryLater() {
         val name = ssid ?: return
         if (!autoReconnect || !canAskSilently(name)) {
@@ -256,7 +259,7 @@ class CameraLink(
         const val ANDROID_13 = 33
         const val ATTEMPT_TIMEOUT_MS = 60_000L
         const val FIRST_BACKOFF_MS = 5_000L
-        const val MAX_BACKOFF_MS = 60_000L
+        const val MAX_BACKOFF_MS = 15_000L
         const val QUICK_FAIL_MS = 5_000L
         const val MAX_QUICK_FAILS = 2
 

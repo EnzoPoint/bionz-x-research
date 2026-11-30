@@ -15,6 +15,7 @@ class CameraWifiJoinPanel extends StatelessWidget {
     required this.ssid,
     required this.onJoin,
     this.detail = '',
+    this.pendingFiles = 0,
   });
 
   final CameraLinkState state;
@@ -23,6 +24,9 @@ class CameraWifiJoinPanel extends StatelessWidget {
 
   /// Error text from Android, for [CameraLinkState.error].
   final String detail;
+
+  /// Files still waiting to be sent; with a lost link, shows the wake-up hint.
+  final int pendingFiles;
 
   @override
   Widget build(BuildContext context) {
@@ -131,6 +135,12 @@ class CameraWifiJoinPanel extends StatelessWidget {
             ],
           ),
         ),
+        if (pendingFiles > 0 &&
+            (state == CameraLinkState.searching ||
+                state == CameraLinkState.lost)) ...[
+          const SizedBox(height: Space.xxs),
+          Text(l.cameraLinkAsleepHint, style: LabType.caption),
+        ],
         if (state.mayBeSavedNetwork) ...[
           const SizedBox(height: Space.xxs),
           Text(l.cameraLinkSavedTip, style: LabType.caption),

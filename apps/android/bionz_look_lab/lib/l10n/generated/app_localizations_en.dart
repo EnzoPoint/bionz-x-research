@@ -1064,6 +1064,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'The camera\'s Wi-Fi went away. Tap Connect when the camera is back.';
 
   @override
+  String get cameraLinkAsleepHint =>
+      'Camera asleep? Press the shutter halfway to wake it. Tip: set Power Save Start Time to 30 min while syncing.';
+
+  @override
   String cameraLinkError(String error) {
     return 'Couldn\'t ask Android for the camera\'s Wi-Fi: $error';
   }

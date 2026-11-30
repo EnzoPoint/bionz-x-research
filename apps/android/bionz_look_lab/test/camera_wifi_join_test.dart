@@ -1,8 +1,9 @@
 import 'package:bionz_look_lab/main.dart';
 import 'package:bionz_look_lab/models/sync_models.dart';
 import 'package:bionz_look_lab/services/camera_wifi.dart';
+import 'package:bionz_look_lab/l10n/l10n.dart';
 import 'package:bionz_look_lab/ui/camera_wifi_join.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/join_fakes.dart';
@@ -119,5 +120,35 @@ void main() {
     expect(CameraLinkState.parse(snap.cameraLink), CameraLinkState.searching);
     expect(const SyncSnapshot().cameraLink, 'idle');
     expect(CameraLinkState.parse('somethingNew'), CameraLinkState.idle);
+  });
+
+  testWidgets('the wake-up hint shows for a lost link with files pending only', (
+    tester,
+  ) async {
+    Future<void> pump(CameraLinkState state, int pending) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: CameraWifiJoinPanel(
+              state: state,
+              ssid: 'A6400-5G-SYNC',
+              onJoin: () {},
+              pendingFiles: pending,
+            ),
+          ),
+        ),
+      );
+    }
+
+    const hint = 'Press the shutter halfway to wake it';
+    await pump(CameraLinkState.searching, 3);
+    expect(find.textContaining(hint), findsOneWidget);
+    await pump(CameraLinkState.searching, 0);
+    expect(find.textContaining(hint), findsNothing);
+    await pump(CameraLinkState.connected, 3);
+    expect(find.textContaining(hint), findsNothing);
   });
 }

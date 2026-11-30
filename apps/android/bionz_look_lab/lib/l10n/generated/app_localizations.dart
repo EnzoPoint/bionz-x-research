@@ -1784,6 +1784,12 @@ abstract class AppLocalizations {
   /// **'The camera\'s Wi-Fi went away. Tap Connect when the camera is back.'**
   String get cameraLinkLost;
 
+  /// No description provided for @cameraLinkAsleepHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera asleep? Press the shutter halfway to wake it. Tip: set Power Save Start Time to 30 min while syncing.'**
+  String get cameraLinkAsleepHint;
+
   /// No description provided for @cameraLinkError.
   ///
   /// In en, this message translates to:
