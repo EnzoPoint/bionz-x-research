@@ -35,6 +35,14 @@ class MacSync(
 ) {
     val logs = mutableListOf<String>()
 
+    /** A write command was sent (set before it goes out, so a write that failed half-way counts). */
+    @Volatile
+    var wrote = false
+        private set
+
+    /** The last step message, "[step] message": where a failure stopped. */
+    val lastStep: String? get() = logs.lastOrNull()
+
     private fun emit(step: String, status: String, message: String) {
         logs += "[$step] $message"
         progress(step, status, message)
@@ -244,6 +252,7 @@ class MacSync(
 
     /** CameraService._exec(): decoded output; with check, status and flags must be 0. */
     private fun exec(dbg: DebuggerClient, command: ExecCommand, check: Boolean = false): String {
+        if (!command.readOnly) wrote = true
         val r = dbg.exec(command)
         if (check && (r.status != 0 || r.flags != 0)) {
             throw MacFailure("RuntimeError", "Camera command failed (status=${r.status}, flags=${r.flags}): ${command.text}: ${r.output.trim()}")
@@ -251,8 +260,10 @@ class MacSync(
         return r.output
     }
 
-    private fun push(dbg: DebuggerClient, path: UploadPath, data: ByteArray) =
+    private fun push(dbg: DebuggerClient, path: UploadPath, data: ByteArray) {
+        wrote = true
         dbg.push(path, data) { done, total -> chunks(path.path, done, total) }
+    }
 
     private fun modName(item: Map<String, Any?>): ModFileName = try {
         ModFileName(item["filename"].toString())

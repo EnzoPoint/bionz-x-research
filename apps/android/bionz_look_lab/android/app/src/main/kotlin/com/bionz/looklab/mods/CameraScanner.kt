@@ -167,15 +167,21 @@ class CameraScanner(
         held = null
     }
 
-    /** Passive check: device list, early claim when allowed; no command, no dialog. */
+    /**
+     * Passive check: device list, early claim when allowed; no command, no
+     * dialog. Only a camera the device filter names (the ILCE-6400's Mass
+     * Storage PIDs) is claimed early: another Sony storage device is left to
+     * Android.
+     */
     fun peek(): ScanReport {
         val report = ScanReport(clock)
         report.log("Passive check: nothing is sent to the camera.")
         val (device, selection) = selectCamera(report) ?: return report
-        if (host.hasPermission(device)) {
-            claimAndHold(device, selection, report)
-        } else {
-            report.log("USB permission not granted yet: the interface is not claimed.")
+        when {
+            device.productId !in UsbSelection.KNOWN_PIDS ->
+                report.log("Sony device ${"%04x".format(device.productId)} is not a known camera PID: not claimed until Detect camera.")
+            host.hasPermission(device) -> claimAndHold(device, selection, report)
+            else -> report.log("USB permission not granted yet: the interface is not claimed.")
         }
         logVolumes(report)
         report.interfaceHeld = isHeld(device.name)
@@ -207,6 +213,11 @@ class CameraScanner(
                 }.detectCamera(mlv2)
                 report.detect = detect
                 report.mlv2Status = mlv2
+                if (detect["connected"] != true) {
+                    // Not a camera PMCA would take (the Mac's detection): give the device back to Android.
+                    synchronized(lock) { if (held?.first?.name == device.name) dropHeld() }
+                    report.log("Not a Sony camera in Mass Storage mode: the interface is released.")
+                }
                 report.log("detect_camera(): state ${detect["state"]}, model ${detect["model_name"]}, firmware ${detect["firmware_version"]}, hooks ${detect["mlv2_hook_state"]}")
                 bundle?.let { b ->
                     val catalog = b.catalog()
@@ -346,6 +357,7 @@ class CameraScanner(
                 linkedMapOf(
                     "success" to true,
                     "message" to "Installed",
+                    "wrote" to true,
                     "receipt" to receipt.filterKeys { it != "receipt_path" },
                     "receipt_path" to receipt["receipt_path"],
                     "logs" to sync.logs.toList(),
@@ -353,16 +365,17 @@ class CameraScanner(
                     "log" to report.log,
                 )
             } catch (e: Exception) {
+                val after = if (sync.wrote) "Restart the camera: what was copied is in RAM only." else "Nothing was written."
                 val message = when {
-                    e is MscTransportException && unplugged -> "The camera was unplugged during the install. Restart the camera: everything was in RAM."
-                    e is MscTransportException -> "USB exchange failed: ${e.message}. Restart the camera: everything was in RAM."
+                    e is MscTransportException && unplugged -> "The camera was unplugged during the install. $after"
+                    e is MscTransportException -> "USB exchange failed: ${e.message}. $after"
                     e is MacFailure -> e.message ?: e.type
                     e is DebuggerStatusException || e is DebuggerProtocolException -> e.message ?: e.javaClass.simpleName
                     else -> describe(e)
                 }
                 if (e is MscTransportException) synchronized(lock) { if (held?.second === link) dropHeld() }
-                report.log("Install stopped: $message")
-                failure(report, message, sync.logs.toList())
+                report.log("Install stopped at ${sync.lastStep ?: "the start"}: $message (a write was sent: ${sync.wrote})")
+                failure(report, message, sync.logs.toList(), wrote = sync.wrote, step = sync.lastStep)
             }
         }
     }
@@ -413,9 +426,18 @@ class CameraScanner(
         if (mlv2["available"] != true) add((mlv2["error"] as? String) ?: "No Mod Loader v2 build in this app.")
     }.distinct()
 
-    private fun failure(report: ScanReport, message: String, logs: List<String>): Map<String, Any?> = linkedMapOf(
+    /** A failed install: [wrote] says whether any write was sent, [step] where it stopped. */
+    private fun failure(
+        report: ScanReport,
+        message: String,
+        logs: List<String>,
+        wrote: Boolean = false,
+        step: String? = null,
+    ): Map<String, Any?> = linkedMapOf(
         "success" to false,
         "message" to message,
+        "wrote" to wrote,
+        "step" to step,
         "receipt" to null,
         "receipt_path" to null,
         "logs" to logs,

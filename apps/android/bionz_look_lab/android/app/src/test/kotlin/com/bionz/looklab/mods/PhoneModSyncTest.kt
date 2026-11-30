@@ -172,4 +172,72 @@ class PhoneModSyncTest {
         val blockers = scanner.scan().toMap()["installBlockers"].asList()
         assertTrue(blockers.toString(), blockers.single().toString().startsWith("Mod Loader v2 release files: core.bin: not in this build"))
     }
+
+    /** One touch-mod install on [camera], after a scan and the plan shown. */
+    private fun installTouch(camera: FakeSonyCamera): Map<String, Any?> {
+        val scanner = CameraScanner(Host(camera, a6400), FakeClock(), bundle = bundle)
+        scanner.scan()
+        val selection = PhoneModSync.selectionOf(listOf("menu_touch_full"))
+        scanner.plan(selection)
+        return scanner.install(confirmed = true, selection = selection)
+    }
+
+    private fun filesCopied(camera: FakeSonyCamera) = camera.daemon!!.execs.count { it.startsWith("echo -ne") }
+
+    private val notRam = "rootfs / rootfs rw 0 0\n/dev/nflasha9 /tmp_bt ext2 rw,relatime 0 0\n".toByteArray()
+
+    @Test
+    fun aTmpBtMountedButNotTmpfsGetsNoFile() {
+        val camera = fakeCamera()
+        camera.daemon!!.files["/proc/mounts"] = notRam
+        val result = installTouch(camera)
+        assertEquals(false, result["success"])
+        assertTrue(result["message"].toString(), result["message"].toString().contains("not a RAM disk"))
+        assertEquals("no file copied", 0, filesCopied(camera))
+        // The Mac's mkdir ran before the check: a write was sent, and the result says so.
+        assertEquals(true, result["wrote"])
+        assertEquals("[mlv2_sync] Syncing Mod Loader v2 and toggled runtime mods (RAM-only)...", result["step"])
+    }
+
+    @Test
+    fun whenTheMountFallbackFailsNothingIsCopied() {
+        val camera = fakeCamera()
+        camera.daemon!!.tmpBtWritable = false
+        camera.daemon!!.mountWorks = false
+        val result = installTouch(camera)
+        assertEquals("/tmp_bt is not writable on camera (enable Bluetooth / disable Airplane Mode and retry).", result["message"])
+        assertEquals(0, filesCopied(camera))
+        assertTrue(camera.daemon!!.execs.contains(ExecCommand.MountStage.text))
+    }
+
+    @Test
+    fun aMountFallbackThatIsStillNotTmpfsGetsNoFile() {
+        val camera = fakeCamera()
+        camera.daemon!!.tmpBtWritable = false
+        camera.daemon!!.mountWorks = true
+        camera.daemon!!.files["/proc/mounts"] = notRam
+        val result = installTouch(camera)
+        assertTrue(result["message"].toString(), result["message"].toString().contains("not a RAM disk"))
+        assertEquals(0, filesCopied(camera))
+    }
+
+    @Test
+    fun aMountFallbackOnTmpfsGoesOn() {
+        val camera = fakeCamera()
+        camera.daemon!!.tmpBtWritable = false
+        camera.daemon!!.mountWorks = true
+        val result = installTouch(camera)
+        assertEquals(result["message"].toString(), true, result["success"])
+    }
+
+    @Test
+    fun severalImElfStopBeforeAnyWrite() {
+        val camera = fakeCamera()
+        camera.daemon!!.processes = "1 init\n1234 im.elf\n1300 im.elf\n1793 a6400_usb_debugd\n"
+        val result = installTouch(camera)
+        assertEquals(false, result["success"])
+        assertTrue(result["message"].toString(), result["message"].toString().contains("Multiple 'im.elf' processes"))
+        assertEquals(false, result["wrote"])
+        assertEquals(0, filesCopied(camera))
+    }
 }
