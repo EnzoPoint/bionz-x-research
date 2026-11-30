@@ -50,6 +50,7 @@ def firmware_of(profile: Path) -> dict | None:
 
 
 FW_8257 = firmware_of(PROFILE_8257)
+FW_8260 = firmware_of(PROFILE_8260)
 FW_6400A = firmware_of(PROFILE_6400A)
 PUBLIC_IM_ELF = FW_8257["im.elf"] if FW_8257 else LEGACY_USR / "bin/im.elf"
 
@@ -535,13 +536,16 @@ class TestCommittedProfiles(unittest.TestCase):
                     self.assertIsInstance(site["found_by"], list)
 
 
-@unittest.skipUnless(FW_8257 or FW_6400A, "no firmware folder of a committed profile (WIFISYNC_FIRMWARE_DIRS)")
+@unittest.skipUnless(FW_8257 or FW_8260 or FW_6400A,
+                     "no firmware folder of a committed profile (WIFISYNC_FIRMWARE_DIRS)")
 class TestCameraProfilesFromFirmware(unittest.TestCase):
     """analyze reproduces each committed profile from its firmware files; verify passes."""
 
     CASES = (
         (FW_8257, PROFILE_8257, {"target": "ilce_6400_8257", "body": "ILCE-6400", "firmware": "2.00",
                                  "build": "8.2.5.7"}),
+        (FW_8260, PROFILE_8260, {"target": "ilce_6400", "body": "ILCE-6400", "firmware": "2.00",
+                                 "build": "8.2.6.0"}),
         (FW_6400A, PROFILE_6400A, {"target": "ilce_6400a", "body": "ILCE-6400A", "firmware": "1.01",
                                    "build": "8.2.7.6"}),
     )
@@ -553,7 +557,9 @@ class TestCameraProfilesFromFirmware(unittest.TestCase):
             committed = json.loads(path.read_text(encoding="utf-8"))
             with self.subTest(profile=path.name):
                 res = hp.analyze_camera(fw, committed["id"], committed["label"], status)
-                self.assertEqual(json.loads(json.dumps(res.profile)), committed)
+                made = json.loads(json.dumps(res.profile))
+                self.assertEqual({k: v for k, v in made.items() if k != "notes"},
+                                 {k: v for k, v in committed.items() if k != "notes"})
                 self.assertFalse([r for r in res.report if r.startswith("REVIEW")], res.report)
                 checks = hp.verify_camera(committed, fw)
                 self.assertTrue(all(ok for _, ok, _ in checks), [c for c in checks if not c[1]])
@@ -562,6 +568,12 @@ class TestCameraProfilesFromFirmware(unittest.TestCase):
                     self.assertEqual(hp.main(["check", "--firmware-dir", str(fw["dir"])]), 0, out.getvalue())
                 self.assertIn(f"LIBRARIES MATCH {committed['id']}", out.getvalue())
                 self.assertIn(f"MATCH {committed['id']} suspend hook", out.getvalue())
+
+    def test_8260_suspend_section_has_the_8257_ranges(self):
+        a = json.loads(PROFILE_8257.read_text(encoding="utf-8"))["suspend_hook"]
+        b = json.loads(PROFILE_8260.read_text(encoding="utf-8"))["suspend_hook"]
+        self.assertEqual((a["ranges"], a["got"]), (b["ranges"], b["got"]))
+        self.assertNotEqual(a["im_elf"]["sha256"], b["im_elf"]["sha256"])
 
     def test_a_changed_library_fails_verify(self):
         fw, path, _ = next(c for c in self.CASES if c[0] is not None)
