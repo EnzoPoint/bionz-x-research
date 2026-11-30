@@ -80,9 +80,11 @@ struct ArwMeta {
     uint32_t rows_per_strip = 0;
     uint16_t sony_curve_raw[4] = {0, 0, 0, 0};
     bool has_sony_curve = false;
+    // Sony stores BlackLevel (0x7310) and WB_RGGBLevels (0x7312/0x7313) as
+    // R, G1, G2, B, in 14-bit units. Kept in that order here.
     float black_level[4] = {512.0f, 512.0f, 512.0f, 512.0f};
     float white_level = 16380.0f;
-    float wb_rggb[4] = {2520.0f, 1024.0f, 1544.0f, 1024.0f};
+    float wb_rggb[4] = {2520.0f, 1024.0f, 1024.0f, 1544.0f}; // daylight until read
     bool has_wb = false;
     uint32_t sr2_offset = 0;
     uint32_t sr2_length = 0;
@@ -115,6 +117,16 @@ void read_tag_u32_array(const uint8_t* buf, size_t len, bool le, uint16_t type,
         } else {
             out.push_back(read_u32(buf + pos, le));
         }
+    }
+}
+
+// Four signed 16-bit WB levels in file order R, G1, G2, B.
+void read_wb_rggb(const uint8_t* p, bool le, ArwMeta& meta) {
+    float v[4];
+    for (int k = 0; k < 4; ++k) v[k] = static_cast<float>(read_s16(p + k * 2, le));
+    if (v[0] > 10.0f && v[1] > 10.0f && v[2] > 10.0f && v[3] > 10.0f) {
+        std::copy(v, v + 4, meta.wb_rggb);
+        meta.has_wb = true;
     }
 }
 
@@ -174,17 +186,7 @@ void parse_ifd_recursive(const uint8_t* buf, size_t len, bool le, uint32_t ifd_o
                 break;
             case 0x7313:
                 if (cnt == 4 && static_cast<size_t>(val) + 8 <= len) {
-                    float r = static_cast<float>(read_s16(buf + val + 0, le));
-                    float g1 = static_cast<float>(read_s16(buf + val + 2, le));
-                    float b = static_cast<float>(read_s16(buf + val + 4, le));
-                    float g2 = static_cast<float>(read_s16(buf + val + 6, le));
-                    if (r > 10.0f && g1 > 10.0f && b > 10.0f && g2 > 10.0f) {
-                        meta.wb_rggb[0] = r;
-                        meta.wb_rggb[1] = g1;
-                        meta.wb_rggb[2] = b;
-                        meta.wb_rggb[3] = g2;
-                        meta.has_wb = true;
-                    }
+                    read_wb_rggb(buf + val, le, meta);
                 }
                 break;
             case 0xC61D:
@@ -242,17 +244,7 @@ void parse_sr2_subifd_if_needed(const uint8_t* buf, size_t len, bool le, ArwMeta
             }
         } else if ((tag == 0x7313 || tag == 0x7312) && c == 4 &&
                    static_cast<size_t>(rel) + 8 <= dec.size()) {
-            float r = static_cast<float>(read_s16(dec.data() + rel + 0, le));
-            float g1 = static_cast<float>(read_s16(dec.data() + rel + 2, le));
-            float b = static_cast<float>(read_s16(dec.data() + rel + 4, le));
-            float g2 = static_cast<float>(read_s16(dec.data() + rel + 6, le));
-            if (r > 10.0f && g1 > 10.0f && b > 10.0f && g2 > 10.0f) {
-                meta.wb_rggb[0] = r;
-                meta.wb_rggb[1] = g1;
-                meta.wb_rggb[2] = b;
-                meta.wb_rggb[3] = g2;
-                meta.has_wb = true;
-            }
+            read_wb_rggb(dec.data() + rel, le, meta);
         }
     }
 }
@@ -287,9 +279,10 @@ void build_sony_curve_14bit(const ArwMeta& meta, std::vector<float>& curve_out) 
     for (uint32_t j = sc[5]; j < 4096; ++j) {
         if (j > 0 && curve[j] == 0) curve[j] = curve[j - 1] + 16u;
     }
-    // Scale by 0.25f to preserve exact fractional precision across 0..16383
+    // Kept in 14-bit units, like the branch above: BlackLevel (512) and
+    // WhiteLevel (16383) are subtracted from these values as they are.
     for (int i = 0; i < 4096; ++i) {
-        curve_out[i] = static_cast<float>(curve[i]) * 0.25f;
+        curve_out[i] = static_cast<float>(curve[i]);
     }
 }
 
@@ -505,10 +498,10 @@ bool decode_arw_to_linear(const uint8_t* buf, size_t len, int max_dim, bool supe
     std::vector<float> curve14;
     build_sony_curve_14bit(meta, curve14);
 
-    float wb_g_avg = 0.5f * (meta.wb_rggb[1] + meta.wb_rggb[3]);
+    float wb_g_avg = 0.5f * (meta.wb_rggb[1] + meta.wb_rggb[2]);
     float wb_r = meta.wb_rggb[0] / std::max(1.0f, wb_g_avg);
     float wb_g = 1.0f;
-    float wb_b = meta.wb_rggb[2] / std::max(1.0f, wb_g_avg);
+    float wb_b = meta.wb_rggb[3] / std::max(1.0f, wb_g_avg);
 
     float mat[3][3];
     build_ilce6400_wb_to_srgb(mat);
@@ -623,8 +616,8 @@ bool decode_arw_to_linear(const uint8_t* buf, size_t len, int max_dim, bool supe
                 int sx = crop_x + hx * 2;
                 float r_norm = std::max(0.0f, (curve14[row0[sx] << 1] - b0) * inv_span);
                 float g1_norm = std::max(0.0f, (curve14[row0[sx + 1] << 1] - b1) * inv_span);
-                float g2_norm = std::max(0.0f, (curve14[row1[sx] << 1] - b3) * inv_span);
-                float b_norm = std::max(0.0f, (curve14[row1[sx + 1] << 1] - b2) * inv_span);
+                float g2_norm = std::max(0.0f, (curve14[row1[sx] << 1] - b2) * inv_span);
+                float b_norm = std::max(0.0f, (curve14[row1[sx + 1] << 1] - b3) * inv_span);
                 float g_norm = 0.5f * (g1_norm + g2_norm);
 
                 float rwv = r_norm * wb_r;
@@ -651,7 +644,7 @@ bool decode_arw_to_linear(const uint8_t* buf, size_t len, int max_dim, bool supe
             float* dst_row = bayer.data() + static_cast<size_t>(y) * active_w;
             for (int x = 0; x < active_w; ++x) {
                 int cidx = row_phase | (x & 1); // 0=R, 1=G1, 2=G2, 3=B
-                float bk = meta.black_level[cidx == 2 ? 3 : (cidx == 3 ? 2 : cidx)];
+                float bk = meta.black_level[cidx];
                 dst_row[x] = std::max(0.0f, (curve14[row_buf[crop_x + x] << 1] - bk) * inv_span);
             }
         }
