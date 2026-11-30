@@ -43,7 +43,13 @@ object DebuggerProtocol {
         payload: ByteArray = ByteArray(0),
         arg0: Long = 0,
         arg1: Long = 0,
-    ): ByteArray {
+    ): ByteArray = encodeRaw(op.code, requestId, payload, arg0, arg1)
+
+    /** EXEC frame (op 3) of one allow-listed command, for install sessions. */
+    fun encodeExec(requestId: Long, command: ExecCommand): ByteArray =
+        encodeRaw(OP_EXEC, requestId, command.text.toByteArray(Charsets.US_ASCII), 0, 0)
+
+    private fun encodeRaw(opCode: Int, requestId: Long, payload: ByteArray, arg0: Long, arg1: Long): ByteArray {
         require(requestId in 0..U32_MAX) { "Request ID outside wire range" }
         require(payload.size <= MAX_DATA) { "Payload outside wire range" }
         require(arg0 in 0..U32_MAX && arg1 in 0..U32_MAX) { "Argument outside wire range" }
@@ -51,7 +57,7 @@ object DebuggerProtocol {
         ByteBuffer.wrap(frame).order(ByteOrder.LITTLE_ENDIAN).apply {
             putInt(MAGIC)
             putShort(VERSION.toShort())
-            putShort(op.code.toShort())
+            putShort(opCode.toShort())
             putInt(requestId.toInt())
             putInt(0) // status
             putInt(payload.size)
@@ -68,13 +74,17 @@ object DebuggerProtocol {
      * camera_debugger.py: exact frame size, same magic/version/op/id, sane
      * length and only the two known flag bits.
      */
-    fun decode(raw: ByteArray, op: ReadOnlyOp, requestId: Long): DebuggerReply {
+    fun decode(raw: ByteArray, op: ReadOnlyOp, requestId: Long): DebuggerReply = decodeRaw(raw, op.code, requestId)
+
+    fun decodeExec(raw: ByteArray, requestId: Long): DebuggerReply = decodeRaw(raw, OP_EXEC, requestId)
+
+    private fun decodeRaw(raw: ByteArray, opCode: Int, requestId: Long): DebuggerReply {
         if (raw.size != FRAME_SIZE) {
             throw DebuggerProtocolException("Expected $FRAME_SIZE response bytes, received ${raw.size}")
         }
         val header = parseHeader(raw)
         if (header.magic != MAGIC || header.version != VERSION ||
-            header.op != op.code || header.requestId != requestId
+            header.op != opCode || header.requestId != requestId
         ) {
             throw DebuggerProtocolException("Wrong protocol, version, operation, or request ID")
         }
@@ -100,6 +110,26 @@ object DebuggerProtocol {
             header.flags == 0L &&
             header.length <= MAX_DATA
     }
+
+    /**
+     * True when [frame] is an EXEC request whose command is exactly one of
+     * [ExecTemplates]: the install session's only write. The USB gate admits
+     * it only for a session opened for writing.
+     */
+    fun isInstallRequest(frame: ByteArray): Boolean {
+        if (frame.size != FRAME_SIZE) return false
+        val header = parseHeader(frame)
+        if (header.magic != MAGIC || header.version != VERSION || header.op != OP_EXEC ||
+            header.status != 0 || header.flags != 0L || header.length !in 1L until MAX_DATA.toLong()
+        ) {
+            return false
+        }
+        val payload = frame.copyOfRange(HEADER_SIZE, HEADER_SIZE + header.length.toInt())
+        if (payload.any { it.toInt() == 0 }) return false
+        return ExecTemplates.recognize(payload.toString(Charsets.US_ASCII))
+    }
+
+    private const val OP_EXEC = 3
 
     private class Header(
         val magic: Int,

@@ -32,6 +32,15 @@ class FakeDaemon(
     val ops = mutableListOf<Int>()
     val paths = mutableListOf<String>()
 
+    // A tiny camera shell for the install: only the allow-listed templates
+    // can reach it (the USB gate refuses the rest), it records each one.
+    val execs = mutableListOf<String>()
+    var hooks = "stock"
+    var tmpBtWritable = true
+    var guardInstallOutput: String? = null
+    var corruptUploadTo: String? = null
+    var uptime = 4242.17
+
     fun handle(request: ByteArray): ByteArray {
         val q = ByteBuffer.wrap(request).order(ByteOrder.LITTLE_ENDIAN)
         val op = q.getShort(6).toInt() and 0xFFFF
@@ -46,11 +55,55 @@ class FakeDaemon(
             2 -> {
                 val path = String(request, 32, length)
                 paths += path
+                if (path == "/proc/uptime") {
+                    val text = "%.2f 3999.01\n".format(java.util.Locale.US, uptime).toByteArray()
+                    uptime += 0.5
+                    return frame(op, id, text.copyOfRange(minOf(arg0, text.size), minOf(text.size, arg0 + arg1)))
+                }
                 val data = files[path] ?: return frame(op, id, status = -2)
                 val from = minOf(arg0, data.size)
                 frame(op, id, data.copyOfRange(from, minOf(data.size, from + arg1)))
             }
+            3 -> exec(op, id, String(request, 32, length))
             else -> frame(op, id, status = -38) // ENOSYS, like the v1 daemon for unknown ops
+        }
+    }
+
+    private fun exec(op: Int, id: Int, text: String): ByteArray {
+        execs += text
+        fun out(body: String, status: Int = 0) = frame(op, id, body.toByteArray(), status = status)
+        val guardState = "STATE hooks=$hooks v1_build=-1 shim=${if (hooks == "v2") "shim" else "zero"}"
+        val chunk = Regex("^echo -ne '((?:\\\\x[0-9a-f]{2})*)' (>|>>) (\\S+)$").matchEntire(text)
+        return when {
+            text == ExecCommand.MakeStage.text -> if (tmpBtWritable) out("OK\n") else out("", 1)
+            chunk != null -> {
+                val hex = chunk.groupValues[1].split("\\x").filter { it.isNotEmpty() }
+                var bytes = ByteArray(hex.size) { hex[it].toInt(16).toByte() }
+                val path = chunk.groupValues[3]
+                if (path == corruptUploadTo && bytes.isNotEmpty()) bytes = bytes.copyOf().also { it[0] = (it[0] + 1).toByte() }
+                files[path] = if (chunk.groupValues[2] == ">>") (files[path] ?: ByteArray(0)) + bytes else bytes
+                out("")
+            }
+            text == ExecCommand.ChmodGuard.text -> if (ExecTemplates.GUARD in files) out("") else out("chmod: not found\n", 1)
+            text == ExecCommand.Guard(GuardOp.CHECK).text ->
+                if (ExecTemplates.GUARD !in files) out("sh: not found\n", 127)
+                else out("TARGET pid=1234\nFREEZE threads=21\n$guardState\nRESUME count=21 result=0\nMLV2_RESULT=0 changed=0\nGUARD_EXIT=0\n")
+            text == ExecCommand.Guard(GuardOp.INSTALL).text -> {
+                guardInstallOutput?.let { return out(it) }
+                hooks = "v2"
+                out("TARGET pid=1234\n$guardState\nINSTALLED shim=05662800\nMLV2_RESULT=0 changed=1\nGUARD_EXIT=0\n")
+            }
+            text.startsWith("mv -f ") -> {
+                val (from, to) = text.removePrefix("mv -f ").split(" ")
+                val data = files.remove(from) ?: return out("mv: can't rename\n", 1)
+                files[to] = data
+                out("")
+            }
+            text.startsWith("rm -f ") -> {
+                text.removePrefix("rm -f ").split(" ").forEach { files.remove(it) }
+                out("")
+            }
+            else -> out("sh: unexpected\n", 127)
         }
     }
 

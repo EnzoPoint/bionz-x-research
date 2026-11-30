@@ -9,6 +9,12 @@ import android.os.Handler
 import android.os.Looper
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -19,6 +25,10 @@ import java.util.concurrent.atomic.AtomicBoolean
  * - peekCamera() -> Map: passive, lists USB devices and claims the camera's
  *   interface when Android already allows it. Sends nothing to the camera.
  * - scanCamera() -> Map: the read-only scan (see [CameraScanner]).
+ * - installTouchMod({fallbackModel}) -> Map: Mod Loader v2 + MenuTouchFull
+ *   into the camera's RAM (see [ModInstaller]); installProgress() is called on
+ *   the Dart side as it goes. A JSON receipt (no serial) is kept in the app's
+ *   files, mods-receipts/.
  * - Calls usbChanged() on the Dart side when a USB device comes or goes.
  *
  * As soon as the camera is plugged in and USB access is granted, the
@@ -28,7 +38,19 @@ import java.util.concurrent.atomic.AtomicBoolean
 class ModsChannel(context: Context, messenger: BinaryMessenger) {
 
     private val context = context.applicationContext
-    private val scanner = CameraScanner(AndroidUsbHost(this.context))
+
+    /** Release files packaged by tool/fetch_mlv2_release.sh (android/app/src/main/assets/mlv2/). */
+    private val artifacts = ArtifactSource { name ->
+        try {
+            this.context.assets.open("mlv2/$name").use { it.readBytes() }
+        } catch (_: IOException) {
+            null
+        }
+    }
+    private val scanner = CameraScanner(
+        AndroidUsbHost(this.context),
+        artifactProblems = { VerifiedArtifacts.problems(artifacts) },
+    )
     private val executor = Executors.newSingleThreadExecutor()
     private val busy = AtomicBoolean(false)
     private val main = Handler(Looper.getMainLooper())
@@ -51,6 +73,7 @@ class ModsChannel(context: Context, messenger: BinaryMessenger) {
             when (call.method) {
                 "peekCamera" -> run(result, scanner::peek)
                 "scanCamera" -> run(result, scanner::scan)
+                "installTouchMod" -> install(result, call.argument<String>("fallbackModel"))
                 else -> result.notImplemented()
             }
         }
@@ -96,6 +119,41 @@ class ModsChannel(context: Context, messenger: BinaryMessenger) {
                 busy.set(false)
             }
         }
+    }
+
+    private fun install(result: MethodChannel.Result, fallbackModel: String?) {
+        if (!busy.compareAndSet(false, true)) {
+            result.error("BUSY", "A camera operation is already running", null)
+            return
+        }
+        executor.execute {
+            try {
+                val outcome = scanner.install(artifacts, fallbackModel) { p: InstallProgress ->
+                    main.post {
+                        channel.invokeMethod(
+                            "installProgress",
+                            mapOf("step" to p.step.wire, "done" to p.done, "total" to p.total),
+                        )
+                    }
+                }
+                val map = outcome.toMap() + ("receipt" to saveReceipt(outcome.toMap()))
+                main.post { result.success(map) }
+            } catch (t: Throwable) {
+                main.post { result.error("INSTALL_FAILED", t.message ?: t.javaClass.simpleName, null) }
+            } finally {
+                busy.set(false)
+            }
+        }
+    }
+
+    private fun saveReceipt(map: Map<String, Any?>): String? = try {
+        val dir = File(context.filesDir, "mods-receipts").apply { mkdirs() }
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        val file = File(dir, "install-$stamp.json")
+        file.writeText(JSONObject(map).toString(2))
+        file.absolutePath
+    } catch (_: Exception) {
+        null
     }
 
     fun dispose() {

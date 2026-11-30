@@ -92,6 +92,8 @@ class CameraScanner(
     private val host: UsbHost,
     private val clock: Clock = RealClock,
     permissionTimeoutMs: Long = 60_000,
+    /** Release files for the touch-mod install: problems, empty when all match their pins. */
+    private val artifactProblems: () -> List<String> = { listOf("Release files are not in this build") },
 ) {
     private val gate = PermissionGate(host, permissionTimeoutMs)
     private val lock = Any()
@@ -179,7 +181,67 @@ class CameraScanner(
                 report.log("Done. The interface stays claimed until the camera is unplugged.")
             }
             report.interfaceHeld = isHeld(device.name)
+            if (result.stage == Stage.DONE) {
+                report.installBlockers = ModInstaller.blockers(result, artifactProblems())
+                report.log("Install from the phone: ${if (report.installBlockers.isEmpty()) "possible" else report.installBlockers.joinToString("; ")}")
+            }
             return result
+        } finally {
+            current = null
+        }
+    }
+
+    /**
+     * Installs Mod Loader v2 and MenuTouchFull.mod (see [ModInstaller]) on the
+     * held link. Release files are checked first, before any USB command.
+     */
+    fun install(
+        source: ArtifactSource,
+        fallbackModel: String?,
+        release: Release = ReleaseBuild5.RELEASE,
+        onProgress: (InstallProgress) -> Unit = {},
+    ): InstallResult {
+        val report = ScanReport(clock)
+        report.log("Install of Mod Loader v2 and ${release.touchMod.name} (${release.tag}).")
+        onProgress(InstallProgress(InstallStep.CHECK_FILES, 0, 1))
+        val artifacts = VerifiedArtifacts.load(source, release.all)
+            ?: return InstallResult.refused(
+                report,
+                InstallStep.CHECK_FILES,
+                "Release files: " + VerifiedArtifacts.problems(source, release.all).joinToString("; "),
+            )
+        val (device, selection) = selectCamera(report)
+            ?: return InstallResult.refused(report, InstallStep.PREFLIGHT, report.message ?: "No camera")
+        current = device
+        unplugged = false
+        try {
+            if (!host.hasPermission(device)) {
+                return InstallResult.refused(report, InstallStep.PREFLIGHT, "USB access is not granted: detect the camera first.")
+            }
+            val link = claimAndHold(device, selection, report)
+                ?: return InstallResult.refused(report, InstallStep.PREFLIGHT, "Could not open the camera's USB interface: ${report.openError}")
+            val bot = MscBulkOnly(link, log = report::log, onCommand = report::count, allowWrites = true)
+            val ext = SonyExtTransport(bot, clock)
+            val client = DebuggerClient(ext::debuggerExchange, report::log, allowWrites = true)
+            var last = InstallStep.PREFLIGHT
+            val installer = ModInstaller(ext, client, artifacts, report::log, { p ->
+                last = p.step
+                onProgress(p)
+            }, fallbackModel, release)
+            return try {
+                installer.run()
+                report.log("Install done. On the camera: MENU > Mods > Menu Touch Full > ON.")
+                InstallResult(true, InstallStep.DONE, "Installed", installer, report)
+            } catch (e: Exception) {
+                val message = when {
+                    e is MscTransportException && unplugged -> "The camera was unplugged during the install. Restart the camera: everything was in RAM."
+                    e is MscTransportException -> "USB exchange failed: ${e.message}. Restart the camera: everything was in RAM."
+                    else -> e.message ?: e.javaClass.simpleName
+                }
+                if (e is MscTransportException) synchronized(lock) { if (held?.second === link) dropHeld() }
+                report.log("Install stopped at ${last.wire}: $message")
+                InstallResult(false, last, message, installer, report)
+            }
         } finally {
             current = null
         }
@@ -499,6 +561,7 @@ class ScanReport(private val clock: Clock) {
     var interfaceHeld = false
     var storageVolumes: List<String> = emptyList()
     var openError: String? = null
+    var installBlockers: List<String> = listOf("The camera was not read")
     var modelSource: String? = null
     var stagedModFiles: List<String> = emptyList()
     var loaderLogSeen: Boolean? = null
@@ -563,6 +626,8 @@ class ScanReport(private val clock: Clock) {
         "pocModStaged" to pocModStaged,
         "pocModMatchesRelease" to pocModMatchesRelease,
         "interfaceHeld" to interfaceHeld,
+        "installReady" to (stage == Stage.DONE && installBlockers.isEmpty()),
+        "installBlockers" to installBlockers,
         "stagedModFiles" to stagedModFiles,
         "loaderLogSeen" to loaderLogSeen,
         "loaderSeenInLog" to loaderSeenInLog,
@@ -586,5 +651,33 @@ class ScanReport(private val clock: Clock) {
         const val FIRMWARE_NOTE =
             "Not read. The Mac reads it with the updater command set (SonyUpdaterCamera.init), " +
                 "which is not read-only and is not used here."
+    }
+}
+
+/** What the install did, for the Dart side and the phone-side receipt. */
+class InstallResult(
+    val success: Boolean,
+    val step: InstallStep,
+    val message: String,
+    private val installer: ModInstaller?,
+    private val report: ScanReport,
+) {
+    fun toMap(): Map<String, Any?> = mapOf(
+        "success" to success,
+        "step" to step.wire,
+        "message" to message,
+        "wrote" to (installer?.wrote ?: false),
+        "cleanup" to (installer?.cleanup ?: "not needed"),
+        "release" to ReleaseBuild5.TAG,
+        "facts" to (installer?.facts ?: emptyMap<String, Any?>()),
+        "commandsSent" to report.commandsSent,
+        "log" to report.log,
+    )
+
+    companion object {
+        fun refused(report: ScanReport, step: InstallStep, message: String): InstallResult {
+            report.log("Install refused before writing: $message")
+            return InstallResult(false, step, message, null, report)
+        }
     }
 }

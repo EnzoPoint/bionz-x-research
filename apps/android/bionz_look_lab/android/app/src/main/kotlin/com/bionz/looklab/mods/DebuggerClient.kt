@@ -10,6 +10,8 @@ import java.io.ByteArrayOutputStream
 class DebuggerClient(
     private val exchange: (ByteArray) -> ByteArray,
     private val log: (String) -> Unit = {},
+    /** Only the installer: EXEC of allow-listed templates and uploads. */
+    private val allowWrites: Boolean = false,
 ) {
 
     private var sequence = 0L
@@ -68,13 +70,50 @@ class DebuggerClient(
         return data.toByteArray() to read(path, data.size().toLong(), 1).isNotEmpty()
     }
 
-    // Everything below changes the camera, or can: not part of this step.
+    // Everything below changes the camera, or can.
 
-    @Suppress("UNUSED_PARAMETER")
-    fun exec(command: String): Nothing = RefusedOps.refuse(3)
+    /**
+     * EXEC of one allow-listed template (install sessions only). A positive
+     * status is the command's exit code; a negative one (-errno, -110 after
+     * the camera's 5 s limit) throws.
+     */
+    fun exec(command: ExecCommand): ExecResult {
+        if (!allowWrites) RefusedOps.refuse(3)
+        sequence = (sequence + 1) and 0xFFFFFFFFL
+        val id = sequence
+        val reply = DebuggerProtocol.decodeExec(exchange(DebuggerProtocol.encodeExec(id, command)), id)
+        log("debugger EXEC id=$id `$command` -> status ${reply.status}, flags ${reply.flags}, ${reply.payload.size} bytes")
+        if (reply.status < 0) throw DebuggerStatusException(reply.status, reply.payload)
+        return ExecResult(reply.status, reply.flags, reply.text())
+    }
 
-    @Suppress("UNUSED_PARAMETER")
-    fun push(path: String, data: ByteArray): Nothing = RefusedOps.refuse(3)
+    /** [exec] that must end with status 0 and no flag, like CameraService._exec(check=True). */
+    fun execChecked(command: ExecCommand): ExecResult {
+        val result = exec(command)
+        if (result.status != 0 || result.flags != 0) {
+            throw ExecFailedException("`$command` failed: status ${result.status}, flags ${result.flags}: ${result.output.trim()}")
+        }
+        return result
+    }
+
+    /**
+     * camera_debugger.push(): 768-byte `echo -ne` chunks (BusyBox 1.13.4 has
+     * no printf), each checked, then a byte-for-byte read-back of the whole
+     * file, one byte more than its size to catch a longer file.
+     */
+    fun push(path: UploadPath, data: ByteArray, onChunk: (Int, Int) -> Unit = { _, _ -> }) {
+        if (!allowWrites) RefusedOps.refuse(3)
+        require(data.size <= 1024 * 1024) { "Upload larger than 1 MiB" }
+        val chunks = if (data.isEmpty()) listOf(ByteArray(0)) else data.toList().chunked(ExecTemplates.CHUNK) { it.toByteArray() }
+        chunks.forEachIndexed { index, chunk ->
+            execChecked(ExecCommand.WriteChunk(path, chunk, append = index > 0))
+            onChunk(index + 1, chunks.size)
+        }
+        val (actual, longer) = readAll(path.path, maxOf(1, data.size + 1))
+        if (longer || !actual.contentEquals(data)) {
+            throw ExecFailedException("Upload read-back mismatch for ${path.path}: ${actual.size} bytes read, ${data.size} sent")
+        }
+    }
 
     @Suppress("UNUSED_PARAMETER")
     fun memory(pid: Int, address: Long, size: Int): Nothing = RefusedOps.refuse(4)
@@ -106,7 +145,7 @@ object ReadablePaths {
 
     fun isAllowed(path: String): Boolean =
         !path.startsWith("/dev/") && ".." !in path &&
-            (path in fixed || processFile.matches(path) || stagedMod.matches(path))
+            (path in fixed || processFile.matches(path) || stagedMod.matches(path) || UploadPath.isUploadPath(path))
 
     /** Same checks as _validate_camera_path() in camera_debugger.py, then the allowlist. */
     fun check(path: String): ByteArray {
@@ -119,6 +158,11 @@ object ReadablePaths {
         return encoded
     }
 }
+
+class ExecResult(val status: Int, val flags: Int, val output: String)
+
+/** An install command did not end as required; the installer cleans up and stops. */
+class ExecFailedException(message: String) : RuntimeException(message)
 
 /** Text parsing of the daemon's replies. */
 object DebuggerText {

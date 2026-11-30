@@ -81,7 +81,11 @@ object MscCommands {
  * Debugger requests must also pass [DebuggerProtocol.isReadOnlyRequest].
  */
 object CommandGate {
-    fun admit(cdb: ByteArray, dataOut: ByteArray?, readSize: Int): String {
+    /**
+     * [allowWrites] is true only for an install session; it admits EXEC
+     * frames whose command is an allow-listed template, nothing else.
+     */
+    fun admit(cdb: ByteArray, dataOut: ByteArray?, readSize: Int, allowWrites: Boolean = false): String {
         val c = MscCommands
         return when {
             cdb.contentEquals(c.TEST_UNIT_READY) && dataOut == null && readSize == 0 -> "scsi_test_unit_ready"
@@ -92,6 +96,8 @@ object CommandGate {
             cdb.contentEquals(c.MODEL_INFO) && dataOut == null && readSize == c.MODEL_INFO_SIZE -> "sony_model_info_reply"
             cdb.contentEquals(c.DEBUGGER) && dataOut != null && readSize == 0 &&
                 DebuggerProtocol.isReadOnlyRequest(dataOut) -> "debugger_request"
+            cdb.contentEquals(c.DEBUGGER) && dataOut != null && readSize == 0 && allowWrites &&
+                DebuggerProtocol.isInstallRequest(dataOut) -> "debugger_exec_request"
             cdb.contentEquals(c.DEBUGGER) && dataOut == null && readSize == DebuggerProtocol.FRAME_SIZE -> "debugger_reply"
             else -> throw NotImplementedInThisStep("USB command ${cdb.hex()} is outside the read-only allowlist")
         }
@@ -120,6 +126,8 @@ class MscBulkOnly(
     private val timeoutMs: Int = 5000,
     private val log: (String) -> Unit = {},
     private val onCommand: (String) -> Unit = {},
+    /** Only the installer opens a pipe for writing (allow-listed EXEC). */
+    private val allowWrites: Boolean = false,
 ) {
     fun transfer(cdb: ByteArray, dataOut: ByteArray?, readSize: Int): MscResult {
         val result = exchange(cdb, dataOut, readSize, failOnError = false)
@@ -129,7 +137,7 @@ class MscBulkOnly(
 
     /** Every command block, REQUEST SENSE included, passes [CommandGate] first. */
     private fun exchange(cdb: ByteArray, dataOut: ByteArray?, readSize: Int, failOnError: Boolean): MscResult {
-        onCommand(CommandGate.admit(cdb, dataOut, readSize))
+        onCommand(CommandGate.admit(cdb, dataOut, readSize, allowWrites))
         val length = dataOut?.size ?: readSize
         val cbw = encodeCbw(CBW_TAG, length, dataIn = dataOut == null && readSize > 0, cdb = cdb)
         if (pipe.bulkOut(cbw, cbw.size, timeoutMs) != cbw.size) {
