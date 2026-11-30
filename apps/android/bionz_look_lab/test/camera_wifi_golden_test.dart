@@ -49,6 +49,12 @@ void main() {
           ? 'camera_wifi_$name'
           : 'fr_camera_wifi_$name';
       testWidgets('phone $file', skip: _skip, (tester) async {
+        // The round-4 searching dot breathes forever: capture it still.
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(disableAnimations: true);
+        addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+        );
         tester.view.physicalSize = const Size(393, 852) * 2;
         tester.view.devicePixelRatio = 2;
         tester.view.padding = const FakeViewPadding(top: 56, bottom: 36);

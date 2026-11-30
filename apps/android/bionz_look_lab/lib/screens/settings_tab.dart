@@ -495,6 +495,17 @@ class _SettingsTabState extends State<SettingsTab> {
             const SizedBox(height: Space.sm),
             _AddressNotice(onUseDefault: () => _useDefaultAddress()),
           ],
+          // Joining the camera Wi-Fi is the main action here, not an
+          // advanced one (the auto-join switch stays in Advanced).
+          if (widget.bridge case final CameraWifiJoining joiner) ...[
+            const SizedBox(height: Space.sm),
+            CameraWifiJoinPanel(
+              state: CameraLinkState.parse(widget.snapshot.cameraLink),
+              detail: widget.snapshot.cameraLinkDetail,
+              ssid: _cfg.ssid,
+              onJoin: () => _joinCameraWifi(joiner),
+            ),
+          ],
           const SizedBox(height: Space.xs),
           InkWell(
             onTap: () => setState(() => _advanced = !_advanced),
@@ -532,15 +543,6 @@ class _SettingsTabState extends State<SettingsTab> {
                           _cfg.copyWith(autoSuggestWifi: !_cfg.autoSuggestWifi),
                         ),
                       ),
-                      if (widget.bridge case final CameraWifiJoining joiner) ...[
-                        CameraWifiJoinPanel(
-                          state: CameraLinkState.parse(widget.snapshot.cameraLink),
-                          detail: widget.snapshot.cameraLinkDetail,
-                          ssid: _cfg.ssid,
-                          onJoin: () => _joinCameraWifi(joiner),
-                        ),
-                        const SizedBox(height: Space.xs),
-                      ],
                       Text(l.advancedHelp, style: LabType.caption),
                       const SizedBox(height: Space.sm),
                       Row(
