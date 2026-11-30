@@ -1750,4 +1750,121 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get guideUndoBody =>
       'In the Mod Manager, What changed & undo lists every saved change it made on your camera.\nUndo last install reverts the most recent install.\nRestore camera to stock reverts all of them: tweaks go back to their earlier values and the USB debugger is removed.\nMemory-only mods need nothing: turning the camera off clears them.\nA color change saved by Arrivederci (camera turned off with it on) cannot be undone automatically yet.';
+
+  @override
+  String get groupLab => 'Lab';
+
+  @override
+  String get modsLabEntry => 'Mods (lab)';
+
+  @override
+  String get modsLabEntryDetail =>
+      'Test: read the camera over a USB cable. Writes nothing.';
+
+  @override
+  String get modsLabTitle => 'Mods (lab)';
+
+  @override
+  String get modsLabIntro =>
+      'Plug the phone into the camera\'s USB port, camera on, USB Connection set to Mass Storage. This screen only reads; it never writes to the camera.';
+
+  @override
+  String get modsDetect => 'Detect camera';
+
+  @override
+  String get modsDetecting => 'Reading the camera…';
+
+  @override
+  String get modsNothingWritten => 'Nothing was written to the camera.';
+
+  @override
+  String modsStage(String stage) {
+    String _temp0 = intl.Intl.selectLogic(stage, {
+      'done': 'Camera read.',
+      'no_camera':
+          'No camera found. Check the cable and that the camera is on.',
+      'unsupported_mode': 'The camera is not in Mass Storage mode.',
+      'permission_denied': 'USB access was refused.',
+      'unplugged': 'The camera was unplugged.',
+      'open_failed': 'The phone could not open the camera\'s USB port.',
+      'not_a_camera': 'This USB device is not a Sony camera.',
+      'transport_error':
+          'The USB exchange failed. Unplug and replug the camera.',
+      'other': 'Detection is not available here.',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get modsCamera => 'Camera';
+
+  @override
+  String get modsDebugger => 'Mod debugger';
+
+  @override
+  String modsReachable(String version) {
+    return 'Reachable: $version';
+  }
+
+  @override
+  String get modsNotReachable => 'Not reachable';
+
+  @override
+  String get modsCameraProgram => 'Camera program (im.elf)';
+
+  @override
+  String modsRunning(int pid) {
+    return 'Running, process $pid';
+  }
+
+  @override
+  String get modsOffsets => 'Library offsets';
+
+  @override
+  String get modsRamFolder => '/tmp_bt folder';
+
+  @override
+  String get modsRamYes => 'In RAM, erased at power off';
+
+  @override
+  String get modsRamNo => 'Not in RAM: install nothing';
+
+  @override
+  String get modsLoader => 'Mod Loader';
+
+  @override
+  String get modsPresent => 'Present in camera memory';
+
+  @override
+  String get modsAbsent => 'Not present';
+
+  @override
+  String get modsPocMatches => 'Present, same file as the release';
+
+  @override
+  String get modsPocDiffers => 'Present, different file';
+
+  @override
+  String get modsHooks => 'Menu hooks';
+
+  @override
+  String get modsFirmware => 'Firmware';
+
+  @override
+  String get modsNotRead => 'Not read in this step';
+
+  @override
+  String get modsUnknown => 'Unknown';
+
+  @override
+  String get modsUsb => 'USB';
+
+  @override
+  String get modsRawLog => 'Raw log';
+
+  @override
+  String get modsCopyLog => 'Copy log';
+
+  @override
+  String get modsLogCopied => 'Log copied';
 }
