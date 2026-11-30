@@ -17,6 +17,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/join_fakes.dart';
+import 'support/local_images_guard.dart';
 
 final _skip = !Platform.isMacOS;
 
@@ -34,6 +35,7 @@ Future<void> _loadFonts() async {
 }
 
 void main() {
+  if (!committedGoldensMayRun()) return;
   setUpAll(_loadFonts);
 
   const scenes = {
