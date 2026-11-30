@@ -259,7 +259,8 @@ internal fun ByteArray.hex(): String = joinToString("") { "%02x".format(it.toInt
  * the code that asks for the read: the pid of the im.elf the session found
  * (PS then /proc/<pid>/comm), at most [MAX_READ] bytes (the largest hook),
  * inside a file-backed mapping of /proc/<pid>/maps read in this session (the
- * libraries the hooks patch), or inside a mod hot-reloaded in this session.
+ * libraries the hooks patch; never a /dev mapping), or inside a mod
+ * hot-reloaded in this session.
  * Anything else is refused at the USB gate and in [DebuggerClient.memory].
  */
 class MemAllowList {
@@ -274,7 +275,9 @@ class MemAllowList {
         ranges.clear()
         for (line in maps.lines()) {
             val parts = line.trim().split(Regex("\\s+"))
-            if (parts.size < 6 || !parts[5].startsWith("/")) continue
+            val path = parts.getOrNull(5) ?: continue
+            // A file, not a device im.elf mapped (/dev/mem, /dev/stream): those are never read.
+            if (!path.startsWith("/") || path.startsWith("/dev/")) continue
             val (lo, hi) = parts[0].split('-').mapNotNull { it.toLongOrNull(16) }.takeIf { it.size == 2 } ?: continue
             if (hi > lo) ranges += lo until hi
         }

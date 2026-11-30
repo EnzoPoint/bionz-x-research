@@ -175,6 +175,12 @@ class ExecTemplatesTest {
         allow.reloaded(0x07F00001L, 0x320)
         assertEquals(true, admitted(1234, 0x07F00001L, 4))
         assertEquals(false, admitted(1234, 0x07F00400L, 4))
+        // A device mapped into im.elf has a path too, but it is not a file: never read through ptrace.
+        allow.target(1234, FakeDaemon.MAPS + "60000000-60100000 rw-s 00000000 00:0d 1024 /dev/mem\n" +
+            "61000000-61001000 rw-s 00000000 00:0d 1100 /dev/stream\n")
+        assertEquals(true, admitted(1234, 0x15B30654L, 16))
+        assertEquals("/dev/mem mapped by im.elf", false, admitted(1234, 0x60000010L, 4))
+        assertEquals("/dev/stream mapped by im.elf", false, admitted(1234, 0x61000000L, 4))
         // A new target forgets the old ranges.
         allow.target(1235, "")
         assertEquals(false, admitted(1234, 0x15B30654L, 16))
