@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../l10n/l10n.dart';
 import '../services/usb_scan_bridge.dart';
 import '../ui/lab_widgets.dart';
 import '../ui/tokens.dart';
+import '../ui/usb_scan_widgets.dart';
 
 /// Temporary debug screen (Settings > Mods (lab)): one read-only USB scan
 /// of the camera, the result in plain words, and the raw log. The real
@@ -52,6 +52,8 @@ class _ModsLabScreenState extends State<ModsLabScreen> {
               children: [
                 Text(l.modsLabIntro, style: LabType.body),
                 const SizedBox(height: Space.md),
+                const UsbSafetyNotice(),
+                const SizedBox(height: Space.md),
                 FilledButton(
                   key: const ValueKey('modsDetect'),
                   onPressed: _busy ? null : _detect,
@@ -60,6 +62,8 @@ class _ModsLabScreenState extends State<ModsLabScreen> {
                 if (_busy) ...[
                   const SizedBox(height: Space.sm),
                   const LinearProgressIndicator(),
+                  const SizedBox(height: Space.xs),
+                  Text(l.usbReading, style: LabType.caption),
                 ],
                 if (scan != null) ...[
                   const SizedBox(height: Space.lg),
@@ -116,7 +120,7 @@ class _ScanResult extends StatelessWidget {
         const SizedBox(height: Space.sm),
         Text(l.modsNothingWritten, style: LabType.caption),
         const SizedBox(height: Space.md),
-        _RawLog(scan: scan),
+        UsbRawLog(scan: scan),
       ],
     );
   }
@@ -188,58 +192,5 @@ class _ScanResult extends StatelessWidget {
       SettingRow(title: l.modsHooks, subtitle: l.modsNotRead),
       SettingRow(title: l.modsFirmware, subtitle: l.modsNotRead),
     ];
-  }
-}
-
-class _RawLog extends StatelessWidget {
-  const _RawLog({required this.scan});
-
-  final CameraScan scan;
-
-  String get _text => [
-    ...scan.log,
-    if (scan.commandsSent.isNotEmpty)
-      'Commands sent: ${scan.commandsSent.entries.map((e) => '${e.key} ${e.value}').join(', ')}',
-    if (scan.firmwareNote != null) 'Firmware: ${scan.firmwareNote}',
-    if (scan.hookStateNote != null) 'Hooks: ${scan.hookStateNote}',
-    if (scan.usbStateNote != null) 'usb-state: ${scan.usbStateNote}',
-    if (scan.tmpBtMount != null) '/tmp_bt: ${scan.tmpBtMount}',
-    if (scan.modLoaderLogTail != null)
-      'mod_loader.log (last lines):\n${scan.modLoaderLogTail}',
-  ].join('\n');
-
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l10n;
-    // A Material (not a ColoredBox) so the tile's ink stays visible.
-    return Material(
-      color: LabColors.surface,
-      child: ExpansionTile(
-        key: const ValueKey('modsRawLog'),
-        title: Text(l.modsRawLog, style: LabType.label),
-        childrenPadding: const EdgeInsets.fromLTRB(
-          Space.md,
-          0,
-          Space.md,
-          Space.md,
-        ),
-        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SelectableText(_text, style: LabType.code.copyWith(fontSize: 11)),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(
-              onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: _text));
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(context)
-                    .showSnackBar(SnackBar(content: Text(l.modsLogCopied)));
-              },
-              child: Text(l.modsCopyLog),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }

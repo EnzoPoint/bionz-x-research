@@ -2999,7 +2999,7 @@ abstract class AppLocalizations {
   /// No description provided for @modsStage.
   ///
   /// In en, this message translates to:
-  /// **'{stage, select, done{Camera read.} no_camera{No camera found. Check the cable and that the camera is on.} unsupported_mode{The camera is not in Mass Storage mode.} permission_denied{USB access was refused.} unplugged{The camera was unplugged.} open_failed{The phone could not open the camera\'s USB port.} not_a_camera{This USB device is not a Sony camera.} transport_error{The USB exchange failed. Unplug and replug the camera.} other{Detection is not available here.}}'**
+  /// **'{stage, select, done{Camera read.} not_read{Camera on USB, not read yet.} no_camera{No camera found. Check the cable and that the camera is on.} unsupported_mode{The camera is not in Mass Storage mode.} permission_denied{USB access was refused.} unplugged{The camera was unplugged.} open_failed{The phone could not open the camera\'s USB port.} not_a_camera{This USB device is not a Sony camera.} transport_error{The USB exchange failed. Unplug and replug the camera.} other{Detection is not available here.}}'**
   String modsStage(String stage);
 
   /// No description provided for @modsCamera.
@@ -3139,6 +3139,108 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Log copied'**
   String get modsLogCopied;
+
+  /// No description provided for @usbSafetyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Before you plug in the camera'**
+  String get usbSafetyTitle;
+
+  /// No description provided for @usbSafetyFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'Android may offer to “set up” or format the camera\'s card (“Sony USB drive not supported”). Never accept: it would erase your photos. Dismiss that notification.'**
+  String get usbSafetyFormat;
+
+  /// No description provided for @usbSafetyAdapter.
+  ///
+  /// In en, this message translates to:
+  /// **'Plug a USB-C OTG adapter into the phone, then the camera\'s USB cable. A plain USB-C to micro-USB cable does not work: the phone stays a USB device.'**
+  String get usbSafetyAdapter;
+
+  /// No description provided for @usbSafetyThisDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'In the phone\'s USB notification, “USB controlled by” must be “This device”.'**
+  String get usbSafetyThisDevice;
+
+  /// No description provided for @usbSafetyUnplug.
+  ///
+  /// In en, this message translates to:
+  /// **'Do not unplug while the phone reads the camera. Unplug once it says Done.'**
+  String get usbSafetyUnplug;
+
+  /// No description provided for @usbReading.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading the camera. Do not unplug it.'**
+  String get usbReading;
+
+  /// No description provided for @usbDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done. You can unplug the camera.'**
+  String get usbDone;
+
+  /// No description provided for @modsStateAttached.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera plugged in, not read yet'**
+  String get modsStateAttached;
+
+  /// No description provided for @modsStateAttachedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap Detect camera. The phone only reads; nothing is written.'**
+  String get modsStateAttachedHint;
+
+  /// No description provided for @modsUsbNextOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn the camera on. On the camera: MENU → Setup → USB Connection → Mass Storage.\nTurn the camera\'s Airplane Mode off.\nPlug a USB-C OTG adapter into the phone, then the camera\'s USB cable.'**
+  String get modsUsbNextOffline;
+
+  /// No description provided for @modsUsbNextAttached.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap Detect camera.\nIf Android asks for USB access, choose OK.\nWait for Done before you unplug.'**
+  String get modsUsbNextAttached;
+
+  /// No description provided for @modsUsbNoAnswerNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Computer step already done on this camera? Turn Airplane Mode off, restart the camera, then detect again.'**
+  String get modsUsbNoAnswerNext;
+
+  /// No description provided for @modsValuePlugged.
+  ///
+  /// In en, this message translates to:
+  /// **'Plugged in'**
+  String get modsValuePlugged;
+
+  /// No description provided for @modsValueAnswers.
+  ///
+  /// In en, this message translates to:
+  /// **'Answers'**
+  String get modsValueAnswers;
+
+  /// No description provided for @modsValueNoAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'No answer'**
+  String get modsValueNoAnswer;
+
+  /// No description provided for @modsValueInMemory.
+  ///
+  /// In en, this message translates to:
+  /// **'In memory, not checked'**
+  String get modsValueInMemory;
+
+  /// No description provided for @modsValueNotInMemory.
+  ///
+  /// In en, this message translates to:
+  /// **'Not in memory'**
+  String get modsValueNotInMemory;
 }
 
 class _AppLocalizationsDelegate

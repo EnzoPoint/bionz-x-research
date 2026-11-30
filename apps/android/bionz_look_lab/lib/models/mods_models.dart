@@ -2,6 +2,10 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 
+import 'usb_scan.dart';
+
+export 'usb_scan.dart' show CameraScan;
+
 /// How long a change stays on the camera. The catalog says it in its own
 /// words ("ram_only" for runtime mods, "permanent_flash" for PMCA tweaks,
 /// as build_catalog() in src/a6400/mod_manager/catalog.py sets them).
@@ -199,6 +203,11 @@ enum ModsCameraState {
   /// "offline": no camera found.
   offline,
 
+  /// "usb_attached" (phone only): a camera is on USB but was not read,
+  /// not yet or because the read stopped (USB access refused, wrong USB
+  /// mode, USB error).
+  attached,
+
   /// "msc_verified": a supported camera, without the USB debugger yet.
   found,
 
@@ -245,6 +254,7 @@ class ModsCameraStatus {
     this.firmware,
     this.loader = ModLoaderState.none,
     this.stagedMods = const [],
+    this.usb,
   });
 
   static const unavailable = ModsCameraStatus(
@@ -260,13 +270,21 @@ class ModsCameraStatus {
   /// File names of the .mod files waiting in /tmp_bt/mods/.
   final List<String> stagedMods;
 
+  /// The phone's own USB scan behind this status, with its details and
+  /// raw log; null when the status comes from elsewhere.
+  final CameraScan? usb;
+
   bool get connected =>
       state != ModsCameraState.unavailable && state != ModsCameraState.offline;
+
+  /// The camera was read over USB (not only seen on the cable).
+  bool get readOverUsb => usb?.done ?? false;
   bool get debuggerInstalled => state == ModsCameraState.ready;
   bool get loaderRunning => loader == ModLoaderState.running;
 
-  factory ModsCameraStatus.fromMap(Map<String, dynamic> m) {
+  factory ModsCameraStatus.fromMap(Map<String, dynamic> m, {CameraScan? usb}) {
     final state = switch (m['state']) {
+      'usb_attached' => ModsCameraState.attached,
       'msc_verified' => ModsCameraState.found,
       'msc_blocked' => ModsCameraState.blocked,
       'msc_unsupported' => ModsCameraState.unsupported,
@@ -288,6 +306,7 @@ class ModsCameraStatus {
         for (final s in (m['staged_mods'] as List? ?? const []))
           if (s is Map && s['filename'] is String) s['filename'] as String,
       ],
+      usb: usb,
     );
   }
 }

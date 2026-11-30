@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -7,6 +8,7 @@ import '../l10n/l10n.dart';
 import '../models/look_models.dart';
 import '../models/sync_models.dart';
 import '../services/mods_bridge.dart';
+import '../services/usb_mods_bridge.dart';
 import '../services/sync_bridge.dart';
 import '../ui/camera_status.dart';
 import '../ui/lab_icons.dart';
@@ -30,8 +32,8 @@ class HomeScreen extends StatefulWidget {
 
   final SyncBridge bridge;
 
-  /// The camera for the Mods tab; a [FakeModsBridge] until the USB
-  /// transport exists.
+  /// The camera for the Mods tab. When null: the read-only USB scan on
+  /// Android, a [FakeModsBridge] ("cannot read the camera") elsewhere.
   final ModsBridge? modsBridge;
 
   @override
@@ -49,7 +51,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Kept here so the Mods tab keeps its catalog and section between visits.
   late final ModsController _mods = ModsController(
-    widget.modsBridge ?? FakeModsBridge(),
+    widget.modsBridge ??
+        (Platform.isAndroid ? UsbModsBridge() : FakeModsBridge()),
   );
 
   SyncSnapshot _snapshot = const SyncSnapshot();

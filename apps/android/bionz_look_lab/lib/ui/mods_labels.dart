@@ -9,6 +9,9 @@ enum ModsPhase {
   checking,
   unavailable,
   offline,
+
+  /// A camera on USB, not read (yet, or the read stopped).
+  attached,
   found,
   blocked,
   unsupported,
@@ -23,6 +26,7 @@ enum ModsPhase {
     return switch (s.state) {
       ModsCameraState.unavailable => unavailable,
       ModsCameraState.offline => offline,
+      ModsCameraState.attached => attached,
       ModsCameraState.found => found,
       ModsCameraState.blocked => blocked,
       ModsCameraState.unsupported => unsupported,
@@ -32,7 +36,7 @@ enum ModsPhase {
 
   Color get color => switch (this) {
     checking || unavailable || offline => LabColors.tick,
-    found || helper => LabColors.warning,
+    attached || found || helper => LabColors.warning,
     blocked || unsupported => LabColors.danger,
     ready => LabColors.live,
   };
@@ -46,6 +50,7 @@ extension ModsText on AppLocalizations {
       ModsPhase.checking => modsChecking,
       ModsPhase.unavailable => modsStateUnavailable,
       ModsPhase.offline => modsStateOffline,
+      ModsPhase.attached => modsStateAttached,
       ModsPhase.found => modsStateFound(m),
       ModsPhase.blocked => modsStateBlocked(m),
       ModsPhase.unsupported => modsStateUnsupported(m),
@@ -58,6 +63,7 @@ extension ModsText on AppLocalizations {
     ModsPhase.checking => null,
     ModsPhase.unavailable => modsStateUnavailableHint,
     ModsPhase.offline => modsStateOfflineHint,
+    ModsPhase.attached => modsStateAttachedHint,
     ModsPhase.found => modsStateFoundHint,
     ModsPhase.blocked => modsStateBlockedHint,
     ModsPhase.unsupported => modsStateUnsupportedHint,
@@ -71,6 +77,7 @@ extension ModsText on AppLocalizations {
       ModsPhase.checking => '',
       ModsPhase.unavailable => modsNextUnavailable,
       ModsPhase.offline => modsNextOffline,
+      ModsPhase.attached => modsUsbNextAttached,
       ModsPhase.found => modsNextFound,
       ModsPhase.blocked => modsNextBlocked,
       ModsPhase.unsupported => modsNextUnsupported,
@@ -78,6 +85,33 @@ extension ModsText on AppLocalizations {
       ModsPhase.ready => modsNextReady,
     };
     return text.isEmpty ? const [] : text.split('\n');
+  }
+
+  /// [modsHint], said for the phone's own USB read when there is one: why
+  /// a plugged-in camera was not read.
+  String? modsHintFor(ModsCameraStatus? s) {
+    final phase = ModsPhase.of(s);
+    final stage = s?.usb?.stage;
+    if (phase == ModsPhase.attached && stage != null && stage != 'not_read') {
+      return modsStage(stage);
+    }
+    return modsHint(phase);
+  }
+
+  /// [modsNext], with the phone's cable steps when the phone reads the
+  /// camera over USB.
+  List<String> modsNextFor(ModsCameraStatus? s) {
+    final phase = ModsPhase.of(s);
+    final usb = s?.usb;
+    if (usb == null) return modsNext(phase);
+    return switch (phase) {
+      ModsPhase.offline => modsUsbNextOffline.split('\n'),
+      ModsPhase.found when !usb.debuggerReachable => [
+        ...modsNext(phase),
+        modsUsbNoAnswerNext,
+      ],
+      _ => modsNext(phase),
+    };
   }
 
   String loaderValue(ModLoaderState s) => switch (s) {
