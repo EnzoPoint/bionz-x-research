@@ -223,10 +223,11 @@ that a Mac install would not write.
 
 ## 8. Intentional differences (controller rulings of 30/11)
 
-The owner can reverse any of these. Each one only stops an install or asks
-more of the owner; none sends a command the Mac does not send, except the
-two read-only READs (each sent twice) and, after a failed guard upload, the
-Mac's own guard `rm -f` (row 9).
+The owner can reverse any of these. Each one only stops an install, keeps a
+file, or asks more of the owner; none sends a command the Mac does not send,
+except the two read-only READs (each sent twice) and, after a failed guard
+upload, the Mac's own guard `rm -f` (row 9). Rows 10 to 18 come from the
+review of 30/11 (findings A to I).
 
 | # | Ruling | Mac | Phone | Where | Tests |
 |---|---|---|---|---|---|
@@ -238,7 +239,16 @@ Mac's own guard `rm -f` (row 9).
 | 6 | A file picked while the activity is recreated is not lost | n/a | imported anyway, Dart told with `customModsChanged()` and the next `catalogState()` | `ModsCatalogChannel.kt` | `phone_mods_test.dart` (model) |
 | 7 | MenuTouchFull pin checked against the release asset | `tools_bundle.py` pins the loader only | 3,016 bytes, SHA-256 `6abfd294...6ad5`, the asset of `mlv2-layout-build-5`, checked by `fetch_mlv2_release.py --download` and `fetch_mods.py --download` at build time | `ReleaseArtifacts.kt`, `fetch_mods.py` | the build log |
 | 8 | Scan time | `_inspect_debugger_state()` READs and hashes every staged `.mod` on each detect | the same, kept on purpose: it is what the Mac does | `MacDetect.kt` | `detectCameraMatchesTheMacFreshAndInstalled` |
-| 9 | A failed guard upload leaves no guard (proposed by the review of 30/11, not a controller ruling yet) | the guard, the request and the chmod come before its try/finally: a failure there leaves them in `/tmp_bt` | when one of the three fails and the camera still answers, the Mac's own `rm -f /tmp_bt/mlv2_guard /tmp_bt/mlv2.req` is sent before the failure is reported; nothing is sent after a USB failure | `MacSync.kt` `sync()` | `aFailedGuardUploadLeavesNoGuardBehind` |
+| 9 | A failed guard upload leaves no guard (review of 30/11, accepted by the controller) | the guard, the request and the chmod come before its try/finally: a failure there leaves them in `/tmp_bt` | when one of the three fails and the camera still answers, the Mac's own `rm -f /tmp_bt/mlv2_guard /tmp_bt/mlv2.req` is sent before the failure is reported; nothing is sent after a USB failure | `MacSync.kt` `sync()` | `aFailedGuardUploadLeavesNoGuardBehind` |
+| 10 | A: the camera's identity read positively before any write | falls back to "ILCE-6400" when the identity read fails; firmware not compared | nothing is written unless the product code was read and the model and firmware (the updater's QUERY_VERSION) are "ILCE-6400" and "2.00", the camera `phone_mods.json` is for; the app says "could not confirm the camera model/firmware" (EN, FR) | `CameraScanner.identityBlocker()`, `PhoneModSync.expectedIdentity()`, `CameraScan.identityConfirmed()` | `anIdentityThatWasNotReadWritesNothing`, `anotherFirmwareWritesNothing`, `phone_mods_test.dart` |
+| 11 | B: the install runs in a foreground service, its log written as it goes | n/a (desktop) | `ModsInstallService` (type connectedDevice, ongoing notification) holds the process in the foreground from the first USB command to the last; the raw log goes line by line to `mod-manager/phone-logs/install-log-*.txt`, so a killed process still leaves one | `ModsInstallService.kt`, `ModsChannel.install()`, `ScanReport.onLine` | `theInstallServiceIsAConnectedDeviceForegroundService`, `theInstallLogIsWrittenAsItGoes` |
+| 12 | C: nothing while Android has the camera's card mounted | n/a | a removable USB volume Android reports mounted stops Detect (stage `card_mounted`, before any claim or command) and Install; the early claim waits too; the app says how to eject it and never to tap "set it up" (EN, FR) | `CameraScanner.mountedCards()` | `aCardAndroidHasMountedBlocksDetect`, `aCardMountedAfterTheScanBlocksInstall`, `mods_usb_wiring_test.dart` |
+| 13 | D: room in the 1 MiB `/tmp_bt` | no check | the largest `/tmp_bt` will hold (guard, request, core and its temporary copy, every staged mod, every file to copy) must stay under 900 KiB, else "restart the camera first" | `PhonePlan.roomBlocker()` | `moreThanTmpBtCanTakeIsRefused` |
+| 14 | E: a mod staged from the computer that the phone cannot install is kept | removes a catalog mod that is not switched on | a catalog mod the phone cannot install (Arrivederci, RearLcd60fps, ModsTabLook) is moved from the removals to `phone_kept`, shown as "installed from the computer, kept"; files outside the catalog are never removed, as on the Mac | `PhonePlan.keepWhatThePhoneCannotInstall()`, `mods_phone_install.dart` | `aModTheComputerStagedIsKept`, `phone_mods_test.dart`; the parity removal scenarios now remove a mod the phone can install (OpenGateSensor) |
+| 15 | F: no tmpfs mounted over the one there | mounts a new tmpfs when the mkdir fails | when `/proc/mounts` already shows `/tmp_bt` as tmpfs and the mkdir fails (full), nothing more is sent: "restart the camera" | `MacSync.kt` `beforeStage`, `PhoneChecks.requireStageInRam()` | `aTmpfsThatIsThereIsNotMountedOver` |
+| 16 | G: Detect opens only the camera's PIDs | n/a | `scan()` keeps to the device filter's PIDs, as the passive check: another Sony device is not opened (stage `unknown_device`) | `CameraScanner.scan()` | `anotherSonyStorageDeviceIsNotKeptFromAndroid` |
+| 17 | H: the interface goes back to Android when the app closes for good, an unplug reads as one | n/a | the claim is released when the app finishes and nothing runs, or when the running install ends; an unplug is told from Android's device list even when the detach broadcast is gone: "The camera was disconnected during the install: restart the camera." | `ClaimKeeper`, `ModsChannel.dispose()`, `CameraScanner.installOn()` | `theClaimIsReleasedWhenTheLastWorkEndsAfterTheAppClosed`, `anUnplugDuringTheInstallSaysSo` |
+| 18 | I: a hot reload the MENU did not pick up | fails ("Hot-reload failed or timed out") | the new file is in place and the reload request stays: the install goes on and says "file updated; open the camera's MENU to load it" (`mods_reload_pending` in the receipt, only then). A restart would clear the file instead, since `/tmp_bt` is RAM | `MacSync.kt` reload loop | `aHotReloadThatTimesOutKeepsTheNewFile`, `phone_mods_test.dart` |
 
 The updater INIT and QUERY_VERSION on Detect stay: the Mac sends them, and
 the phone's packets match its bytes.
@@ -259,9 +269,10 @@ the phone's packets match its bytes.
    a newline is refused at import (the Mac accepts it, the name would end
    up in a shell command).
 7. The phone holds the USB interface (Android would otherwise offer to
-   format the card), claims only the camera PIDs of its device filter,
-   gives back a device that is not a camera, logs Android's storage
-   volumes, and keeps a raw USB log for failed installs.
+   format the card), opens only the camera PIDs of its device filter,
+   gives back a device that is not a camera, leaves alone a card Android
+   has mounted, and keeps a raw USB log of every install, written as it
+   goes.
 8. When the camera changed between the preview and Install, the phone
    stops instead of running the new plan: the owner's go is for the plan
    that was shown.
