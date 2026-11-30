@@ -376,5 +376,9 @@
   "obSumWifiLater": "À faire plus tard",
   "obSetUpNow": "Configurer",
   "obDoneBodyWifiLater": "Quand l'appareil est allumé avec WiFiSync, connectez-le depuis l'Accueil ou Réglages › Connexion à l'appareil.",
-  "connectCameraHint": "Connecter votre appareil"
+  "connectCameraHint": "Connecter votre appareil",
+
+  "syncNowNothing": "Rien de nouveau sur l'appareil.",
+  "syncNowComing": "{count, plural, one{{count} photo arrive} other{{count} photos arrivent}}",
+  "syncNowNotConnected": "L'appareil n'est pas encore connecté. L'application continue de le chercher."
 }

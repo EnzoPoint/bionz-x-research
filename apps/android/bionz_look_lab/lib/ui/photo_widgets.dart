@@ -350,12 +350,16 @@ class EmptyPhotosState extends StatelessWidget {
     required this.serviceRunning,
     required this.onStartService,
     required this.onSyncNow,
+    this.syncBusy = false,
   });
 
   final String hint;
   final bool serviceRunning;
   final VoidCallback onStartService;
   final VoidCallback onSyncNow;
+
+  /// A "Sync now" is being answered: the button waits.
+  final bool syncBusy;
 
   @override
   Widget build(BuildContext context) {
@@ -379,7 +383,9 @@ class EmptyPhotosState extends StatelessWidget {
           Text(hint, textAlign: TextAlign.center, style: LabType.body),
           const SizedBox(height: Space.lg),
           FilledButton(
-            onPressed: serviceRunning ? onSyncNow : onStartService,
+            onPressed: serviceRunning
+                ? (syncBusy ? null : onSyncNow)
+                : onStartService,
             child: Text(
               serviceRunning
                   ? context.l10n.syncNow

@@ -136,6 +136,9 @@ class SyncSnapshot {
     this.hookName = 'NoOpPostTransferHook (Transfer-only v1)',
     this.cameraLink = 'idle',
     this.cameraLinkDetail = '',
+    this.syncNowAsked = 0,
+    this.syncNowAnswered = 0,
+    this.syncNowComing = 0,
     this.recentFiles = const [],
     this.cameraQueue = const [],
     this.live = const LiveSession(),
@@ -166,6 +169,12 @@ class SyncSnapshot {
   /// connected, searching, or why it did not work. See CameraLinkState.
   final String cameraLink;
   final String cameraLinkDetail;
+
+  /// "Sync now": the latest request, the latest one answered, and how many
+  /// files that answer said are coming (0: nothing new on the camera).
+  final int syncNowAsked;
+  final int syncNowAnswered;
+  final int syncNowComing;
   final List<SyncedFile> recentFiles;
 
   /// Files still on the camera, newest first (live gallery).
@@ -213,6 +222,9 @@ class SyncSnapshot {
           (map['hookName'] as String?) ?? 'NoOpPostTransferHook (Transfer-only v1)',
       cameraLink: (map['cameraLink'] as String?) ?? 'idle',
       cameraLinkDetail: (map['cameraLinkDetail'] as String?) ?? '',
+      syncNowAsked: (map['syncNowAsked'] as num?)?.toInt() ?? 0,
+      syncNowAnswered: (map['syncNowAnswered'] as num?)?.toInt() ?? 0,
+      syncNowComing: (map['syncNowComing'] as num?)?.toInt() ?? 0,
       recentFiles: rawFiles
           .whereType<Map<dynamic, dynamic>>()
           .map(SyncedFile.fromMap)

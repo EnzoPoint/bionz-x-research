@@ -28,6 +28,7 @@ class DeviceScreen extends StatefulWidget {
     required this.batteryExempt,
     required this.onBatteryRefresh,
     required this.thumbFor,
+    this.onSyncNow,
   });
 
   final SyncBridge bridge;
@@ -35,6 +36,9 @@ class DeviceScreen extends StatefulWidget {
   final bool batteryExempt;
   final VoidCallback onBatteryRefresh;
   final ThumbLookup thumbFor;
+
+  /// "Sync now" with its answer (HomeScreen); the bridge call otherwise.
+  final VoidCallback? onSyncNow;
 
   @override
   State<DeviceScreen> createState() => _DeviceScreenState();
@@ -107,7 +111,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
       snapshot: _s,
       onStart: widget.bridge.startService,
       onStop: widget.bridge.stopService,
-      onSyncNow: widget.bridge.syncNow,
+      onSyncNow: widget.onSyncNow ?? widget.bridge.syncNow,
     ),
     if (!widget.batteryExempt) ...[
       const SizedBox(height: Space.md),

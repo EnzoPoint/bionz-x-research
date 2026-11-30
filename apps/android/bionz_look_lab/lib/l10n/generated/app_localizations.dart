@@ -2281,6 +2281,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Connect your camera'**
   String get connectCameraHint;
+
+  /// No description provided for @syncNowNothing.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing new on the camera.'**
+  String get syncNowNothing;
+
+  /// No description provided for @syncNowComing.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 photo coming} other{{count} photos coming}}'**
+  String syncNowComing(int count);
+
+  /// No description provided for @syncNowNotConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'The camera is not connected yet. The app keeps looking for it.'**
+  String get syncNowNotConnected;
 }
 
 class _AppLocalizationsDelegate

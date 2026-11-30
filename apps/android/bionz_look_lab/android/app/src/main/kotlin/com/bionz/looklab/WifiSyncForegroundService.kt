@@ -116,6 +116,17 @@ class WifiSyncForegroundService : Service() {
     @Volatile
     private var lastRetryLogged = ""
 
+    // "Sync now": each request gets an id; the worker answers the latest one
+    // (how many files are coming) once it has read the camera's manifest.
+    private val manualSyncs = java.util.concurrent.atomic.AtomicInteger(0)
+
+    @Volatile
+    private var manualAnswered = 0
+
+    // The client of a long poll in progress, cut short by "Sync now".
+    @Volatile
+    private var waitingClient: CameraHttpClient? = null
+
     private val postTransferHook: PostTransferHook by lazy {
         object : PostTransferHook {
             override val name: String
@@ -193,6 +204,10 @@ class WifiSyncForegroundService : Service() {
             }
             ACTION_SYNC_NOW -> {
                 log("Manual sync trigger")
+                val asked = manualSyncs.incrementAndGet()
+                updateState { syncNowAsked = asked }
+                // An idle long poll would hold the answer for up to 20 s.
+                waitingClient?.abortWait()
                 wakeWorker()
                 if (!running.get()) {
                     // Sent with startForegroundService(): a sync it starts must be
@@ -729,6 +744,7 @@ class WifiSyncForegroundService : Service() {
                     watermark = start
                 }
                 val entries = client.fetchManifestAll(watermark)
+                answerSyncNow(entries, status.cameraId)
                 var outcome = LiveSyncPass.Outcome.DONE
                 if (entries.isNotEmpty()) {
                     acquireTransferWakeLock()
@@ -752,7 +768,17 @@ class WifiSyncForegroundService : Service() {
                 if (outcome == LiveSyncPass.Outcome.CAMERA_RESTARTED) continue
 
                 updateNotification("Idle (${cfg.ssid}) • ${stateSnapshotSynced()} synced")
-                client.waitEvent(status.queueHead)
+                // A "Sync now" during the pass: look again rather than wait.
+                if (manualSyncs.get() > manualAnswered) continue
+                waitingClient = client
+                try {
+                    client.waitEvent(status.queueHead)
+                } catch (e: IOException) {
+                    // Cut short by "Sync now": not a connection problem.
+                    if (manualSyncs.get() <= manualAnswered) throw e
+                } finally {
+                    waitingClient = null
+                }
             } catch (t: Throwable) {
                 releaseTransferWakeLock()
                 if (!running.get()) break
@@ -967,6 +993,18 @@ class WifiSyncForegroundService : Service() {
             }
         } catch (t: Throwable) {
             log("Could not remove the refused copy of $name: ${t.message}")
+        }
+    }
+
+    /** Answers the latest "Sync now" with the number of files the camera will send. */
+    private fun answerSyncNow(entries: List<ManifestEntry>, cameraId: String) {
+        val asked = manualSyncs.get()
+        if (asked <= manualAnswered) return
+        manualAnswered = asked
+        val coming = entries.count { !store.isSynced(cameraId, it) }
+        updateState {
+            syncNowAnswered = asked
+            syncNowComing = coming
         }
     }
 
@@ -1223,6 +1261,9 @@ class WifiSyncForegroundService : Service() {
             var hookName: String = "NoOpPostTransferHook (Transfer-only v1)"
             var cameraLink: String = LinkStatus.IDLE.wire
             var cameraLinkDetail: String = ""
+            var syncNowAsked: Int = 0
+            var syncNowAnswered: Int = 0
+            var syncNowComing: Int = 0
             var recentFiles: List<SyncedFileRecord> = emptyList()
 
             /** Camera tiles and session progress of the live gallery. */
@@ -1248,6 +1289,9 @@ class WifiSyncForegroundService : Service() {
                 "hookName" to hookName,
                 "cameraLink" to cameraLink,
                 "cameraLinkDetail" to cameraLinkDetail,
+                "syncNowAsked" to syncNowAsked,
+                "syncNowAnswered" to syncNowAnswered,
+                "syncNowComing" to syncNowComing,
                 "recentFiles" to recentFiles.map { it.toMap() },
                 "cameraQueue" to live.view.items.map { it.toMap() },
                 "liveSession" to live.view.sessionMap(),

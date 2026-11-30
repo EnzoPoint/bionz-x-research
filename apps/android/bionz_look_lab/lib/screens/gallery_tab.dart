@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
 import '../models/sync_models.dart';
+import '../ui/camera_status.dart';
 import '../ui/lab_widgets.dart';
 import '../ui/photo_widgets.dart';
 import '../ui/sync_widgets.dart';
@@ -186,6 +187,7 @@ class GalleryTab extends StatelessWidget {
                     child: EmptyPhotosState(
                       hint: l.emptyHintGallery,
                       serviceRunning: snapshot.serviceRunning,
+                      syncBusy: snapshot.syncNowBusy,
                       onStartService: onStartService,
                       onSyncNow: onSyncNow,
                     ),
