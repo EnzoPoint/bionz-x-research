@@ -93,6 +93,8 @@ class MacParityTest {
         detect("sync_install.json")
         detect("sync_reload.json")
         detect("sync_guard_fail.json")
+        detect("sync_multi.json")
+        detect("sync_multi_reload.json")
     }
 
     private fun sync(name: String) {
@@ -158,6 +160,18 @@ class MacParityTest {
         sync("sync_guard_fail.json")
     }
 
+    /** Two mods added, a catalog mod left OFF removed, a custom file kept, Mod Loader installed first. */
+    @Test
+    fun aMultiModSessionMatchesTheMac() {
+        sync("sync_multi.json")
+    }
+
+    /** Mod Loader running: one mod hot-reloaded (with its MEM checks), one kept, one removed. */
+    @Test
+    fun aMultiModHotReloadSessionMatchesTheMac() {
+        sync("sync_multi_reload.json")
+    }
+
     /**
      * End to end at the USB level: the phone's whole scan then install, through
      * CameraScanner and the Bulk-Only transport, must send exactly the Mac's
@@ -168,8 +182,12 @@ class MacParityTest {
      */
     @Test
     fun scanThenInstallIsByteIdenticalToTheMacOverUsb() {
+        for (name in listOf("sync_install.json", "sync_multi.json", "sync_multi_reload.json")) scanThenInstall(name)
+    }
+
+    private fun scanThenInstall(name: String) {
         val ident = ParityFixtures.load("identity_scsi.json")
-        val f = ParityFixtures.load("sync_install.json")
+        val f = ParityFixtures.load(name)
         val list = ParityFixtures.scsiSteps(ident["list_devices"].asList())
         val detect = ParityFixtures.scsiSteps(ident["commands"].asList()) + list +
             ParityFixtures.debuggerSteps(f["detect_frames"].asList())
@@ -186,18 +204,19 @@ class MacParityTest {
             override fun open(device: DeviceInfo, selection: Selection.Msc): UsbLink = replay
         }
         val stamp = LocalDateTime.parse(f["receipt"].asMap()["timestamp"] as String)
-        val bundle = ParityFixtures.FixtureBundle(f["catalog"].asMap(), ParityFixtures.mods(), tmp.newFolder("e2e"))
+        val bundle = ParityFixtures.FixtureBundle(
+            f["catalog"].asMap(), ParityFixtures.mods(), tmp.newFolder("e2e-$name"), f["selection"].asMap(),
+        )
         val scanner = CameraScanner(host, FakeClock(), bundle = bundle, now = { stamp })
         val scan = scanner.scan().toMap()
         assertEquals(scan["log"].toString(), "done", scan["stage"])
-        assertEquals(canon(f["detect"]), canon(scan["detect"]))
-        assertEquals(canon(f["plan"]), canon(scan["plan"]))
-        assertEquals(true, scan["installReady"])
+        assertEquals(name, canon(f["detect"]), canon(scan["detect"]))
+        assertEquals(name, canon(f["plan"]), canon(scan["plan"]))
+        assertEquals(name, true, scan["installReady"])
         val events = mutableListOf<String>()
         val result = scanner.install(confirmed = true) { events += it["step"].toString() }
         assertEquals(result["message"].toString(), true, result["success"])
         replay.assertDone()
-        assertEquals("debugger_ready", scan["detect"].asMap()["state"])
         assertEquals("scan", events.first())
         assertEquals("receipt", events.last())
     }

@@ -78,6 +78,12 @@ class PermissionGate(private val host: UsbHost, private val timeoutMs: Long = 60
 interface PhoneBundle {
     fun catalog(): Map<String, Any?>
 
+    /**
+     * plan_install()'s selection: {"runtime_mods": {id: on}, "pmca_tweaks": {}}.
+     * Every mod it switches on goes through the same plan and sync, one or many.
+     */
+    fun selection(): Map<String, Any?> = CameraScanner.TOUCH_MOD_SELECTION
+
     /** validate_mlv2_build() of the carried build, or {"available": false, "error": ...}. */
     fun mlv2Status(): Map<String, Any?>
     fun build(): Mlv2BuildFiles?
@@ -184,7 +190,7 @@ class CameraScanner(
                 report.mlv2Status = mlv2
                 report.log("detect_camera(): state ${detect["state"]}, model ${detect["model_name"]}, firmware ${detect["firmware_version"]}, hooks ${detect["mlv2_hook_state"]}")
                 bundle?.let { b ->
-                    val plan = MacPlan.plan(TOUCH_MOD_SELECTION, b.catalog(), detect, mlv2)
+                    val plan = MacPlan.plan(b.selection(), b.catalog(), detect, mlv2)
                     report.plan = plan
                     report.installBlockers = phoneBlockers(plan)
                     last = LastScan(device.name, detect, plan, mlv2)
@@ -232,7 +238,7 @@ class CameraScanner(
                 val detect = MacDetect({ scanPmca.detectMscCamera() }) {
                     session(scanPmca, scanExt, report, GateSession.scan(scanAllow), scanAllow)
                 }.detectCamera(scan.mlv2)
-                MacPlan.plan(TOUCH_MOD_SELECTION, b.catalog(), detect, scan.mlv2)
+                MacPlan.plan(b.selection(), b.catalog(), detect, scan.mlv2)
             } catch (e: MscTransportException) {
                 synchronized(lock) { if (held?.second === link) dropHeld() }
                 return failure(report, "USB exchange failed: ${e.message}. Nothing was written.", emptyList())

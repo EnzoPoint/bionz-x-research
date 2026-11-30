@@ -129,6 +129,18 @@ TOUCH_MOD_V2 = make_smod(
     on_off=0x51,
     off_off=0x51,
 )
+# A second catalog mod for multi-mod sessions (synthetic bytes, own hook).
+REAR_MOD = make_smod(
+    "Rear LCD 60fps",
+    640,
+    hooks=[(0x06310000, bytes.fromhex("2de9f0414ff00004"), bytes.fromhex("dff800f000000000"), 4)],
+    on_off=0x41,
+    off_off=0x41,
+)
+# A staged catalog mod the selection leaves OFF (plan_install removes it), and
+# a custom one outside the catalog (never removed).
+ARRIVEDERCI_STAGED = b"SMOD staged Arrivederci build" + bytes(64)
+CUSTOM_STAGED = b"SMOD custom WiFiSync POC" + bytes(48)
 
 
 # ---------------------------------------------------------------------------
@@ -371,19 +383,21 @@ def identity_fixture() -> dict[str, object]:
 # Catalog as the phone builds it: the bundled catalog.json, the touch mod
 # available from the APK, every other file missing.
 # ---------------------------------------------------------------------------
-def phone_catalog(mod_path: Path, mod_bytes: bytes) -> dict[str, object]:
+def phone_catalog(files: dict[str, tuple[Path, bytes]]) -> dict[str, object]:
+    """The app's catalog with the mods in [files] (id -> path, bytes) available."""
     raw = json.loads((Path(__file__).resolve().parents[1] / "assets" / "mods" / "catalog.json").read_text())
     target = next(t for t in raw["targets"] if t["target_id"] == "ilce_6400")
     mods = []
     for m in target["runtime_mods"]:
-        available = m["id"] == "menu_touch_full"
+        path, data = files.get(m["id"], (None, None))
+        available = path is not None
         mods.append({
             "id": m["id"], "title": m["title"], "filename": m["filename"],
             "exclusive_group": m["exclusive_group"], "warning": m["warning"],
             "available": available,
             "unavailable_reason": None if available else f"Missing {m['filename']}",
-            "path": str(mod_path) if available else None,
-            "smod": parse_smod(mod_bytes, filename=m["filename"]).to_dict() if available else None,
+            "path": str(path) if available else None,
+            "smod": parse_smod(data, filename=m["filename"]).to_dict() if available else None,
         })
     return {"target_id": "ilce_6400", "max_active_runtime_mods": target["max_active_runtime_mods"],
             "runtime_mods": mods, "pmca_tweaks": []}
@@ -393,21 +407,27 @@ def strip_catalog(catalog):
     return {**catalog, "runtime_mods": [{k: v for k, v in m.items() if k != "path"} for m in catalog["runtime_mods"]]}
 
 
-def sync_scenario(tmp: Path, name: str, identity, *, camera: FakeCamera, mod_bytes: bytes) -> dict[str, object]:
+def sync_scenario(tmp: Path, name: str, identity, *, camera: FakeCamera, mods: dict[str, bytes]) -> dict[str, object]:
+    """detect_camera(), plan_install() with [mods] (id -> bytes) ON, execute_install()."""
+    hooks_before = camera.hooks
     build_dir = tmp / f"build-{name}"
     build_dir.mkdir()
     for fname, data in make_build().items():
         (build_dir / fname).write_bytes(data)
     mlv2_status = validate_mlv2_build(build_dir)
-    mod_path = tmp / f"mod-{name}" / "MenuTouchFull.mod"
-    mod_path.parent.mkdir()
-    mod_path.write_bytes(mod_bytes)
-    catalog = phone_catalog(mod_path, mod_bytes)
+    files = {}
+    for mod_id, data in mods.items():
+        mod_path = tmp / f"mod-{name}" / f"{mod_id}.mod"
+        mod_path.parent.mkdir(exist_ok=True)
+        mod_path.write_bytes(data)
+        files[mod_id] = (mod_path, data)
+    catalog = phone_catalog(files)
+    selection = {"runtime_mods": {mod_id: True for mod_id in mods}, "pmca_tweaks": {}}
     svc = CameraService(root=ROOT, data_dir=tmp / f"data-{name}", transport=FakeTransport(camera, identity))
     detect_frames_start = len(camera.frames)
     cam = svc.detect_camera(mlv2_status=mlv2_status)
     detect_frames = camera.frames[detect_frames_start:]
-    plan = svc.plan_install({"runtime_mods": {"menu_touch_full": True}, "pmca_tweaks": {}}, catalog, cam, mlv2_status)
+    plan = svc.plan_install(selection, catalog, cam, mlv2_status)
     sync_start = len(camera.frames)
     error = None
     receipt = None
@@ -424,11 +444,11 @@ def sync_scenario(tmp: Path, name: str, identity, *, camera: FakeCamera, mod_byt
     return {
         "identity": identity,
         "mlv2_status": {k: v for k, v in mlv2_status.items() if k != "path"},
-        "camera_before": {"hooks": "stock" if name != "reload" else "v2"},
+        "camera_before": {"hooks": hooks_before},
         "detect_frames": detect_frames,
         "detect": cam,
         "catalog": catalog,
-        "selection": {"runtime_mods": {"menu_touch_full": True}, "pmca_tweaks": {}},
+        "selection": selection,
         "plan": plan,
         "frames": camera.frames[sync_start:],
         "events": events,
@@ -448,7 +468,7 @@ def plan_cases(tmp: Path) -> list[dict[str, object]]:
     mlv2_ok = validate_mlv2_build(build_dir)
     mod_path = tmp / "plans-mod.mod"
     mod_path.write_bytes(TOUCH_MOD)
-    catalog = phone_catalog(mod_path, TOUCH_MOD)
+    catalog = phone_catalog({"menu_touch_full": (mod_path, TOUCH_MOD)})
     mtf_sha = hashlib.sha256(TOUCH_MOD).hexdigest()
     base = {"connected": True, "state": "debugger_ready", "debugger_active": True, "model_name": "ILCE-6400",
             "firmware_version": "2.00", "mlv2_hook_state": "unknown", "staged_mods": []}
@@ -573,7 +593,8 @@ def main() -> int:
         prefixes = sorted({t, str(tmp.resolve())}, key=len, reverse=True)
         fixtures = {
             "identity_scsi.json": ident,
-            "sync_install.json": sync_scenario(tmp, "install", identity, camera=FakeCamera(), mod_bytes=TOUCH_MOD),
+            "sync_install.json": sync_scenario(tmp, "install", identity, camera=FakeCamera(),
+                                               mods={"menu_touch_full": TOUCH_MOD}),
             "sync_reload.json": sync_scenario(
                 tmp, "reload", identity,
                 camera=FakeCamera(hooks="v2", files={
@@ -581,12 +602,34 @@ def main() -> int:
                     "/tmp_bt/mods/MenuTouchFull.mod": TOUCH_MOD,
                     "/tmp_bt/mods/mod_loader.log": b"core_init 00000002\ncore_load 1a2b3c4d\nmod_on 07e1d001\n",
                 }),
-                mod_bytes=TOUCH_MOD_V2,
+                mods={"menu_touch_full": TOUCH_MOD_V2},
             ),
             "sync_guard_fail.json": sync_scenario(
                 tmp, "guardfail", identity,
                 camera=FakeCamera(guard_install_output="ROLLBACK step=4 failed=-15\nMLV2_RESULT=-15 changed=0\nGUARD_EXIT=1\n"),
-                mod_bytes=TOUCH_MOD,
+                mods={"menu_touch_full": TOUCH_MOD},
+            ),
+            # Several mods in one session: two added, a catalog mod left OFF
+            # removed, a custom file kept; Mod Loader installed first.
+            "sync_multi.json": sync_scenario(
+                tmp, "multi", identity,
+                camera=FakeCamera(files={
+                    "/tmp_bt/mods/Arrivederci.mod": ARRIVEDERCI_STAGED,
+                    "/tmp_bt/mods/WiFiSync-8257-poc-3ce9da5d.mod": CUSTOM_STAGED,
+                }),
+                mods={"menu_touch_full": TOUCH_MOD, "rear_lcd_60fps": REAR_MOD},
+            ),
+            # Mod Loader running: one mod hot-reloaded, one kept, one removed.
+            "sync_multi_reload.json": sync_scenario(
+                tmp, "multireload", identity,
+                camera=FakeCamera(hooks="v2", files={
+                    "/tmp_bt/mlv2/core.bin": make_build()["core.bin"],
+                    "/tmp_bt/mods/MenuTouchFull.mod": TOUCH_MOD,
+                    "/tmp_bt/mods/RearLcd60fps.mod": REAR_MOD,
+                    "/tmp_bt/mods/Arrivederci.mod": ARRIVEDERCI_STAGED,
+                    "/tmp_bt/mods/mod_loader.log": b"core_init 00000002\ncore_load 1a2b3c4d\nmod_on 07e1d001\n",
+                }),
+                mods={"menu_touch_full": TOUCH_MOD_V2, "rear_lcd_60fps": REAR_MOD},
             ),
             "plans.json": plan_cases(tmp),
             "smod.json": smod_cases(),
@@ -597,6 +640,7 @@ def main() -> int:
             "build": {k: v.hex() for k, v in build.items()},
             "touch_mod": TOUCH_MOD.hex(),
             "touch_mod_v2": TOUCH_MOD_V2.hex(),
+            "rear_mod": REAR_MOD.hex(),
             "im_pid": IM_PID,
             "view_bias": VIEW_BIAS,
             "testcmd_bias": TESTCMD_BIAS,

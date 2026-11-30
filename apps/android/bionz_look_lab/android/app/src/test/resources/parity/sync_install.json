@@ -115,7 +115,7 @@
     "warning": null,
     "available": true,
     "unavailable_reason": null,
-    "path": "/tmp/mod-manager-parity/mod-install/MenuTouchFull.mod",
+    "path": "/tmp/mod-manager-parity/mod-install/menu_touch_full.mod",
     "smod": {
      "version": 2,
      "name": "Menu Touch Full",
@@ -219,7 +219,7 @@
     "id": "menu_touch_full",
     "title": "Menu Touch Full (MTF2)",
     "filename": "MenuTouchFull.mod",
-    "path": "/tmp/mod-manager-parity/mod-install/MenuTouchFull.mod",
+    "path": "/tmp/mod-manager-parity/mod-install/menu_touch_full.mod",
     "sha256": "de8396e3bf56ca5fd0c4e317ac1e2b789fb36649249819d0949978962a37adcb"
    }
   ],
