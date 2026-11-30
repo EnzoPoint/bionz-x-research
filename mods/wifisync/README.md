@@ -150,7 +150,11 @@ body's Mod Loader v2 build, 2026-11-30, package `e739244b`), ON logged
 bytes at `libmpr.so + 0x869F18` read back as the jump to the third trampoline; `ap.log`
 had `no_wpa_cli: ap_completed (wpa_log)` and `up ok 36/80`; `/status` reported the
 ILCE-6400A profile; one photo of the card was served (CRC-32 as in the manifest) and
-acknowledged. No camera has run this package.
+acknowledged. A reload through the loader (OFF of the running copy, then ON of a new one)
+logged `ap_call_down`, `ap_rc 0`, `capture_hook_removed`, `mod_off`, then the same ON lines,
+the jump now pointing at the new copy's trampoline; no kernel Oops. The emulator delivered
+no still capture, so a call through a trampoline was not seen there. No camera has run this
+package.
 
 The `8.2.5.7` and `8.2.6.0` profiles keep the addresses, checks and
 `camera_id` the former `ilce_6400_8257` and `ilce_6400` packages pinned
