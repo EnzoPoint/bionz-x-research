@@ -103,15 +103,46 @@ class PhotoSaver(
 }
 
 /**
- * With a chosen folder, a verified download is saved in its final place first
- * and only then acked. A save that fails throws before [ack]: the camera keeps
- * the photo and offers it again, so nothing is lost or skipped.
+ * The end of a verified download, in the one order that loses nothing: the
+ * photo is saved in its final place (the chosen folder or the gallery), then
+ * acked, then recorded. The sync service calls it for every downloaded photo.
+ *
+ * - Saved nowhere: [save] throws, nothing is acked, recorded or removed, and
+ *   [staged] stays. The camera offers the photo again; the next start's
+ *   recovery saves this copy if it is still there.
+ * - Ack refused (HTTP 409: the camera's record is not this copy): the saved
+ *   copy is removed ([discard]) and [staged] deleted, so it comes again.
+ * - Ack failed otherwise (no answer, a cut answer): the photo is saved and may
+ *   be acked, so it is recorded anyway; the next pass acks it as a photo the
+ *   phone keeps instead of saving it a second time.
+ *
+ * [record] takes over [staged] (it frees it once done). Failures are rethrown.
  */
-fun saveThenAck(saver: PhotoSaver, file: File, name: String, ack: () -> Unit): SavedPhoto {
-    val saved = saver.save(file, name)
-    ack()
+fun saveAckRecord(
+    staged: File,
+    save: () -> SavedPhoto,
+    ack: () -> Unit,
+    record: (SavedPhoto) -> Unit,
+    discard: (SavedPhoto) -> Unit
+): SavedPhoto {
+    val saved = save()
+    try {
+        ack()
+    } catch (e: Exception) {
+        if (e is CameraHttpException && e.httpCode == HTTP_CONFLICT) {
+            discard(saved)
+            staged.delete()
+            throw e
+        }
+        record(saved)
+        throw e
+    }
+    record(saved)
     return saved
 }
+
+/** WiFiSync's answer to an ack whose size or CRC-32 is not the file's. */
+private const val HTTP_CONFLICT = 409
 
 /**
  * A folder from the Android folder picker, read from its tree document id. The
