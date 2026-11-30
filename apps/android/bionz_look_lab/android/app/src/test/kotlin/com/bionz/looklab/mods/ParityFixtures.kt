@@ -147,8 +147,10 @@ object ParityFixtures {
         private val catalog: Map<String, Any?>,
         private val mods: List<ByteArray>,
         private val receipts: File?,
+        private val selection: Map<String, Any?> = CameraScanner.TOUCH_MOD_SELECTION,
     ) : PhoneBundle {
         override fun catalog() = catalog
+        override fun selection() = selection
         override fun mlv2Status() = build().status()
         override fun build() = ParityFixtures.build()
         override fun modBytes(item: Map<String, Any?>): ByteArray =
@@ -156,7 +158,7 @@ object ParityFixtures {
         override fun receiptsDir() = receipts
     }
 
-    fun mods(): List<ByteArray> = listOf((inputs["touch_mod"] as String).unhex(), (inputs["touch_mod_v2"] as String).unhex())
+    fun mods(): List<ByteArray> = listOf("touch_mod", "touch_mod_v2", "rear_mod").map { (inputs[it] as String).unhex() }
 
     /** Python json.dumps(indent=1) canonical form, to compare dicts. */
     fun canon(v: Any?): String = PyJson.dumps(v, 1)

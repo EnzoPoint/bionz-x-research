@@ -24,6 +24,9 @@ and the phone refuses or skips it, with the reason).
 - `MacParityTest.kt` replays them: each phone request must equal the Mac's,
   byte for byte, or the test fails at that request; each dict must equal the
   Mac's.
+- Scenarios: one mod on a fresh camera, a hot reload, a failed guard
+  install, and two multi-mod sessions (`sync_multi.json`,
+  `sync_multi_reload.json`).
 - `scanThenInstallIsByteIdenticalToTheMacOverUsb` is the end-to-end check:
   `CameraScanner.scan()` then `install()` over the phone's Bulk-Only
   transport must send exactly the Mac's SCSI commands and debugger frames,
@@ -67,7 +70,7 @@ Paths: Mac `cs.py` = `src/a6400/mod_manager/camera_service.py`, `cd.py` =
 
 | Mac step or check | Mac | Phone | Status | Notes |
 |---|---|---|---|---|
-| Selection | GUI preset or toggles (`tools/mod_manager_ui/app.js:1243-1251`) | `CameraScanner.kt:414` `TOUCH_MOD_SELECTION`: Menu Touch Full ON, no tweak | different | The phone has one mod and no tweak screen. Same as the Mac's "Recommended (RAM)" preset when Menu Touch Full is the only available mod. |
+| Selection | GUI preset or toggles (`tools/mod_manager_ui/app.js:1243-1251`) | `PhoneBundle.selection()` (`CameraScanner.kt:78`), today `TOUCH_MOD_SELECTION` (`CameraScanner.kt:420`): Menu Touch Full ON, no tweak | different | The phone has one mod and no tweak screen yet. Same as the Mac's "Recommended (RAM)" preset when Menu Touch Full is the only available mod. Any selection goes through the same plan and sync: the multi-mod scenarios below prove it. |
 | Catalog | `catalog.py:530-626` from the Mac's mod folder | `assets/mods/catalog.json` through `AssetPhoneBundle` (`ReleaseArtifacts.kt:92`) | different | Same catalog ids and file names; only MenuTouchFull.mod (build-5, pinned SHA-256) is available, the others say why not. `path` is `apk:assets/mlv2/MenuTouchFull.mod`. |
 | Camera checks: not connected, `msc_blocked`, `msc_unsupported` | `cs.py:730-739` | `MacPlan.kt:11` | identical | `planInstallMatchesTheMac` (7 cases). |
 | Unknown or unavailable mod, exclusive groups, max 12 active | `cs.py:741-775` | `MacPlan.kt:37-66` | identical | |
@@ -81,7 +84,13 @@ Paths: Mac `cs.py` = `src/a6400/mod_manager/camera_service.py`, `cd.py` =
 
 ## 3. `execute_install()` and `_sync_mlv2_and_mods()` (Install)
 
-Every command below is checked frame for frame in `executeInstallMatchesTheMacFrameForFrame`.
+Every command below is checked frame for frame in `executeInstallMatchesTheMacFrameForFrame`
+(one mod), `hotReloadOfAnUpdatedModMatchesTheMac`, `aMultiModSessionMatchesTheMac`
+(two mods added, a catalog mod left OFF removed, a custom file kept, Mod
+Loader installed first) and `aMultiModHotReloadSessionMatchesTheMac` (Mod
+Loader running: one mod hot-reloaded with its MEM checks, one kept, one
+removed). The end-to-end USB test runs the one-mod and both multi-mod
+sessions.
 
 | # | Mac step | Mac | Phone | Status |
 |---|---|---|---|---|
