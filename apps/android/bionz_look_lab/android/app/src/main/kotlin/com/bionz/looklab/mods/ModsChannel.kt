@@ -11,7 +11,6 @@ import androidx.core.content.FileProvider
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
-import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -24,11 +23,14 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * - peekCamera() -> Map: passive, lists USB devices and claims the camera's
  *   interface when Android already allows it. Sends nothing to the camera.
- * - scanCamera() -> Map: the Mac's detect_camera() and plan_install() (see
- *   [CameraScanner]); read-only.
- * - installTouchMod() -> Map: the Mac's execute_install() of that plan (see
- *   [MacSync]); installProgress() gets its events. The receipt goes to
- *   <files>/mod-manager/receipts/, in the Mac's format.
+ * - scanCamera() -> Map: the Mac's detect_camera() (see [CameraScanner]);
+ *   read-only.
+ * - planMods({mods}) -> Map: plan_install() of these ids (catalog and
+ *   custom:<file>) on the last scan, plus "phone_blockers"; no USB.
+ * - installMods({mods}) -> Map: the GUI's start_install() of the plan that
+ *   planMods() showed for the same ids (see [MacSync]); installProgress()
+ *   gets its events. The receipt goes to <files>/mod-manager/receipts/, in
+ *   the Mac's format.
  * - exportReceipts() -> Int: shares the receipts and logs.
  * - Calls usbChanged() on the Dart side when a USB device comes or goes.
  *
@@ -40,29 +42,10 @@ class ModsChannel(context: Context, messenger: BinaryMessenger) {
 
     private val context = context.applicationContext
 
-    /** Release files packaged by tool/fetch_mlv2_release.py (android/app/src/main/assets/mlv2/). */
-    private val artifacts = ArtifactSource { name ->
-        try {
-            this.context.assets.open("mlv2/$name").use { it.readBytes() }
-        } catch (_: IOException) {
-            null
-        }
-    }
-
     /** The Mac's data_dir layout: <files>/mod-manager/receipts/install-receipt-*.json. */
-    private val dataDir = File(this.context.filesDir, "mod-manager")
-    private val bundle = AssetPhoneBundle(
-        catalogJson = {
-            try {
-                this.context.assets.open("flutter_assets/assets/mods/catalog.json").use { it.readBytes().toString(Charsets.UTF_8) }
-            } catch (_: IOException) {
-                null
-            }
-        },
-        source = artifacts,
-        receipts = File(dataDir, "receipts"),
-    )
-    private val scanner = CameraScanner(AndroidUsbHost(this.context), bundle = bundle)
+    private val dataDir = File(this.context.filesDir, PhoneMods.DATA_DIR)
+    /** Catalog and custom mods, Mod Loader v2, receipts: what the Mac's plan and install get. */
+    private val scanner = CameraScanner(AndroidUsbHost(this.context), bundle = PhoneMods.get(this.context))
     private val executor = Executors.newSingleThreadExecutor()
     private val busy = AtomicBoolean(false)
     private val main = Handler(Looper.getMainLooper())
@@ -85,7 +68,14 @@ class ModsChannel(context: Context, messenger: BinaryMessenger) {
             when (call.method) {
                 "peekCamera" -> run(result) { scanner.peek().toMap() }
                 "scanCamera" -> run(result) { scanner.scan().toMap() }
-                "installTouchMod" -> run(result) { install() }
+                "planMods" -> {
+                    val selection = PhoneModSync.selectionOf(call.argument<List<String>>("mods").orEmpty())
+                    run(result) { scanner.plan(selection) }
+                }
+                "installMods" -> {
+                    val selection = PhoneModSync.selectionOf(call.argument<List<String>>("mods").orEmpty())
+                    run(result) { install(selection) }
+                }
                 "exportReceipts" -> result.success(exportReceipts())
                 else -> result.notImplemented()
             }
@@ -117,9 +107,9 @@ class ModsChannel(context: Context, messenger: BinaryMessenger) {
         }
     }
 
-    /** execute_install() of the last scan's plan; the user confirmed in the app first. */
-    private fun install(): Map<String, Any?> {
-        val outcome = scanner.install(confirmed = true) { event ->
+    /** start_install() of the plan the owner confirmed in the app. */
+    private fun install(selection: Map<String, Any?>): Map<String, Any?> {
+        val outcome = scanner.install(confirmed = true, selection = selection) { event ->
             main.post { channel.invokeMethod("installProgress", event) }
         }
         if (outcome["success"] != true) {
