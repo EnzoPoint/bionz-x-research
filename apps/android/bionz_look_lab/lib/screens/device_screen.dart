@@ -11,6 +11,7 @@ import '../services/sync_bridge.dart';
 import '../ui/camera_art.dart';
 import '../ui/camera_status.dart';
 import '../ui/lab_icons.dart';
+import '../ui/camera_log_panel.dart';
 import '../ui/lab_widgets.dart';
 import '../ui/motion.dart';
 import '../ui/photo_widgets.dart';
@@ -625,6 +626,8 @@ class _TechnicalDetails extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(vertical: 1.5),
                           child: Text(line, style: LabType.log),
                         ),
+                    const SizedBox(height: Space.lg),
+                    const CameraLogPanel(),
                   ],
                 ),
         ),

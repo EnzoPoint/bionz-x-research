@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shared by "Share log": the camera log folder, nothing else of the app. -->
+<paths>
+    <files-path name="camera-log" path="camera-log/" />
+</paths>

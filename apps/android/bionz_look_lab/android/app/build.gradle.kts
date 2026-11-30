@@ -58,6 +58,8 @@ flutter {
 }
 
 dependencies {
+    // FileProvider: "Share log" hands the camera log to the share sheet.
+    implementation("androidx.core:core:1.13.1")
     // JVM tests of SyncStore: Robolectric runs the real Android SQLite.
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.17")

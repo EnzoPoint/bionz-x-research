@@ -1037,6 +1037,19 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get cameraLogTitle => 'Journal de l\'appareil';
+
+  @override
+  String get cameraLogShare => 'Partager le journal';
+
+  @override
+  String get cameraLogNote =>
+      'Les messages de l\'appareil, gardés sur ce téléphone : l\'appareil les oublie quand il redémarre.';
+
+  @override
+  String get cameraLogEmpty => 'Rien de l\'appareil pour l\'instant.';
+
+  @override
   String liveStillOnCamera(String name) {
     return 'La photo $name est encore sur l\'appareil. Vous pourrez l\'ouvrir dès son arrivée.';
   }
