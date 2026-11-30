@@ -74,7 +74,12 @@ data class CameraStatus(
      * "ack_mode":"per_file": the camera acks each file on its own, in any order;
      * otherwise an ack also passes every lower seq.
      */
-    val perFileAcks: Boolean = false
+    val perFileAcks: Boolean = false,
+    /**
+     * Queue slots the camera has left for new shots ("ring_free", per-file
+     * acks); -1 when absent. Records above the oldest pending one hold slots.
+     */
+    val ringFree: Int = -1
 ) {
     /** What the app shows as waiting on the camera. */
     val waitingCount: Int get() = if (queueReady >= 0) queueReady else queueLen

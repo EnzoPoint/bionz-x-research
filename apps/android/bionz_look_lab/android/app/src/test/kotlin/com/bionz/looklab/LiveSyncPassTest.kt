@@ -128,8 +128,15 @@ private class FakeIo : LiveSyncIo {
     /** /status checks so far. */
     var statusChecks = 0
 
+    /** ring_free the camera reports; each /status check takes the next of [ringFrees]. */
+    var ringFree = -1
+    val ringFrees = ArrayDeque<Int>()
+
+    override fun cameraRingFree() = ringFree
+
     override fun pollNew(afterSeq: Int): List<ManifestEntry>? {
         statusChecks++
+        ringFrees.removeFirstOrNull()?.let { ringFree = it }
         return if (polls.isEmpty()) emptyList() else polls.removeFirst()
     }
 
@@ -618,8 +625,8 @@ class LiveSyncPassTest {
             listOf(
                 "preview 1", "full 1", "pause 1",
                 "preview 2", "full 1 from ${6 * MB}", "pause 1",
-                "preview 3", "full 1 from ${12 * MB}", "pause 1",
-                "full 1 from ${18 * MB}", "ack 1",
+                // From 12 MB on, the file is over 70 % in by its next look: no pause.
+                "preview 3", "full 1 from ${12 * MB}", "ack 1",
                 "full 2", "ack 2", "full 3", "ack 3"
             ),
             io.calls
@@ -809,5 +816,55 @@ class LiveSyncPassTest {
         assertEquals(2, end.olderDone)
         assertEquals(2, end.olderTotal)
         assertEquals(3, end.filesDone)
+    }
+
+    @Test
+    fun withFewCameraSlotsLeftNewShotsWaitForTheOldestFile() {
+        val io = FakeIo().apply {
+            previewAnswer = { PreviewFetch.Unsupported }
+            ringFree = 20
+            polls.addAll(listOf(emptyList(), listOf(arw(4)), emptyList(), emptyList()))
+            // Tight, still tight (under the high mark), then free again.
+            ringFrees.addAll(listOf(20, 20, 50, 100))
+        }
+        pass(io, listOf(arw(1), arw(2), arw(3)), perFileAcks = true, pollEveryStep = true).run()
+        assertEquals(
+            listOf(
+                "preview 3", "full 1", "ack 1", "full 2", "ack 2",
+                "full 4", "ack 4", "full 3", "ack 3"
+            ),
+            io.calls
+        )
+        assertEquals(listOf(1, 2, 2, 4), io.caps)
+    }
+
+    @Test
+    fun aBacklogFileNearlyInFinishesBeforeARequest() {
+        val requests = PriorityRequests()
+        val io = FakeIo().apply {
+            chunksPerFile = 4
+            previewAnswer = { PreviewFetch.Unsupported }
+            // 18 of 24 MB in: 75 %.
+            afterChunk = { seq, at -> if (seq == 1 && at == 18 * MB) requests.ask("DSC00003.ARW") }
+        }
+        pass(io, (1..3).map { arw(it) }, requests = requests, perFileAcks = true).run()
+        assertEquals(
+            listOf("preview 3", "full 1", "ack 1", "full 3", "ack 3", "full 2", "ack 2"),
+            io.calls
+        )
+    }
+
+    @Test
+    fun aBacklogFileNearlyInIsNotPausedToLook() {
+        val io = FakeIo().apply { chunksPerFile = 8 }
+        pass(io, listOf(arw(1)), peekEveryChunk = true).run()
+        assertEquals(
+            listOf(
+                "preview 1", "full 1", "pause 1", "full 1 from ${6 * MB}", "pause 1",
+                "full 1 from ${12 * MB}", "ack 1"
+            ),
+            io.calls
+        )
+        io.assertWrittenOnce("DSC00001.ARW", 24 * MB)
     }
 }
