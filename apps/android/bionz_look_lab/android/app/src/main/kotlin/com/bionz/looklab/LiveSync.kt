@@ -336,6 +336,9 @@ interface LiveSyncIo {
     /** bytes_pending of the camera's last /status, or -1 when it does not say. */
     fun cameraBytesPending(): Long
 
+    /** ring_free of the camera's last /status, or -1 when it does not say. */
+    fun cameraRingFree(): Int = -1
+
     /** The full file's record is saved and shown in the synced list. */
     fun hasLanded(entry: ManifestEntry): Boolean
 
@@ -365,8 +368,12 @@ interface LiveSyncIo {
  * A download is paused at a chunk boundary when the priority lane gets work (a
  * request, or new arrivals seen by a short /status check during a long backlog
  * download), and resumed afterwards from its partial file with a Range request.
- * Stop pauses it the same way. A preview is never acked and never recorded as
- * synced. On a camera without /preview and without per-file acks, nothing can
+ * Stop pauses it the same way. A backlog file at least 70 % in is not paused
+ * for the priority lane: resuming it costs the camera a read of the whole file.
+ * With per-file acks, records above the oldest pending one hold camera queue
+ * slots, so full files stop jumping while the camera is short of them
+ * (ring_free) and the oldest pending file comes next. A preview is never acked
+ * and never recorded as synced. On a camera without /preview and without per-file acks, nothing can
  * jump: the pass asks for a preview once, then downloads and acks as before.
  */
 class LiveSyncPass(
@@ -423,6 +430,13 @@ class LiveSyncPass(
     private var inflightBaseNanos = 0L
     private var extraPendingBytes = 0L
 
+    /**
+     * The camera is short of queue slots: records above the oldest pending one
+     * hold theirs until it is acked, so full files stop jumping until the
+     * backlog has freed some (previews still do).
+     */
+    private var ringTight = false
+
     /** Highest seq seen in this pass. */
     var maxSeq = 0
         private set
@@ -431,6 +445,7 @@ class LiveSyncPass(
         add(entries, poll = false)
         noteRequests()
         noteCameraBytesPending()
+        noteRing()
     }
 
     fun run(): Outcome {
@@ -491,6 +506,7 @@ class LiveSyncPass(
         lastPollNanos = nanoTime()
         val fresh = io.pollNew(maxSeq) ?: return false
         noteCameraBytesPending()
+        noteRing()
         val before = items.size
         add(fresh.filter { it.seqId > maxSeq }, poll = true)
         if (items.size > before) publish()
@@ -504,6 +520,14 @@ class LiveSyncPass(
         extraPendingBytes = if (pending < 0L) 0L else maxOf(0L, pending - unacked)
     }
 
+    private fun noteRing() {
+        val free = io.cameraRingFree()
+        ringTight = free >= 0 && (free < RING_LOW || (ringTight && free < RING_HIGH))
+    }
+
+    /** Full files of the priority lane may leave seq order now. */
+    private fun fullsMayJump() = perFileAcks && !ringTight
+
     private fun needsPreview(i: Item) =
         i.wantsPreview && !i.previewSettled && previews.supported != false
 
@@ -515,18 +539,18 @@ class LiveSyncPass(
     }
 
     /** Its full file goes before the backlog's (per-file acks only). */
-    private fun fullJumps(i: Item) = perFileAcks && rank(i) > 0
+    private fun fullJumps(i: Item) = fullsMayJump() && rank(i) > 0
 
     /** Waiting for a step of the priority lane: its preview, or its full file when it may jump. */
     private fun inPriorityLane(i: Item) =
-        !i.acked && !i.alreadySynced && rank(i) > 0 && (needsPreview(i) || perFileAcks)
+        !i.acked && !i.alreadySynced && rank(i) > 0 && (needsPreview(i) || fullsMayJump())
 
     /** "Get it now" would change something: its preview can jump, or its full file can. */
-    private fun canAsk(i: Item) = i.askedAt == 0L && (perFileAcks || needsPreview(i))
+    private fun canAsk(i: Item) = i.askedAt == 0L && (fullsMayJump() || needsPreview(i))
 
     /** New arrivals can jump something: their previews, or their full files. */
     private fun newArrivalsCanJump() =
-        perFileAcks || (previews.enabled && previews.supported != false)
+        fullsMayJump() || (previews.enabled && previews.supported != false)
 
     private fun nextStep(): Step? {
         val pending = items.values.filter { !it.acked }
@@ -538,11 +562,11 @@ class LiveSyncPass(
         // 1. Asked for, newest request first: its preview, then its full file.
         val asked = pending.filter { it.askedAt > 0L }.sortedBy { it.askedAt }
         previewOf(asked)?.let { return Step.Preview(it) }
-        if (perFileAcks) asked.lastOrNull()?.let { return Step.Full(it) }
+        if (fullsMayJump()) asked.lastOrNull()?.let { return Step.Full(it) }
         // 2. New arrivals: previews newest first, then full files oldest first.
         val (fresh, backlog) = pending.filter { it.askedAt == 0L }.partition { it.fresh }
         previewOf(fresh)?.let { return Step.Preview(it) }
-        if (perFileAcks) fresh.firstOrNull()?.let { return Step.Full(it) }
+        if (fullsMayJump()) fresh.firstOrNull()?.let { return Step.Full(it) }
         // 3. The backlog: previews newest first, then full files strictly in seq order.
         previewOf(backlog)?.let { return Step.Preview(it) }
         return Step.Full(pending.first())
@@ -556,6 +580,13 @@ class LiveSyncPass(
         return rank(step.item) > rank(x) || (step is Step.Preview && rank(step.item) == 2)
     }
 
+    /**
+     * A backlog file this far in finishes first: resuming it costs the camera a
+     * read of the whole file for its CRC, longer than the rest of the download.
+     */
+    private fun nearlyIn(x: Item) =
+        rank(x) == 0 && x.received >= x.entry.sizeBytes * NO_PREEMPT_AFTER
+
     /** Asked after each chunk of [x]'s download. */
     private fun shouldPause(x: Item): Boolean {
         if (!io.keepGoing()) return true
@@ -563,7 +594,7 @@ class LiveSyncPass(
             noteRequests()
             publish()
             val step = nextStep()
-            if (step != null && preempts(step, x)) {
+            if (step != null && preempts(step, x) && !nearlyIn(x)) {
                 io.log("Paused ${x.entry.name} for ${step.item.entry.name}")
                 return true
             }
@@ -581,7 +612,7 @@ class LiveSyncPass(
      * could jump, and only when enough of the file is left to be worth it.
      */
     private fun peekDue(x: Item): Boolean {
-        if (rank(x) > 0 || !newArrivalsCanJump() || inflightBaseRx < 0L) return false
+        if (rank(x) > 0 || nearlyIn(x) || !newArrivalsCanJump() || inflightBaseRx < 0L) return false
         val now = nanoTime()
         if (now - lastPollNanos < peekIntervalNanos) return false
         val moved = x.received - inflightBaseRx
@@ -755,6 +786,13 @@ class LiveSyncPass(
 
         /** Only when at least this much of the download is left. */
         const val PEEK_MIN_LEFT_MS = 3_000L
+
+        /** A backlog file at least this far in is never paused for the priority lane. */
+        const val NO_PREEMPT_AFTER = 0.7
+
+        /** Queue slots left under which full files stop jumping, and over which they may again. */
+        const val RING_LOW = 32
+        const val RING_HIGH = 96
 
         /** Camera tiles sent to the app at most (the counts cover everything). */
         const val MAX_SHOWN = 120
