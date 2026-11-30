@@ -14,8 +14,9 @@ abstract class SyncBridge {
   Future<void> stopService();
   Future<void> syncNow();
 
-  /// "Get it now" on a camera tile: that photo goes first.
-  Future<void> getItNow(String dcfName);
+  /// "Get it now" on a camera tile: that photo goes first. [fileKey] is
+  /// the tile's [CameraQueueItem.key] (folder and name).
+  Future<void> getItNow(String fileKey);
 
   Future<bool> isIgnoringBatteryOptimizations();
   Future<void> requestBatteryOptimizationExemption();
@@ -128,9 +129,9 @@ class PlatformSyncBridge
   Future<void> syncNow() => _invokeVoid('syncNow');
 
   @override
-  Future<void> getItNow(String dcfName) async {
+  Future<void> getItNow(String fileKey) async {
     try {
-      await _method.invokeMethod<void>('getItNow', {'dcfName': dcfName});
+      await _method.invokeMethod<void>('getItNow', {'dcfName': fileKey});
     } on MissingPluginException {
       // No-op in headless widget tests without Android host bindings.
     }

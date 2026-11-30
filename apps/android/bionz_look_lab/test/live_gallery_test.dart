@@ -92,8 +92,14 @@ class _LiveBridge implements SyncBridge {
   @override
   Future<LookCatalog> setAutoApplyPreset(String? id) async =>
       LookCatalog.fallbackDefaults();
+  final thumbsAsked = <String>[];
+
   @override
-  Future<Uint8List?> loadPhotoThumbnail(String dcfName) async => thumb;
+  Future<Uint8List?> loadPhotoThumbnail(String dcfName) async {
+    thumbsAsked.add(dcfName);
+    return thumb;
+  }
+
   @override
   Future<Uint8List?> renderPhotoPreview(
     String dcfName,
@@ -926,7 +932,158 @@ void main() {
       final tiles = s.cameraTilesBeside(s.recentFiles);
       expect(tiles.map((t) => t.dcfName), contains('DSC01851.ARW'));
       expect(const LiveSession().waitingBeside(tiles), 3);
-      expect(photosInPlace(tiles, s.recentFiles), {'DSC01851.ARW'});
+      expect(photosInPlace(tiles, s.recentFiles).keys, ['DSC01851.ARW']);
+    });
+  });
+
+  group('two card folders holding the same name', () {
+    CameraQueueItem tile(int seq, String folder, {bool canAsk = false}) =>
+        CameraQueueItem(
+          seqId: seq,
+          dcfName: 'DSC00001.ARW',
+          folder: folder,
+          sizeBytes: 24 * _mb,
+          hasPreview: true,
+          canAsk: canAsk,
+        );
+    SyncedFile synced(String folder, String shown) => SyncedFile(
+      cameraId: 'a6e41f02',
+      dcfName: shown,
+      seqId: 9,
+      sizeBytes: 24 * _mb,
+      crc32Hex: '9f3a61c1',
+      localPath: 'DCIM/BionzLookLab/$shown',
+      syncedAtMs: 1700000000,
+      folder: folder,
+      cardName: 'DSC00001.ARW',
+    );
+
+    test('a file key is the folder and the name, or the name alone', () {
+      expect(
+        cameraFileKey('101MSDCF', 'DSC00001.ARW'),
+        '101MSDCF/DSC00001.ARW',
+      );
+      expect(cameraFileKey('', 'DSC00001.ARW'), 'DSC00001.ARW');
+      final t = CameraQueueItem.fromMap({
+        'seqId': 3,
+        'dcfName': 'DSC00001.ARW',
+        'folder': '101MSDCF',
+        'sizeBytes': 5,
+      });
+      expect(t.key, '101MSDCF/DSC00001.ARW');
+      // Older native sides send no folder: the name, as before.
+      expect(
+        CameraQueueItem.fromMap({'dcfName': 'DSC00001.ARW'}).key,
+        'DSC00001.ARW',
+      );
+      final f = SyncedFile.fromMap({
+        'dcfName': 'DSC00001 (101).ARW',
+        'folder': '101MSDCF',
+        'cardName': 'DSC00001.ARW',
+      });
+      expect(f.cardKey, '101MSDCF/DSC00001.ARW');
+      expect(
+        SyncedFile.fromMap({'dcfName': 'DSC00002.ARW'}).cardKey,
+        'DSC00002.ARW',
+      );
+    });
+
+    test("another folder's photo of that name does not replace a tile", () {
+      final snap = SyncSnapshot(cameraQueue: [tile(2, '101MSDCF')]);
+      expect(
+        snap.cameraTilesBeside([synced('100MSDCF', 'DSC00001.ARW')]).length,
+        1,
+      );
+      expect(
+        snap.cameraTilesBeside([synced('101MSDCF', 'DSC00001 (101).ARW')]),
+        isEmpty,
+      );
+      // A side that does not know the folder matches by name, as before.
+      expect(snap.cameraTilesBeside([_synced('DSC00001.ARW')]), isEmpty);
+    });
+
+    test('a landed tile takes the place of its own file only', () {
+      final landed = CameraQueueItem(
+        seqId: 2,
+        dcfName: 'DSC00001.ARW',
+        folder: '101MSDCF',
+        sizeBytes: 1,
+        state: CameraItemState.landed,
+      );
+      final mine = synced('101MSDCF', 'DSC00001 (101).ARW');
+      final placed = photosInPlace(
+        [landed],
+        [synced('100MSDCF', 'DSC00001.ARW'), mine],
+      );
+      expect(placed, {'101MSDCF/DSC00001.ARW': mine});
+    });
+
+    test('a preview opened from a tile is the same file as its full copy', () {
+      final preview = tile(2, '101MSDCF').asPreviewFile('a6e41f02');
+      expect(preview.dcfName, '101MSDCF/DSC00001.ARW');
+      expect(preview.isPreview, isTrue);
+      expect(preview.cardKey, synced('101MSDCF', 'DSC00001 (101).ARW').cardKey);
+      expect(
+        preview.cardKey == synced('100MSDCF', 'DSC00001.ARW').cardKey,
+        isFalse,
+      );
+    });
+
+    testWidgets('both tiles show, and Get it now names the folder', (
+      tester,
+    ) async {
+      final bridge = await _pump(
+        tester,
+        SyncSnapshot(
+          serviceRunning: true,
+          connectionState: 'Connected',
+          cameraId: 'a6e41f02',
+          cameraQueue: [tile(2, '101MSDCF', canAsk: true), tile(1, '100MSDCF')],
+        ),
+      );
+      final newer = find.byKey(const ValueKey('camera:101MSDCF/DSC00001.ARW'));
+      expect(newer, findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('camera:100MSDCF/DSC00001.ARW')),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(newer);
+      await tester.pumpAndSettle();
+      await tester.longPress(newer);
+      await tester.pump();
+      expect(bridge.asked, ['101MSDCF/DSC00001.ARW']);
+      // Its preview is asked for by the same key.
+      expect(bridge.thumbsAsked, contains('101MSDCF/DSC00001.ARW'));
+    });
+  });
+
+  group('a photo the camera will not serve', () {
+    testWidgets('is said, while the others keep coming', (tester) async {
+      await _pump(
+        tester,
+        SyncSnapshot(
+          serviceRunning: true,
+          connectionState: 'Connected',
+          cameraId: 'a6e41f02',
+          live: LiveSession.fromMap({
+            'filesTotal': 3,
+            'filesDone': 2,
+            'unreadable': 1,
+          }),
+        ),
+      );
+      expect(
+        find.text(
+          '1 photo could not be read from the camera: the others keep '
+          'coming, and it is asked for again later.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    test('in French too', () {
+      final fr = lookupAppLocalizations(const Locale('fr'));
+      expect(fr.liveUnreadable(2), startsWith("2 photos n'ont pas pu être lues"));
     });
   });
 }

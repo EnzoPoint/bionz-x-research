@@ -306,12 +306,17 @@ class _CameraCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final phase = snapshot.phase;
-    final line = phase == CameraPhase.off
-        ? context.l10n.cardTapToStart
-        : context.l10n.cameraState(snapshot);
+    final camera = SetupScope.cameraOf(context);
+    final String line;
+    if (phase != CameraPhase.off) {
+      line = context.l10n.cameraState(snapshot);
+    } else if (camera.supported) {
+      line = context.l10n.cardTapToStart;
+    } else {
+      line = context.l10n.cardNoWifiSync;
+    }
     final transferring = snapshot.activeFile.isNotEmpty;
     final progress = snapshot.progress.clamp(0.0, 1.0);
-    final camera = SetupScope.cameraOf(context);
 
     return Material(
       color: LabColors.surface,

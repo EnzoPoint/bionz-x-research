@@ -197,16 +197,54 @@ class SyncFolderKeyTest {
     }
 
     @Test
-    fun aLegacyRowWithAnotherSizeOrCrcIsDownloaded() {
-        store.recordSynced(record("DSC00001.JPG", folder = ""))
+    fun aLegacyRowWithAnotherSizeCrcOrDateIsDownloaded() {
+        store.recordSynced(record("DSC00001.JPG", folder = "", mtime = 1_000L))
 
         assertFalse(store.isSynced(CAM, entry(1, "DSC00001.JPG", "102MSDCF", size = SIZE + 1)))
         assertFalse(store.isSynced(CAM, entry(1, "DSC00001.JPG", "102MSDCF", crc = "0a0b0c0d")))
-        // A CRC-32 the camera has not computed yet proves nothing.
-        assertFalse(store.isSynced(CAM, entry(1, "DSC00001.JPG", "102MSDCF", crc = "")))
-        assertFalse(store.isSynced(CAM, entry(1, "DSC00001.JPG", "102MSDCF", crc = "null")))
+        assertFalse(store.isSynced(CAM, unread(1, "DSC00001.JPG", "102MSDCF", mtime = 2_000L)))
         // An older camera (no folder) after a File Number Reset.
         assertFalse(store.isSynced(CAM, entry(1, "DSC00001.JPG", "", crc = "0a0b0c0d")))
+        // None of these took the row.
+        assertEquals(listOf(""), store.recentFiles().map { it.folder })
+    }
+
+    /**
+     * Photos saved while the camera sent no folder, then a camera that does:
+     * it lists the card without CRC-32, and the whole card must not come
+     * again as second copies ("DSC00001 (100).JPG").
+     */
+    @Test
+    fun legacyRowsAreTheSameFilesOnceTheCameraSendsFolders() {
+        store.recordSynced(record("DSC00001.JPG", folder = "", mtime = 1_000L))
+        store.recordSynced(record("DSC00002.JPG", folder = "")) // saved before dates
+        val io = StoreIo(store)
+        val outcome = LiveSyncPass(
+            io,
+            listOf(
+                unread(1, "DSC00001.JPG", "100MSDCF", mtime = 1_000L),
+                unread(2, "DSC00002.JPG", "100MSDCF", mtime = 5_000L),
+                unread(3, "DSC00003.JPG", "100MSDCF", mtime = 6_000L)
+            ),
+            LiveSyncSession(),
+            PreviewPolicy()
+        ).run()
+
+        assertEquals(LiveSyncPass.Outcome.DONE, outcome)
+        // Acked without a download; only the new photo comes.
+        assertEquals(listOf("ack 1", "ack 2", "full 3", "ack 3"), io.calls)
+        // The rows took the folder (and the date they lacked): one file each.
+        val rows = HashMap<String, Pair<String, Long>>()
+        store.readableDatabase.rawQuery("SELECT dcf_name, folder, mtime FROM synced_files", null).use { c ->
+            while (c.moveToNext()) rows[c.getString(0)] = c.getString(1) to c.getLong(2)
+        }
+        assertEquals("100MSDCF" to 1_000L, rows["DSC00001.JPG"])
+        assertEquals("100MSDCF" to 5_000L, rows["DSC00002.JPG"])
+        assertEquals(3, store.totalCount())
+        // A row taken by one folder is not another folder's photo of that name.
+        assertFalse(store.isSynced(CAM, unread(4, "DSC00001.JPG", "101MSDCF", mtime = 9_000L)))
+        assertFalse(store.isSynced(CAM, unread(4, "DSC00002.JPG", "101MSDCF")))
+        assertEquals("DSC00002 (101).JPG", store.publishName(CAM, unread(4, "DSC00002.JPG", "101MSDCF")))
     }
 
     @Test

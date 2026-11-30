@@ -136,7 +136,9 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
 
     _eventSub = widget.bridge.events.listen((snap) {
       for (final f in snap.recentFiles) {
-        if (f.dcfName == _liveFile.dcfName) {
+        // The same camera file: a preview opened from a camera tile is
+        // named by folder and card name, its full file by its shown name.
+        if (f.cardKey == _liveFile.cardKey) {
           final upgraded = _liveFile.isPreview && !f.isPreview;
           if (f.crc32Hex != _liveFile.crc32Hex || f.sizeBytes != _liveFile.sizeBytes) {
             if (!mounted) return;

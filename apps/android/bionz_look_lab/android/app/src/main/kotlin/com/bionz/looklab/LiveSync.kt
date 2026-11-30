@@ -71,11 +71,11 @@ class PreviewPolicy {
     /** null until the camera answers, false once it has no /preview route. */
     var supported: Boolean? = null
 
-    /** Entries whose preview request failed on the network: not asked again. */
+    /** Entries (ManifestEntry.key) whose preview request failed on the network: not asked again. */
     val failed = HashSet<String>()
 
     fun wants(entry: ManifestEntry) =
-        enabled && supported != false && isArwName(entry.name) && entry.name !in failed
+        enabled && supported != false && isArwName(entry.name) && entry.key !in failed
 
     /** A new camera session (OFF/ON, another camera): ask again, it may have been updated. */
     fun forgetAnswer() {
@@ -187,11 +187,17 @@ data class LiveQueueItem(
     /** Still on the camera, next in the priority lane. */
     val priority: Boolean = false,
     /** "Get it now" would bring it sooner. */
-    val canAsk: Boolean = false
+    val canAsk: Boolean = false,
+    /** Its DCF folder; "" when the camera does not say. */
+    val folder: String = ""
 ) {
+    /** The camera file it is (ManifestEntry.key). */
+    val key: String get() = cameraFileKey(folder, name)
+
     fun toMap(): Map<String, Any> = mapOf(
         "seqId" to seqId,
         "dcfName" to name,
+        "folder" to folder,
         "sizeBytes" to sizeBytes,
         "state" to state.wire,
         "hasPreview" to hasPreview,
@@ -218,7 +224,9 @@ data class LiveSyncView(
     /** The background lane: the backlog's files done, in all, and the bytes left. */
     val olderDone: Int = 0,
     val olderTotal: Int = 0,
-    val olderBytesRemaining: Long = 0L
+    val olderBytesRemaining: Long = 0L,
+    /** Files the camera keeps refusing, set aside for now (see [UnreadableFiles]). */
+    val unreadable: Int = 0
 ) {
     /** previewsSupported is left out while the camera has not answered. */
     fun sessionMap(): Map<String, Any> = buildMap {
@@ -235,6 +243,7 @@ data class LiveSyncView(
         put("olderDone", olderDone)
         put("olderTotal", olderTotal)
         put("olderBytesRemaining", olderBytesRemaining)
+        put("unreadable", unreadable)
     }
 
     companion object {
@@ -243,9 +252,10 @@ data class LiveSyncView(
 }
 
 /**
- * The user's "Get it now" requests, by file name: seq numbers start again every
- * camera session, names do not. Written by the app's thread, read by the sync
- * worker; the newest request goes first.
+ * The user's "Get it now" requests, by camera file (ManifestEntry.key: folder
+ * and name; the name alone from a camera that does not say the folder): seq
+ * numbers start again every camera session, files do not. Written by the app's
+ * thread, read by the sync worker; the newest request goes first.
  */
 class PriorityRequests {
     private val order = HashMap<String, Long>()
@@ -276,6 +286,61 @@ class PriorityRequests {
 
     /** True once after new requests came in. */
     fun takeChanged(): Boolean = changed.getAndSet(false)
+}
+
+/**
+ * Files the camera will not serve: /file answers 503, 404 or 410 (a photo
+ * deleted on the card while it was queued, or one it cannot read), by
+ * ManifestEntry.key. Each refusal sets the file aside for a growing wait (2 s,
+ * then twice as long each time, 10 min at most) while the files after it come;
+ * after [UNREADABLE_AFTER] refusals in a row it counts as unreadable for the
+ * app ("1 photo could not be read"). It is asked for again whenever its wait
+ * is over, and forgotten once served or no longer listed. Only with per-file
+ * acks: a cumulative ack would pass it. Kept by the sync service across passes;
+ * only its worker thread uses it.
+ */
+class UnreadableFiles(
+    private val firstWaitNanos: Long = 2_000L * 1_000_000L,
+    private val maxWaitNanos: Long = 10L * 60_000L * 1_000_000L
+) {
+    private class Refusals(var count: Int, var retryAt: Long)
+
+    private val byKey = HashMap<String, Refusals>()
+
+    /** The camera refused [key] once more, at [now]. */
+    fun refused(key: String, now: Long) {
+        val r = byKey.getOrPut(key) { Refusals(0, 0L) }
+        r.count++
+        // Doubled per refusal; 2^20 times the first wait is already past the cap.
+        r.retryAt = now + minOf(maxWaitNanos, firstWaitNanos shl minOf(r.count - 1, 20))
+    }
+
+    /** It came, or the phone has it: no longer set aside. */
+    fun served(key: String) {
+        byKey.remove(key)
+    }
+
+    /** Set aside, and its wait is not over at [now]. */
+    fun isWaiting(key: String, now: Long) = byKey[key]?.let { now < it.retryAt } ?: false
+
+    /** Refused [UNREADABLE_AFTER] times in a row or more. */
+    fun isUnreadable(key: String) = (byKey[key]?.count ?: 0) >= UNREADABLE_AFTER
+
+    /** Forgets every file the camera no longer lists. */
+    fun retainOnly(keys: Collection<String>) {
+        byKey.keys.retainAll(keys.toSet())
+    }
+
+    fun clear() = byKey.clear()
+
+    companion object {
+        const val UNREADABLE_AFTER = 3
+
+        /** A refusal of this file, not a lost link or a camera that restarted. */
+        fun isRefusal(t: Throwable) = t is CameraHttpException && t.httpCode in REFUSALS
+
+        private val REFUSALS = setOf(404, 410, 503)
+    }
 }
 
 /**
@@ -433,7 +498,8 @@ class LiveSyncPass(
     /** The camera acks each file on its own: full files may leave seq order. */
     private val perFileAcks: Boolean = false,
     private val requests: PriorityRequests = PriorityRequests(),
-    private val resumes: ResumeBudget = ResumeBudget()
+    private val resumes: ResumeBudget = ResumeBudget(),
+    private val unreadable: UnreadableFiles = UnreadableFiles()
 ) {
     enum class Outcome { DONE, STOPPED, CAMERA_RESTARTED }
 
@@ -528,7 +594,7 @@ class LiveSyncPass(
                 item.hasPreview = io.hasCachedPreview(e)
                 item.wantsPreview = item.hasPreview || previews.wants(e)
                 item.previewSettled = item.hasPreview
-                item.askedAt = requests.orderOf(e.name)
+                item.askedAt = requests.orderOf(e.key)
             }
             items[e.seqId] = item
             if (e.seqId > maxSeq) maxSeq = e.seqId
@@ -537,7 +603,7 @@ class LiveSyncPass(
 
     private fun noteRequests() {
         for (item in items.values) {
-            if (!item.acked && !item.alreadySynced) item.askedAt = requests.orderOf(item.entry.name)
+            if (!item.acked && !item.alreadySynced) item.askedAt = requests.orderOf(item.entry.key)
         }
     }
 
@@ -592,6 +658,12 @@ class LiveSyncPass(
     private fun newArrivalsCanJump() =
         fullsMayJump() || (previews.enabled && previews.supported != false)
 
+    /**
+     * Its full file may be asked for now. A file the camera refused waits its
+     * turn again (per-file acks only: see [UnreadableFiles]).
+     */
+    private fun fullDue(i: Item) = !perFileAcks || !unreadable.isWaiting(i.entry.key, nanoTime())
+
     private fun nextStep(): Step? {
         val pending = items.values.filter { !it.acked }
         if (pending.isEmpty()) return null
@@ -602,14 +674,15 @@ class LiveSyncPass(
         // 1. Asked for, newest request first: its preview, then its full file.
         val asked = pending.filter { it.askedAt > 0L }.sortedBy { it.askedAt }
         previewOf(asked)?.let { return Step.Preview(it) }
-        if (fullsMayJump()) asked.lastOrNull()?.let { return Step.Full(it) }
+        if (fullsMayJump()) asked.lastOrNull { fullDue(it) }?.let { return Step.Full(it) }
         // 2. New arrivals: previews newest first, then full files oldest first.
         val (fresh, backlog) = pending.filter { it.askedAt == 0L }.partition { it.fresh }
         previewOf(fresh)?.let { return Step.Preview(it) }
-        if (fullsMayJump()) fresh.firstOrNull()?.let { return Step.Full(it) }
-        // 3. The backlog: previews newest first, then full files strictly in seq order.
+        if (fullsMayJump()) fresh.firstOrNull { fullDue(it) }?.let { return Step.Full(it) }
+        // 3. The backlog: previews newest first, then full files strictly in seq order
+        // (past a file the camera refuses, with per-file acks).
         previewOf(backlog)?.let { return Step.Preview(it) }
-        return Step.Full(pending.first())
+        return pending.firstOrNull { fullDue(it) }?.let { Step.Full(it) }
     }
 
     /**
@@ -635,7 +708,7 @@ class LiveSyncPass(
             // A network failure: not asked again for this entry, and the sync
             // loop retries the connection as before.
             item.previewSettled = true
-            previews.failed.add(item.entry.name)
+            previews.failed.add(item.entry.key)
             throw t
         }
         when (answer) {
@@ -675,7 +748,8 @@ class LiveSyncPass(
             item.alreadySynced = true
             io.ack(item.entry, item.entry.sizeBytes, item.entry.crc32Hex, watermarkCap(item))
             item.acked = true
-            requests.done(item.entry.name)
+            requests.done(item.entry.key)
+            unreadable.served(item.entry.key)
             publish()
             return
         }
@@ -687,22 +761,19 @@ class LiveSyncPass(
         val mayResume = io.keptBytes(item.entry) <= 0L || resumes.takeResume(startNanos)
         if (!mayResume) io.log("Starting ${item.entry.name} over: one resume every 5 min at most")
         publish()
-        val end = io.transfer(item.entry, object : TransferControl {
-            override fun progress(receivedBytes: Long): LiveSyncView {
-                if (inflightBaseRx < 0L) {
-                    inflightBaseRx = receivedBytes
-                    inflightBaseNanos = nanoTime()
-                }
-                item.received = receivedBytes
-                return view()
-            }
-
-            override fun shouldPause() = duringDownload()
-
-            override val watermarkCap = watermarkCap(item)
-
-            override val mayResume = mayResume
-        })
+        val end = try {
+            io.transfer(item.entry, transferControl(item, mayResume))
+        } catch (t: Throwable) {
+            inflight = null
+            // One photo the camera will not serve must not hold the others
+            // back: set aside, the next ones come (per-file acks only).
+            if (!perFileAcks || !UnreadableFiles.isRefusal(t)) throw t
+            unreadable.refused(item.entry.key, nanoTime())
+            item.received = 0L
+            io.log("Camera refused ${item.entry.key}: ${t.message}; trying the next files")
+            publish()
+            return
+        }
         inflight = null
         when (end) {
             is TransferEnd.Paused -> {
@@ -713,7 +784,8 @@ class LiveSyncPass(
             is TransferEnd.Done -> {
                 item.downloaded = true
                 item.acked = true
-                requests.done(item.entry.name)
+                requests.done(item.entry.key)
+                unreadable.served(item.entry.key)
                 session.fileDone(
                     item.entry.sizeBytes,
                     end.result.sizeBytes - end.result.resumedFromBytes,
@@ -723,6 +795,23 @@ class LiveSyncPass(
             }
         }
         publish()
+    }
+
+    private fun transferControl(item: Item, mayResume: Boolean) = object : TransferControl {
+        override fun progress(receivedBytes: Long): LiveSyncView {
+            if (inflightBaseRx < 0L) {
+                inflightBaseRx = receivedBytes
+                inflightBaseNanos = nanoTime()
+            }
+            item.received = receivedBytes
+            return view()
+        }
+
+        override fun shouldPause() = duringDownload()
+
+        override val watermarkCap = watermarkCap(item)
+
+        override val mayResume = mayResume
     }
 
     private fun publish() = io.publish(view())
@@ -765,7 +854,8 @@ class LiveSyncPass(
                     hasPreview = item.hasPreview,
                     receivedBytes = if (waitingTile) 0L else item.received,
                     priority = waitingTile && inPriorityLane(item),
-                    canAsk = waitingTile && canAsk(item)
+                    canAsk = waitingTile && canAsk(item),
+                    folder = item.entry.folder
                 )
             )
         }
@@ -789,7 +879,8 @@ class LiveSyncPass(
             olderBytesRemaining = maxOf(
                 0L,
                 older.sumOf { it.entry.sizeBytes - it.received } + extraPendingBytes
-            )
+            ),
+            unreadable = waiting.count { unreadable.isUnreadable(it.entry.key) }
         )
     }
 
@@ -863,16 +954,16 @@ class LiveViewSlot {
     }
 
     /**
-     * The full file of [name] is saved and listed. Its tile goes, unless an
-     * older tile is still on its way: then it stays in place as the photo
-     * (LANDED), as the next view from the pass shows it too.
+     * The full file [key] (ManifestEntry.key) is saved and listed. Its tile
+     * goes, unless an older tile is still on its way: then it stays in place as
+     * the photo (LANDED), as the next view from the pass shows it too.
      */
-    fun drop(name: String) {
-        val tile = view.items.firstOrNull { it.name == name } ?: return
+    fun drop(key: String) {
+        val tile = view.items.firstOrNull { it.key == key } ?: return
         val olderWaiting = view.items.any { it.seqId < tile.seqId && it.state != LiveItemState.LANDED }
         val items = if (olderWaiting) {
             view.items.map {
-                if (it.name != name) {
+                if (it.key != key) {
                     it
                 } else {
                     it.copy(
@@ -884,7 +975,7 @@ class LiveViewSlot {
                 }
             }
         } else {
-            view.items.filterNot { it.name == name }
+            view.items.filterNot { it.key == key }
         }
         view = view.copy(items = items)
     }
@@ -896,27 +987,63 @@ class LiveViewSlot {
  */
 class LivePreviewCache(private val dir: File) {
 
-    private fun fileFor(name: String) = File(dir, safe(name) + SUFFIX)
+    /**
+     * [key] is ManifestEntry.key: "<folder>/<name>" is kept in a folder of its
+     * own, so two card folders' photos of the same name never share a preview;
+     * a name alone (a camera that does not say the folder) at the top.
+     */
+    private fun fileFor(key: String): File {
+        val slash = key.indexOf('/')
+        return if (slash < 0) {
+            File(dir, safe(key) + SUFFIX)
+        } else {
+            // A DCF folder has no dot: none kept, so ".." cannot leave the cache.
+            val folder = safe(key.substring(0, slash)).replace('.', '_')
+            File(File(dir, folder), safe(key.substring(slash + 1)) + SUFFIX)
+        }
+    }
 
-    fun put(name: String, jpeg: ByteArray) {
-        dir.mkdirs()
-        val tmp = File(dir, "." + safe(name) + ".partial")
+    fun put(key: String, jpeg: ByteArray) {
+        val target = fileFor(key)
+        target.parentFile?.mkdirs()
+        val tmp = File(target.parentFile, "." + target.name + ".partial")
         tmp.writeBytes(jpeg)
-        if (!tmp.renameTo(fileFor(name))) tmp.delete()
+        if (!tmp.renameTo(target)) tmp.delete()
     }
 
-    fun get(name: String): File? = fileFor(name).takeIf { it.isFile }
-
-    fun has(name: String) = fileFor(name).isFile
-
-    fun remove(name: String) {
-        fileFor(name).delete()
+    /**
+     * The preview of [key]. A bare name finds a folder's preview only when
+     * exactly one folder holds that name: never another photo's preview.
+     */
+    fun get(key: String): File? {
+        fileFor(key).takeIf { it.isFile }?.let { return it }
+        if (key.contains('/')) return null
+        val name = safe(key) + SUFFIX
+        return dir.listFiles()
+            ?.filter { it.isDirectory }
+            ?.map { File(it, name) }
+            ?.singleOrNull { it.isFile }
     }
 
-    /** Deletes every preview whose photo is not in [names]. */
-    fun retainOnly(names: Collection<String>) {
-        val keep = names.mapTo(HashSet()) { safe(it) + SUFFIX }
-        dir.listFiles()?.forEach { if (it.name !in keep) it.delete() }
+    fun has(key: String) = fileFor(key).isFile
+
+    fun remove(key: String) {
+        val file = fileFor(key)
+        file.delete()
+        if (file.parentFile != dir) file.parentFile?.delete() // only when empty
+    }
+
+    /** Deletes every preview whose photo is not in [keys], and the folders left empty. */
+    fun retainOnly(keys: Collection<String>) {
+        val keep = keys.mapTo(HashSet()) { fileFor(it).path }
+        dir.listFiles()?.forEach { f ->
+            if (f.isDirectory) {
+                f.listFiles()?.forEach { if (it.path !in keep) it.delete() }
+                f.delete() // only when empty
+            } else if (f.path !in keep) {
+                f.delete()
+            }
+        }
     }
 
     fun clear() = retainOnly(emptyList())

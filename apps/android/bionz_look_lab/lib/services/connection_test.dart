@@ -35,6 +35,10 @@ class ConnectionTestResult {
     this.channel = 0,
     this.widthMhz = 0,
     this.syncing = false,
+    this.cameraModel = '',
+    this.cameraFirmware = '',
+    this.cameraBuild = '',
+    this.cameraTarget = '',
   }) : problem = null,
        onCameraWifi = true;
 
@@ -44,7 +48,11 @@ class ConnectionTestResult {
   }) : cameraId = '',
        channel = 0,
        widthMhz = 0,
-       syncing = false;
+       syncing = false,
+       cameraModel = '',
+       cameraFirmware = '',
+       cameraBuild = '',
+       cameraTarget = '';
 
   factory ConnectionTestResult.fromMap(Map<dynamic, dynamic> map) {
     if (map['ok'] == true) {
@@ -53,6 +61,10 @@ class ConnectionTestResult {
         channel: (map['channel'] as num?)?.toInt() ?? 0,
         widthMhz: (map['widthMhz'] as num?)?.toInt() ?? 0,
         syncing: map['syncing'] == true,
+        cameraModel: (map['cameraModel'] as String?) ?? '',
+        cameraFirmware: (map['cameraFirmware'] as String?) ?? '',
+        cameraBuild: (map['cameraBuild'] as String?) ?? '',
+        cameraTarget: (map['cameraTarget'] as String?) ?? '',
       );
     }
     final reason = map['reason'] as String?;
@@ -67,6 +79,13 @@ class ConnectionTestResult {
 
   final ConnectionProblem? problem;
   final String cameraId;
+
+  /// What /status says of the camera ("model", "firmware", "build",
+  /// "target"), when WiFiSync sends it; "" otherwise.
+  final String cameraModel;
+  final String cameraFirmware;
+  final String cameraBuild;
+  final String cameraTarget;
 
   /// The phone is on the camera's own Wi-Fi (its usual subnet), so a
   /// failure there points at the address set in the app.

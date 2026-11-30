@@ -85,8 +85,31 @@ data class CameraStatus(
      */
     val ringFree: Int = -1,
     /** What the last Range resume cost the camera in CRC pre-read ("xfer_precrc_ms"); -1 when absent. */
-    val xferPrecrcMs: Long = -1L
+    val xferPrecrcMs: Long = -1L,
+    /**
+     * The camera as WiFiSync names it ("model", "firmware", "build", "target"),
+     * when the mod sends them; "" otherwise (the app then tells them from
+     * [cameraId], which names the WiFiSync package).
+     */
+    val model: String = "",
+    val firmware: String = "",
+    val build: String = "",
+    val target: String = "",
+    /** The DCF folder WiFiSync watches ("dcim_dir"); "" when it does not say. */
+    val dcimDir: String = "",
+    /** WiFiSync follows every DCF folder of the card ("all_folders"). */
+    val allFolders: Boolean = false
 ) {
+    /** What the app shows of the camera besides its id, by its snapshot keys. */
+    fun factsMap(): Map<String, Any> = mapOf(
+        "cameraModel" to model,
+        "cameraFirmware" to firmware,
+        "cameraBuild" to build,
+        "cameraTarget" to target,
+        "cardFolder" to dcimDir,
+        "allFolders" to allFolders
+    )
+
     /** What the app shows as waiting on the camera. */
     val waitingCount: Int get() = if (queueReady >= 0) queueReady else queueLen
 
@@ -117,7 +140,19 @@ data class ManifestEntry(
     val crc32Hex: String,
     /** DCF folder ("102MSDCF"); "" when the camera does not say (before folder=auto). */
     val folder: String = ""
-)
+) {
+    /**
+     * Which file of the card this is: "102MSDCF/DSC00001.JPG", or the name
+     * alone when the camera does not say the folder. Two folders can hold the
+     * same name (numbering past DSC09999, File Number: Reset), so the live
+     * gallery keys its tiles, previews and requests by this, never by the name
+     * alone. The app builds the same key (cameraFileKey in sync_models.dart).
+     */
+    val key: String get() = cameraFileKey(folder, name)
+}
+
+/** See [ManifestEntry.key]. */
+fun cameraFileKey(folder: String, name: String) = if (folder.isEmpty()) name else "$folder/$name"
 
 /**
  * [name] with the number of its DCF [folder] before the extension:
@@ -163,6 +198,8 @@ data class SyncedFileRecord(
     fun toMap(): Map<String, Any> = mapOf(
         "cameraId" to cameraId,
         "dcfName" to shownName,
+        "folder" to folder,
+        "cardName" to dcfName,
         "seqId" to seqId,
         "sizeBytes" to sizeBytes,
         "crc32" to crc32Hex,

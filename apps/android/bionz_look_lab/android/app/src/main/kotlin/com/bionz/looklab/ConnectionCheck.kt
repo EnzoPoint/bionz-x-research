@@ -24,6 +24,11 @@ import java.net.SocketTimeoutException
 object ConnectionCheck {
     const val TIMEOUT_MS = 3000
 
+    /** The camera facts of a /status (CameraStatus.factsMap()) the answer carries. */
+    private val FACT_KEYS = listOf(
+        "cameraModel", "cameraFirmware", "cameraBuild", "cameraTarget", "cardFolder", "allFolders"
+    )
+
     enum class Reason(val wire: String) {
         NOT_ON_CAMERA_WIFI("notOnCameraWifi"),
         PASSWORD_INVALID("passwordInvalid"),
@@ -76,7 +81,7 @@ object ConnectionCheck {
                 "cameraId" to status.cameraId,
                 "channel" to status.apChanspec,
                 "widthMhz" to status.apWidth
-            )
+            ) + status.factsMap()
         } catch (t: Throwable) {
             failure(
                 reasonFor(t, client?.connected == true, onCameraWifi, host == SyncConfig.DEFAULT_HOST),
@@ -104,7 +109,7 @@ object ConnectionCheck {
             "cameraId" to (state["cameraId"] as? String ?: ""),
             "channel" to channel,
             "widthMhz" to width
-        )
+        ) + FACT_KEYS.mapNotNull { k -> state[k]?.let { k to it } }
     }
 
     /**

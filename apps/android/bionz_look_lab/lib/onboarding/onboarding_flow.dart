@@ -14,6 +14,8 @@ import '../ui/lab_widgets.dart';
 import '../ui/motion.dart';
 import '../ui/tokens.dart';
 import 'camera_catalog.dart';
+import 'camera_detection.dart';
+import 'camera_identity.dart';
 import 'onboarding_steps.dart';
 import 'onboarding_widgets.dart';
 import 'permission_bridge.dart';
@@ -22,7 +24,12 @@ import 'setup_store.dart';
 /// Shows the first-run setup until it is done (or while Settings replays
 /// it), then [child]. The app is built fresh after the setup, so it reads
 /// what the setup saved.
-class SetupGate extends StatelessWidget {
+///
+/// It also reads the camera behind every sync, setup or not: WiFiSync's
+/// camera_id names its package, so the model, firmware and build (see
+/// [CameraIdentities.fromWifi]); a body other than the chosen one becomes
+/// the chosen camera.
+class SetupGate extends StatefulWidget {
   const SetupGate({
     super.key,
     required this.bridge,
@@ -35,35 +42,93 @@ class SetupGate extends StatelessWidget {
   final Widget child;
 
   @override
+  State<SetupGate> createState() => _SetupGateState();
+}
+
+class _SetupGateState extends State<SetupGate> {
+  StreamSubscription<SyncSnapshot>? _events;
+
+  /// What /status said of the camera last in this run: each new answer is
+  /// noted once.
+  String _seen = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _events = widget.bridge.events.listen(_onSnapshot);
+    widget.bridge.getSnapshot().then((s) {
+      if (mounted) _onSnapshot(s);
+    });
+  }
+
+  @override
+  void dispose() {
+    _events?.cancel();
+    super.dispose();
+  }
+
+  void _onSnapshot(SyncSnapshot snap) {
+    if (snap.cameraId.isEmpty) return;
+    final seen = [
+      snap.cameraId,
+      snap.wifiSyncModel,
+      snap.wifiSyncFirmware,
+      snap.wifiSyncBuild,
+      snap.wifiSyncTarget,
+    ].join('|');
+    if (seen == _seen) return;
+    _seen = seen;
+    noteCameraReading(
+      context,
+      CameraIdentities.fromWifi(
+        snap.cameraId,
+        model: snap.wifiSyncModel,
+        firmware: snap.wifiSyncFirmware,
+        build: snap.wifiSyncBuild,
+        target: snap.wifiSyncTarget,
+        seenAtMs: DateTime.now().millisecondsSinceEpoch,
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final show = SetupScope.of(context).showSetup;
+    final setup = SetupScope.of(context);
     return AnimatedSwitcher(
       duration: Motion.of(context, Motion.base),
       switchInCurve: Motion.curve,
       switchOutCurve: Curves.easeIn,
-      child: show
+      child: setup.showSetup
           ? OnboardingFlow(
               key: const ValueKey('setup'),
-              bridge: bridge,
-              permissions: permissions,
+              bridge: widget.bridge,
+              permissions: widget.permissions,
+              startAt: setup.replaying ? setup.replayFrom : null,
             )
-          : KeyedSubtree(key: const ValueKey('app'), child: child),
+          : KeyedSubtree(key: const ValueKey('app'), child: widget.child),
     );
   }
 }
 
 /// The first-run setup: welcome, language, camera, WiFiSync install,
 /// camera Wi-Fi, permissions, film look, summary. Every step can be left
-/// as it is; nothing needs an account or the internet.
+/// as it is; nothing needs an account or the internet. A camera WiFiSync
+/// is not built for gets "what works" in place of the install, and no
+/// camera Wi-Fi or sync permissions (see [SetupStep.stepsFor]).
 class OnboardingFlow extends StatefulWidget {
   const OnboardingFlow({
     super.key,
     required this.bridge,
     required this.permissions,
+    this.startAt,
   });
 
   final SyncBridge bridge;
   final PermissionBridge permissions;
+
+  /// The step to open on ("Change camera": the camera step); the first
+  /// one when null.
+  final SetupStep? startAt;
 
   /// The bottom bar's main button (Continue, Start syncing...).
   static const primaryKey = ValueKey('setup-primary');
@@ -74,9 +139,7 @@ class OnboardingFlow extends StatefulWidget {
 
 class _OnboardingFlowState extends State<OnboardingFlow>
     with WidgetsBindingObserver {
-  static const _steps = SetupStep.values;
-
-  int _step = 0;
+  late SetupStep _current = widget.startAt ?? SetupStep.welcome;
   bool _forward = true;
   bool _busy = false;
 
@@ -98,7 +161,21 @@ class _OnboardingFlowState extends State<OnboardingFlow>
   String _linkDetail = '';
   StreamSubscription<SyncSnapshot>? _events;
 
-  SetupStep get _current => _steps[_step];
+  /// The steps for the chosen camera.
+  List<SetupStep> get _steps =>
+      SetupStep.stepsFor(SetupScope.of(context).camera);
+
+  /// Where [_current] stands in [_steps]. A step the camera no longer
+  /// shows (the camera changed under it) stands where the next shown one
+  /// does.
+  int get _step {
+    final steps = _steps;
+    for (final s in SetupStep.values.skip(_current.index)) {
+      final i = steps.indexOf(s);
+      if (i >= 0) return i;
+    }
+    return steps.length - 1;
+  }
 
   @override
   void initState() {
@@ -180,12 +257,18 @@ class _OnboardingFlowState extends State<OnboardingFlow>
     });
   }
 
-  void _go(int step) {
+  void _go(SetupStep step) {
     FocusScope.of(context).unfocus();
     setState(() {
-      _forward = step >= _step;
-      _step = step.clamp(0, _steps.length - 1);
+      _forward = step.index >= _current.index;
+      _current = step;
     });
+  }
+
+  /// The step [offset] places after (or before) the current one.
+  void _move(int offset) {
+    final steps = _steps;
+    _go(steps[(_step + offset).clamp(0, steps.length - 1)]);
   }
 
   Future<void> _next() async {
@@ -194,11 +277,11 @@ class _OnboardingFlowState extends State<OnboardingFlow>
       await _saveWifi();
     }
     if (!mounted) return;
-    _go(_step + 1);
+    _move(1);
   }
 
   void _back() {
-    if (_step > 0) _go(_step - 1);
+    if (_step > 0) _move(-1);
   }
 
   bool get _wifiDirty => _ssid.text != _config.ssid || _psk.text != _config.psk;
@@ -247,7 +330,7 @@ class _OnboardingFlowState extends State<OnboardingFlow>
     if (!setup.replaying && _config.autoSuggestWifi) {
       await _setAutoSuggest(false);
     }
-    if (mounted) _go(_step + 1);
+    if (mounted) _move(1);
   }
 
   void _useDefaults() {
@@ -291,14 +374,15 @@ class _OnboardingFlowState extends State<OnboardingFlow>
   }
 
   /// Ends the setup and opens the app, starting the sync the same way the
-  /// Home camera card does when asked to.
+  /// Home camera card does when asked to. A camera without WiFiSync has no
+  /// camera Wi-Fi to connect later: Home does not ask for it.
   Future<void> _finish({required bool start}) async {
     final setup = SetupScope.of(context);
     if (start) {
       setState(() => _busy = true);
       await widget.bridge.startService();
     }
-    setup.finish(wifiLater: _wifiLater);
+    setup.finish(wifiLater: _wifiLater && setup.camera.supported);
   }
 
   bool get _permissionsOk =>
@@ -400,7 +484,7 @@ class _OnboardingFlowState extends State<OnboardingFlow>
       // of the default centred stack.
       layoutBuilder: (current, previous) =>
           Stack(fit: StackFit.expand, children: [...previous, ?current]),
-      child: KeyedSubtree(key: ValueKey(_step), child: _stepContent(setup)),
+      child: KeyedSubtree(key: ValueKey(_current), child: _stepContent(setup)),
     );
   }
 
@@ -417,14 +501,19 @@ class _OnboardingFlowState extends State<OnboardingFlow>
         return CameraStep(
           eyebrow: eyebrow,
           selected: camera,
+          detected: setup.detected,
           onSelect: (m) => setup.selectCamera(m.id),
         );
       case SetupStep.install:
-        return InstallStep(
-          eyebrow: eyebrow,
-          camera: camera,
-          onOpenGuide: _openGuide,
-        );
+        return camera.supported
+            ? InstallStep(
+                eyebrow: eyebrow,
+                camera: camera,
+                detected: setup.detected,
+                mismatch: setup.buildMismatch,
+                onOpenGuide: _openGuide,
+              )
+            : CompatibilityStep(eyebrow: eyebrow, camera: camera);
       case SetupStep.wifi:
         const defaults = SyncConfig();
         return WifiStep(
@@ -471,7 +560,7 @@ class _OnboardingFlowState extends State<OnboardingFlow>
           camera: camera,
           wifiLater: _wifiLater,
           items: _summary(camera),
-          onChange: (s) => _go(s.index),
+          onChange: _go,
         );
     }
   }
@@ -491,21 +580,24 @@ class _OnboardingFlowState extends State<OnboardingFlow>
         SetupStep.camera,
         warn: !camera.supported,
       ),
-      _wifiLater
-          ? SummaryItem(
-              l.obSumWifi,
-              l.obSumWifiLater,
-              SetupStep.wifi,
-              warn: true,
-              link: l.obSetUpNow,
-            )
-          : SummaryItem(l.obSumWifi, _config.ssid, SetupStep.wifi),
-      SummaryItem(
-        l.obSumPermissions,
-        l.obSumPermsCount(_grantedCount, 3),
-        SetupStep.permissions,
-        warn: !_permissionsOk,
-      ),
+      // Camera Wi-Fi and permissions only serve WiFiSync.
+      if (camera.supported) ...[
+        _wifiLater
+            ? SummaryItem(
+                l.obSumWifi,
+                l.obSumWifiLater,
+                SetupStep.wifi,
+                warn: true,
+                link: l.obSetUpNow,
+              )
+            : SummaryItem(l.obSumWifi, _config.ssid, SetupStep.wifi),
+        SummaryItem(
+          l.obSumPermissions,
+          l.obSumPermsCount(_grantedCount, 3),
+          SetupStep.permissions,
+          warn: !_permissionsOk,
+        ),
+      ],
       SummaryItem(l.obSumLook, look?.name ?? l.autoApplyOff, SetupStep.look),
     ];
   }

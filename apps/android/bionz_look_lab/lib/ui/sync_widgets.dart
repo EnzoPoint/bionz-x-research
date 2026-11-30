@@ -85,6 +85,13 @@ class SyncActivity extends StatelessWidget {
                 child: body,
               ),
             ),
+            if (s.serviceRunning && s.live.unreadable > 0) ...[
+              const SizedBox(height: Space.xs),
+              Text(
+                l.liveUnreadable(s.live.unreadable),
+                style: LabType.caption.copyWith(color: LabColors.warning),
+              ),
+            ],
             if (s.cameraMayBeAsleep) ...[
               const SizedBox(height: Space.xs),
               Text(l.cameraLinkAsleepHint, style: LabType.caption),

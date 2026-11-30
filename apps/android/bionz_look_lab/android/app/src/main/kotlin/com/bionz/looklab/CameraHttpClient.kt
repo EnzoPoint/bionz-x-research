@@ -207,7 +207,13 @@ class CameraHttpClient(
             bytesPending = if (j.has("bytes_pending")) j.optLong("bytes_pending", -1L) else -1L,
             perFileAcks = j.optString("ack_mode", "") == "per_file",
             ringFree = if (j.has("ring_free")) j.optInt("ring_free", -1) else -1,
-            xferPrecrcMs = if (j.has("xfer_precrc_ms")) j.optLong("xfer_precrc_ms", -1L) else -1L
+            xferPrecrcMs = if (j.has("xfer_precrc_ms")) j.optLong("xfer_precrc_ms", -1L) else -1L,
+            model = j.optString("model", ""),
+            firmware = j.optString("firmware", ""),
+            build = j.optString("build", ""),
+            target = j.optString("target", ""),
+            dcimDir = j.optString("dcim_dir", ""),
+            allFolders = j.optInt("all_folders", 0) != 0
         )
     }
 
@@ -302,6 +308,14 @@ class CameraHttpClient(
             val servedName = headers["x-file-name"]
             if (!servedName.isNullOrEmpty() && servedName != entry.name) {
                 throw CameraHttpException("/file/${entry.seqId} is now $servedName, not ${entry.name}")
+            }
+            // The same name can sit in two card folders: the folder must match
+            // too, when both the listing and the answer say it.
+            val servedFolder = headers["x-file-folder"]
+            if (!servedFolder.isNullOrEmpty() && entry.folder.isNotEmpty() && servedFolder != entry.folder) {
+                throw CameraHttpException(
+                    "/file/${entry.seqId} is now $servedFolder/${servedName ?: entry.name}, not ${entry.key}"
+                )
             }
             if (code == 200 && offset > 0L) {
                 offset = 0L

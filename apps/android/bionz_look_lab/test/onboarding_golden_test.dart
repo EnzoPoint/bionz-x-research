@@ -195,6 +195,18 @@ void main() {
       await tester.pumpAndSettle();
       await _expect(w, '03_camera_not_supported');
     });
+
+    // No WiFiSync for it: what works with it, in place of the install.
+    testWidgets('${w.name} compat_mods_only', skip: _skip, (tester) async {
+      await _pumpSetup(tester, w);
+      await _advance(tester, 2);
+      await tester.ensureVisible(find.text('ILCE-6400A'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('ILCE-6400A'));
+      await tester.pumpAndSettle();
+      await _advance(tester, 1);
+      await _expect(w, '04_compat_mods_only');
+    });
   }
 
   // French: the steps with the most copy, on the phone.

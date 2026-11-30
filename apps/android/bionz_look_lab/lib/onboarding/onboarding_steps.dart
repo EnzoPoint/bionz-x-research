@@ -13,22 +13,15 @@ import '../ui/motion.dart';
 import '../ui/photo_widgets.dart';
 import '../ui/tokens.dart';
 import 'camera_catalog.dart';
+import 'camera_detection.dart';
+import 'camera_identity.dart';
 import 'onboarding_widgets.dart';
 import 'permission_bridge.dart';
 import 'setup_art.dart';
 import 'setup_icons.dart';
+import 'setup_store.dart';
 
-/// The steps of the first-run setup, in order.
-enum SetupStep {
-  welcome,
-  language,
-  camera,
-  install,
-  wifi,
-  permissions,
-  look,
-  done,
-}
+export 'setup_store.dart' show SetupStep;
 
 /// Language choices: the phone's, then every language with an ARB file
 /// (same list as the Settings picker).
@@ -115,28 +108,51 @@ class CameraStep extends StatelessWidget {
     required this.eyebrow,
     required this.selected,
     required this.onSelect,
+    this.detected,
   });
 
   final String eyebrow;
   final CameraModel selected;
+
+  /// A camera tapped, or "Use the …" under a detected camera.
   final ValueChanged<CameraModel> onSelect;
+
+  /// The camera the app last read, if any: shown above the list.
+  final CameraIdentity? detected;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     final supported = CameraCatalog.models.where((m) => m.supported);
-    final notYet = CameraCatalog.models.where((m) => !m.supported);
+    final modsOnly = CameraCatalog.models.where(
+      (m) => !m.supported && m.hasMods,
+    );
+    final notYet = CameraCatalog.models.where(
+      (m) => !m.supported && !m.hasMods,
+    );
+    final read = detected;
+    final readModel = read?.model;
+    String? detail(CameraModel m) {
+      if (m.supported) {
+        return l.obCameraFirmware(
+          CameraCatalog.supportedBuilds[0],
+          CameraCatalog.supportedBuilds[1],
+        );
+      }
+      if (m.hasMods) return l.obCameraModsFirmware(m.modsFirmware!);
+      return null;
+    }
+
     ChoiceRow row(CameraModel m) => ChoiceRow(
       title: m.code,
       subtitle: m.nickname,
-      detail: m.supported
-          ? l.obCameraFirmware(
-              CameraCatalog.supportedBuilds[0],
-              CameraCatalog.supportedBuilds[1],
-            )
-          : null,
+      detail: detail(m),
       selected: m.id == selected.id,
       onTap: () => onSelect(m),
+    );
+    Widget caption(String text) => Padding(
+      padding: const EdgeInsets.fromLTRB(Space.xxs, Space.xs, Space.xxs, 0),
+      child: Text(text, style: LabType.caption),
     );
     return StepLayout(
       eyebrow: eyebrow,
@@ -146,6 +162,24 @@ class CameraStep extends StatelessWidget {
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (read != null) ...[
+            NoteBox(detectedLine(l, read), color: LabColors.ink),
+            if (readModel != null && readModel.id != selected.id) ...[
+              const SizedBox(height: Space.xs),
+              NoteBox(
+                l.obDetectedDiffers(readModel.code),
+                color: LabColors.warning,
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: () => onSelect(readModel),
+                  child: Text(l.obUseDetected(readModel.code)),
+                ),
+              ),
+            ],
+            const SizedBox(height: Space.md),
+          ],
           _GroupTitle(l.obGroupSupported),
           RowGroup(children: [for (final m in supported) row(m)]),
           Padding(
@@ -158,17 +192,13 @@ class CameraStep extends StatelessWidget {
             child: Text(l.obCameraEarly, style: LabType.caption),
           ),
           const SizedBox(height: Space.lg),
+          _GroupTitle(l.obGroupModsOnly),
+          RowGroup(children: [for (final m in modsOnly) row(m)]),
+          caption(l.obModsOnlyDetail),
+          const SizedBox(height: Space.lg),
           _GroupTitle(l.obGroupNotYet),
           RowGroup(children: [for (final m in notYet) row(m)]),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              Space.xxs,
-              Space.xs,
-              Space.xxs,
-              0,
-            ),
-            child: Text(l.obNotYetDetail, style: LabType.caption),
-          ),
+          caption(l.obNotYetDetail),
           if (!selected.supported) ...[
             const SizedBox(height: Space.md),
             NoteBox(
@@ -232,17 +262,27 @@ class _CameraPreview extends StatelessWidget {
   }
 }
 
+/// Putting WiFiSync on a camera it is built for. The package depends on
+/// the firmware build: named when the app has read it.
 class InstallStep extends StatelessWidget {
   const InstallStep({
     super.key,
     required this.eyebrow,
     required this.camera,
     required this.onOpenGuide,
+    this.detected,
+    this.mismatch,
   });
 
   final String eyebrow;
   final CameraModel camera;
   final VoidCallback onOpenGuide;
+
+  /// The camera the app last read; its build names the package.
+  final CameraIdentity? detected;
+
+  /// The camera's WiFiSync was made for another build than it reads now.
+  final BuildMismatch? mismatch;
 
   @override
   Widget build(BuildContext context) {
@@ -259,13 +299,12 @@ class InstallStep extends StatelessWidget {
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (!camera.supported) ...[
-            NoteBox(
-              l.obInstallUnsupported(camera.code),
-              color: LabColors.warning,
-            ),
-            const SizedBox(height: Space.md),
+          if (mismatchWarning(l, mismatch) case final warning?) ...[
+            NoteBox(warning, color: LabColors.warning),
+            const SizedBox(height: Space.xs),
           ],
+          NoteBox(_packageNote(l), color: LabColors.ink),
+          const SizedBox(height: Space.md),
           RowGroup(
             children: [
               for (final (i, (title, detail)) in steps.indexed)
@@ -293,6 +332,120 @@ class InstallStep extends StatelessWidget {
           SelectableText(
             CameraCatalog.installGuideUrl.replaceFirst('https://', ''),
             style: LabType.code.copyWith(fontSize: 11, color: LabColors.muted),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Which WiFiSync package: the one made for the build the app read, or
+  /// how to tell the two builds of firmware 2.00 apart.
+  String _packageNote(AppLocalizations l) {
+    final read = detected;
+    final package = read == null || read.model?.id != camera.id
+        ? null
+        : CameraIdentities.packageForBuild(read.modelCode, read.build);
+    return package != null
+        ? l.obInstallPackage(package.build, package.target)
+        : l.obInstallPackageAny(
+            CameraCatalog.supportedBuilds[0],
+            CameraCatalog.supportedBuilds[1],
+          );
+  }
+}
+
+/// In place of the install, for a camera WiFiSync is not built for: what
+/// works with it and what does not, so nothing in the setup is a dead end.
+class CompatibilityStep extends StatelessWidget {
+  const CompatibilityStep({
+    super.key,
+    required this.eyebrow,
+    required this.camera,
+  });
+
+  final String eyebrow;
+  final CameraModel camera;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return StepLayout(
+      eyebrow: eyebrow,
+      title: Text(l.obCompatTitle(camera.code)),
+      body: l.obCompatBody,
+      content: RowGroup(
+        children: [
+          _CompatRow(
+            works: false,
+            title: l.obCompatPhotosTitle,
+            detail: l.obCompatPhotosNo(camera.code),
+          ),
+          _CompatRow(
+            works: camera.hasMods,
+            title: l.obCompatModsTitle,
+            detail: camera.hasMods
+                ? l.obCompatModsYes(camera.code, camera.modsFirmware!)
+                : l.obCompatModsNo(camera.code),
+          ),
+          _CompatRow(
+            works: true,
+            title: l.obCompatLooksTitle,
+            detail: l.obCompatLooksYes,
+          ),
+          _CompatRow(
+            works: true,
+            title: l.obCompatOtherTitle,
+            detail: l.obCompatOtherYes,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One line of [CompatibilityStep]: a check or a cross, then the words.
+class _CompatRow extends StatelessWidget {
+  const _CompatRow({
+    required this.works,
+    required this.title,
+    required this.detail,
+  });
+
+  final bool works;
+  final String title;
+  final String detail;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(Space.md),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 30,
+            child: works
+                ? const SetupIcon(
+                    SetupGlyph.check,
+                    size: 18,
+                    color: LabColors.live,
+                    strokeWidth: 2,
+                  )
+                : const LabIcon(
+                    LabGlyph.close,
+                    size: 18,
+                    color: LabColors.warning,
+                  ),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: LabType.label),
+                const SizedBox(height: 3),
+                Text(detail, style: LabType.caption),
+              ],
+            ),
           ),
         ],
       ),

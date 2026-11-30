@@ -101,7 +101,14 @@ private class FakeIo : LiveSyncIo {
         }
     }
 
+    /** The camera answers /file of these seqs with this HTTP code (a deleted or unreadable photo). */
+    val refused = HashMap<Int, Int>()
+
     private fun transferChunks(entry: ManifestEntry, control: TransferControl): TransferEnd {
+        refused[entry.seqId]?.let { code ->
+            calls.add("refused ${entry.seqId}")
+            throw CameraHttpException("/file/${entry.seqId} HTTP $code", code)
+        }
         if (!control.mayResume && parts.remove(entry.name) != null) {
             calls.add("restart ${entry.seqId}")
             written.remove(entry.name)
@@ -201,13 +208,15 @@ class LiveSyncPassTest {
         pollEveryStep: Boolean = false,
         perFileAcks: Boolean = false,
         requests: PriorityRequests = PriorityRequests(),
-        resumes: ResumeBudget = ResumeBudget()
+        resumes: ResumeBudget = ResumeBudget(),
+        unreadable: UnreadableFiles = UnreadableFiles()
     ) = LiveSyncPass(
         io, entries, session, previews, freshAfterSeq, clock,
         pollIntervalNanos = if (pollEveryStep) 0L else Long.MAX_VALUE,
         perFileAcks = perFileAcks,
         requests = requests,
-        resumes = resumes
+        resumes = resumes,
+        unreadable = unreadable
     )
 
     @Test
@@ -560,7 +569,8 @@ class LiveSyncPassTest {
         cache.put("DSC00002.ARW", byteArrayOf(2))
         cache.put("../escape.ARW", byteArrayOf(3))
         assertTrue(cache.has("DSC00001.ARW"))
-        assertEquals(dir, cache.get("../escape.ARW")!!.parentFile)
+        val escape = cache.get("../escape.ARW")!!.canonicalPath
+        assertTrue(escape, escape.startsWith(dir.canonicalPath + File.separator))
         assertFalse(File(root, "escape.ARW.jpg").exists())
 
         cache.retainOnly(listOf("DSC00002.ARW"))
@@ -844,5 +854,129 @@ class LiveSyncPassTest {
         assertTrue(io.statusChecks >= 4)
         assertEquals(0, io.statusDuringTransfer)
         assertTrue(io.calls.none { it.startsWith("pause") })
+    }
+
+    // ---- Two card folders holding the same name ----
+
+    @Test
+    fun getItNowNamesTheFileByFolderAndNameNotTheNameAlone() {
+        val io = FakeIo()
+        val older = arw(1).copy(name = "DSC00001.ARW", crc32Hex = "aaaa0001", folder = "100MSDCF")
+        val newer = arw(2).copy(name = "DSC00001.ARW", crc32Hex = "bbbb0002", folder = "101MSDCF")
+        val requests = PriorityRequests().apply { ask(newer.key) }
+        pass(io, listOf(older, newer, arw(3)), requests = requests, perFileAcks = true).run()
+
+        // Only the asked file jumps: the other folder's photo of that name waits its turn.
+        assertEquals(listOf("preview 2", "full 2", "ack 2"), io.calls.take(3))
+        assertTrue(io.calls.contains("ack 1"))
+        assertEquals(0, requests.orderOf("101MSDCF/DSC00001.ARW"))
+        // The tiles say their folder, so the app tells them apart.
+        val tiles = io.views.first().items
+        assertEquals(
+            setOf("100MSDCF/DSC00001.ARW", "101MSDCF/DSC00001.ARW", "DSC00003.ARW"),
+            tiles.map { it.key }.toSet()
+        )
+        assertEquals("101MSDCF", tiles.first { it.seqId == 2 }.toMap()["folder"])
+    }
+
+    @Test
+    fun aFailedPreviewOfOneFolderDoesNotBlockTheSameNameInAnother() {
+        val policy = PreviewPolicy()
+        val a = arw(1).copy(name = "DSC00001.ARW", folder = "100MSDCF")
+        val b = arw(2).copy(name = "DSC00001.ARW", folder = "101MSDCF")
+        policy.failed.add(a.key)
+        assertFalse(policy.wants(a))
+        assertTrue(policy.wants(b))
+        // A camera that does not say the folder: the name is the key, as before.
+        val bare = arw(3)
+        assertEquals("DSC00003.ARW", bare.key)
+    }
+
+    // ---- A photo the camera will not serve ----
+
+    @Test
+    fun aRefusedPhotoIsSetAsideAndTheBacklogKeepsComing() {
+        val io = FakeIo()
+        io.refused[1] = 503 // deleted on the card while it was queued
+        val unreadable = UnreadableFiles()
+        val entries = listOf(jpg(1), jpg(2), jpg(3))
+        val outcome = pass(io, entries, perFileAcks = true, unreadable = unreadable).run()
+
+        assertEquals(LiveSyncPass.Outcome.DONE, outcome)
+        assertEquals(listOf("refused 1", "full 2", "ack 2", "full 3", "ack 3"), io.calls)
+        assertTrue(io.acks.none { it.first == 1 })
+        // The phone's watermark never passes the photo it does not have.
+        assertTrue(io.caps.all { it < 1 })
+        assertTrue(io.logs.any { it.contains("Camera refused DSC00001.JPG") })
+        // Once is not "unreadable" yet: the camera may only have been busy.
+        assertEquals(0, io.views.last().unreadable)
+    }
+
+    @Test
+    fun refusedAgainItIsReportedThenComesWhenTheCameraServesIt() {
+        val io = FakeIo()
+        io.refused[1] = 404
+        val unreadable = UnreadableFiles()
+        for (round in 1..UnreadableFiles.UNREADABLE_AFTER) {
+            now += 11L * 60_000L * 1_000_000L // past the longest wait
+            pass(io, listOf(jpg(1)), perFileAcks = true, unreadable = unreadable).run()
+        }
+        assertEquals(List(UnreadableFiles.UNREADABLE_AFTER) { "refused 1" }, io.calls)
+        assertEquals(1, io.views.last().unreadable)
+        assertEquals(1, io.views.last().sessionMap()["unreadable"])
+
+        io.refused.clear()
+        now += 11L * 60_000L * 1_000_000L
+        pass(io, listOf(jpg(1)), perFileAcks = true, unreadable = unreadable).run()
+        assertEquals(listOf("full 1", "ack 1"), io.calls.takeLast(2))
+        assertFalse(unreadable.isUnreadable("DSC00001.JPG"))
+    }
+
+    @Test
+    fun aRefusedPhotoWaitsItsTurnWithinAPass() {
+        val io = FakeIo()
+        io.refused[1] = 503
+        val unreadable = UnreadableFiles()
+        // The wait is not over: the pass does not ask again at once.
+        pass(io, listOf(jpg(1)), perFileAcks = true, unreadable = unreadable).run()
+        pass(io, listOf(jpg(1)), perFileAcks = true, unreadable = unreadable).run()
+        assertEquals(listOf("refused 1"), io.calls)
+        assertTrue(unreadable.isWaiting("DSC00001.JPG", now))
+    }
+
+    @Test
+    fun withCumulativeAcksARefusalStillStopsThePass() {
+        // An ack of a later file would pass the refused one: nothing can go past it.
+        val io = FakeIo()
+        io.refused[1] = 503
+        try {
+            pass(io, listOf(jpg(1), jpg(2))).run()
+            fail("a cumulative-ack camera cannot skip a file")
+        } catch (e: CameraHttpException) {
+            assertEquals(503, e.httpCode)
+        }
+        assertEquals(listOf("refused 1"), io.calls)
+    }
+
+    @Test
+    fun aLostLinkIsNotARefusal() {
+        assertFalse(UnreadableFiles.isRefusal(IOException("Wi-Fi dropped")))
+        assertFalse(UnreadableFiles.isRefusal(CameraHttpException("/file/1 is now DSC9.JPG, not DSC1.JPG")))
+        assertTrue(UnreadableFiles.isRefusal(CameraHttpException("/file/1 HTTP 410", 410)))
+    }
+
+    @Test
+    fun theWaitGrowsAndForgetsFilesNoLongerListed() {
+        val files = UnreadableFiles(firstWaitNanos = 10L, maxWaitNanos = 35L)
+        files.refused("a", now = 0L)
+        assertTrue(files.isWaiting("a", 9L))
+        assertFalse(files.isWaiting("a", 10L))
+        files.refused("a", now = 100L) // waits 20
+        assertTrue(files.isWaiting("a", 119L))
+        files.refused("a", now = 200L) // 40, capped at 35
+        assertFalse(files.isWaiting("a", 235L))
+        assertTrue(files.isUnreadable("a"))
+        files.retainOnly(listOf("b"))
+        assertFalse(files.isUnreadable("a"))
     }
 }

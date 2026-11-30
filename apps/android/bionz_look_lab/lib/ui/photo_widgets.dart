@@ -448,22 +448,22 @@ class MasonryGallery extends StatelessWidget {
           onLongPress: () => onLongPress(f),
         );
         // A photo that landed before older ones takes its tile's place.
-        final byName = {for (final f in files) f.dcfName: f};
         final inPlace = photosInPlace(cameraItems, files);
+        final placed = inPlace.values.toSet();
         final tiles = <Widget>[
           for (final item in cameraItems)
-            if (inPlace.contains(item.dcfName))
-              photo(byName[item.dcfName]!)
+            if (inPlace[item.key] case final f?)
+              photo(f)
             else
               CameraTile(
-                key: ValueKey('camera:${item.dcfName}'),
+                key: ValueKey('camera:${item.key}'),
                 item: item,
-                bytes: item.hasPreview ? thumbFor(item.dcfName) : null,
+                bytes: item.hasPreview ? thumbFor(item.thumbKey) : null,
                 onTap: () => onCameraItemTap?.call(item),
                 onLongPress: () => onCameraItemLongPress?.call(item),
               ),
           for (final f in files)
-            if (!inPlace.contains(f.dcfName)) photo(f),
+            if (!placed.contains(f)) photo(f),
         ];
         for (var i = 0; i < tiles.length; i++) {
           final (col, rows) = _pattern[i % _pattern.length];

@@ -120,4 +120,26 @@ class ConnectionCheckTest {
             ConnectionCheck.failure(ConnectionCheck.Reason.BUSY, onCameraWifi = true)
         )
     }
+
+    @Test
+    fun theSyncsAnswerCarriesWhatStatusSaidOfTheCamera() {
+        val state = mapOf<String, Any?>(
+            "serviceRunning" to true,
+            "connectionState" to "Connected",
+            "host" to "192.168.122.1",
+            "port" to 8765,
+            "cameraId" to "a6e41f02",
+            "chanspec" to "Ch 36 (80 MHz)",
+            "cameraModel" to "ILCE-6400",
+            "cameraBuild" to "8.2.5.7",
+            "cameraTarget" to "ilce_6400_8257",
+            "cardFolder" to "102MSDCF"
+        )
+        val answer = ConnectionCheck.fromSyncState(state, "192.168.122.1", 8765)!!
+        assertEquals("ILCE-6400", answer["cameraModel"])
+        assertEquals("8.2.5.7", answer["cameraBuild"])
+        assertEquals("ilce_6400_8257", answer["cameraTarget"])
+        // Only what the sync knows: no invented firmware.
+        assertNull(answer["cameraFirmware"])
+    }
 }

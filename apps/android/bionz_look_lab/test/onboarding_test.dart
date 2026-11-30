@@ -1,6 +1,7 @@
 import 'package:bionz_look_lab/l10n/l10n.dart';
 import 'package:bionz_look_lab/main.dart';
 import 'package:bionz_look_lab/onboarding/camera_catalog.dart';
+import 'package:bionz_look_lab/onboarding/camera_identity.dart';
 import 'package:bionz_look_lab/onboarding/onboarding_flow.dart';
 import 'package:bionz_look_lab/onboarding/permission_bridge.dart';
 import 'package:bionz_look_lab/onboarding/setup_store.dart';
@@ -110,29 +111,122 @@ void main() {
     // ILCE-6400 is preselected: the only body WiFiSync supports.
     expect(find.text('Works with WiFiSync'), findsWidgets);
     expect(find.textContaining('8.2.6.0 and 8.2.5.7'), findsOneWidget);
-    expect(find.textContaining('not run on a camera yet'), findsOneWidget);
+    expect(
+      find.textContaining('build 8.2.5.7, including a sync'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('not run on a camera yet'), findsNothing);
 
     await _tapText(tester, 'ZV-E10');
     expect(store.cameraModel, 'zv_e10');
     expect(find.textContaining("can't send photos to the app"), findsOneWidget);
 
-    // The install step says there is nothing to install for it yet.
+    // No WiFiSync to install: what works with it instead, then no camera
+    // Wi-Fi and no sync permissions (6 steps, not 8).
     await _next(tester);
+    expect(find.text('What works with the ZV-E10'), findsOneWidget);
+    expect(find.text('Step 4 of 6'), findsOneWidget);
     expect(
-      find.textContaining("isn't available for the ZV-E10"),
+      find.textContaining('WiFiSync is not built for the ZV-E10'),
       findsOneWidget,
     );
+    expect(
+      find.textContaining('Mod Manager has no mods for the ZV-E10'),
+      findsOneWidget,
+    );
+    expect(find.text('Put WiFiSync on the camera'), findsNothing);
+    await _next(tester);
+    expect(find.text('Film look on arrival'), findsOneWidget);
 
-    // Unsupported camera: the last step opens the app without syncing.
-    await _next(tester, 4);
+    // The last step opens the app without syncing, and asks for no Wi-Fi.
+    await _next(tester);
+    expect(find.text('Step 6 of 6'), findsOneWidget);
     expect(find.textContaining("doesn't run on the ZV-E10"), findsOneWidget);
     expect(find.text('Start syncing'), findsNothing);
+    expect(find.text('Camera Wi-Fi'), findsNothing);
+    expect(find.text('Permissions'), findsNothing);
     await tester.tap(find.text('Open the app'));
     await tester.pumpAndSettle();
 
     expect(store.completed, isTrue);
+    expect(store.wifiPending, isFalse); // no "Connect your camera" dead end
     expect(bridge.started, isFalse);
     expect(find.text('ZV-E10'), findsOneWidget); // Home camera card
+    expect(find.text('No WiFiSync for this camera yet'), findsOneWidget);
+
+    // The card does not start a sync that cannot find anything: it says
+    // why, offers another camera, and still lets the user sync anyway.
+    await tester.tap(find.text('No WiFiSync for this camera yet'));
+    await tester.pumpAndSettle();
+    expect(bridge.started, isFalse);
+    expect(
+      find.text("WiFiSync isn't built for the ZV-E10 yet"),
+      findsOneWidget,
+    );
+    expect(find.text('Chosen in the setup, not detected yet'), findsOneWidget);
+    await _tapText(tester, 'Change camera');
+    expect(
+      find.text('Your camera'),
+      findsWidgets,
+    ); // the setup, on its camera step
+    await _tapText(tester, 'ILCE-6400');
+    await tester.tap(find.byTooltip('Close setup'));
+    await tester.pumpAndSettle();
+    expect(store.cameraModel, 'ilce_6400');
+    expect(find.text('Tap to start background sync'), findsOneWidget);
+  });
+
+  testWidgets('every camera of the list gets its own path, none a dead end', (
+    tester,
+  ) async {
+    for (final m in CameraCatalog.models) {
+      final store = MemorySetupStore(
+        SetupState(completed: false, cameraModel: m.id),
+      );
+      await _pump(tester, store: store);
+      await _next(tester, 3);
+      if (m.supported) {
+        expect(
+          find.text('Put WiFiSync on the camera'),
+          findsOneWidget,
+          reason: m.code,
+        );
+        expect(find.text('Step 4 of 8'), findsOneWidget, reason: m.code);
+        await _next(tester, 4);
+        expect(find.text('Start syncing'), findsOneWidget, reason: m.code);
+      } else {
+        expect(
+          find.text('What works with the ${m.code}'),
+          findsOneWidget,
+          reason: m.code,
+        );
+        expect(find.text('Step 4 of 6'), findsOneWidget, reason: m.code);
+        expect(
+          find.textContaining(
+            m.hasMods
+                ? 'Mod Manager has mods for the ${m.code} at firmware ${m.modsFirmware}'
+                : 'Mod Manager has no mods for the ${m.code}',
+          ),
+          findsOneWidget,
+          reason: m.code,
+        );
+        await _next(tester, 2);
+        expect(find.text('Open the app'), findsOneWidget, reason: m.code);
+      }
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('the ILCE-6400A is listed with its mods, not with nothing', (
+    tester,
+  ) async {
+    await _pump(tester);
+    await _next(tester, 2);
+    expect(find.text('Mods only, from a computer'), findsOneWidget);
+    expect(
+      find.text('Mods for firmware 1.01, from a computer'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('permission states come from the bridge; asking updates them', (
@@ -403,7 +497,9 @@ void main() {
     await tester.enterText(find.byType(EditableText).at(1), 'short');
     await tester.pump();
     expect(
-      find.text('A Wi-Fi password has 8 to 63 characters.'),
+      find.text(
+        'A Wi-Fi password has 8 to 63 characters, without accented letters.',
+      ),
       findsOneWidget,
     );
   });
@@ -597,4 +693,7 @@ class _BrokenStore implements SetupStore {
 
   @override
   Future<void> saveWifiPending(bool pending) async {}
+
+  @override
+  Future<void> saveCameraReadings(CameraReadings readings) async {}
 }
