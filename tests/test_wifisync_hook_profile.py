@@ -502,7 +502,7 @@ class TestCommittedProfiles(unittest.TestCase):
                          (0x9548, 0xC22E, 0x912C, 0x90E4))
         self.assertEqual(p["suspend_hook"]["got"], {"open": "0x000151e8", "close": "0x000151d0"})
         self.assertEqual(p["identity"], {"body": "ILCE-6400A", "firmware": "1.01", "build": "8.2.7.6",
-                                         "target": "ilce_6400a"})
+                                         "target": "ilce_6400a", "system_version": "38117_03.2026041003"})
         self.assertEqual(p["camera_id"], hp.hx(hp.camera_id_of(0x70BB59F6)))
 
     def test_library_match_is_first_match(self):
@@ -556,12 +556,16 @@ class TestCameraProfilesFromFirmware(unittest.TestCase):
                 continue
             committed = json.loads(path.read_text(encoding="utf-8"))
             with self.subTest(profile=path.name):
-                res = hp.analyze_camera(fw, committed["id"], committed["label"], status)
+                # A folder without the root file system's version.txt gives it as the option.
+                given = dict(status, system_version=None if fw.get("version.txt") else
+                             committed["identity"]["system_version"])
+                res = hp.analyze_camera(fw, committed["id"], committed["label"], given)
                 made = json.loads(json.dumps(res.profile))
                 self.assertEqual({k: v for k, v in made.items() if k != "notes"},
                                  {k: v for k, v in committed.items() if k != "notes"})
                 self.assertFalse([r for r in res.report if r.startswith("REVIEW")], res.report)
-                checks = hp.verify_camera(committed, fw)
+                checks = [c for c in hp.verify_camera(committed, fw)
+                          if fw.get("version.txt") or c[0] != "version.txt_present"]
                 self.assertTrue(all(ok for _, ok, _ in checks), [c for c in checks if not c[1]])
                 out = io.StringIO()
                 with contextlib.redirect_stdout(out):
@@ -727,6 +731,36 @@ class TestHeaderGenerator(unittest.TestCase):
             (Path(tmp) / "copy.json").write_text(json.dumps(q))
             with self.assertRaisesRegex(hh.ProfileError, "also_seen_on"):
                 hh.load_profiles(Path(tmp))
+
+    def test_same_libraries_on_another_body_are_another_profile(self):
+        # The ILCE-6100 8.2.6.0 has the ILCE-6400 8.2.6.0 library fingerprints: a profile of
+        # its own is allowed, told apart by the body code of version.txt.
+        p = json.loads(PROFILE_8260.read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / f"{p['id']}.json").write_text(json.dumps(p))
+            q = json.loads(json.dumps(p))
+            q["id"] = "ilce6100-test"
+            q["identity"].update(body="ILCE-6100", target="ilce_6100", system_version="38115_03.2021040601")
+            (Path(tmp) / "ilce6100-test.json").write_text(json.dumps(q))
+            vals = hh.load_profiles(Path(tmp))
+        self.assertEqual([v["body_code"] for v in vals], [38115, 38111])
+        self.assertEqual(hp.library_match([q, p], p["files"]["libmpr.so"], p["files"]["libInfraFsys.so"], 38111),
+                         p["id"])
+        self.assertEqual(hp.library_match([q, p], p["files"]["libmpr.so"], p["files"]["libInfraFsys.so"], 38115),
+                         "ilce6100-test")
+        self.assertIsNone(hp.library_match([p], p["files"]["libmpr.so"], p["files"]["libInfraFsys.so"], 38115))
+
+    def test_system_version_is_required_and_parsed(self):
+        self.assertIn("system_version", self._bad(lambda p: p["identity"].pop("system_version")))
+        self.assertIn("version.txt", self._bad(lambda p: p["identity"].update(system_version="ILCE-6400")))
+        self.assertEqual(hp.body_code_of("38117_03.2026041003"), 38117)
+        with tempfile.TemporaryDirectory() as tmp:
+            v = Path(tmp) / "version.txt"
+            for text, want in ((b"38111_03.2019052701", "38111_03.2019052701"),
+                               (b"38111_03.2019052701\n", "38111_03.2019052701"), (b"garbage", None)):
+                v.write_bytes(text)
+                self.assertEqual(hp.system_version({"version.txt": v}), want)
+            self.assertEqual(hp.firmware_files(Path(tmp))["version.txt"], v)
 
     def test_table_words_never_look_like_library_addresses(self):
         _, _, ranges = hh.mpr_reference()
