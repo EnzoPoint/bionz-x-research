@@ -83,9 +83,12 @@ class IncomingFilesTest {
         val flat = File(root, "verified/cam/DSC00009.ARW").apply { writeText("z") }
 
         val staged = files.staged().associateBy { it.file }
-        assertEquals(StagedFile("cam", "101MSDCF", inFolder), staged[inFolder])
+        // With its date, so a recovered photo is recorded like a downloaded one.
+        assertEquals(StagedFile("cam", "101MSDCF", inFolder, mtime = 1_700_000_000L), staged[inFolder])
         assertEquals("", staged.getValue(noFolder).folder)
+        assertEquals(1_700_000_000L, staged.getValue(noFolder).mtime)
         assertEquals("", staged.getValue(flat).folder)
+        assertEquals(0L, staged.getValue(flat).mtime)
 
         files.pruneAfter(inFolder.also { it.delete() })
         assertFalse(File(root, "verified/cam/101MSDCF").exists())

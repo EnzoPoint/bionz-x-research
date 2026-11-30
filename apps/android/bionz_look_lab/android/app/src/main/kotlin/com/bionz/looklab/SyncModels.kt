@@ -145,7 +145,9 @@ data class SyncedFileRecord(
      * "DSC00001 (102).JPG" when another folder's photo has that name. The app
      * lists, opens, grades and exports the photo by this name.
      */
-    val shownName: String = dcfName
+    val shownName: String = dcfName,
+    /** The file's date on the card as the manifest gives it; 0 when unknown. */
+    val mtime: Long = 0L
 ) {
     /** For the app: its name there is the saved one. */
     fun toMap(): Map<String, Any> = mapOf(

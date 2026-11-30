@@ -49,15 +49,26 @@ class SyncStore(context: Context) :
             // Version 4: the name a photo was saved under, which differs from
             // its DCF name when another folder's photo has that name. Older
             // rows were saved under their DCF name.
-            val hasColumn = db.rawQuery("PRAGMA table_info(synced_files)", null).use { c ->
-                generateSequence { if (c.moveToNext()) c.getString(1) else null }.any { it == "shown_name" }
-            }
-            if (!hasColumn) {
+            if (!hasColumn(db, "shown_name")) {
                 db.execSQL("ALTER TABLE synced_files ADD COLUMN shown_name TEXT NOT NULL DEFAULT ''")
             }
             db.execSQL("UPDATE synced_files SET shown_name = dcf_name WHERE shown_name = ''")
         }
+        if (oldVersion < 5) {
+            // Version 5: the file's date on the card, as the manifest gives it
+            // (0: unknown, older rows). With the size it tells two photos of
+            // the same folder and name apart; see [isSynced].
+            if (!hasColumn(db, "mtime")) {
+                db.execSQL("ALTER TABLE synced_files ADD COLUMN mtime INTEGER NOT NULL DEFAULT 0")
+            }
+        }
     }
+
+    /** A table created during this upgrade (version 3) already has the newest columns. */
+    private fun hasColumn(db: SQLiteDatabase, name: String): Boolean =
+        db.rawQuery("PRAGMA table_info(synced_files)", null).use { c ->
+            generateSequence { if (c.moveToNext()) c.getString(1) else null }.any { it == name }
+        }
 
     private fun createSyncedFiles(db: SQLiteDatabase) {
         db.execSQL(
@@ -73,6 +84,7 @@ class SyncStore(context: Context) :
                 synced_at_ms INTEGER NOT NULL,
                 hidden INTEGER NOT NULL DEFAULT 0,
                 shown_name TEXT NOT NULL DEFAULT '',
+                mtime INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (camera_id, dcf_name, folder)
             )
             """.trimIndent()
@@ -81,24 +93,49 @@ class SyncStore(context: Context) :
 
     /**
      * Whether the phone already keeps the file [entry] offers, hidden photos
-     * included; only then may the camera be acked without a download. Either a
-     * row of the same folder and name, or a row of unknown folder (saved before
-     * folders, or from a camera that does not send them) with the same name,
-     * size and CRC-32. A name alone proves nothing: two folders, or a File
-     * Number Reset, give two photos the same name. With the manifest's CRC
-     * still unknown, the file is downloaded.
+     * included; only then may the camera be acked without a download.
+     *
+     * A row of the same folder and name counts only with the same size, and
+     * with the same CRC-32 and the same date wherever both sides know them:
+     * camera_id is the same for every body on one firmware, and a formatted or
+     * swapped card starts again at the same folder and number (File Number:
+     * Reset), so the folder and the name together are still not the photo.
+     * After an OFF/ON the camera lists the card again without CRC-32; size and
+     * date then decide, and rows saved before version 5 (no date) by size.
+     *
+     * A row of unknown folder (saved before folders, or from a camera that
+     * does not send them) counts with the same name, size and CRC-32; with the
+     * manifest's CRC still unknown, the file is downloaded.
      */
     @Synchronized
     fun isSynced(cameraId: String, entry: ManifestEntry): Boolean {
-        val sameFolder = entry.folder.isNotEmpty() &&
-            hasRow("camera_id = ? AND dcf_name = ? AND folder = ?", arrayOf(cameraId, entry.name, entry.folder))
-        if (sameFolder) return true
+        if (entry.sizeBytes <= 0L) return false
         val crc = entry.crc32Hex.lowercase(Locale.US)
-        if (entry.sizeBytes <= 0L || !KNOWN_CRC.matches(crc)) return false
+        val crcKnown = KNOWN_CRC.matches(crc)
+        if (entry.folder.isNotEmpty() && sameFolderRowMatches(cameraId, entry, if (crcKnown) crc else null)) {
+            return true
+        }
+        if (!crcKnown) return false
         return hasRow(
             "camera_id = ? AND dcf_name = ? AND folder = '' AND size_bytes = ? AND crc32 = ?",
             arrayOf(cameraId, entry.name, entry.sizeBytes.toString(), crc)
         )
+    }
+
+    /** The row of [entry]'s folder and name holds the same file, as far as both sides can tell. */
+    private fun sameFolderRowMatches(cameraId: String, entry: ManifestEntry, knownCrc: String?): Boolean {
+        readableDatabase.rawQuery(
+            "SELECT crc32, mtime FROM synced_files " +
+                "WHERE camera_id = ? AND dcf_name = ? AND folder = ? AND size_bytes = ? LIMIT 1",
+            arrayOf(cameraId, entry.name, entry.folder, entry.sizeBytes.toString())
+        ).use { cursor ->
+            if (!cursor.moveToFirst()) return false
+            val rowCrc = cursor.getString(0).lowercase(Locale.US)
+            val rowMtime = cursor.getLong(1)
+            if (knownCrc != null && KNOWN_CRC.matches(rowCrc) && rowCrc != knownCrc) return false
+            if (entry.mtime != 0L && rowMtime != 0L && rowMtime != entry.mtime) return false
+            return true
+        }
     }
 
     /** A row of any folder holds this name with this size and CRC-32. */
@@ -197,6 +234,7 @@ class SyncStore(context: Context) :
             put("local_path", record.localPath)
             put("synced_at_ms", record.syncedAtMs)
             put("shown_name", record.shownName)
+            put("mtime", record.mtime)
         }
         writableDatabase.insertWithOnConflict(
             "synced_files",
@@ -294,7 +332,7 @@ class SyncStore(context: Context) :
 
     companion object {
         private const val DB_NAME = "bionz_wifisync.db"
-        private const val DB_VERSION = 4
+        private const val DB_VERSION = 5
         private const val COLUMNS =
             "camera_id, folder, dcf_name, seq_id, size_bytes, crc32, local_path, synced_at_ms, hidden"
         private val KNOWN_CRC = Regex("[0-9a-f]{8}")
