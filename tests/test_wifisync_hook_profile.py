@@ -351,6 +351,12 @@ class TestExtraImElf(unittest.TestCase):
             return
         checks = dict((n, ok) for n, ok, _ in hp.verify(prof, img))
         self.assertTrue(all(checks.values()), checks)
+        # A committed profile of this very file must be what the tool makes of it.
+        for f in sorted(PROFILE_8257.parent.glob("*.json")):
+            committed = json.loads(f.read_text(encoding="utf-8"))
+            if committed["im_elf"]["sha256"] == prof["im_elf"]["sha256"]:
+                for key in ("im_elf", "log_id", "ranges", "got", "evidence"):
+                    self.assertEqual(committed[key], prof[key], f"{f.name}: {key}")
 
 
 @unittest.skipUnless(PUBLIC_IM_ELF.is_file(), f"public 8.2.5.7 im.elf not unpacked at {PUBLIC_IM_ELF}")
@@ -415,11 +421,65 @@ class TestLibraries(unittest.TestCase):
         self.assertEqual(rep["layout"]["build_wsl.sh HOOK_TARGET"], "0x079bd1a4")
         self.assertEqual(rep["layout"]["wifisync_hook.S ws_resume"], "0x079bd1b1")
         con = rep["libraries"]["libmpr.so"]["symbols"][hp.CON_PUT]
-        self.assertTrue(con["hook_bytes_as_build_wsl_expects"] and con["fsys_resolve_check_as_pinned"])
+        self.assertTrue(con["hook_bytes_as_build_wsl_expects"] and con["identity_as_pinned"])
+        self.assertEqual(con["found_by"], "exported name")
         self.assertEqual(con["ws_lit_r1_word_at_plus_0x10c"], "0x00b2d17c")
         fsys = rep["libraries"]["libInfraFsys.so"]["symbols"]
-        self.assertTrue(all(v["identity_bytes_as_pinned"] for v in fsys.values()))
+        self.assertTrue(all(v["identity_as_pinned"] and v["found_by"] == "exported name" for v in fsys.values()))
         self.assertTrue(all(v is not None for v in rep["wifi_files"].values()), rep["wifi_files"])
+        self.assertEqual(rep["ap_tools"]["wpa_cli"], "/usr/bin/wpa_cli")
+        self.assertEqual(rep["review"], [])
+        self.assertIn("the six Fsys entries are at the ilce_6400_8257 offsets", rep["notes"])
+
+
+class TestResolver(unittest.TestCase):
+    """Exported name first, then the pinned bytes (unique match only); doubtful cases said."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.data, cls.f = build_im_elf()
+        cls.elf = hp.Elf32Image(cls.data)
+        o = cls.f["fn"] - 0x8000
+        cls.head = cls.data[o:o + 6]
+
+    def test_pattern_unique_found_and_flagged_for_review(self):
+        r = hp.resolve(self.elf, self.data, {}, "Fsys_Open", self.head)
+        self.assertEqual((r["offset"], r["identity_as_pinned"]), (hp.hx(self.f["fn"]), True))
+        self.assertIn("confirm by disassembly", r["review"])
+
+    def test_pattern_with_a_wildcard(self):
+        changed = bytes([self.head[0], self.head[1] ^ 0xFF]) + self.head[2:]
+        self.assertEqual(hp.find_pattern(self.elf, self.data, changed, frozenset({1})), [self.f["fn"]])
+        self.assertEqual(hp.find_pattern(self.elf, self.data, changed), [])
+
+    def test_ambiguous_or_absent_pattern_is_not_guessed(self):
+        r = hp.resolve(self.elf, self.data, {}, "x", b"\x10\xb5")          # push {r4, lr}: twice
+        self.assertIsNone(r["offset"])
+        self.assertIn("not chosen", r["review"])
+        r = hp.resolve(self.elf, self.data, {}, "x", b"\xde\xad\xbe\xef\x00\x11")
+        self.assertIsNone(r["offset"])
+        self.assertIn("not in the library", r["review"])
+
+    def test_exported_name_wins_and_its_identity_is_checked(self):
+        from tools.research.elf32_lite import ElfSymbol
+        dyn = {"x": ElfSymbol("x", self.f["fn"] | 1, 92, "T", "dynsym")}
+        r = hp.resolve(self.elf, self.data, dyn, "x", self.head)
+        self.assertEqual((r["found_by"], r["identity_as_pinned"]), ("exported name", True))
+        self.assertNotIn("review", r)
+        r = hp.resolve(self.elf, self.data, dyn, "x", b"\x00" * 6)
+        self.assertFalse(r["identity_as_pinned"])
+        self.assertIn("by hand", r["review"])
+
+    def test_ap_tools_need_a_tree(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            rep = hp.fingerprint_libs(Path(tmp))
+            self.assertIsInstance(rep["ap_tools"], str)
+            self.assertFalse(any("wpa_cli" in r for r in rep["review"]))
+            (Path(tmp) / "sbin").mkdir()
+            (Path(tmp) / "sbin/dhcpd").write_bytes(b"")
+            rep = hp.fingerprint_libs(Path(tmp), root=Path(tmp))
+            self.assertEqual(rep["ap_tools"]["dhcpd"], "/usr/sbin/dhcpd")
+            self.assertTrue(any(r.startswith("wpa_cli not found") for r in rep["review"]))
 
 
 class TestPinnedValuesParse(unittest.TestCase):

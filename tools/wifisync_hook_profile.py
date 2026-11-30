@@ -1053,7 +1053,69 @@ def _find(directory: Path, *names: str) -> Path | None:
     return None
 
 
-def fingerprint_libs(directory: Path, layout: Path | None = None) -> dict:
+CON_PUT_WILD = frozenset({10})   # imm8 of "ldr r1, [pc, #imm]" at +0x0A: the literal moves per build
+AP_TOOLS = ("wpa_supplicant", "wpa_cli", "wl", "dhcpd")
+
+
+def find_pattern(elf: Elf32Image, data: bytes, pattern: bytes, wild: frozenset = frozenset()) -> list[int]:
+    """Even addresses in the executable sections where ``pattern`` matches, ignoring the bytes
+    at the ``wild`` indexes. The longest fixed run is searched first, then the whole pattern."""
+    best, i = (0, 0), 0
+    while i < len(pattern):
+        if i in wild:
+            i += 1
+            continue
+        j = i
+        while j < len(pattern) and j not in wild:
+            j += 1
+        if j - i > best[1]:
+            best = (i, j - i)
+        i = j
+    a0, anchor = best[0], pattern[best[0]:best[0] + best[1]]
+    hits = []
+    for lo, hi in elf.executable_ranges():
+        fo = elf.va_to_offset(lo)
+        if fo is None or not anchor:
+            continue
+        end = min(len(data), fo + hi - lo)
+        k = data.find(anchor, fo + a0, end)
+        while k >= 0:
+            start = k - a0
+            va = lo + start - fo
+            if start + len(pattern) <= end and not va & 1 and all(
+                    data[start + t] == pattern[t] for t in range(len(pattern)) if t not in wild):
+                hits.append(va)
+            k = data.find(anchor, k + 1, end)
+    return hits
+
+
+def resolve(elf: Elf32Image, data: bytes, dyn: dict, name: str, pattern: bytes,
+            wild: frozenset = frozenset()) -> dict:
+    """Where ``name`` is, by its exported name first, then by the bytes the mod pins (unique
+    match only). Anything a person should look at is said in ``review``; nothing is guessed."""
+    x = dyn.get(name)
+    if x is not None and x.address:
+        va = x.address & ~1
+        fo = elf.va_to_offset(va)
+        head = data[fo:fo + len(pattern)] if fo is not None else b""
+        same = len(head) == len(pattern) and all(head[t] == pattern[t] for t in range(len(pattern))
+                                                 if t not in wild)
+        out = {"offset": hx(va), "found_by": "exported name", "identity_as_pinned": same}
+        if not same:
+            out["review"] = ("exported, but its first bytes differ from the ones the mod pins: "
+                             "read its code and set the new identity by hand")
+        return out
+    hits = find_pattern(elf, data, pattern, wild)
+    if len(hits) == 1:
+        return {"offset": hx(hits[0]), "found_by": f"pinned bytes ({len(pattern)}, unique match)",
+                "identity_as_pinned": True,
+                "review": "not exported: found by its pinned bytes alone; confirm by disassembly"}
+    return {"offset": None, "found_by": None,
+            "review": (f"not exported, and its pinned bytes match {len(hits)} places: not chosen"
+                       if hits else "not exported, and its pinned bytes are not in the library")}
+
+
+def fingerprint_libs(directory: Path, layout: Path | None = None, root: Path | None = None) -> dict:
     """What a WiFiSync target pins in libmpr.so and libInfraFsys.so, read from the given files,
     compared with the values the existing targets pin. Hashes and offsets only."""
     src = MOD_SRC.read_text(encoding="utf-8")
@@ -1062,6 +1124,7 @@ def fingerprint_libs(directory: Path, layout: Path | None = None) -> dict:
     hook_bytes = bytes.fromhex(hook_hex.group(1)) if hook_hex else b""
     found: dict[str, object] = {}
     values: dict[str, int] = {}
+    review: list[str] = []
     for lib, (len_m, fnv_m) in (("libmpr.so", ("LIBMPR_LEN", "LIBMPR_FNV4096")),
                                 ("libInfraFsys.so", ("LIBFSYS_LEN", "LIBFSYS_FNV4096"))):
         path = _find(directory, f"lib/{lib}", lib)
@@ -1078,40 +1141,33 @@ def fingerprint_libs(directory: Path, layout: Path | None = None) -> dict:
         values[len_m], values[fnv_m] = len(data), fnv1a32(data[:4096])
         entry = {"file": str(path), "size": len(data), "sha256": hashlib.sha256(data).hexdigest(),
                  "fnv1a32_first_4096": hx(values[fnv_m]), "symbols": {}}
-
-        def at(sym: str, n: int) -> tuple[int, bytes] | None:
-            x = dyn.get(sym)
-            if x is None:
-                return None
-            fo = elf.va_to_offset(x.address & ~1)
-            return (x.address & ~1, data[fo:fo + n]) if fo is not None else None
         if lib == "libInfraFsys.so":
-            for key, sym in FSYS.items():
-                got = at(sym, len(proto.get(key, b"")))
-                if got is None:
-                    entry["symbols"][sym] = None
-                    continue
-                values[FSY_MACRO[key]] = got[0]
-                entry["symbols"][sym] = {"offset": hx(got[0]),
-                                         "identity_bytes_as_pinned": got[1] == proto.get(key)}
+            wanted = [(FSYS[k], proto.get(k, b""), frozenset(), FSY_MACRO[k]) for k in FSYS]
         else:
-            got = at(CON_PUT, 0x110)
-            if got is None:
-                entry["symbols"][CON_PUT] = None
-            else:
-                values["MPR_CON_PUT_WS_OFF"] = got[0]
-                body = got[1]
-                entry["symbols"][CON_PUT] = {
-                    "offset": hx(got[0]),
-                    "hook_bytes_as_build_wsl_expects": body[:12] == hook_bytes,
-                    "fsys_resolve_check_as_pinned": body[:len(proto.get("con_put", b""))] == proto.get("con_put"),
-                    "ws_lit_r1_word_at_plus_0x10c": hx(struct.unpack_from("<I", body, 0x10C)[0])
-                    if len(body) >= 0x110 else None}
+            wanted = [(CON_PUT, hook_bytes, CON_PUT_WILD, "MPR_CON_PUT_WS_OFF")]
+        for sym, pattern, wild, macro in wanted:
+            r = resolve(elf, data, dyn, sym, pattern, wild)
+            if r["offset"] is not None:
+                values[macro] = int(r["offset"], 16)
+            if sym == CON_PUT and r["offset"] is not None:
+                fo = elf.va_to_offset(values[macro])
+                body = data[fo:fo + 0x110]
+                r["hook_bytes_as_build_wsl_expects"] = body[:12] == hook_bytes
+                r["ws_lit_r1_word_at_plus_0x10c"] = (hx(struct.unpack_from("<I", body, 0x10C)[0])
+                                                     if len(body) >= 0x110 else None)
+            if "review" in r:
+                review.append(f"{lib} {sym}: {r['review']}")
+            entry["symbols"][sym] = r
         found[lib] = entry
-    matches = {}
+    matches, notes = {}, []
     for tgt, pin in pins.items():
         keys = [k for k in values if k in pin]
         matches[tgt] = {k: values[k] == pin[k] for k in keys}
+        shifts = {values[m] - pin[m] for m in FSY_MACRO.values() if m in values and m in pin}
+        if len(shifts) == 1 and len([m for m in FSY_MACRO.values() if m in values]) == len(FSY_MACRO):
+            d = shifts.pop()
+            notes.append(f"the six Fsys entries are at the {tgt} offsets" if d == 0 else
+                         f"the six Fsys entries are those of {tgt} shifted by {'+' if d > 0 else '-'}{abs(d):#x}")
     report = {"libraries": found, "against_pinned_targets": matches,
               "same_as_target": [t for t, m in matches.items() if m and all(m.values())]}
     if layout is not None:
@@ -1130,6 +1186,13 @@ def fingerprint_libs(directory: Path, layout: Path | None = None) -> dict:
         report["layout"] = {"file": str(layout), **draft}
     report["draft_defines"] = {k: (v if k.endswith("_LEN") else hx(v)) for k, v in values.items()}
     report["wifi_files"] = wifi_files(directory)
+    tree = root is not None or any(v is not None for v in report["wifi_files"].values())
+    report["ap_tools"] = ap_tools(directory, root) if tree else "not checked: give the /usr tree (and --root)"
+    if tree and report["ap_tools"]["wpa_cli"] is None:
+        review.append("wpa_cli not found" + ("" if root is not None else " under /usr (add --root to look in /bin "
+                      "and /sbin too)") + ": wifisync_ap.sh's ap_completed() needs it, so the AP readiness "
+                      "check would fail (a 5 s wait, then ap_not_completed): give that check another tool")
+    report["notes"], report["review"] = notes, review
     return report
 
 
@@ -1143,9 +1206,16 @@ def wifi_files(usr: Path) -> dict:
         p = usr / r
         out["/usr/" + r] = ({"size": p.stat().st_size, "sha256": hashlib.sha256(p.read_bytes()).hexdigest()}
                             if p.is_file() else None)
-    for tool in ("wpa_supplicant",):
-        p = next((usr / d / tool for d in ("bin", "sbin") if (usr / d / tool).is_file()), None)
-        out[tool] = {"path": "/usr/" + str(p.relative_to(usr)), "size": p.stat().st_size} if p else None
+    return out
+
+
+def ap_tools(usr: Path, root: Path | None = None) -> dict:
+    """The programs wifisync_ap.sh runs by name, looked up in the /usr tree and the root tree."""
+    places = [(usr, "/usr")] + ([(root, "")] if root is not None else [])
+    out = {}
+    for tool in AP_TOOLS:
+        out[tool] = next((f"{prefix}/{d}/{tool}" for base, prefix in places for d in ("bin", "sbin")
+                          if (base / d / tool).is_file()), None)
     return out
 
 
@@ -1177,10 +1247,11 @@ def main(argv: list[str] | None = None) -> int:
                     help="the extracted /usr tree (nflasha15), or a folder holding libmpr.so and libInfraFsys.so")
     lp.add_argument("--layout", type=Path,
                     help="the body's reference layout (tools/native_camera/mlv2/reference_layout_*.txt)")
+    lp.add_argument("--root", type=Path, help="the extracted root tree (nflasha7), for the AP tools")
     args = ap.parse_args(argv)
 
     if args.cmd == "libs":
-        rep = fingerprint_libs(args.directory, args.layout)
+        rep = fingerprint_libs(args.directory, args.layout, args.root)
         print(json.dumps(rep, indent=2))
         same = rep["same_as_target"]
         print("libraries match the pinned target(s): " + (", ".join(same) if same else
@@ -1188,6 +1259,10 @@ def main(argv: list[str] | None = None) -> int:
         wifi = rep["wifi_files"]
         print(f"Wi-Fi files found under {args.directory}: {sum(v is not None for v in wifi.values())} "
               f"of {len(wifi)} (give the extracted /usr tree to check them)")
+        for line in rep["notes"]:
+            print(f"note: {line}")
+        for line in rep["review"]:
+            print(f"REVIEW: {line}")
         return 0
     try:
         img, source = load_input(args)
