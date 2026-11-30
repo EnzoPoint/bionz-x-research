@@ -39,7 +39,7 @@ sys.path.insert(0, str(ROOT))
 OUT = Path(__file__).resolve().parents[1] / "android" / "app" / "src" / "test" / "resources" / "parity"
 
 from tools import camera_debugger as cd  # noqa: E402
-from src.a6400.mod_manager.camera_service import CameraService, REF_TESTCMD_BASE, REF_VIEW_BASE  # noqa: E402
+from src.a6400.mod_manager.camera_service import CameraService, TARGET_MLV2_LAYOUTS  # noqa: E402
 from src.a6400.mod_manager.catalog import _custom_entry  # noqa: E402
 from src.a6400.mod_manager.smod import SMOD_MAGIC, SMOD_V2_NO_FIXUP, fnv1a_32, parse_smod, SmodError  # noqa: E402
 from src.a6400.mod_manager.tools_bundle import validate_mlv2_build  # noqa: E402
@@ -50,7 +50,14 @@ from tools.research.reload_mod import hook_bytes, parse_smod_v2  # noqa: E402
 # ---------------------------------------------------------------------------
 IM_PID = 152
 VIEW_BIAS, TESTCMD_BIAS = -0x61000, 0x27B8000
-VIEW_BASE, TESTCMD_BASE = REF_VIEW_BASE + VIEW_BIAS, REF_TESTCMD_BASE + TESTCMD_BIAS
+
+
+def layout_bases(layout: str) -> tuple[int, int]:
+    """viewUnified2.so and libtestcmd.so bases on the fake camera, from the Mac's reference layout."""
+    ref = TARGET_MLV2_LAYOUTS[layout]
+    return ref["ref_view_base"] + VIEW_BIAS, ref["ref_testcmd_base"] + TESTCMD_BIAS
+
+
 ENTRIES = (0x05662B01, 0x05662B51, 0x05662B61)
 STOCK_HOOKS = {
     "set_root": bytes.fromhex("044600af51b100f5c23303f52b731960"),
@@ -68,16 +75,17 @@ PS_TEXT = f"1 init\n412 syslogd\n{IM_PID} im.elf\n1793 a6400_usb_debugd\n"
 LIBOBJ_TARGET = 0x06309DC0  # the touch mod's first hook target (protocol map 3.3)
 
 
-def maps_text() -> str:
+def maps_text(layout: str = "ilce_6400") -> str:
+    view_base, testcmd_base = layout_bases(layout)
     lines = [f"00008000-01e3c000 r-xp 00000000 1f:07 512 /usr/bin/im.elf"]
     # Enough unrelated mappings to need several 4064-byte READ blocks.
     for i in range(80):
         lo = 0x40000000 + i * 0x10000
         lines.append(f"{lo:08x}-{lo + 0x1000:08x} rw-p 00000000 00:00 0 [anon:pad{i:03d}]")
     lines += [
-        f"{TESTCMD_BASE:08x}-{TESTCMD_BASE + 0x3000:08x} r-xp 00000000 1f:07 640 /usr/lib/libtestcmd.so",
-        f"{TESTCMD_BASE + 0x3000:08x}-{TESTCMD_BASE + 0x4000:08x} rw-p 00002000 1f:07 640 /usr/lib/libtestcmd.so",
-        f"{VIEW_BASE:08x}-{VIEW_BASE + 0x8AC000:08x} r-xp 00000000 1f:07 700 /usr/lib/viewUnified2.so",
+        f"{testcmd_base:08x}-{testcmd_base + 0x3000:08x} r-xp 00000000 1f:07 640 /usr/lib/libtestcmd.so",
+        f"{testcmd_base + 0x3000:08x}-{testcmd_base + 0x4000:08x} rw-p 00002000 1f:07 640 /usr/lib/libtestcmd.so",
+        f"{view_base:08x}-{view_base + 0x8AC000:08x} r-xp 00000000 1f:07 700 /usr/lib/viewUnified2.so",
         # The library the mods' own hooks patch (hot-reload checks read there).
         "05d18000-07144000 r-xp 00000000 1f:07 812 /usr/lib/libObj.so",
     ]
@@ -159,7 +167,8 @@ CUSTOM_MOD = make_smod("Custom Probe", 520, on_off=0x21, off_off=0x21)
 # ---------------------------------------------------------------------------
 class FakeCamera:
     def __init__(self, *, hooks: str = "stock", files: dict[str, bytes] | None = None,
-                 guard_install_output: str | None = None):
+                 guard_install_output: str | None = None, layout: str = "ilce_6400"):
+        self.layout = layout
         self.hooks = hooks
         self.files: dict[str, bytes] = dict(files or {})
         self.guard_install_output = guard_install_output
@@ -195,7 +204,7 @@ class FakeCamera:
         if op == cd.OP_READ:
             path = payload.decode()
             if path == f"/proc/{IM_PID}/maps":
-                data = maps_text().encode()
+                data = maps_text(self.layout).encode()
             elif path in self.files:
                 data = self.files[path]
             else:
@@ -203,8 +212,7 @@ class FakeCamera:
             return self._reply(op, rid, data[arg0:arg0 + arg1])
         if op == cd.OP_MEM:
             (size,) = struct.unpack("<I", payload)
-            for name, (ref, hsize) in {"set_root": (0x15B91654, 16), "refresh": (0x15B91A80, 16),
-                                        "open_item": (0x15B92044, 12)}.items():
+            for name, (ref, hsize) in TARGET_MLV2_LAYOUTS[self.layout]["hooks"].items():
                 if arg1 == (ref + VIEW_BIAS) & 0xFFFFFFFF and size == hsize:
                     return self._reply(op, rid, self._hook_bytes(name, size))
             if arg1 in self.mem:
@@ -305,9 +313,8 @@ INQUIRY = (b"\x00\x80\x02\x02\x1f\x00\x00\x00" + b"Sony    " + b"DSC".ljust(16) 
 SERIAL = b"\x01\x02\x03\x04"
 
 
-def model_reply() -> bytes:
+def model_reply(model: bytes = b"ILCE-6400") -> bytes:
     plist = b"<plist/>"
-    model = b"ILCE-6400"
     payload = struct.pack("<I", len(plist)) + plist + b"\0\0\0\0" + bytes([len(model)]) + model + bytes.fromhex("0032858730") + SERIAL
     return (struct.pack("<IHH8x", len(payload), 1, 1) + payload).ljust(0x2000, b"\0")
 
@@ -320,7 +327,8 @@ def updater_reply(command: int, body: bytes) -> bytes:
 class FakeMscDriver:
     """pmca BaseMscDriver: sendCommand / sendWriteCommand / sendReadCommand / reset."""
 
-    def __init__(self):
+    def __init__(self, model: bytes = b"ILCE-6400"):
+        self.model = model
         self.commands: list[dict[str, object]] = []
         self.last_updater = None
 
@@ -345,7 +353,7 @@ class FakeMscDriver:
         if command[0] == 0x12:
             reply = INQUIRY[:size]
         elif command[0] == 0x7A and command[1] == 1:
-            reply = model_reply()[:size]
+            reply = model_reply(self.model)[:size]
         elif command[0] == 0x7A and command[1] == 0:
             body = struct.pack("<5I", 0x10000, 0x10000, 1000, 0, 0) if self.last_updater == 1 else struct.pack("<4H", 0, 2, 0, 2)
             reply = updater_reply(self.last_updater, body)[:size]
@@ -368,13 +376,13 @@ def pmca_root() -> Path:
     raise SystemExit("PMCA not found in .cache/Sony-PMCA-RE (run the Mod Manager's Download / Prepare Tools once)")
 
 
-def identity_fixture() -> dict[str, object]:
+def identity_fixture(model: bytes = b"ILCE-6400") -> dict[str, object]:
     sys.path.insert(0, str(pmca_root()))
     from pmca.usb.driver import USB_CLASS_MSC, UsbDeviceHandle
     import tools.camera_debugger as camdbg
     from tools.setup_usb_debugger import detect_msc_camera
 
-    driver = FakeMscDriver()
+    driver = FakeMscDriver(model)
 
     class DriverList:
         def listDevices(self, vendor):
@@ -394,10 +402,10 @@ def identity_fixture() -> dict[str, object]:
 # Catalog as the phone builds it: the bundled catalog.json, the touch mod
 # available from the APK, every other file missing.
 # ---------------------------------------------------------------------------
-def phone_catalog(files: dict[str, tuple[Path, bytes]]) -> dict[str, object]:
-    """The app's catalog with the mods in [files] (id -> path, bytes) available."""
+def phone_catalog(files: dict[str, tuple[Path, bytes]], target_id: str = "ilce_6400") -> dict[str, object]:
+    """The app's catalog of [target_id] with the mods in [files] (id -> path, bytes) available."""
     raw = json.loads((Path(__file__).resolve().parents[1] / "assets" / "mods" / "catalog.json").read_text())
-    target = next(t for t in raw["targets"] if t["target_id"] == "ilce_6400")
+    target = next(t for t in raw["targets"] if t["target_id"] == target_id)
     mods = []
     for m in target["runtime_mods"]:
         path, data = files.get(m["id"], (None, None))
@@ -410,7 +418,7 @@ def phone_catalog(files: dict[str, tuple[Path, bytes]]) -> dict[str, object]:
             "path": str(path) if available else None,
             "smod": parse_smod(data, filename=m["filename"]).to_dict() if available else None,
         })
-    return {"target_id": "ilce_6400", "max_active_runtime_mods": target["max_active_runtime_mods"],
+    return {"target_id": target_id, "max_active_runtime_mods": target["max_active_runtime_mods"],
             "runtime_mods": mods, "pmca_tweaks": []}
 
 
@@ -419,7 +427,8 @@ def strip_catalog(catalog):
 
 
 def sync_scenario(tmp: Path, name: str, identity, *, camera: FakeCamera, mods: dict[str, bytes],
-                  custom: dict[str, bytes] | None = None, off: dict[str, bytes] | None = None) -> dict[str, object]:
+                  custom: dict[str, bytes] | None = None, off: dict[str, bytes] | None = None,
+                  phone_files: dict[str, bytes] | None = None) -> dict[str, object]:
     """detect_camera(), plan_install() with [mods] (id -> bytes) and [custom] (file -> bytes) ON, execute_install()."""
     hooks_before = camera.hooks
     # What the phone's own checks will READ on this camera (the Mac never reads them).
@@ -427,6 +436,7 @@ def sync_scenario(tmp: Path, name: str, identity, *, camera: FakeCamera, mods: d
         "/proc/mounts": PROC_MOUNTS.encode().hex(),
         "/tmp_bt/mods/mod_loader.log": camera.files["/tmp_bt/mods/mod_loader.log"].hex()
         if "/tmp_bt/mods/mod_loader.log" in camera.files else None,
+        **{path: data.hex() for path, data in (phone_files or {}).items()},
     }
     build_dir = tmp / f"build-{name}"
     build_dir.mkdir()
@@ -482,6 +492,46 @@ def sync_scenario(tmp: Path, name: str, identity, *, camera: FakeCamera, mods: d
         "error": error,
         "files_after": {k: hashlib.sha256(v).hexdigest() for k, v in sorted(camera.files.items())},
         "hooks_after": camera.hooks,
+    }
+
+
+# The phone's own read of the camera's Sony build (CameraBuild.kt): the first 4096 bytes of
+# libInfraFsys.so on a synthetic 8.2.6.0 camera, and the fingerprint the phone's table
+# maps to that build. The Mac never reads it.
+LIBFSYS_FILE = "/usr/lib/libInfraFsys.so"
+LIBFSYS_8260 = bytes((i * 29 + 5) & 0xFF for i in range(6000))
+
+
+def phone_build(data: bytes, build: str) -> dict[str, object]:
+    return {"path": LIBFSYS_FILE, "bytes": 4096, "fingerprint": f"{fnv1a_32(data[:4096]):08x}", "build": build}
+
+
+def a6400a_scenario(tmp: Path) -> dict[str, object]:
+    """An ILCE-6400A with the USB debugger: detect_camera() on its own layout, then plan_install()
+    on its catalog. No Mod Loader v2 is published for it, and the Mac does not read its firmware
+    (jiritsu_ram_only): the plan is blocked and the phone refuses (controller ruling)."""
+    ident = identity_fixture(b"ILCE-6400A")
+    camera = FakeCamera(layout="ilce_6400a")
+    mod_path = tmp / "a6400a-touch.mod"
+    mod_path.write_bytes(TOUCH_MOD)
+    catalog = phone_catalog({"menu_touch_full": (mod_path, TOUCH_MOD)}, target_id="ilce_6400a")
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from fetch_mods import TARGETS  # noqa: PLC0415
+    mlv2_status = {"available": False, "target_id": "ilce_6400a",
+                   "error": next(t for t in TARGETS if t["target_id"] == "ilce_6400a")["loader_reason"]}
+    svc = CameraService(root=ROOT, data_dir=tmp / "data-6400a", transport=FakeTransport(camera, ident["identity"]))
+    cam = svc.detect_camera(mlv2_status=mlv2_status)
+    selection = {"runtime_mods": {"menu_touch_full": True}, "pmca_tweaks": {}}
+    plan = svc.plan_install(selection, catalog, cam, mlv2_status)
+    return {
+        "identity_scsi": ident,
+        "identity": ident["identity"],
+        "mlv2_status": mlv2_status,
+        "detect_frames": camera.frames,
+        "detect": cam,
+        "catalog": catalog,
+        "selection": selection,
+        "plan": plan,
     }
 
 
@@ -673,6 +723,17 @@ def main() -> int:
                 mods={"menu_touch_full": TOUCH_MOD},
                 off={"open_gate_sensor": SENSOR_MOD},
             ),
+            # Build 8.2.6.0, read by the phone from libInfraFsys.so: its own files, here the
+            # touch mod and RearLcd60fps (synthetic bytes). The Mac's frames are its usual ones.
+            "sync_8260.json": {
+                **sync_scenario(
+                    tmp, "b8260", identity, camera=FakeCamera(),
+                    mods={"menu_touch_full": TOUCH_MOD, "rear_lcd_60fps": REAR_MOD},
+                    phone_files={LIBFSYS_FILE: LIBFSYS_8260},
+                ),
+                "phone_build": phone_build(LIBFSYS_8260, "8.2.6.0"),
+            },
+            "a6400a.json": a6400a_scenario(tmp),
             # A custom .mod as the Mac lists it (catalog.py's _custom_entry), with the touch mod.
             "sync_custom.json": sync_scenario(
                 tmp, "custom", identity,

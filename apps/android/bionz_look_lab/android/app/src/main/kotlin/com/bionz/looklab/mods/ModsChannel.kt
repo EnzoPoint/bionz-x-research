@@ -27,7 +27,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * - scanCamera() -> Map: the Mac's detect_camera() (see [CameraScanner]);
  *   read-only.
  * - planMods({mods}) -> Map: plan_install() of these ids (catalog and
- *   custom:<file>) on the last scan, plus "phone_blockers"; no USB.
+ *   custom:<file>) on the last scan, with the catalog of the camera and the
+ *   build that were read, plus "phone_blockers"; no USB.
  * - installMods({mods, acknowledged}) -> Map: the GUI's start_install() of
  *   the plan that planMods() showed for the same ids (see [MacSync]);
  *   acknowledged is the owner's tick for its warnings; installProgress()

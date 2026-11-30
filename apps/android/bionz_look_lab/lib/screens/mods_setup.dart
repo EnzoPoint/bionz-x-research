@@ -21,6 +21,7 @@ class ModsSetupSection extends StatelessWidget {
     required this.scanning,
     required this.onCheckAgain,
     this.onExportReceipts,
+    this.installLog,
   });
 
   /// Last scan, null until the first one answers.
@@ -31,6 +32,10 @@ class ModsSetupSection extends StatelessWidget {
   /// "Export receipts": shares the install receipts and logs the phone
   /// kept (the Mac's install-receipt-*.json), so they reach the computer.
   final Future<int> Function()? onExportReceipts;
+
+  /// The raw log of the last install from the phone, for troubleshooting
+  /// (it was Settings > Mods (lab)'s); null when there was none.
+  final String? installLog;
 
   Future<void> _export(BuildContext context) async {
     final l = context.l10n;
@@ -127,7 +132,7 @@ class ModsSetupSection extends StatelessWidget {
             ),
           Text(l.modsNothingWritten, style: LabType.caption),
           const SizedBox(height: Space.md),
-          UsbRawLog(scan: usb),
+          UsbRawLog(scan: usb, installLog: installLog),
         ],
         const SizedBox(height: Space.xl),
         _ComputerStep(done: status?.debuggerInstalled ?? false),

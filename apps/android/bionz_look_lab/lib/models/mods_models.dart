@@ -4,7 +4,13 @@ import 'package:flutter/services.dart';
 
 import 'usb_scan.dart';
 
-export 'usb_scan.dart' show CameraScan, ModInstallProgress, ModInstallResult;
+export 'usb_scan.dart'
+    show
+        BuildStatus,
+        CameraFacts,
+        CameraScan,
+        ModInstallProgress,
+        ModInstallResult;
 
 /// How long a change stays on the camera. The catalog says it in its own
 /// words ("ram_only" for runtime mods, "permanent_flash" for PMCA tweaks,

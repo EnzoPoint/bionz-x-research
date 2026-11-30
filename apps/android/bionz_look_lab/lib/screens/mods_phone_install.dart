@@ -96,7 +96,8 @@ class PhoneInstallPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final phone = controller.phoneMods;
-    final manifest = phone.manifest;
+    final target = phone.target;
+    final build = phone.build;
     final ready = controller.canInstallMods;
     final count = phone.orderedSelection.length;
     final go = ready && count > 0;
@@ -115,14 +116,12 @@ class PhoneInstallPanel extends StatelessWidget {
                 style: LabType.heading.copyWith(fontSize: 18),
               ),
             ),
-            if (manifest != null) ...[
+            if (target != null) ...[
               const SizedBox(height: Space.xxs),
               Text(
-                l.phoneModsFor(
-                  manifest.model,
-                  manifest.firmware,
-                  manifest.build,
-                ),
+                build == null || build.isEmpty
+                    ? l.phoneModsForModel(target.model, target.firmware)
+                    : l.phoneModsFor(target.model, target.firmware, build),
                 style: LabType.caption,
               ),
             ],
@@ -152,11 +151,12 @@ class PhoneInstallPanel extends StatelessWidget {
   String _note(AppLocalizations l, bool ready, int count) {
     final usb = controller.status?.usb;
     if (usb == null || !usb.done) return l.phoneModsNeedsScan;
-    final m = controller.phoneMods.manifest;
+    final t = controller.phoneMods.target;
     if (usb.detect != null &&
-        m != null &&
-        !usb.identityConfirmed(m.model, m.firmware)) {
-      return l.phoneModsIdentityUnconfirmed;
+        t != null &&
+        t.loaderRelease != null &&
+        !usb.identityConfirmed(t.model, t.firmware)) {
+      return l.phoneModsIdentityUnconfirmed(t.model, t.firmware);
     }
     if (!ready) {
       return usb.installBlockers.isEmpty
@@ -165,6 +165,16 @@ class PhoneInstallPanel extends StatelessWidget {
     }
     return count == 0 ? l.phoneModsNoneSelected : l.phoneModsReadyNote;
   }
+}
+
+/// "ILCE-6400, firmware 2.00, build 8.2.5.7": the camera the files must be
+/// made for, as far as the phone knows it.
+String _cameraWords(PhoneModsController phone) {
+  final t = phone.target;
+  if (t == null) return '';
+  final b = phone.build;
+  return '${t.model}, firmware ${t.firmware}'
+      '${b == null || b.isEmpty ? '' : ', build $b'}';
 }
 
 /// One of the owner's own .mod files: its tick, name, the Mod Manager's
@@ -249,7 +259,7 @@ class _CustomChoice extends StatelessWidget {
                 ),
                 const SizedBox(height: Space.xxs),
                 Text(
-                  l.phoneModsCustomCheck,
+                  l.phoneModsCustomCheck(_cameraWords(phone)),
                   style: LabType.caption.copyWith(color: LabColors.warning),
                 ),
               ],

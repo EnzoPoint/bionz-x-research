@@ -97,6 +97,9 @@ class MacParityTest {
         detect("sync_multi_reload.json")
         detect("sync_remove_on.json")
         detect("sync_custom.json")
+        detect("sync_8260.json")
+        // The ILCE-6400A: its own hook addresses, its firmware not read (as the Mac).
+        detect("a6400a.json")
     }
 
     private fun sync(name: String) {
@@ -190,7 +193,9 @@ class MacParityTest {
      */
     @Test
     fun scanThenInstallIsByteIdenticalToTheMacOverUsb() {
-        for (name in listOf("sync_install.json", "sync_multi.json", "sync_multi_reload.json", "sync_custom.json")) scanThenInstall(name)
+        for (name in listOf("sync_install.json", "sync_multi.json", "sync_multi_reload.json", "sync_custom.json", "sync_8260.json")) {
+            scanThenInstall(name)
+        }
     }
 
     private fun scanThenInstall(name: String) {
@@ -212,12 +217,19 @@ class MacParityTest {
             override fun open(device: DeviceInfo, selection: Selection.Msc): UsbLink = replay
         }
         val stamp = LocalDateTime.parse(f["receipt"].asMap()["timestamp"] as String)
+        val probe = ParityFixtures.probe(f)
         val bundle = ParityFixtures.FixtureBundle(
-            f["catalog"].asMap(), ParityFixtures.mods(), tmp.newFolder("e2e-$name"), f["selection"].asMap(),
+            f["catalog"].asMap(), ParityFixtures.mods(), tmp.newFolder("e2e-$name"), f["selection"].asMap(), probe,
         )
         val scanner = CameraScanner(host, FakeClock(), bundle = bundle, now = { stamp })
         val scan = scanner.scan().toMap()
         assertEquals(scan["log"].toString(), "done", scan["stage"])
+        if (probe != null) {
+            // The build the phone read beside the Mac's frames.
+            val build = f["phone_build"].asMap()
+            assertEquals(name, build["build"], scan["camera"].asMap()["build"])
+            assertEquals(name, build["fingerprint"], scan["camera"].asMap()["fingerprint"])
+        }
         assertEquals(name, canon(f["detect"]), canon(scan["detect"]))
         assertEquals(name, canon(f["plan"]), canon(scan["plan"]))
         assertEquals(name, true, scan["installReady"])
@@ -235,13 +247,63 @@ class MacParityTest {
         // The phone's own READs, beside the Mac's frames: the loader log before any write and again
         // before a removal, /proc/mounts before the Mac's mkdir and again before the first file.
         val removes = (f["plan"].asMap()["mods_to_remove"] as List<*>).isNotEmpty()
-        assertEquals(name, listOfNotNull(PhoneChecks.LOADER_LOG.takeIf { removes }, PhoneChecks.MOUNTS), replay.phoneReads.distinct())
+        assertEquals(
+            name,
+            listOfNotNull(CameraBuild.FILE.takeIf { probe != null }, PhoneChecks.LOADER_LOG.takeIf { removes }, PhoneChecks.MOUNTS),
+            replay.phoneReads.distinct(),
+        )
+        // The build is read twice when it picks the files: at the scan, and again before any write.
+        if (probe != null) assertEquals(name, 4, replay.phoneReads.count { it == CameraBuild.FILE })
         // The log is read twice when a file goes: before any write (first of all), then after the uploads.
         if (removes) {
             assertEquals(name, PhoneChecks.LOADER_LOG, replay.phoneReads.first())
             assertTrue(name, replay.phoneReads.lastIndexOf(PhoneChecks.LOADER_LOG) > replay.phoneReads.lastIndexOf(PhoneChecks.MOUNTS))
         }
         assertTrue(name, replay.phoneReads.count { it == PhoneChecks.MOUNTS } >= 2)
+    }
+
+    /**
+     * An ILCE-6400A: the Mac's identity (no firmware read) and detect_camera()
+     * frames on its layout, byte for byte; the plan on its own catalog is the
+     * Mac's, blocked (no Mod Loader v2 is published for it), and the phone
+     * also refuses an identity it could not confirm. No build is read: the
+     * 6400A has one.
+     */
+    @Test
+    fun a6400aScanIsTheMacsAndIsLeftToTheComputer() {
+        val f = ParityFixtures.load("a6400a.json")
+        val ident = f["identity_scsi"].asMap()
+        val list = ParityFixtures.scsiSteps(ident["list_devices"].asList())
+        val steps = ParityFixtures.scsiSteps(ident["commands"].asList()) + list +
+            ParityFixtures.debuggerSteps(f["detect_frames"].asList())
+        val replay = ParityFixtures.ScsiReplay(steps)
+        val device = DeviceInfo(
+            "/dev/bus/usb/002/004", 0x054C, 0x0CA8,
+            listOf(InterfaceInfo(0, 0, 0x08, 0x06, 0x50, listOf(EndpointInfo(0x81, 2, 512), EndpointInfo(0x02, 2, 512)))),
+        )
+        val host = object : UsbHost {
+            override fun devices() = listOf(device)
+            override fun hasPermission(device: DeviceInfo) = true
+            override fun requestPermission(device: DeviceInfo, onResult: (Boolean) -> Unit): () -> Unit = {}
+            override fun open(device: DeviceInfo, selection: Selection.Msc): UsbLink = replay
+        }
+        val bundle = ParityFixtures.FixtureBundle(
+            f["catalog"].asMap(), ParityFixtures.mods(), tmp.newFolder("e2e-6400a"), f["selection"].asMap(),
+            loader = f["mlv2_status"].asMap(), identity = "ILCE-6400A" to "1.01",
+        )
+        val scan = CameraScanner(host, FakeClock(), bundle = bundle).scan().toMap()
+        assertEquals(scan["log"].toString(), "done", scan["stage"])
+        replay.assertDone()
+        assertEquals(canon(f["detect"]), canon(scan["detect"]))
+        assertEquals(canon(f["plan"]), canon(scan["plan"]))
+        assertEquals(emptyList<String>(), replay.phoneReads)
+        assertEquals(false, scan["installReady"])
+        val blockers = scan["installBlockers"].toString()
+        assertTrue(blockers, blockers.contains("Install from the computer for now"))
+        assertTrue(blockers, blockers.contains("Could not confirm the camera model and firmware"))
+        val camera = scan["camera"].asMap()
+        assertEquals("ilce_6400a", camera["target"])
+        assertEquals("", camera["firmware"])
     }
 
     /**

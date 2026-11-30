@@ -2672,6 +2672,24 @@ abstract class AppLocalizations {
   /// **'For {model} · firmware {firmware} · up to {count} on at once'**
   String modsForTarget(String model, String firmware, int count);
 
+  /// No description provided for @modsBuildRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Your camera\'s build: {build}, read from the camera.'**
+  String modsBuildRead(String build);
+
+  /// No description provided for @modsBuildUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Your camera\'s build could not be told apart: no file made for one build is sent.'**
+  String get modsBuildUnknown;
+
+  /// No description provided for @modsBuildNotRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Firmware {firmware} comes as builds {builds}: the phone reads which one your camera has when it detects it.'**
+  String modsBuildNotRead(String firmware, String builds);
+
   /// No description provided for @modsOnComputer.
   ///
   /// In en, this message translates to:
@@ -3055,36 +3073,6 @@ abstract class AppLocalizations {
   /// **'In the Mod Manager, What changed & undo lists every saved change it made on your camera.\nUndo last install reverts the most recent install.\nRestore camera to stock reverts all of them: tweaks go back to their earlier values and the USB debugger is removed.\nMemory-only mods need nothing: turning the camera off clears them.\nA color change saved by Arrivederci (camera turned off with it on) cannot be undone automatically yet.'**
   String get guideUndoBody;
 
-  /// No description provided for @groupLab.
-  ///
-  /// In en, this message translates to:
-  /// **'Lab'**
-  String get groupLab;
-
-  /// Temporary Settings entry to the read-only USB camera scan.
-  ///
-  /// In en, this message translates to:
-  /// **'Mods (lab)'**
-  String get modsLabEntry;
-
-  /// No description provided for @modsLabEntryDetail.
-  ///
-  /// In en, this message translates to:
-  /// **'Test: read the camera over a USB cable. Writes nothing.'**
-  String get modsLabEntryDetail;
-
-  /// No description provided for @modsLabTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Mods (lab)'**
-  String get modsLabTitle;
-
-  /// No description provided for @modsLabIntro.
-  ///
-  /// In en, this message translates to:
-  /// **'Plug the phone into the camera\'s USB port, camera on, USB Connection set to Mass Storage. This screen only reads; it never writes to the camera.'**
-  String get modsLabIntro;
-
   /// No description provided for @modsDetect.
   ///
   /// In en, this message translates to:
@@ -3421,11 +3409,35 @@ abstract class AppLocalizations {
   /// **'This copy of the app was built without this mod\'s file.'**
   String get phoneModsNotInBuildWhy;
 
-  /// No description provided for @phoneModsOtherBody.
+  /// No description provided for @phoneModsBuildsBeforeRead.
   ///
   /// In en, this message translates to:
-  /// **'The phone has mod files only for the {model}, firmware {firmware}, build {build}.'**
-  String phoneModsOtherBody(String model, String firmware, String build);
+  /// **'File for build {builds}: the phone reads your camera\'s build before it sends one.'**
+  String phoneModsBuildsBeforeRead(String builds);
+
+  /// No description provided for @phoneModsUnknownBuild.
+  ///
+  /// In en, this message translates to:
+  /// **'The phone could not tell your camera\'s build, so it sends no file made for one build.'**
+  String get phoneModsUnknownBuild;
+
+  /// No description provided for @phoneModsNoLoader.
+  ///
+  /// In en, this message translates to:
+  /// **'Install from the computer for now: the phone cannot install mods on the {model} yet.'**
+  String phoneModsNoLoader(String model);
+
+  /// No description provided for @phoneModsNoFileModel.
+  ///
+  /// In en, this message translates to:
+  /// **'There is no file built for the {model}, firmware {firmware}, yet.'**
+  String phoneModsNoFileModel(String model, String firmware);
+
+  /// No description provided for @phoneModsForModel.
+  ///
+  /// In en, this message translates to:
+  /// **'For {model} · firmware {firmware}'**
+  String phoneModsForModel(String model, String firmware);
 
   /// No description provided for @phoneModsCustomTitle.
   ///
@@ -3586,8 +3598,8 @@ abstract class AppLocalizations {
   /// No description provided for @phoneModsCustomCheck.
   ///
   /// In en, this message translates to:
-  /// **'Not from the release: check it was built for the ILCE-6400, firmware 2.00, build 8.2.5.7.'**
-  String get phoneModsCustomCheck;
+  /// **'Not from the release: check it was built for {camera}.'**
+  String phoneModsCustomCheck(String camera);
 
   /// No description provided for @phoneModsRemoveTitle.
   ///
@@ -3622,8 +3634,8 @@ abstract class AppLocalizations {
   /// No description provided for @phoneModsIdentityUnconfirmed.
   ///
   /// In en, this message translates to:
-  /// **'Could not confirm the camera model and firmware: the phone writes nothing until it reads ILCE-6400, firmware 2.00. Unplug the camera, plug it back, and detect it again.'**
-  String get phoneModsIdentityUnconfirmed;
+  /// **'Could not confirm the camera model and firmware: the phone writes nothing until it reads {model}, firmware {firmware}. Unplug the camera, plug it back, and detect it again.'**
+  String phoneModsIdentityUnconfirmed(String model, String firmware);
 
   /// No description provided for @phoneModsKeptTitle.
   ///

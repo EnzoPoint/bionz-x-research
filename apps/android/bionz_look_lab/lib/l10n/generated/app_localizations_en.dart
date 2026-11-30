@@ -1592,6 +1592,20 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String modsBuildRead(String build) {
+    return 'Your camera\'s build: $build, read from the camera.';
+  }
+
+  @override
+  String get modsBuildUnknown =>
+      'Your camera\'s build could not be told apart: no file made for one build is sent.';
+
+  @override
+  String modsBuildNotRead(String firmware, String builds) {
+    return 'Firmware $firmware comes as builds $builds: the phone reads which one your camera has when it detects it.';
+  }
+
+  @override
   String modsOnComputer(String name) {
     return 'In the computer\'s Mod Manager: $name';
   }
@@ -1831,23 +1845,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'In the Mod Manager, What changed & undo lists every saved change it made on your camera.\nUndo last install reverts the most recent install.\nRestore camera to stock reverts all of them: tweaks go back to their earlier values and the USB debugger is removed.\nMemory-only mods need nothing: turning the camera off clears them.\nA color change saved by Arrivederci (camera turned off with it on) cannot be undone automatically yet.';
 
   @override
-  String get groupLab => 'Lab';
-
-  @override
-  String get modsLabEntry => 'Mods (lab)';
-
-  @override
-  String get modsLabEntryDetail =>
-      'Test: read the camera over a USB cable. Writes nothing.';
-
-  @override
-  String get modsLabTitle => 'Mods (lab)';
-
-  @override
-  String get modsLabIntro =>
-      'Plug the phone into the camera\'s USB port, camera on, USB Connection set to Mass Storage. This screen only reads; it never writes to the camera.';
-
-  @override
   String get modsDetect => 'Detect camera';
 
   @override
@@ -2078,8 +2075,27 @@ class AppLocalizationsEn extends AppLocalizations {
       'This copy of the app was built without this mod\'s file.';
 
   @override
-  String phoneModsOtherBody(String model, String firmware, String build) {
-    return 'The phone has mod files only for the $model, firmware $firmware, build $build.';
+  String phoneModsBuildsBeforeRead(String builds) {
+    return 'File for build $builds: the phone reads your camera\'s build before it sends one.';
+  }
+
+  @override
+  String get phoneModsUnknownBuild =>
+      'The phone could not tell your camera\'s build, so it sends no file made for one build.';
+
+  @override
+  String phoneModsNoLoader(String model) {
+    return 'Install from the computer for now: the phone cannot install mods on the $model yet.';
+  }
+
+  @override
+  String phoneModsNoFileModel(String model, String firmware) {
+    return 'There is no file built for the $model, firmware $firmware, yet.';
+  }
+
+  @override
+  String phoneModsForModel(String model, String firmware) {
+    return 'For $model · firmware $firmware';
   }
 
   @override
@@ -2191,8 +2207,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get phoneModsAutoOn => 'Switches on by itself';
 
   @override
-  String get phoneModsCustomCheck =>
-      'Not from the release: check it was built for the ILCE-6400, firmware 2.00, build 8.2.5.7.';
+  String phoneModsCustomCheck(String camera) {
+    return 'Not from the release: check it was built for $camera.';
+  }
 
   @override
   String phoneModsRemoveTitle(int count) {
@@ -2221,8 +2238,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get installFailedNothing => 'Nothing was written to the camera.';
 
   @override
-  String get phoneModsIdentityUnconfirmed =>
-      'Could not confirm the camera model and firmware: the phone writes nothing until it reads ILCE-6400, firmware 2.00. Unplug the camera, plug it back, and detect it again.';
+  String phoneModsIdentityUnconfirmed(String model, String firmware) {
+    return 'Could not confirm the camera model and firmware: the phone writes nothing until it reads $model, firmware $firmware. Unplug the camera, plug it back, and detect it again.';
+  }
 
   @override
   String get phoneModsKeptTitle =>

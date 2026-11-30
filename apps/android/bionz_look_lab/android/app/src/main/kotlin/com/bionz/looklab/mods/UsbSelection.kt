@@ -56,10 +56,12 @@ object UsbSelection {
     const val SONY_VID = 0x054C
 
     /**
-     * ILCE-6400 PIDs to offer the app for (res/xml/sony_camera_filter.xml).
-     * 0ca8 is Mass Storage (E0152); the Mac also saw 0ca7 on 30/11. The
-     * interface class decides, not the PID: 0caa (PC Remote) has no Mass
-     * Storage interface and is refused by [select].
+     * Camera PIDs to offer the app for (res/xml/sony_camera_filter.xml).
+     * 0ca8 is the ILCE-6400's Mass Storage (E0152); the Mac also saw 0ca7 on
+     * 30/11. The ILCE-6400A firmware declares the same two pairs (E0506), so
+     * both bodies of the Mod Manager's catalog are opened. The interface
+     * class decides, not the PID: 0caa (PC Remote) has no Mass Storage
+     * interface and is refused by [select].
      */
     val KNOWN_PIDS: Map<Int, String> = mapOf(
         0x0CA8 to "ILCE-6400 Mass Storage",
