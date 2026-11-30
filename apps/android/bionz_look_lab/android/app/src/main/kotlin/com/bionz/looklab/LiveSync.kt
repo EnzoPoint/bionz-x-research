@@ -271,6 +271,42 @@ class PriorityRequests {
     fun takeChanged(): Boolean = changed.getAndSet(false)
 }
 
+/**
+ * How gently the sync resumes. A Range resume of a file whose CRC the camera
+ * does not know yet makes it read the whole file first (about 25 s for a RAW
+ * at 1 MB/s, on a thread the camera needs): at most one a minute, and a file
+ * is paused for the priority lane at most once. Kept by the sync service for
+ * the whole run, across passes; only its worker thread uses it.
+ */
+class ResumeBudget(private val intervalNanos: Long = RESUME_INTERVAL_MS * 1_000_000L) {
+    private var lastResume: Long? = null
+    private val pausedOnce = HashSet<String>()
+
+    /** A resume now would be within the budget. */
+    fun canResume(now: Long) = lastResume.let { it == null || now - it >= intervalNanos }
+
+    /** Spends the budget on a resume now; false when it is spent. */
+    fun takeResume(now: Long): Boolean {
+        if (!canResume(now)) return false
+        lastResume = now
+        return true
+    }
+
+    fun pausedBefore(name: String) = name in pausedOnce
+
+    fun notePause(name: String) {
+        pausedOnce.add(name)
+    }
+
+    fun fileDone(name: String) {
+        pausedOnce.remove(name)
+    }
+
+    companion object {
+        const val RESUME_INTERVAL_MS = 60_000L
+    }
+}
+
 /** What the pass tells the transfer of one full file while it runs. */
 interface TransferControl {
     /**
@@ -292,6 +328,12 @@ interface TransferControl {
      * the seq below the oldest file not acked yet; otherwise no cap.
      */
     val watermarkCap: Int
+
+    /**
+     * false: the bytes kept from an earlier attempt are dropped and the file
+     * comes again from its start (one stream, no CRC pre-read on the camera).
+     */
+    val mayResume: Boolean
 }
 
 /** How the transfer of one full file ended. */
@@ -339,6 +381,9 @@ interface LiveSyncIo {
     /** ring_free of the camera's last /status, or -1 when it does not say. */
     fun cameraRingFree(): Int = -1
 
+    /** Bytes of [entry] kept from an earlier attempt (its partial file). */
+    fun keptBytes(entry: ManifestEntry): Long = 0L
+
     /** The full file's record is saved and shown in the synced list. */
     fun hasLanded(entry: ManifestEntry): Boolean
 
@@ -365,11 +410,12 @@ interface LiveSyncIo {
  * jump too, each acked right after its verified download, and the phone's
  * watermark never passes a file it has not acked.
  *
- * A download is paused at a chunk boundary when the priority lane gets work (a
- * request, or new arrivals seen by a short /status check during a long backlog
- * download), and resumed afterwards from its partial file with a Range request.
- * Stop pauses it the same way. A backlog file at least 70 % in is not paused
- * for the priority lane: resuming it costs the camera a read of the whole file.
+ * New arrivals are seen by a /status check between files, never by pausing one.
+ * A download is paused at a chunk boundary only for a photo the user asked for,
+ * at most once per file, never past half way, and only when its Range resume
+ * fits the budget (one a minute, ResumeBudget): resuming a file whose CRC the
+ * camera does not know yet makes it read the whole file first. Stop pauses the
+ * download in flight too.
  * With per-file acks, records above the oldest pending one hold camera queue
  * slots, so full files stop jumping while the camera is short of them
  * (ring_free) and the oldest pending file comes next. A preview is never acked
@@ -388,10 +434,7 @@ class LiveSyncPass(
     /** The camera acks each file on its own: full files may leave seq order. */
     private val perFileAcks: Boolean = false,
     private val requests: PriorityRequests = PriorityRequests(),
-    /** A long backlog download pauses this often to look for new arrivals... */
-    private val peekIntervalNanos: Long = PEEK_INTERVAL_MS * 1_000_000L,
-    /** ...when at least this much of it is left at its current speed. */
-    private val peekMinLeftNanos: Long = PEEK_MIN_LEFT_MS * 1_000_000L
+    private val resumes: ResumeBudget = ResumeBudget()
 ) {
     enum class Outcome { DONE, STOPPED, CAMERA_RESTARTED }
 
@@ -422,7 +465,6 @@ class LiveSyncPass(
 
     private val items = TreeMap<Int, Item>()
     private var lastPollNanos = nanoTime()
-    private var pollNow = false
     private var inflight: Item? = null
 
     /** First progress report of the file in flight (a resumed download starts above 0). */
@@ -460,8 +502,7 @@ class LiveSyncPass(
                     publish()
                 }
                 val idle = nextStep() == null
-                if (idle || pollNow || nanoTime() - lastPollNanos >= pollIntervalNanos) {
-                    pollNow = false
+                if (idle || nanoTime() - lastPollNanos >= pollIntervalNanos) {
                     if (!poll()) return Outcome.CAMERA_RESTARTED
                     if (idle && nextStep() == null) break
                 }
@@ -581,45 +622,33 @@ class LiveSyncPass(
     }
 
     /**
-     * A backlog file this far in finishes first: resuming it costs the camera a
-     * read of the whole file for its CRC, longer than the rest of the download.
+     * [x] may be paused for the priority lane: under half in, never paused
+     * before, and its resume would be within the budget (one a minute).
+     * Resuming costs the camera a read of the whole file for its CRC.
      */
-    private fun nearlyIn(x: Item) =
-        rank(x) == 0 && x.received >= x.entry.sizeBytes * NO_PREEMPT_AFTER
+    private fun mayPreempt(x: Item) =
+        x.received < x.entry.sizeBytes * NO_PREEMPT_AFTER &&
+            !resumes.pausedBefore(x.entry.name) &&
+            resumes.canResume(nanoTime())
 
-    /** Asked after each chunk of [x]'s download. */
+    /**
+     * Asked after each chunk of [x]'s download. Only Stop or a real priority
+     * item (a photo asked for) pauses it; new shots are looked for between
+     * files, never by pausing one.
+     */
     private fun shouldPause(x: Item): Boolean {
         if (!io.keepGoing()) return true
         if (requests.takeChanged()) {
             noteRequests()
             publish()
             val step = nextStep()
-            if (step != null && preempts(step, x) && !nearlyIn(x)) {
+            if (step != null && preempts(step, x) && mayPreempt(x)) {
                 io.log("Paused ${x.entry.name} for ${step.item.entry.name}")
+                resumes.notePause(x.entry.name)
                 return true
             }
         }
-        if (peekDue(x)) {
-            pollNow = true
-            return true
-        }
         return false
-    }
-
-    /**
-     * A long backlog download pauses now and then for a /status check, the only
-     * way to see new arrivals on the camera's one connection. Only when they
-     * could jump, and only when enough of the file is left to be worth it.
-     */
-    private fun peekDue(x: Item): Boolean {
-        if (rank(x) > 0 || nearlyIn(x) || !newArrivalsCanJump() || inflightBaseRx < 0L) return false
-        val now = nanoTime()
-        if (now - lastPollNanos < peekIntervalNanos) return false
-        val moved = x.received - inflightBaseRx
-        val elapsed = now - inflightBaseNanos
-        if (moved <= 0L || elapsed <= 0L) return false
-        val leftNanos = (x.entry.sizeBytes - x.received).toDouble() * elapsed / moved
-        return leftNanos >= peekMinLeftNanos
     }
 
     private fun preview(item: Item) {
@@ -678,6 +707,10 @@ class LiveSyncPass(
         inflight = item
         val startNanos = nanoTime()
         inflightBaseRx = -1L
+        // Bytes kept from before are resumed only within the budget; otherwise
+        // the file comes again from its start.
+        val mayResume = io.keptBytes(item.entry) <= 0L || resumes.takeResume(startNanos)
+        if (!mayResume) io.log("Starting ${item.entry.name} over: one resume a minute at most")
         publish()
         val end = io.transfer(item.entry, object : TransferControl {
             override fun progress(receivedBytes: Long): LiveSyncView {
@@ -692,6 +725,8 @@ class LiveSyncPass(
             override fun shouldPause() = shouldPause(item)
 
             override val watermarkCap = watermarkCap(item)
+
+            override val mayResume = mayResume
         })
         inflight = null
         when (end) {
@@ -704,6 +739,7 @@ class LiveSyncPass(
                 item.downloaded = true
                 item.acked = true
                 requests.done(item.entry.name)
+                resumes.fileDone(item.entry.name)
                 session.fileDone(
                     item.entry.sizeBytes,
                     end.result.sizeBytes - end.result.resumedFromBytes,
@@ -781,14 +817,8 @@ class LiveSyncPass(
         /** How often new arrivals are checked between steps. */
         const val POLL_INTERVAL_MS = 2_000L
 
-        /** How often a long backlog download pauses to look for new arrivals. */
-        const val PEEK_INTERVAL_MS = 8_000L
-
-        /** Only when at least this much of the download is left. */
-        const val PEEK_MIN_LEFT_MS = 3_000L
-
-        /** A backlog file at least this far in is never paused for the priority lane. */
-        const val NO_PREEMPT_AFTER = 0.7
+        /** A file at least this far in is never paused for the priority lane. */
+        const val NO_PREEMPT_AFTER = 0.5
 
         /** Queue slots left under which full files stop jumping, and over which they may again. */
         const val RING_LOW = 32

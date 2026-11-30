@@ -31,8 +31,7 @@ android {
             it.jvmArgs("--add-opens=java.base/jdk.internal.access=ALL-UNNAMED")
             // Opt-in end-to-end check against a WiFiSync host server, see LiveSyncHostTest:
             // ./gradlew :app:testDebugUnitTest -DliveSyncHost=127.0.0.1:<port> [-DliveSyncRoot=<dir>]
-            //     [-DliveSyncPeek=true]
-            for (key in listOf("liveSyncHost", "liveSyncRoot", "liveSyncPeek")) {
+            for (key in listOf("liveSyncHost", "liveSyncRoot")) {
                 it.systemProperty(key, System.getProperty(key) ?: "")
             }
         }

@@ -79,7 +79,9 @@ data class CameraStatus(
      * Queue slots the camera has left for new shots ("ring_free", per-file
      * acks); -1 when absent. Records above the oldest pending one hold slots.
      */
-    val ringFree: Int = -1
+    val ringFree: Int = -1,
+    /** What the last Range resume cost the camera in CRC pre-read ("xfer_precrc_ms"); -1 when absent. */
+    val xferPrecrcMs: Long = -1L
 ) {
     /** What the app shows as waiting on the camera. */
     val waitingCount: Int get() = if (queueReady >= 0) queueReady else queueLen
