@@ -2,66 +2,123 @@ package com.bionz.looklab.mods
 
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.security.MessageDigest
 
-/** The Mod Manager's SmodError: an SMOD file or name breaks a loader rule. Same messages. */
+/** An SMOD file or name the Mac would refuse; the message is the Mac's own (smod.py). */
 class SmodError(message: String) : IllegalArgumentException(message)
 
 /**
- * Port of src/a6400/mod_manager/smod.py: parse_smod(), validate_mod_filename()
- * and SmodInfo.to_dict(), with the same checks, limits and error messages.
+ * Validated metadata of an SMOD v1 or v2 file: SmodInfo of
+ * src/a6400/mod_manager/smod.py, with [toMap] equal to its to_dict().
+ */
+class SmodInfo(
+    val version: Int,
+    val name: String,
+    val flags: Long,
+    val codeSize: Long,
+    val bssSize: Long,
+    val hookCount: Long,
+    val fnv1a32: Long,
+    val sha256: String,
+    val fileSize: Int,
+    val hasReloc: Boolean,
+    val autoOn: Boolean,
+    val lifecycle: Boolean,
+    val stateInit: Boolean,
+    val codeAddr: Long,
+    val hooks: List<Map<String, Any?>>,
+) {
+    fun toMap(): Map<String, Any?> = linkedMapOf(
+        "version" to version.toLong(),
+        "name" to name,
+        "flags" to flags,
+        "code_size" to codeSize,
+        "bss_size" to bssSize,
+        "hook_count" to hookCount,
+        "fnv1a_32" to Smod.hex32(fnv1a32),
+        "sha256" to sha256,
+        "file_size" to fileSize.toLong(),
+        "has_reloc" to hasReloc,
+        "auto_on" to autoOn,
+        "lifecycle" to lifecycle,
+        "state_init" to stateInit,
+        "code_addr" to if (codeAddr != 0L) Smod.hex32(codeAddr) else null,
+        "hooks" to hooks,
+    )
+}
+
+/**
+ * Port of smod.py, the strict SMOD v1 / v2 parser behind the Mac Mod
+ * Manager's "+ Add Custom .mod": the same checks in the same order, with
+ * the same refusal texts (test vectors in src/test/resources/mods/ come from
+ * the Python code itself, tool/gen_mod_vectors.py).
+ *
+ * One deliberate difference: Python's `$` in the file name pattern also
+ * matches before a final newline, so the Mac accepts "x.mod\n"; the phone
+ * refuses any newline in a name, which would end up in a shell command.
  */
 object Smod {
-    const val MAGIC = 0x444F4D53
+    const val MAGIC = 0x444F4D53L // "SMOD"
     const val HEADER_SIZE = 68
     const val HOOK_SIZE = 40
     const val MAX_HOOKS = 8
     const val MAX_PATCH = 16
-    const val NO_FIXUP = 0xFF
+    const val V2_NO_FIXUP = 0xFF
     const val MAX_TOTAL_BYTES = 1024 * 1024
-    const val MAX_FILENAME_LEN = 47
-    private const val V1_FLAG_STATE_INIT = 1
-    private const val V1_FLAG_LIFECYCLE = 2
-    private const val FLAG_RELOC = 4
-    private const val FLAG_AUTO_ON = 8
-    private const val FLAG_ACTION = 16
-    private const val FLAG_SUBMENU = 32
-    private const val RELOC_MAGIC = 0x31434C52
+    const val MAX_MOD_FILENAME_LEN = 47
+
+    const val V1_FLAG_STATE_INIT = 1L
+    const val V1_FLAG_LIFECYCLE = 2L
+    const val V2_FLAG_RELOC = 4L
+    const val V2_FLAG_AUTO_ON = 8L
+    const val V2_FLAG_ACTION = 16L
+    const val V2_FLAG_SUBMENU = 32L
+
+    private const val RELOC_MAGIC = 0x31434C52L // "RLC1"
     private const val RELOC_MAX_LIBS = 8
     private const val RELOC_MAX_RELOCS = 1024
-    private const val SUBMENU_MAGIC = 0x554E4D53
+    private const val RELOC_HEADER = 8
+    private const val RELOC_LIB = 32
+    private const val SUBMENU_MAGIC = 0x554E4D53L // "SMNU"
     private const val SUBMENU_MAX_ITEMS = 8
     private const val SUBMENU_MAX_OPTS = 6
+    private const val SUBMENU_HEADER = 12
+    private const val SUBMENU_ITEM = 136
+
     private val SAFE_NAME = Regex("^[A-Za-z0-9][A-Za-z0-9._-]*\\.mod$")
 
+    /** 32-bit FNV-1a, as Mod Loader v1/v2 computes it. */
     fun fnv1a32(data: ByteArray, from: Int = 0, to: Int = data.size): Long {
         var h = 0x811C9DC5L
-        for (i in from until to) h = ((h xor (data[i].toLong() and 0xFF)) * 0x01000193L) and 0xFFFFFFFFL
+        for (i in from until to) {
+            h = ((h xor (data[i].toLong() and 0xFF)) * 0x01000193L) and 0xFFFFFFFFL
+        }
         return h
     }
 
-    fun validateFilename(filename: String): String {
-        if (filename.isEmpty()) throw SmodError("Mod filename must be a non-empty string")
+    /** validate_mod_filename(): Mod Loader v2 naming and path bounds. */
+    fun validateModFilename(filename: String?): String {
+        if (filename.isNullOrEmpty()) throw SmodError("Mod filename must be a non-empty string")
         if ('/' in filename || '\\' in filename || ".." in filename) {
             throw SmodError("Mod filename must not contain path separators: ${pyRepr(filename)}")
         }
-        if (filename.length > MAX_FILENAME_LEN) {
-            throw SmodError("Mod filename ${pyRepr(filename)} exceeds $MAX_FILENAME_LEN characters")
+        if (filename.codePointCount(0, filename.length) > MAX_MOD_FILENAME_LEN) {
+            throw SmodError("Mod filename ${pyRepr(filename)} exceeds $MAX_MOD_FILENAME_LEN characters")
         }
-        if (!SAFE_NAME.containsMatchIn(filename) || !filename.all { it.code < 128 }) {
+        if (!SAFE_NAME.matches(filename)) {
             throw SmodError("Mod filename ${pyRepr(filename)} must be ASCII alphanumeric/._- and end with .mod")
         }
         return filename
     }
 
-    /** parse_smod(data, filename).to_dict(), or SmodError. */
-    fun parse(data: ByteArray, filename: String? = null): Map<String, Any?> {
-        if (filename != null) validateFilename(filename)
+    /** parse_smod(): validates and parses an SMOD v1 or v2 file. */
+    fun parse(data: ByteArray, filename: String? = null): SmodInfo {
+        if (filename != null) validateModFilename(filename)
         if (data.size < HEADER_SIZE) throw SmodError("File shorter than 68-byte SMOD header")
         if (data.size > MAX_TOTAL_BYTES) throw SmodError("SMOD file exceeds 1 MiB loader bound")
-        val b = le(data)
-        val magic = b.getInt(0)
-        val version = b.getInt(4).toLong() and 0xFFFFFFFFL
-        if (magic != MAGIC) throw SmodError("Invalid SMOD magic ${hex8(magic.toLong() and 0xFFFFFFFFL)}")
+        val magic = u32(data, 0)
+        val version = u32(data, 4)
+        if (magic != MAGIC) throw SmodError("Invalid SMOD magic ${hex32(magic)}")
         return when (version) {
             1L -> parseV1(data)
             2L -> parseV2(data)
@@ -69,169 +126,234 @@ object Smod {
         }
     }
 
-    private fun parseV1(data: ByteArray): Map<String, Any?> {
-        val b = le(data)
-        val flags = u32(b, 8)
-        val name = cstr(data, 12, 32)
-        val codeAddr = u32(b, 44)
-        val codeSize = u32(b, 48)
-        val stateSize = u32(b, 56)
-        val hookCount = u32(b, 60)
-        val expectedFnv = u32(b, 64)
-        if (codeSize == 0L || (codeSize and 3) != 0L || hookCount > MAX_HOOKS) throw SmodError("SMOD v1 header outside loader limits")
+    private fun parseV1(data: ByteArray): SmodInfo {
+        val flags = u32(data, 8)
+        val name = decodeName(data)
+        val codeAddr = u32(data, 44)
+        val codeSize = u32(data, 48)
+        val stateSize = u32(data, 56)
+        val hookCount = u32(data, 60)
+        val expectedFnv = u32(data, 64)
+        if (codeSize == 0L || (codeSize and 3) != 0L || hookCount > MAX_HOOKS) {
+            throw SmodError("SMOD v1 header outside loader limits")
+        }
         if (codeSize + stateSize > MAX_TOTAL_BYTES) throw SmodError("SMOD v1 payload exceeds 1 MiB loader bound")
-        val hooksEnd = HEADER_SIZE + hookCount.toInt() * HOOK_SIZE
+        val hooksEnd = HEADER_SIZE + hookCount * HOOK_SIZE
         val codeEnd = hooksEnd + codeSize
         if (data.size < codeEnd) throw SmodError("SMOD v1 file truncated before end of code")
+
         val hooks = (0 until hookCount.toInt()).map { index ->
             val off = HEADER_SIZE + index * HOOK_SIZE
-            val target = u32(b, off)
-            val size = u32(b, off + 4).toInt()
-            if (size !in 1..MAX_PATCH) throw SmodError("SMOD v1 hook $index patch size $size out of bounds")
+            val target = u32(data, off)
+            val patchSize = u32(data, off + 4)
+            if (patchSize < 1 || patchSize > MAX_PATCH) {
+                throw SmodError("SMOD v1 hook $index patch size $patchSize out of bounds")
+            }
+            val size = patchSize.toInt()
             linkedMapOf<String, Any?>(
-                "target" to hex8(target),
-                "size" to size.toLong(),
+                "target" to hex32(target),
+                "size" to patchSize,
                 "orig_hex" to data.copyOfRange(off + 8, off + 8 + size).hex(),
                 "patch_hex" to data.copyOfRange(off + 24, off + 24 + size).hex(),
             )
         }
-        if (fnv1a32(data, hooksEnd, codeEnd.toInt()) != expectedFnv) throw SmodError("SMOD v1 code bytes fail FNV-1a checksum")
-        if ((flags and V1_FLAG_STATE_INIT.toLong()) != 0L && data.size < codeEnd + stateSize) {
+        if (fnv1a32(data, hooksEnd.toInt(), codeEnd.toInt()) != expectedFnv) {
+            throw SmodError("SMOD v1 code bytes fail FNV-1a checksum")
+        }
+        if ((flags and V1_FLAG_STATE_INIT) != 0L && data.size < codeEnd + stateSize) {
             throw SmodError("SMOD v1 file truncated before end of initial state")
         }
-        return info(
-            1, name, flags, codeSize, stateSize, hookCount, expectedFnv, data, false, false,
-            (flags and V1_FLAG_LIFECYCLE.toLong()) != 0L, (flags and V1_FLAG_STATE_INIT.toLong()) != 0L, codeAddr, hooks,
+        return SmodInfo(
+            version = 1,
+            name = name,
+            flags = flags,
+            codeSize = codeSize,
+            bssSize = stateSize,
+            hookCount = hookCount,
+            fnv1a32 = expectedFnv,
+            sha256 = sha256(data),
+            fileSize = data.size,
+            hasReloc = false,
+            autoOn = false,
+            lifecycle = (flags and V1_FLAG_LIFECYCLE) != 0L,
+            stateInit = (flags and V1_FLAG_STATE_INIT) != 0L,
+            codeAddr = codeAddr,
+            hooks = hooks,
         )
     }
 
-    private fun parseV2(data: ByteArray): Map<String, Any?> {
-        val b = le(data)
-        val flags = u32(b, 8)
-        val name = cstr(data, 12, 32)
-        val codeSize = u32(b, 44)
-        val expectedFnv = u32(b, 48)
-        val bssSize = u32(b, 52)
-        val onOff = u32(b, 56)
-        val offOff = u32(b, 60)
-        val hookCount = u32(b, 64)
-        if (codeSize == 0L || (codeSize and 3) != 0L || hookCount > MAX_HOOKS) throw SmodError("SMOD v2 header outside loader limits")
+    private fun parseV2(data: ByteArray): SmodInfo {
+        val flags = u32(data, 8)
+        val name = decodeName(data)
+        val codeSize = u32(data, 44)
+        val expectedFnv = u32(data, 48)
+        val bssSize = u32(data, 52)
+        val onOff = u32(data, 56)
+        val offOff = u32(data, 60)
+        val hookCount = u32(data, 64)
+        if (codeSize == 0L || (codeSize and 3) != 0L || hookCount > MAX_HOOKS) {
+            throw SmodError("SMOD v2 header outside loader limits")
+        }
         if (codeSize + bssSize > MAX_TOTAL_BYTES) throw SmodError("SMOD v2 payload exceeds 1 MiB loader bound")
         for (entry in listOf(onOff, offOff)) {
             if (entry != 0L && ((entry and 1) == 0L || entry >= codeSize)) {
                 throw SmodError("SMOD v2 lifecycle entry offset outside valid Thumb code range")
             }
         }
-        val hooksEnd = HEADER_SIZE + hookCount.toInt() * HOOK_SIZE
+        val hooksEnd = HEADER_SIZE + hookCount * HOOK_SIZE
         val codeEnd = hooksEnd + codeSize
         if (data.size < codeEnd) throw SmodError("SMOD v2 file truncated before end of code")
+
         val hooks = (0 until hookCount.toInt()).map { index ->
             val off = HEADER_SIZE + index * HOOK_SIZE
-            val target = u32(b, off)
-            val size = data[off + 4].toInt() and 0xFF
+            val target = u32(data, off)
+            val patchSize = data[off + 4].toInt() and 0xFF
             val fixup = data[off + 5].toInt() and 0xFF
-            if (size !in 1..MAX_PATCH) throw SmodError("SMOD v2 hook $index patch size $size out of bounds")
-            if (fixup != NO_FIXUP && fixup + 4 > size) throw SmodError("SMOD v2 hook $index fixup offset out of bounds")
+            if (patchSize < 1 || patchSize > MAX_PATCH) {
+                throw SmodError("SMOD v2 hook $index patch size $patchSize out of bounds")
+            }
+            if (fixup != V2_NO_FIXUP && fixup + 4 > patchSize) {
+                throw SmodError("SMOD v2 hook $index fixup offset out of bounds")
+            }
             linkedMapOf<String, Any?>(
-                "target" to hex8(target),
-                "size" to size.toLong(),
+                "target" to hex32(target),
+                "size" to patchSize.toLong(),
                 "fixup" to fixup.toLong(),
-                "orig_hex" to data.copyOfRange(off + 8, off + 8 + size).hex(),
-                "tmpl_hex" to data.copyOfRange(off + 24, off + 24 + size).hex(),
+                "orig_hex" to data.copyOfRange(off + 8, off + 8 + patchSize).hex(),
+                "tmpl_hex" to data.copyOfRange(off + 24, off + 24 + patchSize).hex(),
             )
         }
-        if (fnv1a32(data, hooksEnd, codeEnd.toInt()) != expectedFnv) throw SmodError("SMOD v2 code bytes fail FNV-1a checksum")
-        val hasReloc = (flags and FLAG_RELOC.toLong()) != 0L
-        var trail = codeEnd.toInt()
-        if (hasReloc) trail = relocTable(data, trail)
-        if ((flags and FLAG_SUBMENU.toLong()) != 0L) {
-            if ((flags and FLAG_ACTION.toLong()) != 0L) throw SmodError("SMOD v2 submenu and action flags are mutually exclusive")
-            submenuTable(data, trail, codeSize, bssSize)
+        if (fnv1a32(data, hooksEnd.toInt(), codeEnd.toInt()) != expectedFnv) {
+            throw SmodError("SMOD v2 code bytes fail FNV-1a checksum")
         }
-        return info(
-            2, name, flags, codeSize, bssSize, hookCount, expectedFnv, data, hasReloc,
-            (flags and FLAG_AUTO_ON.toLong()) != 0L, onOff != 0L || offOff != 0L, false, 0L, hooks,
+        val hasReloc = (flags and V2_FLAG_RELOC) != 0L
+        var trail = codeEnd.toInt()
+        if (hasReloc) trail = validateReloc(data, trail)
+        if ((flags and V2_FLAG_SUBMENU) != 0L) {
+            if ((flags and V2_FLAG_ACTION) != 0L) {
+                throw SmodError("SMOD v2 submenu and action flags are mutually exclusive")
+            }
+            validateSubmenu(data, trail, codeSize, bssSize)
+        }
+        return SmodInfo(
+            version = 2,
+            name = name,
+            flags = flags,
+            codeSize = codeSize,
+            bssSize = bssSize,
+            hookCount = hookCount,
+            fnv1a32 = expectedFnv,
+            sha256 = sha256(data),
+            fileSize = data.size,
+            hasReloc = hasReloc,
+            autoOn = (flags and V2_FLAG_AUTO_ON) != 0L,
+            lifecycle = onOff != 0L || offOff != 0L,
+            stateInit = false,
+            codeAddr = 0,
+            hooks = hooks,
         )
     }
 
-    private fun relocTable(data: ByteArray, offset: Int): Int {
-        if (data.size < offset + 8) throw SmodError("SMOD v2 relocation table header truncated")
-        val b = le(data)
-        val magic = b.getInt(offset)
-        val nlib = b.getShort(offset + 4).toInt() and 0xFFFF
-        val nrel = b.getShort(offset + 6).toInt() and 0xFFFF
+    private fun validateReloc(data: ByteArray, offset: Int): Int {
+        if (data.size < offset + RELOC_HEADER) throw SmodError("SMOD v2 relocation table header truncated")
+        val magic = u32(data, offset)
+        val nlib = u16(data, offset + 4)
+        val nrel = u16(data, offset + 6)
         if (magic != RELOC_MAGIC) throw SmodError("Invalid SMOD v2 relocation table magic")
-        if (nlib > RELOC_MAX_LIBS || nrel > RELOC_MAX_RELOCS) throw SmodError("SMOD v2 relocation table exceeds loader limits")
-        val tableLen = 8 + nlib * 32 + nrel * 4
+        if (nlib > RELOC_MAX_LIBS || nrel > RELOC_MAX_RELOCS) {
+            throw SmodError("SMOD v2 relocation table exceeds loader limits")
+        }
+        val tableLen = RELOC_HEADER + nlib * RELOC_LIB + nrel * 4
         if (data.size < offset + tableLen + 4) throw SmodError("SMOD v2 relocation table truncated")
-        if (fnv1a32(data, offset, offset + tableLen) != u32(b, offset + tableLen)) {
+        if (fnv1a32(data, offset, offset + tableLen) != u32(data, offset + tableLen)) {
             throw SmodError("SMOD v2 relocation table fails FNV-1a checksum")
         }
         return offset + tableLen + 4
     }
 
-    private fun submenuTable(data: ByteArray, offset: Int, codeSize: Long, bssSize: Long): Int {
-        if (data.size < offset + 12) throw SmodError("SMOD v2 submenu table header truncated")
-        val b = le(data)
-        val magic = b.getInt(offset)
+    private fun validateSubmenu(data: ByteArray, offset: Int, codeSize: Long, bssSize: Long): Int {
+        if (data.size < offset + SUBMENU_HEADER) throw SmodError("SMOD v2 submenu table header truncated")
+        val magic = u32(data, offset)
         val itemCount = data[offset + 4].toInt() and 0xFF
         val bssCfgOff = data[offset + 5].toInt() and 0xFF
-        val cfgCallOff = u32(b, offset + 8)
+        val cfgCallOff = u32(data, offset + 8)
         if (magic != SUBMENU_MAGIC) throw SmodError("Invalid SMOD v2 submenu table magic")
-        if (itemCount !in 1..SUBMENU_MAX_ITEMS) throw SmodError("SMOD v2 submenu item count outside loader limits")
+        if (itemCount < 1 || itemCount > SUBMENU_MAX_ITEMS) {
+            throw SmodError("SMOD v2 submenu item count outside loader limits")
+        }
         if (bssCfgOff + itemCount > bssSize) throw SmodError("SMOD v2 submenu config slice exceeds bss_size")
         if (cfgCallOff != 0L && ((cfgCallOff and 1) == 0L || cfgCallOff >= codeSize)) {
             throw SmodError("SMOD v2 submenu callback offset outside valid Thumb code range")
         }
-        val tableLen = 12 + itemCount * 136
+        val tableLen = SUBMENU_HEADER + itemCount * SUBMENU_ITEM
         if (data.size < offset + tableLen + 4) throw SmodError("SMOD v2 submenu table truncated")
         for (idx in 0 until itemCount) {
-            val item = offset + 12 + idx * 136
-            val opts = data[item].toInt() and 0xFF
-            val def = data[item + 1].toInt() and 0xFF
-            if (opts !in 2..SUBMENU_MAX_OPTS || def >= opts) throw SmodError("SMOD v2 submenu item $idx options out of bounds")
+            val at = offset + SUBMENU_HEADER + idx * SUBMENU_ITEM
+            val optCount = data[at].toInt() and 0xFF
+            val defaultVal = data[at + 1].toInt() and 0xFF
+            if (optCount < 2 || optCount > SUBMENU_MAX_OPTS || defaultVal >= optCount) {
+                throw SmodError("SMOD v2 submenu item $idx options out of bounds")
+            }
         }
-        if (fnv1a32(data, offset, offset + tableLen) != u32(b, offset + tableLen)) {
+        if (fnv1a32(data, offset, offset + tableLen) != u32(data, offset + tableLen)) {
             throw SmodError("SMOD v2 submenu table fails FNV-1a checksum")
         }
         return offset + tableLen + 4
     }
 
-    private fun info(
-        version: Int, name: String, flags: Long, codeSize: Long, bssSize: Long, hookCount: Long, fnv: Long,
-        data: ByteArray, hasReloc: Boolean, autoOn: Boolean, lifecycle: Boolean, stateInit: Boolean, codeAddr: Long,
-        hooks: List<Map<String, Any?>>,
-    ): Map<String, Any?> = linkedMapOf(
-        "version" to version.toLong(),
-        "name" to name.ifEmpty { "Unnamed Mod" },
-        "flags" to flags,
-        "code_size" to codeSize,
-        "bss_size" to bssSize,
-        "hook_count" to hookCount,
-        "fnv1a_32" to hex8(fnv),
-        "sha256" to VerifiedArtifacts.sha256(data),
-        "file_size" to data.size.toLong(),
-        "has_reloc" to hasReloc,
-        "auto_on" to autoOn,
-        "lifecycle" to lifecycle,
-        "state_init" to stateInit,
-        "code_addr" to (if (codeAddr != 0L) hex8(codeAddr) else null),
-        "hooks" to hooks,
-    )
-
-    private fun le(data: ByteArray) = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
-    private fun u32(b: ByteBuffer, off: Int) = b.getInt(off).toLong() and 0xFFFFFFFFL
-    fun hex8(v: Long) = "0x%08x".format(v)
-
-    /** _decode_cstr: up to the first NUL, ASCII (others as U+FFFD), stripped. */
-    private fun cstr(data: ByteArray, from: Int, len: Int): String {
-        val raw = data.copyOfRange(from, from + len)
+    /** _decode_cstr(): up to the first NUL, ASCII with U+FFFD for other bytes, stripped. */
+    private fun decodeName(data: ByteArray): String {
+        val raw = data.copyOfRange(12, 44)
         val end = raw.indexOf(0).let { if (it < 0) raw.size else it }
-        return String(CharArray(end) { val c = raw[it].toInt() and 0xFF; if (c < 128) c.toChar() else '�' }).trim()
+        val text = buildString {
+            for (i in 0 until end) {
+                val b = raw[i].toInt() and 0xFF
+                append(if (b < 0x80) b.toChar() else '�')
+            }
+        }.trim()
+        return text.ifEmpty { "Unnamed Mod" }
     }
 
-    /** Python repr() of a plain string, for messages. */
-    fun pyRepr(s: String): String = if ('\'' in s && '"' !in s) "\"$s\"" else "'" + s.replace("\\", "\\\\").replace("'", "\\'") + "'"
+    /** Python's f"{value:#010x}". */
+    fun hex32(value: Long): String = "0x%08x".format(value)
+
+    fun sha256(data: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(data).hex()
+
+    private fun u32(data: ByteArray, at: Int): Long =
+        ByteBuffer.wrap(data, at, 4).order(ByteOrder.LITTLE_ENDIAN).int.toLong() and 0xFFFFFFFFL
+
+    private fun u16(data: ByteArray, at: Int): Int =
+        ByteBuffer.wrap(data, at, 2).order(ByteOrder.LITTLE_ENDIAN).short.toInt() and 0xFFFF
+
+    /** repr() of a Python str, for the refusal texts that quote a name. */
+    fun pyRepr(s: String): String {
+        val quote = if ('\'' in s && '"' !in s) '"' else '\''
+        val sb = StringBuilder().append(quote)
+        var i = 0
+        while (i < s.length) {
+            val cp = s.codePointAt(i)
+            i += Character.charCount(cp)
+            when {
+                cp == quote.code -> sb.append('\\').append(quote)
+                cp == '\\'.code -> sb.append("\\\\")
+                cp == '\t'.code -> sb.append("\\t")
+                cp == '\n'.code -> sb.append("\\n")
+                cp == '\r'.code -> sb.append("\\r")
+                cp < 0x20 || cp in 0x7F..0xA0 || cp == 0xAD -> sb.append("\\x%02x".format(cp))
+                !printable(cp) -> sb.append(if (cp <= 0xFFFF) "\\u%04x".format(cp) else "\\U%08x".format(cp))
+                else -> sb.appendCodePoint(cp)
+            }
+        }
+        return sb.append(quote).toString()
+    }
+
+    private fun printable(cp: Int): Boolean = when (Character.getType(cp).toByte()) {
+        Character.CONTROL, Character.FORMAT, Character.SURROGATE, Character.PRIVATE_USE,
+        Character.UNASSIGNED, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR,
+        -> false
+        Character.SPACE_SEPARATOR -> cp == ' '.code
+        else -> true
+    }
 }
 
 /**
@@ -272,8 +394,8 @@ object Mlv2Build {
             "request_sha256" to reqSha,
             "guard_sha256" to guardSha,
             "shim_addr" to shim,
-            "shim_addr_hex" to Smod.hex8(shim),
-            "entries" to entries.map(Smod::hex8),
+            "shim_addr_hex" to Smod.hex32(shim),
+            "entries" to entries.map(Smod::hex32),
             "entry_ints" to entries,
             "reload_capable" to contains(core, RELOAD_MARKER),
             "error" to null,

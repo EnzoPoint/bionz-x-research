@@ -16,3 +16,7 @@ key.properties
 # Mod Loader v2 release files, put here for a build by
 # tool/fetch_mlv2_release.py (pinned by SHA-256); never committed.
 app/src/main/assets/mlv2/
+
+# Catalog mod files for build 8.2.5.7, put here for a build by
+# tool/fetch_mods.py (pinned by size and SHA-256); never committed.
+app/src/main/assets/mods/
