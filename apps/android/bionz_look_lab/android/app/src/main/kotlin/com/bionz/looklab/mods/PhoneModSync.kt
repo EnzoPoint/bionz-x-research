@@ -38,6 +38,9 @@ class PhoneModSync(
 
     override fun receiptsDir(): File? = receipts
 
+    /** phone_mods.json's camera: "ILCE-6400", firmware "2.00". */
+    override fun expectedIdentity(): Pair<String, String> = catalog.model to catalog.firmware
+
     override fun modBytes(item: Map<String, Any?>): ByteArray {
         val id = item["id"].toString()
         if (id.startsWith(CustomModStore.ID_PREFIX)) {

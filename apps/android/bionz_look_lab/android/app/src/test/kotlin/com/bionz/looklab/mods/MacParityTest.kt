@@ -272,7 +272,7 @@ class MacParityTest {
         val scanner = CameraScanner(host, FakeClock(), bundle = bundle)
         scanner.scan()
         val selection = f["selection"].asMap()
-        assertEquals(listOf("Arrivederci.mod"), scanner.plan(selection)["mods_to_remove"].asList().map { it.asMap()["filename"] })
+        assertEquals(listOf("OpenGateSensor.mod"), scanner.plan(selection)["mods_to_remove"].asList().map { it.asMap()["filename"] })
         val result = scanner.install(confirmed = true, selection = selection)
         assertEquals(false, result["success"])
         assertTrue(result["message"].toString(), result["message"].toString().contains("switch every mod OFF"))

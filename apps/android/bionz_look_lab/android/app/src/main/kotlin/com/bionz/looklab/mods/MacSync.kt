@@ -31,7 +31,7 @@ class MacSync(
     private val progress: (step: String, status: String, message: String) -> Unit = { _, _, _ -> },
     private val chunks: (path: String, done: Int, total: Int) -> Unit = { _, _, _ -> },
     /** The phone's check before the Mac's mkdir, the first write ([PhoneChecks.requireStageInRam]); throws to stop. */
-    private val beforeStage: () -> Unit = {},
+    private val beforeStage: () -> Boolean = { false },
     /** The phone's check before the first file is copied ([PhoneChecks.requireTmpBtInRam]); throws to stop. */
     private val beforeFirstWrite: () -> Unit = {},
     /** The phone's check just before the first of these files is removed ([PhoneChecks.requireNoModOnBeforeRemoving]); throws to stop. */
@@ -104,6 +104,7 @@ class MacSync(
         val entries = (verified["entry_ints"] as List<*>).map { it.asLong() }
         val pushed = mutableListOf<Any?>()
         val reloaded = mutableListOf<Any?>()
+        val reloadPending = mutableListOf<Any?>()
         val removed = mutableListOf<Any?>()
         val receipt = linkedMapOf<String, Any?>(
             "mlv2_build" to build.label,
@@ -131,9 +132,19 @@ class MacSync(
         receipt["testcmd_bias"] = testcmdBias
         receipt["hooks_before"] = MacDetect.readHooks(dbg, imPid, viewBias, targetId)
 
-        beforeStage()
+        val alreadyRam = beforeStage()
         var writable = exec(dbg, ExecCommand.MakeStage)
-        if ("OK" !in writable) writable = exec(dbg, ExecCommand.MountStage)
+        if ("OK" !in writable) {
+            if (alreadyRam) {
+                // Unlike the Mac: a tmpfs mounted over the one there would hide Sony's files and the staged mods.
+                throw MacFailure(
+                    "PhoneCheck",
+                    "/tmp_bt is a RAM disk already but cannot take Mod Loader's folders (it may be full). " +
+                        "No file was copied. Restart the camera (it empties /tmp_bt) and detect it again.",
+                )
+            }
+            writable = exec(dbg, ExecCommand.MountStage)
+        }
         if ("OK" !in writable) {
             throw MacFailure("RuntimeError", "/tmp_bt is not writable on camera (enable Bluetooth / disable Airplane Mode and retry).")
         }
@@ -223,8 +234,15 @@ class MacSync(
                 if (result != null) break
                 clock.sleepMs(500)
             }
-            if (result == null || result.first != "reload_ok") {
-                throw MacFailure("RuntimeError", "Hot-reload failed or timed out for ${name.name}: ${result?.let { "('${it.first}', ${it.second})" } ?: "None"}")
+            if (result == null) {
+                // Unlike the Mac: the camera's MENU did not open in 30 s, but the new file is in place and the
+                // reload request stays; Mod Loader picks it up when the MENU opens.
+                emit("mlv2_sync", "running", "${name.name}: file updated; open the camera's MENU to load it.")
+                reloadPending += name.name
+                continue
+            }
+            if (result.first != "reload_ok") {
+                throw MacFailure("RuntimeError", "Hot-reload failed or timed out for ${name.name}: ('${result.first}', ${result.second})")
             }
             val base = result.second
             if (base == 0L) throw MacFailure("RuntimeError", "Hot-reload returned invalid base 0x0 for ${name.name}")
@@ -242,6 +260,9 @@ class MacSync(
             }
             reloaded += linkedMapOf("filename" to name.name, "base" to pyHex(base))
         }
+
+        // Only when the MENU wait ran out: the Mac has no such key (it fails there).
+        if (reloadPending.isNotEmpty()) receipt["mods_reload_pending"] = reloadPending
 
         val after = MacDetect.readHooks(dbg, imPid, viewBias, targetId)
         receipt["hooks_after"] = after

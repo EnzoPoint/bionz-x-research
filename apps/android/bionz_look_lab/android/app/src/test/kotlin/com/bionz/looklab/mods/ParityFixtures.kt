@@ -221,9 +221,12 @@ object ParityFixtures {
         override fun modBytes(item: Map<String, Any?>): ByteArray =
             mods.first { VerifiedArtifacts.sha256(it) == item["sha256"] }
         override fun receiptsDir() = receipts
+
+        /** The identity check runs in the parity tests too: the fixtures' camera is ILCE-6400 2.00. */
+        override fun expectedIdentity() = "ILCE-6400" to "2.00"
     }
 
-    fun mods(): List<ByteArray> = listOf("touch_mod", "touch_mod_v2", "rear_mod", "custom_mod").map { (inputs[it] as String).unhex() }
+    fun mods(): List<ByteArray> = listOf("touch_mod", "touch_mod_v2", "rear_mod", "custom_mod", "sensor_mod").map { (inputs[it] as String).unhex() }
 
     /** Python json.dumps(indent=1) canonical form, to compare dicts. */
     fun canon(v: Any?): String = PyJson.dumps(v, 1)

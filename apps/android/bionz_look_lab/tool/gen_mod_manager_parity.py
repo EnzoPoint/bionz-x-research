@@ -147,6 +147,8 @@ PROC_MOUNTS = "rootfs / rootfs rw 0 0\n/dev/nflasha7 / ext2 ro,relatime 0 0\ntmp
 # A staged catalog mod the selection leaves OFF (plan_install removes it), and
 # a custom one outside the catalog (never removed).
 ARRIVEDERCI_STAGED = b"SMOD staged Arrivederci build" + bytes(64)
+# A catalog mod the phone can install but the selection leaves OFF: removed on both sides.
+SENSOR_MOD = make_smod("Open Gate Sensor", 480, on_off=0x31, off_off=0x31)
 CUSTOM_STAGED = b"SMOD custom WiFiSync POC" + bytes(48)
 # A custom .mod imported on the Mac ("+ Add Custom .mod"): catalog.py's _custom_entry().
 CUSTOM_MOD = make_smod("Custom Probe", 520, on_off=0x21, off_off=0x21)
@@ -417,7 +419,7 @@ def strip_catalog(catalog):
 
 
 def sync_scenario(tmp: Path, name: str, identity, *, camera: FakeCamera, mods: dict[str, bytes],
-                  custom: dict[str, bytes] | None = None) -> dict[str, object]:
+                  custom: dict[str, bytes] | None = None, off: dict[str, bytes] | None = None) -> dict[str, object]:
     """detect_camera(), plan_install() with [mods] (id -> bytes) and [custom] (file -> bytes) ON, execute_install()."""
     hooks_before = camera.hooks
     # What the phone's own checks will READ on this camera (the Mac never reads them).
@@ -432,7 +434,7 @@ def sync_scenario(tmp: Path, name: str, identity, *, camera: FakeCamera, mods: d
         (build_dir / fname).write_bytes(data)
     mlv2_status = validate_mlv2_build(build_dir)
     files = {}
-    for mod_id, data in mods.items():
+    for mod_id, data in {**mods, **(off or {})}.items():
         mod_path = tmp / f"mod-{name}" / f"{mod_id}.mod"
         mod_path.parent.mkdir(exist_ok=True)
         mod_path.write_bytes(data)
@@ -638,10 +640,11 @@ def main() -> int:
             "sync_multi.json": sync_scenario(
                 tmp, "multi", identity,
                 camera=FakeCamera(files={
-                    "/tmp_bt/mods/Arrivederci.mod": ARRIVEDERCI_STAGED,
+                    "/tmp_bt/mods/OpenGateSensor.mod": SENSOR_MOD,
                     "/tmp_bt/mods/WiFiSync-8257-poc-3ce9da5d.mod": CUSTOM_STAGED,
                 }),
                 mods={"menu_touch_full": TOUCH_MOD, "rear_lcd_60fps": REAR_MOD},
+                off={"open_gate_sensor": SENSOR_MOD},
             ),
             # Mod Loader running: one mod hot-reloaded, one kept, one removed
             # (the removed one was switched off first, as its log says).
@@ -651,10 +654,11 @@ def main() -> int:
                     "/tmp_bt/mlv2/core.bin": make_build()["core.bin"],
                     "/tmp_bt/mods/MenuTouchFull.mod": TOUCH_MOD,
                     "/tmp_bt/mods/RearLcd60fps.mod": REAR_MOD,
-                    "/tmp_bt/mods/Arrivederci.mod": ARRIVEDERCI_STAGED,
+                    "/tmp_bt/mods/OpenGateSensor.mod": SENSOR_MOD,
                     "/tmp_bt/mods/mod_loader.log": LOG_ALL_OFF,
                 }),
                 mods={"menu_touch_full": TOUCH_MOD_V2, "rear_lcd_60fps": REAR_MOD},
+                off={"open_gate_sensor": SENSOR_MOD},
             ),
             # The plan removes a staged mod while Mod Loader reports one switched on:
             # the Mac goes ahead; the phone stops before any write (controller ruling).
@@ -663,10 +667,11 @@ def main() -> int:
                 camera=FakeCamera(hooks="v2", files={
                     "/tmp_bt/mlv2/core.bin": make_build()["core.bin"],
                     "/tmp_bt/mods/MenuTouchFull.mod": TOUCH_MOD,
-                    "/tmp_bt/mods/Arrivederci.mod": ARRIVEDERCI_STAGED,
+                    "/tmp_bt/mods/OpenGateSensor.mod": SENSOR_MOD,
                     "/tmp_bt/mods/mod_loader.log": LOG_ONE_ON,
                 }),
                 mods={"menu_touch_full": TOUCH_MOD},
+                off={"open_gate_sensor": SENSOR_MOD},
             ),
             # A custom .mod as the Mac lists it (catalog.py's _custom_entry), with the touch mod.
             "sync_custom.json": sync_scenario(
@@ -686,6 +691,7 @@ def main() -> int:
             "touch_mod_v2": TOUCH_MOD_V2.hex(),
             "rear_mod": REAR_MOD.hex(),
             "custom_mod": CUSTOM_MOD.hex(),
+            "sensor_mod": SENSOR_MOD.hex(),
             # What the phone's own checks read (never read by the Mac): tmpfs /tmp_bt.
             "proc_mounts": PROC_MOUNTS,
             "im_pid": IM_PID,
