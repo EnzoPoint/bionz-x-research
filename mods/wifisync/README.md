@@ -62,10 +62,10 @@ the bytes at `+0x008791A4` of the `8.2.6.0` `libmpr.so` were not read. The
 mod's library size check is a second barrier for the worker only; it does not
 remove a hook.
 
-The output is `artifacts/tests/wifisync-build/WiFiSync.mod` (62,236 bytes for
+The output is `artifacts/tests/wifisync-build/WiFiSync.mod` (62,152 bytes for
 both targets at this revision; SHA-256
-`0c78f6c3c62e9628cf9690c25894b00bc93e187a553579d90eace573b34e7d23` for the
-default target and `32326263edd5cdac3dade6945da5c499bcf38b814d7afe238ab3031be970a043`
+`48a00803cf08612082bbccf757136fed89ba1b46b523e8e05252af028c717db0` for the
+default target and `1f5f120955875d84ef930c048a75e26d261fb5925a60d828b214f31bb5a0be11`
 for `ilce_6400_8257`, both reproduced by two builds) plus `pack.json`, the
 disassembly and the symbol map. The build enforces: no absolute/GOT
 relocations, no libc/`__aeabi_*` helpers, no TBB/TBH jump table, a single RLC1
@@ -313,7 +313,9 @@ the next ON** still applies.
 The worker's 64 KiB stack is mapped once per camera session: its address is
 in `/tmp_bt/wifisync/stack`, and an ON reuses it when `/proc/self/maps` still
 shows it read-write and its lowest word holds the cookie the mod wrote there
-(`stack_reused`).
+(`stack_reused`). That lookup is not inlined into `ws_on()`: its 640 bytes of
+buffers stay off the frame (488 bytes in the ARM build) from which the menu
+thread calls Sony's Fsys.
 
 An ON that cannot start its worker after the AP came up (`stack_mmap_failed`,
 `clone_failed`) takes the AP down again and frees port 8765.
@@ -338,7 +340,7 @@ typical times are readings of the script, not measurements:
 
 | Where | Steps | Worst case | Typical |
 | --- | --- | --- | --- |
-| ON, camera's menu thread | card listing 3 s, `ap.sh up` 30 s, then on failure `ap.sh down` 10 s | about 43 s | 8 to 10 s |
+| ON, camera's menu thread | card listing 3 s, `ap.sh up` 30 s, then on failure `ap.sh down` 10 s (or, when the suspend hook is lost at its read-back, the whole OFF row: 17 s) | about 43 s (about 50 s with the lost hook) | 8 to 10 s |
 | OFF, camera's menu thread | worker 4 s, a cut `ap.sh` call 3 s, `ap.sh down` 10 s | about 17 s | 1 to 2 s |
 | Camera suspend, im.elf's thread | the worker's `ap.sh` call and a cut call, 3 s in all; `ap.sh suspend` 4 s; 0.2 s | about 7.2 s | 1 to 2 s |
 
