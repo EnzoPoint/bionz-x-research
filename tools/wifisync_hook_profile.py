@@ -1285,7 +1285,8 @@ CAMERA_METHOD = (
     "sites, WiFiSync.CON_PUT: MprMonCtrl::ConPutWriteStill, the exported .dynsym symbol, else "
     "the 12 replayed bytes as a pattern with byte 10 (the ldr offset) wild, unique match only. "
     "patch: its 12 bytes, which must be the ones the trampoline replays; literal_word: the raw "
-    "file word its 'ldr r1, [pc, #imm]' reads, which the trampoline loads in its place.",
+    "file word its 'ldr r1, [pc, #imm]' reads, for the offline checks; the trampoline reads that "
+    "word from the running library, through its address.",
     "sites, WiFiSync.FSYS_*: Fsys_Open, Fsys_Read, Fsys_Close, Fsys_Stat, Fsys_FindFirst, "
     "Fsys_FindNext, exported .dynsym symbols, else their identity bytes as a pattern, unique "
     "match only. identity: the bytes the mod hashes at each entry before calling it.",
@@ -1431,6 +1432,7 @@ def fingerprint_libs(directory: Path, layout: Path | None = None, root: Path | N
         if mpr is not None and cap:
             off = int(cap["value"], 16)
             draft["ConPutWriteStill"] = hx(mpr + off)
+            draft["trampoline literal"] = hx(mpr + off + 0x10C)
             draft["trampoline resume"] = hx(mpr + off + 0x0C | 1)
         report["layout"] = {"file": str(layout), **draft}
     usr = files["libmpr.so"].parent.parent if files["libmpr.so"] and files["libmpr.so"].parent.name == "lib" \

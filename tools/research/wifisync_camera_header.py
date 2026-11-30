@@ -16,8 +16,9 @@ mods/wifisync/wifisync_hook.S.
 tools/research/pack_mod_v2.py relocates every word of the mod's literal data that looks like a
 library address of the reference layout. Hashes and the camera_id are therefore stored as two
 16-bit halves, and every word of the table is checked against the layout's library ranges;
-the trampolines' resume words are the only ones meant to be relocated (one per profile, inside
-libmpr.so). No firmware byte is ever written: a profile that carries a long hex run outside
+the two words of each trampoline are the only ones meant to be relocated (per profile, both
+inside libmpr.so: the address of the literal word ConPutWriteStill's "ldr r1" reads, and where
+to resume). No firmware byte is ever written: a profile that carries a long hex run outside
 its SHA-256 fields is refused.
 """
 from __future__ import annotations
@@ -51,6 +52,10 @@ CON_PUT = "_ZNK10MprMonCtrl16ConPutWriteStillEPN5MprIf13Cb_WriteStillE"
 # profile's capture site must hash to this, or its trampoline would replay other instructions.
 CON_PUT_REPLAY = bytes.fromhex("2de9f0410d4600af04464049")
 RESUME_FROM_HOOK = 0x0C            # the trampoline resumes after the 12 replaced bytes
+# Where the replayed "ldr r1, [pc, #imm8 * 4]" (bytes 10 and 11) reads its word, from the
+# start of the 12 bytes: Align(0x0A + 4, 4) + imm8 * 4 = 0x10C. The trampoline loads the word
+# from there in the running library, so it gets what the original instruction gets.
+LITERAL_FROM_HOOK = ((0x0A + 4) & ~3) + CON_PUT_REPLAY[10] * 4
 MAX_RANGE = 4096
 IM_ADDR_LIMIT = 0x04000000         # below the lowest library of the reference layouts
 # The C table's strings and their sizes; "model" is the profile's identity.body.
@@ -216,6 +221,10 @@ def validate(p: dict, name: str) -> dict:
         raise ProfileError(f"{name} {CON_PUT_SITE}: 12 bytes at a 4-byte aligned offset, hashing as the "
                            "instructions wifisync_hook.S replays (another start needs its own trampoline)")
     literal = _hex32(cap.get("literal_word"), f"{name} {CON_PUT_SITE}.literal_word")
+    literal_at = capture[0] + LITERAL_FROM_HOOK
+    if literal_at + 4 > prints["libmpr.so"][0]:
+        raise ProfileError(f"{name} {CON_PUT_SITE}: the literal word at {literal_at:#x} is past the end "
+                           "of libmpr.so")
     fns = [_site(sites[site], f"{name} {site}", "libInfraFsys.so", sym, prints["libInfraFsys.so"][0], "identity")
            for site, sym in zip(FSYS_SITES, FSYS_SYMBOLS)]
     suspend = None if p["suspend_hook"] is None else validate_suspend(p["suspend_hook"], name)
@@ -234,6 +243,16 @@ def mpr_reference(layout: Path = LAYOUT) -> tuple[int, int, dict]:
 
 def resume_word(v: dict, ref_base: int) -> int:
     return ref_base + v["capture"][0] + RESUME_FROM_HOOK + 1
+
+
+def literal_address(v: dict, ref_base: int) -> int:
+    """Where ConPutWriteStill's literal word sits in the reference layout (no Thumb bit: data)."""
+    return ref_base + v["capture"][0] + LITERAL_FROM_HOOK
+
+
+def trampoline_words(v: dict, ref_base: int) -> list[int]:
+    """The two words of a profile's trampoline, both relocated by the live libmpr.so base."""
+    return [literal_address(v, ref_base), resume_word(v, ref_base)]
 
 
 def _halves(x: int) -> list[int]:
@@ -284,12 +303,12 @@ def load_profiles(directory: Path = PROFILES, layout: Path = LAYOUT) -> list[dic
             raise ProfileError(f"{f.name}: the same libraries as {seen[key]} (the first would always win); "
                                "add the build to that profile's also_seen_on instead")
         seen[key] = f.name
-        resume = resume_word(v, ref_lo)
-        if not ref_lo <= resume < ref_hi:
-            raise ProfileError(f"{f.name}: resume word {resume:#x} is outside libmpr.so in {layout.name}: "
-                               "pack_mod_v2 would not relocate it")
+        for what, word in zip(("literal address", "resume word"), trampoline_words(v, ref_lo)):
+            if not ref_lo <= word < ref_hi:
+                raise ProfileError(f"{f.name}: {what} {word:#x} is outside libmpr.so in {layout.name}: "
+                                   "pack_mod_v2 would not relocate it")
         raw, words = table_words(v)
-        all_words = list(struct.unpack(f"<{len(raw) // 4}I", raw)) + words + [v["literal"]]
+        all_words = list(struct.unpack(f"<{len(raw) // 4}I", raw)) + words
         for w in all_words:
             lib = next((n for n, (lo, hi) in ranges.items() if lo <= w < hi), None)
             if lib is not None:
@@ -319,15 +338,17 @@ def render(profiles: list[dict], layout: Path = LAYOUT) -> str:
         "#define WIFISYNC_CAMERA_PROFILES_H",
         "",
         "#ifdef __ASSEMBLER__",
-        "/* One capture trampoline per profile, in table order (wifisync_hook.S): the raw file word",
-        " * that ConPutWriteStill's \"ldr r1, [pc, #0x100]\" reads, and where to resume: libmpr.so's",
-        f" * base in tools/native_camera/mlv2/{layout.name} ({ref_lo:#010x}) + offset + 0x0C, Thumb bit",
-        " * set. pack_mod_v2 lists each resume word for relocation by the live libmpr.so base. */",
+        "/* One capture trampoline per profile, in table order (wifisync_hook.S): the address of the",
+        " * word that ConPutWriteStill's \"ldr r1, [pc, #0x100]\" reads (offset + 0x10C), and where to",
+        " * resume (offset + 0x0C, Thumb bit set), both from libmpr.so's base in",
+        f" * tools/native_camera/mlv2/{layout.name} ({ref_lo:#010x}). pack_mod_v2 lists",
+        " * both words for relocation by the live libmpr.so base. */",
         "#define WS_CAPTURE_TRAMPOLINES \\",
     ]
     for i, v in enumerate(profiles):
         sep = " ; \\" if i + 1 < n else ""
-        lines.append(f"    WS_CAPTURE_TRAMPOLINE {i}, 0x{v['literal']:08x}, 0x{resume_word(v, ref_lo):08x}{sep}")
+        lines.append(f"    WS_CAPTURE_TRAMPOLINE {i}, 0x{literal_address(v, ref_lo):08x}, "
+                     f"0x{resume_word(v, ref_lo):08x}{sep}")
     lines.append("/* Offsets of the trampolines from ws_capture_hooks, in table order. */")
     lines.append("#define WS_CAPTURE_OFFSETS \\")
     for i in range(n):
