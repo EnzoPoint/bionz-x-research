@@ -24,6 +24,17 @@ abstract class UsbScanBridge {
     String? fallbackModel,
     void Function(ModInstallProgress)? onProgress,
   }) async => ModInstallResult.failed('Installing is not available here.');
+
+  /// Installs Mod Loader v2 once, then the plan of [mods] (ids in order):
+  /// [push] and [remove] are the file names the confirmed preview listed.
+  Future<ModInstallResult> installMods({
+    required List<String> mods,
+    required List<String> push,
+    required List<String> remove,
+    required bool acknowledged,
+    String? fallbackModel,
+    void Function(ModInstallProgress)? onProgress,
+  }) async => ModInstallResult.failed('Installing is not available here.');
 }
 
 class PlatformUsbScanBridge extends UsbScanBridge {
@@ -62,6 +73,47 @@ class PlatformUsbScanBridge extends UsbScanBridge {
       final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
         'installTouchMod',
         {'fallbackModel': fallbackModel},
+      );
+      return raw == null
+          ? ModInstallResult.failed('No answer from the USB layer.')
+          : ModInstallResult.fromMap(raw);
+    } on MissingPluginException {
+      return ModInstallResult.failed(
+        'USB is only available in the Android app.',
+      );
+    } on PlatformException catch (e) {
+      return ModInstallResult.failed('${e.code}: ${e.message ?? ''}');
+    } finally {
+      await sub.cancel();
+    }
+  }
+
+  @override
+  Future<ModInstallResult> installMods({
+    required List<String> mods,
+    required List<String> push,
+    required List<String> remove,
+    required bool acknowledged,
+    String? fallbackModel,
+    void Function(ModInstallProgress)? onProgress,
+  }) => _install('installMods', {
+    'mods': mods,
+    'push': push,
+    'remove': remove,
+    'acknowledged': acknowledged,
+    'fallbackModel': fallbackModel,
+  }, onProgress);
+
+  Future<ModInstallResult> _install(
+    String method,
+    Map<String, Object?> args,
+    void Function(ModInstallProgress)? onProgress,
+  ) async {
+    final sub = _progress.stream.listen(onProgress);
+    try {
+      final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        method,
+        args,
       );
       return raw == null
           ? ModInstallResult.failed('No answer from the USB layer.')

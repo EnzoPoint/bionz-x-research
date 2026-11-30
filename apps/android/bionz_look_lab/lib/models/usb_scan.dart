@@ -35,6 +35,7 @@ class CameraScan {
     this.pocModStaged,
     this.pocModMatchesRelease,
     this.stagedModFiles = const [],
+    this.stagedModHashes = const {},
     this.loaderLogSeen,
     this.loaderSeenInLog,
     this.modsSwitchedOn,
@@ -85,6 +86,9 @@ class CameraScan {
 
   /// Catalog mod files found in /tmp_bt/mods (read by name).
   final List<String> stagedModFiles;
+
+  /// SHA-256 of each of [stagedModFiles], for the install plan.
+  final Map<String, String> stagedModHashes;
 
   /// /tmp_bt/mods/mod_loader.log exists.
   final bool? loaderLogSeen;
@@ -152,6 +156,10 @@ class CameraScan {
       pocModStaged: b('pocModStaged'),
       pocModMatchesRelease: b('pocModMatchesRelease'),
       stagedModFiles: l('stagedModFiles'),
+      stagedModHashes: {
+        for (final e in ((m['stagedModHashes'] as Map?) ?? const {}).entries)
+          '${e.key}': '${e.value}',
+      },
       loaderLogSeen: b('loaderLogSeen'),
       loaderSeenInLog: b('loaderSeenInLog'),
       modsSwitchedOn: i('modsSwitchedOn'),
@@ -238,11 +246,16 @@ class ModInstallResult {
     this.cleanup = 'not needed',
     this.log = const [],
     this.receipt,
+    this.facts = const {},
   });
 
   final bool success;
   final ModInstallStep step;
   final String message;
+
+  /// What the install did (ModInstaller.facts): for several mods, the Mac's
+  /// receipt lists mods_pushed, mods_removed, mods_reloaded, plus mods_kept.
+  final Map<String, dynamic> facts;
 
   /// Something was written to the camera's RAM.
   final bool wrote;
@@ -260,6 +273,7 @@ class ModInstallResult {
     cleanup: '${m['cleanup'] ?? 'not needed'}',
     log: (m['log'] as List?)?.map((e) => '$e').toList() ?? const [],
     receipt: m['receipt'] as String?,
+    facts: ((m['facts'] as Map?) ?? const {}).map((k, v) => MapEntry('$k', v)),
   );
 
   factory ModInstallResult.failed(String message) => ModInstallResult(

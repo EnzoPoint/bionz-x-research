@@ -2050,4 +2050,136 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get installReadyNote =>
       'Prêt : l\'appareil a été lu et correspond à la version.';
+
+  @override
+  String get phoneModsTitle => 'Installer depuis le téléphone';
+
+  @override
+  String phoneModsFor(String model, String firmware, String build) {
+    return 'Pour $model · firmware $firmware · build $build';
+  }
+
+  @override
+  String get phoneModsIntro =>
+      'Cochez les mods voulus dans la mémoire de l\'appareil. Une installation copie Mod Loader une fois, puis chaque mod. Un mod décoché qui est dans la mémoire de l\'appareil en est retiré.';
+
+  @override
+  String get phoneModsOnPhone => 'Téléphone ou ordinateur';
+
+  @override
+  String get phoneModsNotForCamera =>
+      'Pas encore disponible pour votre appareil';
+
+  @override
+  String get phoneModsNotInBuild => 'Absent de cette version de l\'app';
+
+  @override
+  String get phoneModsCustomTitle => 'Fichiers .mod personnels';
+
+  @override
+  String get phoneModsCustomNote =>
+      'Vérifiés comme le + Add Custom .mod du Mod Manager. Un fichier .mod ne dit pas pour quel appareil il a été fait : n\'ajoutez que des fichiers faits pour le vôtre.';
+
+  @override
+  String get phoneModsCustomBadge => 'PERSO';
+
+  @override
+  String get phoneModsAddCustom => 'Ajouter un .mod';
+
+  @override
+  String phoneModsRemoveCustom(String name) {
+    return 'Retirer $name';
+  }
+
+  @override
+  String phoneModsAdded(String name) {
+    return 'Ajouté : $name';
+  }
+
+  @override
+  String phoneModsRefused(String reason) {
+    return 'Non ajouté : $reason';
+  }
+
+  @override
+  String phoneModsInstallSelected(int count) {
+    return 'Installer ($count)';
+  }
+
+  @override
+  String get phoneModsNoneSelected => 'Cochez au moins un mod.';
+
+  @override
+  String get phoneModsBlockedTitle => 'Impossible pour l\'instant';
+
+  @override
+  String get phoneModsNothingToDo =>
+      'Rien à changer : l\'appareil a déjà ces mods et Mod Loader tourne.';
+
+  @override
+  String get phoneModsPlanTitle => 'Installer des mods depuis le téléphone';
+
+  @override
+  String get phoneModsCopy => 'Copiés dans la mémoire de l\'appareil';
+
+  @override
+  String get phoneModsKeep =>
+      'Déjà dans la mémoire de l\'appareil, laissés tels quels';
+
+  @override
+  String get phoneModsRemove =>
+      'Retirés de la mémoire de l\'appareil (décochés ici)';
+
+  @override
+  String get phoneModsWhat =>
+      'Le téléphone copie Mod Loader v2 dans la mémoire de l\'appareil et l\'active dans le programme en marche, puis copie et retire les mods listés plus haut. Comptez environ une minute, plus pour les gros mods.';
+
+  @override
+  String get phoneModsUndo =>
+      'Pour annuler : éteignez l\'appareil. Ce qui a été copié disparaît, rien à restaurer, sauf si un avertissement ci-dessous dit autre chose.';
+
+  @override
+  String get phoneModsChecked =>
+      'Vérifié avant d\'écrire : les empreintes (SHA-256) de Mod Loader et de chaque mod du catalogue, chaque fichier personnel à nouveau avec les contrôles du Mod Manager, le modèle de l\'appareil et la disposition de son logiciel. L\'installateur vérifie ensuite les octets exacts du programme de l\'appareil et s\'arrête si quoi que ce soit diffère.';
+
+  @override
+  String get phoneModsWarnings => 'À lire avant de continuer';
+
+  @override
+  String phoneModsConfirmBody(int copy, int remove) {
+    return 'Mod Loader v2 va dans la mémoire vive de l\'appareil, $copy fichiers de mods y sont copiés et $remove retirés. Éteindre l\'appareil les efface.';
+  }
+
+  @override
+  String get phoneModsProgressTitle => 'Installation des mods';
+
+  @override
+  String get phoneModsStepMods => 'Copie et retrait des mods';
+
+  @override
+  String get phoneModsDoneBody =>
+      'Sur l\'appareil : MENU → Mods, puis activez chaque mod. Éteindre l\'appareil les efface.';
+
+  @override
+  String phoneModsOutcome(String outcome) {
+    String _temp0 = intl.Intl.selectLogic(outcome, {
+      'installed': 'Installé',
+      'alreadyThere': 'Déjà là',
+      'removed': 'Retiré',
+      'other': 'Non fait',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get phoneModsNeedsScan =>
+      'Lisez d\'abord l\'appareil : Mise en route, puis Détecter l\'appareil.';
+
+  @override
+  String phoneModsBlockedNote(String reason) {
+    return 'Bloqué : $reason';
+  }
+
+  @override
+  String get phoneModsReadyNote => 'Prêt à installer les mods cochés.';
 }
