@@ -23,6 +23,7 @@ import 'dart:math' as math;
 import 'package:bionz_look_lab/main.dart';
 import 'package:bionz_look_lab/models/look_models.dart';
 import 'package:bionz_look_lab/models/sync_models.dart';
+import 'package:bionz_look_lab/services/connection_test.dart';
 import 'package:bionz_look_lab/services/sync_bridge.dart';
 import 'package:bionz_look_lab/ui/camera_status.dart';
 import 'package:flutter/services.dart';
@@ -290,7 +291,20 @@ LookCatalog _nativeLikeCatalog() {
   );
 }
 
-class _SampleBridge implements SyncBridge {
+class _SampleBridge implements SyncBridge, ConnectionTesting {
+  /// What "Test connection" answers.
+  ConnectionTestResult testAnswer = const ConnectionTestResult.success(
+    cameraId: 'a6c5b626',
+    channel: 36,
+    widthMhz: 80,
+  );
+
+  @override
+  Future<ConnectionTestResult> testConnection({
+    required String host,
+    required int port,
+  }) async => testAnswer;
+
   final _ctrl = StreamController<SyncSnapshot>.broadcast();
   LookCatalog _catalog = _nativeLikeCatalog();
   SyncConfig _config = const SyncConfig(arwInstantPreview: true);
@@ -704,6 +718,64 @@ void main() {
         if (tooltip != null) await _openCamera(tester, tooltip);
         await _expectScreen(w, name);
       });
+    }
+  }
+
+  // "Test connection" answered, in both languages.
+  final testWindows = _localPreview ? [_phone, _landscape] : [_phone];
+  for (final w in testWindows) {
+    for (final (language, settings, button) in [
+      ('en', 'Settings', 'Test connection'),
+      ('fr', 'Réglages', 'Tester la connexion'),
+    ]) {
+      final prefix = language == 'en' ? '' : 'fr_';
+      for (final (name, answer, host) in [
+        (
+          'settings_test_ok',
+          const ConnectionTestResult.success(
+            cameraId: 'a6c5b626',
+            channel: 36,
+            widthMhz: 80,
+          ),
+          '192.168.122.1',
+        ),
+        (
+          'settings_test_no_wifi',
+          const ConnectionTestResult.failure(ConnectionProblem.notOnCameraWifi),
+          '192.168.122.1',
+        ),
+        // A leftover rehearsal address while on the camera's Wi-Fi.
+        (
+          'settings_test_wrong_address',
+          const ConnectionTestResult.failure(
+            ConnectionProblem.noAnswer,
+            onCameraWifi: true,
+          ),
+          '192.168.1.20',
+        ),
+      ]) {
+        testWidgets('${w.name} $prefix$name', skip: _skip, (tester) async {
+          final bridge = _SampleBridge()..testAnswer = answer;
+          await bridge.saveConfig(
+            (await bridge.getConfig()).copyWith(host: host),
+          );
+          await _pumpApp(tester, w, language: language, bridge: bridge);
+          await _openTab(tester, settings);
+          await tester.ensureVisible(find.text(button));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(button));
+          await tester.pumpAndSettle();
+          // ensureVisible puts the button at the top: bring the card back.
+          await tester.ensureVisible(find.text(button));
+          await tester.pumpAndSettle();
+          await tester.dragFrom(
+            Offset(w.size.width / 2, w.size.height / 2),
+            const Offset(0, 420),
+          );
+          await tester.pumpAndSettle();
+          await _expectScreen(w, '$prefix$name');
+        });
+      }
     }
   }
 

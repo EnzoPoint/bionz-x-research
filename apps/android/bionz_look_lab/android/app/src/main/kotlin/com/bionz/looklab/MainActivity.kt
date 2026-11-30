@@ -26,6 +26,9 @@ class MainActivity : FlutterActivity() {
     // Grid thumbnails get their own thread so they never wait behind an
     // editor render or an export running on lookExecutor.
     private val thumbExecutor = Executors.newSingleThreadExecutor()
+
+    // "Test connection" waits on the network (about 3 s at most).
+    private val connectionTestExecutor = Executors.newSingleThreadExecutor()
     private val previewGen = AtomicLong(0L)
     private var eventSink: EventChannel.EventSink? = null
     private val stateListener: (Map<String, Any>) -> Unit = { snap ->
@@ -112,6 +115,27 @@ class MainActivity : FlutterActivity() {
             }
             "getSnapshot" -> {
                 result.success(WifiSyncForegroundService.getSnapshot(this))
+            }
+            "testConnection" -> {
+                val args = call.arguments as? Map<*, *> ?: emptyMap<String, Any>()
+                val cfg = SyncConfig.load(this)
+                val host = (args["host"] as? String)?.takeIf { it.isNotBlank() } ?: cfg.host
+                val port = (args["port"] as? Number)?.toInt() ?: cfg.port
+                val appContext = applicationContext
+                connectionTestExecutor.execute {
+                    val outcome = try {
+                        ConnectionCheck.run(appContext, host, port)
+                    } catch (t: Throwable) {
+                        ConnectionCheck.failure(ConnectionCheck.Reason.UNKNOWN)
+                    }
+                    mainHandler.post {
+                        // The activity may be gone by now; nobody waits then.
+                        try {
+                            result.success(outcome)
+                        } catch (_: Throwable) {
+                        }
+                    }
+                }
             }
             "isIgnoringBatteryOptimizations" -> {
                 val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -337,6 +361,7 @@ class MainActivity : FlutterActivity() {
         WifiSyncForegroundService.removeListener(stateListener)
         lookExecutor.shutdownNow()
         thumbExecutor.shutdownNow()
+        connectionTestExecutor.shutdownNow()
         super.onDestroy()
     }
 
