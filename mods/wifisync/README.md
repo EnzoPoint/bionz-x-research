@@ -92,7 +92,7 @@ unloads `bcmdhd` and drives WL_REG_ON low.
 
 | Endpoint | Method | Purpose |
 | --- | --- | --- |
-| `/status` | GET | JSON: `camera_id`, `fw`, `queue_len`, `queue_head`, `ack`, `power_state`, `ap_chanspec`, `ap_width`, `captures`, `files_served`, `errors`, `uptime_ms`, `next_index`, `discovering`, and for a progress bar `queue_ready` (files still to fetch; unlike `queue_len` it skips a `.JPG` superseded by its `.ARW`) and `bytes_pending` (their total size, may exceed 2^32), `ap_up` (the mod's view of the AP), `ap_rc` (last `ap.sh` exit code; 124 = timed out and killed), `standby_deep` (effective standby mode; the submenu overrides `standby=`), `ap_health` (checked every 5 s without forking: 1 wlan0 exists, 2 operstate up, 4 bcmdhd loaded, 8 wpa_supplicant alive, 16 operstate down), `last_ap_action`, `last_ap_ms` and `worker_beat_ms` (uptime ms), and `ack_mode` (`"per_file"`: a client may download and ack out of order), `acked_ahead` (records acked above the watermark) and `ring_free` (records the queue can still take, `1024 - queue_len`), the transfer timing since ON (see [Transfer timing](#transfer-timing)), `ap_recoveries` (AP recoveries since ON) and `last_recover_rc` (0 = AP back; otherwise `ap.sh up`'s code, 126 = stopped by OFF, 254 = WLAN chip not powered; 122 = refused, the chip may be dead, 123 = an older `ap.sh` call of ours still alive), `chip_dead` (0, or why the chip may be dead: 1 the kernel logged SDIO failures, 2 the driver stayed loaded across a camera suspend, 3 found dead before an OFF), `unload_stuck` (the background unload outlived 10 s) `wakes` (camera wakes seen since ON), `suspend_hook` (1: the pre-suspend teardown is armed), `presuspends` and `last_presuspend_rc` (`ap.sh suspend`'s code, 0 = nothing of ours loaded, 122 = chip already dead, 123 = an older call still alive) |
+| `/status` | GET | JSON: `camera_id`, `fw`, `queue_len`, `queue_head`, `ack`, `power_state`, `ap_chanspec`, `ap_width`, `captures`, `files_served`, `errors`, `uptime_ms`, `next_index`, `discovering`, and for a progress bar `queue_ready` (files still to fetch; unlike `queue_len` it skips a `.JPG` superseded by its `.ARW`) and `bytes_pending` (their total size, may exceed 2^32), `ap_up` (the mod's view of the AP), `ap_rc` (last `ap.sh` exit code; 124 = timed out and killed), `standby_deep` (effective standby mode; the submenu overrides `standby=`), `ap_health` (checked every 5 s without forking: 1 wlan0 exists, 2 operstate up, 4 bcmdhd loaded, 8 wpa_supplicant alive, 16 operstate down), `last_ap_action`, `last_ap_ms` and `worker_beat_ms` (uptime ms), and `ack_mode` (`"per_file"`: a client may download and ack out of order), `acked_ahead` (records acked above the watermark) and `ring_free` (records the queue can still take, `1024 - queue_len`), the transfer timing since ON (see [Transfer timing](#transfer-timing)), `ap_recoveries` (AP recoveries since ON) and `last_recover_rc` (0 = AP back; otherwise `ap.sh up`'s code, 126 = stopped by OFF, 254 = WLAN chip not powered; 122 = refused, the chip may be dead, 123 = an older `ap.sh` call of ours still alive), `chip_dead` (0, or why the chip may be dead: 1 the kernel logged SDIO failures, 2 the driver stayed loaded across a camera suspend, 3 found dead before an OFF), `restart_needed` (1: the chip is dead with our modules loaded, Wi-Fi stays off until the camera restarts), `wakes` (camera wakes seen since ON), `suspend_hook` (1: the pre-suspend teardown is armed), `presuspends` and `last_presuspend_rc` (`ap.sh suspend`'s code, 0 = nothing of ours loaded, 122 = chip already dead, 123 = an older call still alive) |
 | `/log` | GET | The last 32 log lines kept in RAM, oldest first, as `uptime_ms message value` (`ap_call_up` is logged before each `ap.sh` call, `ap_timeout` and `ap_rc` after it); each request adds `req <route> <seq> <range start>` before it is served and `req_end <rc> <ms>` after it. The same lines go to `/tmp_bt/mods/wifisync.log`, which stops just under 64 KiB with one `log_full` line |
 | `/events?since=N` | GET | Long poll (20 s): returns immediately when a scan enqueues a photo or the capture hook fires (`"woke":true`; after a bare capture notice `head` may not have advanced yet) |
 | `/manifest?since=N` | GET | Bounded page of unacknowledged files (`seq_id`, `name`, `ext`, `size`, `mtime`, `crc32` or `null`) |
@@ -300,28 +300,31 @@ and a reboot). So the mod never issues an ioctl to a chip that may be dead:
   before every `ap.sh` call that would ioctl), or when the camera woke from a
   suspend with our modules still loaded. `chip_dead <why>` is logged and
   `/tmp_bt/wifisync/chip_dead` written. Lines logged up to the end of an
-  `ap.sh up` that succeeded (it read the chip's bands) or of an unload that
+  `ap.sh up` that succeeded (it read the chip's bands) or of a teardown that
   took the driver away are not counted: they may come from that call's own
   `insmod` or `rmmod`. A real loss keeps logging, so it is still seen.
-* Then `up`, `down`, `standby` and `active` are refused (122). The worker
-  sends SIGKILL to wpa_supplicant and dhcpd by pidfile (no fork; SIGTERM
-  would make wpa_supplicant deinit through the driver; only while
-  `/proc/<pid>/comm` still names the daemon, else `pidfile_stale` is logged:
-  a pid left by a daemon that died may have been reused), then starts one
-  background `ap.sh unload` (rmmod of our modules only, no `ifconfig`, no
-  `wl`) and does not wait for it. When its process group is gone and the
-  modules with it, the AP is cold-started as at ON. A failed unload is retried
-  after 5 s, 15 s, 30 s, then every 60 s.
+* Then every `ap.sh` action is refused (122). The worker sends SIGKILL to
+  wpa_supplicant and dhcpd by pidfile (no fork; SIGTERM would make
+  wpa_supplicant deinit through the driver; only while `/proc/<pid>/comm`
+  still names the daemon, else `pidfile_stale` is logged: a pid left by a
+  daemon that died may have been reused), and stops there. No `rmmod`:
+  Sony's `bcmdhd` unload goes `dhd_bus_stop` -> `dhd_os_sdlock`, the lock a
+  stuck `wl` was seen waiting on, so it would block in D state and the next
+  suspend would reboot the camera. While our modules stay loaded Wi-Fi stays
+  off until the camera restarts (which clears `/tmp_bt`): `restart_camera`
+  is logged once and `/status` shows `restart_needed: 1`. If the modules are
+  already gone, the AP is cold-started as at ON (`dead_modules_gone`).
 * One at a time: every `ap.sh` call that timed out or was stopped is tracked
   by process group (`kill(-pgid, 0)`); while one is alive no `ap.sh` call is
-  spawned (123). An unload older than 10 s logs `unload_stuck`.
+  spawned (123).
 * WL_REG_ON is not pulsed while the modules are loaded (the existing rule):
   the SDIO commands already fail within about 1.4 ms each in the kernel log;
   what blocks is the driver's own lock, which a pulse cannot release.
 * OFF first waits up to 3 s for the group of a call it just cut, so its
   `ap.sh down` is not refused (`off_busy` when one is still alive).
-* OFF on a dead chip sends the SIGKILLs and leaves one background unload.
-  ON is refused while `chip_dead` exists and the modules are still loaded.
+* OFF on a dead chip sends the SIGKILLs only. ON is refused while
+  `chip_dead` exists and the modules are still loaded (`on_refused_chip_dead`,
+  then `restart_camera 3`): restart the camera to get Wi-Fi back.
 
 ### Camera suspend
 
