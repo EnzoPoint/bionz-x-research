@@ -2,7 +2,7 @@
 
 | | |
 | :--- | :--- |
-| **Status** | **Proof of concept.** Earlier builds of this branch ran on one ILCE-6400 (`8.2.5.7`) in supervised sessions (AP up on 36/80, `ap_health` 15; a camera suspend with the driver loaded rebooted the camera, which the suspend handling below addresses). This build has run on no camera and no emulator: it is verified offline (362 host checks, 383 Unicorn checks for `8.2.5.7`, 168 end-to-end TCP checks, 70 adapter-shim checks; [E0698](../../docs/evidence/0698-wifisync-camera-side-mod.md) for the first version) |
+| **Status** | **Proof of concept.** Earlier builds of this branch ran on one ILCE-6400 (`8.2.5.7`) in supervised sessions (AP up on 36/80, `ap_health` 15; a camera suspend with the driver loaded rebooted the camera, which the suspend handling below addresses). This build has run on no camera and no emulator: it is verified offline (362 host checks, 392 Unicorn checks for `8.2.5.7` on the previous revision, 168 end-to-end TCP checks, 86 adapter-shim checks; [E0698](../../docs/evidence/0698-wifisync-camera-side-mod.md) for the first version) |
 | **Tested on** | Earlier POC builds only, on one ILCE-6400 `8.2.5.7`; not this build |
 | **Known issues** | None reported; the physical 5 GHz AP gate is open |
 | **Not tested yet** | The 5 GHz access point on a camera, transfer speed, battery drain |
@@ -68,15 +68,16 @@ the bytes at `+0x008791A4` of the `8.2.6.0` `libmpr.so` were not read. The
 mod's library size check is a second barrier for the worker only; it does not
 remove a hook.
 
-The output is `artifacts/tests/wifisync-build/WiFiSync.mod` (64,544 bytes for
-`ilce_6400_8257` and 64,540 for the default target at this revision; SHA-256
-`2a95b3ed7e9ef973ddeaa465319044d50de9af4eedc48f66068e60aa472b75ff` for the
-default target and `7635c3f58b8455087a637cf23dd0c15a47b99521694bf6e1d7cf4913a434d41d`
+The output is `artifacts/tests/wifisync-build/WiFiSync.mod` (65,912 bytes for
+`ilce_6400_8257` and 65,908 for the default target at this revision, over the
+64 KiB the Unicorn packaging check allows; SHA-256
+`55b56928aa817308d7f79051695ffc2c27bbaf6405297d7563c92b72f91093e4` for the
+default target and `0cae2f329a9bf99e49ca8780c58814681571d7ddfb54575cffc1b6973eaa6274`
 for `ilce_6400_8257`, both reproduced by two builds) plus `pack.json`, the
 disassembly and the symbol map. The build enforces: no absolute/GOT
 relocations, no libc/`__aeabi_*` helpers, no TBB/TBH jump table, a single RLC1
 word (the hook resume address), and an exact `--bss` derived from
-`sizeof(struct ws_mod_state)` (311,528 bytes, 315,392 page-aligned). The
+`sizeof(struct ws_mod_state)` (311,552 bytes, 315,392 page-aligned). The
 Unicorn packaging check keeps the image under 64 KiB; the embedded `ap.sh`
 leaves out comments and indentation to stay there.
 
@@ -605,7 +606,7 @@ wsl.exe --exec bash -lc "cd '/mnt/c/.../a6400 project' && \
   mods/wifisync/test_checks_host.c && \
   ./artifacts/tests/wifisync/host/wifisync_checks"
 
-# end-to-end protocol matrix (168 checks; on Linux also the 70 adapter-shim checks) -> artifacts/tests/wifisync-host-matrix/receipt.json
+# end-to-end protocol matrix (168 checks; on Linux also the 86 adapter-shim checks) -> artifacts/tests/wifisync-host-matrix/receipt.json
 wsl.exe --exec bash -lc "cd '/mnt/c/.../a6400 project' && python3 mods/wifisync/test_wifisync_host.py"
 
 # the adapter itself (wifisync_mod.c) under a host shim, Linux only: its raw
@@ -613,7 +614,7 @@ wsl.exe --exec bash -lc "cd '/mnt/c/.../a6400 project' && python3 mods/wifisync/
 # test_wifisync_host.py on Linux and by `python -m unittest discover -s tests`
 python3 -m unittest tests.test_wifisync_adapter_shim
 
-# Cortex-A5 Thumb + packaging + suspend-hook profiles (383 checks for 8.2.5.7; 376 + 7 skips for the live build without its libmpr.so and im.elf) -> artifacts/tests/wifisync-unicorn/receipt.json
+# Cortex-A5 Thumb + packaging + suspend-hook profiles (392 checks for 8.2.5.7; 390 + 2 skips for the live build without its libmpr.so) -> artifacts/tests/wifisync-unicorn/receipt.json
 # (--im-elf PATH also checks the profile of another im.elf)
 .\venv\Scripts\python.exe mods\wifisync\test_wifisync_unicorn.py artifacts\tests\wifisync-build --no-build
 # same for the 8.2.5.7 target -> artifacts/tests/wifisync-unicorn/receipt-ilce_6400_8257.json

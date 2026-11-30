@@ -72,11 +72,13 @@ run the checks (step 6) and do the supervised test (step 7). Please still report
 result (step 8): a match on a new build is worth recording in the profile's `also_seen_on`.
 
 **On the camera**, if you already run WiFiSync: switch it ON and read `/status`
-(`suspend_hook` 1 = protected) or the log (`hook_profile <n>`, then `suspend_hook 1`).
-In this revision, when no profile matches, ON is refused before anything starts
-(`on_refused_hook 1` in `/tmp_bt/mods/wifisync.log`): no Wi-Fi, no crash. A revision with a
-degraded mode keeps Wi-Fi up without protection and reports `suspend_hook 0`; in that case
-do not let the camera sleep while WiFiSync is ON (set the power-save time to its maximum).
+(`"suspend_hook":1` and `"suspend_protection":"hook"` = protected) or the log
+(`hook_profile <n>`, then `suspend_hook 1`). When no profile matches, WiFiSync still starts,
+without the hook: `suspend_hook_unavailable` in `/tmp_bt/mods/wifisync.log`,
+`"suspend_hook":0` and `"suspend_protection":"unavailable for this firmware build"` in
+`/status`. Then turn WiFiSync OFF before the camera sleeps, and after a sleep with WiFiSync
+ON restart the camera instead of pressing OFF (what that mode covers and what it does not:
+[README, Without the suspend hook](../mods/wifisync/README.md#without-the-suspend-hook)).
 
 When no profile matches, `check` also runs the analysis of step 3 on your file and says
 either where the suspend writer is (make a profile: steps 3 and 4) or why there is none
@@ -178,9 +180,8 @@ expects. On that build another program or a library may write it, or `im.elf` re
 in a way the GOT hook cannot follow (the hook only sees `im.elf`'s own calls to `open` and
 `close`). That is not a profile problem and no option of the tool changes it:
 
-- the suspend hook cannot be used on that build. In this revision ON is refused there
-  (`on_refused_hook 1`); a revision with the degraded mode runs WiFiSync without it, so do
-  not let the camera sleep while WiFiSync is ON;
+- the suspend hook cannot be used on that build: WiFiSync runs there without it
+  (`suspend_hook_unavailable`), so turn it OFF before the camera sleeps;
 - to find out who writes the file, search the extracted root and `/usr` trees read-only,
   for example `grep -rl --binary-files=binary "/sys/power/state" path/to/usr path/to/root`,
   and note the programs and libraries listed;
@@ -285,7 +286,9 @@ they test, so run them if you also changed code.
 
 Warning signs: stop, switch OFF and restart the camera, then report the log:
 
-- `suspend_hook_refused` or `on_refused_hook` at ON: no profile matched (back to step 1);
+- `suspend_hook_unavailable` at ON (`"suspend_hook":0` in `/status`): no profile matched
+  (back to step 1); `on_refused_hook` or `suspend_hook_refused`: the GOT words were not as
+  expected;
 - `presuspend_rc` other than 0 (122 the Wi-Fi chip was already dead, 123 an older
   `ap.sh` call was still alive, 124 the call timed out), `presuspend_busy`;
 - `wake 2`, `chip_dead`, `restart_camera`, `restart_needed 1` in `/status`,
