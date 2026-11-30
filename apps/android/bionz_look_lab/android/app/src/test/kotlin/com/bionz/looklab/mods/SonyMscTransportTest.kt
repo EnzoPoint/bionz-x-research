@@ -162,19 +162,26 @@ class SonyMscTransportTest {
     }
 
     @Test
-    fun modelInfoIsNotResentWhenBusyButItsReplyIsPolled() {
-        val busyRequest = FakeSonyCamera().also { it.busyModelRequests = 1 }
+    fun modelInfoIsResentWhileBusyLikePmcaAndItsReplyIsPolled() {
+        val busyRequest = FakeSonyCamera().also { it.busyModelRequests = 2 }
+        val info = SonyExtTransport(MscBulkOnly(busyRequest), FakeClock()).modelInfo()
+        assertEquals("ILCE-6400", info.model)
+        assertEquals(2, info.busyRequests)
+        // Two busy requests, the accepted one, then the reply read.
+        assertEquals(4, busyRequest.cdbs.count { it == MscCommands.MODEL_INFO.hex() })
+
+        val stuck = FakeSonyCamera().also { it.busyModelRequests = Int.MAX_VALUE }
         try {
-            SonyExtTransport(MscBulkOnly(busyRequest), FakeClock()).modelInfo()
-            fail("busy request accepted")
+            SonyExtTransport(MscBulkOnly(stuck), FakeClock()).modelInfo()
+            fail("endless busy accepted")
         } catch (_: SonyBusyException) {
         }
-        assertEquals(1, busyRequest.cdbs.count { it == MscCommands.MODEL_INFO.hex() })
 
         val clock = FakeClock()
         val busyReply = FakeSonyCamera().also { it.busyModelReads = 3 }
         assertEquals("ILCE-6400", SonyExtTransport(MscBulkOnly(busyReply), clock).modelInfo().model)
         assertEquals(listOf(200L, 200L, 200L), clock.sleeps)
+        assertEquals(3, SonyExtTransport(MscBulkOnly(FakeSonyCamera().also { it.busyModelReads = 3 }), FakeClock()).modelInfo().busyReplies)
     }
 
     @Test
@@ -201,20 +208,28 @@ class SonyMscTransportTest {
     }
 
     @Test
-    fun parseModelInfoRejectsOtherReplies() {
+    fun parseModelInfoRejectsBrokenRepliesWithoutAUsbError() {
         val good = FakeSonyCamera.modelReply("ILCE-6400")
         val bad = listOf(
             good.copyOf(15),
-            good.copyOf().also { it[4] = 2 }, // other command
-            good.copyOf().also { it[6] = 0 }, // request direction
             good.copyOf().also { it[0] = 0; it[1] = 0x40 }, // extent too large
+            good.copyOf().also { it[16 + 4 + 8 + 4] = 0 }, // empty model name
         )
         for (raw in bad) {
             try {
                 SonyExtTransport.parseModelInfo(raw)
                 fail("accepted a bad model reply")
-            } catch (_: MscTransportException) {
+            } catch (_: ModelInfoException) {
             }
         }
+    }
+
+    @Test
+    fun commandAndDirectionWordsAreLoggedNotRequired() {
+        // PMCA ignores them; the Mac reads the model on this body that way.
+        val other = FakeSonyCamera.modelReply("ILCE-6400").also { it[6] = 0 }
+        val info = SonyExtTransport.parseModelInfo(other)
+        assertEquals("ILCE-6400", info.model)
+        assertTrue(info.header, info.header.endsWith("01000000"))
     }
 }

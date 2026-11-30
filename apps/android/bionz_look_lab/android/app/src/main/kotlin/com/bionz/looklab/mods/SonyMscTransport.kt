@@ -217,8 +217,21 @@ data class InquiryInfo(val vendor: String, val product: String, val revision: St
     val isSonyCamera: Boolean get() = vendor == "Sony" && (product == "DSC" || product == "Camcorder")
 }
 
-/** Model and product code; the serial number in the same reply is never kept. */
-data class ModelInfo(val model: String, val productCode: String)
+/**
+ * Model and product code; the serial number in the same reply is never
+ * kept. [header] is the reply's first 8 bytes (size, command, direction),
+ * for the log.
+ */
+data class ModelInfo(
+    val model: String,
+    val productCode: String,
+    val header: String = "",
+    val busyRequests: Int = 0,
+    val busyReplies: Int = 0,
+)
+
+/** The model-info reply could not be read; the scan goes on without the model. */
+class ModelInfoException(message: String) : RuntimeException(message)
 
 /**
  * Sony external commands over Mass Storage: the identity reads of the Mac's
@@ -239,25 +252,41 @@ class SonyExtTransport(
     }
 
     /**
-     * One request, then at most 40 reply reads in one 8-second budget; a busy
-     * request is not resent (a6400a_native_readonly.py, E0509).
+     * GetModelInfo as PMCA's SonyExtCmdCamera does it, which works on the
+     * ILCE-6400 from the Mac: the request is sent again while the camera
+     * answers BUSY, then the reply is read, retried while BUSY, all within
+     * one 8-second budget. The serial number in the reply is never kept.
      */
     fun modelInfo(): ModelInfo {
         val deadline = clock.nowMs() + IDENTITY_BUDGET_MS
-        val request = bot.transfer(MscCommands.MODEL_INFO, MscCommands.MODEL_REQUEST, 0)
-        if (request.sense.busy) throw SonyBusyException("Sony model info was busy; the request is not resent")
-        if (!request.sense.ok) throw MscCommandException(request.sense, "Sony model info request")
-        repeat(40) {
-            if (clock.nowMs() >= deadline) throw SonyBusyException("Sony model info stayed busy for 8 s")
+        var busyRequests = 0
+        while (true) {
+            if (clock.nowMs() >= deadline) {
+                throw SonyBusyException("Sony model info request stayed busy ($busyRequests times in 8 s)")
+            }
+            val request = bot.transfer(MscCommands.MODEL_INFO, MscCommands.MODEL_REQUEST, 0)
+            if (request.sense.busy) {
+                busyRequests++
+                clock.sleepMs(20)
+                continue
+            }
+            if (!request.sense.ok) throw MscCommandException(request.sense, "Sony model info request")
+            break
+        }
+        var busyReplies = 0
+        while (true) {
+            if (clock.nowMs() >= deadline) {
+                throw SonyBusyException("Sony model info reply stayed busy ($busyReplies times in 8 s)")
+            }
             val reply = bot.transfer(MscCommands.MODEL_INFO, null, MscCommands.MODEL_INFO_SIZE)
             if (reply.sense.busy) {
+                busyReplies++
                 clock.sleepMs(minOf(200L, maxOf(0L, deadline - clock.nowMs())))
-                return@repeat
+                continue
             }
             if (!reply.sense.ok) throw MscCommandException(reply.sense, "Sony model info reply")
-            return parseModelInfo(reply.data ?: ByteArray(0))
+            return parseModelInfo(reply.data ?: ByteArray(0)).copy(busyRequests = busyRequests, busyReplies = busyReplies)
         }
-        throw SonyBusyException("Sony model info stayed busy for 40 reads")
     }
 
     /**
@@ -297,30 +326,32 @@ class SonyExtTransport(
             return InquiryInfo(field(8, 16), field(16, 32), field(32, 36))
         }
 
-        /** Port of parse_model_info() without the expected-model check. */
+        /**
+         * Port of parse_model_info() without the expected-model check. Like
+         * PMCA, the reply's command and direction words are not required to
+         * be 1/1 (E0509 saw 1/1 on the a6400A); they go to [ModelInfo.header].
+         */
         fun parseModelInfo(raw: ByteArray): ModelInfo {
-            if (raw.size < 16) throw MscTransportException("Short Sony external-command header")
+            if (raw.size < 16) throw ModelInfoException("Short model-info reply (${raw.size} bytes)")
+            val header = raw.copyOf(8).hex()
             val b = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN)
             val size = b.int.toLong() and 0xFFFFFFFFL
-            val command = b.short.toInt() and 0xFFFF
-            val direction = b.short.toInt() and 0xFFFF
-            if (command != 1 || direction != 1) throw MscTransportException("Unexpected model-info reply command/direction")
             if (size !in 13..(MscCommands.MODEL_INFO_SIZE - 16).toLong() || size + 16 > raw.size) {
-                throw MscTransportException("Invalid Sony model-info payload extent")
+                throw ModelInfoException("Invalid model-info payload extent (header $header)")
             }
             val payload = raw.copyOfRange(16, 16 + size.toInt())
             val plistSize = ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN).int.toLong() and 0xFFFFFFFFL
             var offset = 4L + plistSize + 4
-            if (offset >= payload.size) throw MscTransportException("Truncated model-info metadata")
+            if (offset >= payload.size) throw ModelInfoException("Truncated model-info metadata (header $header)")
             val modelSize = payload[offset.toInt()].toInt() and 0xFF
             offset += 1
             if (modelSize == 0 || offset + modelSize + 5 + 4 > payload.size) {
-                throw MscTransportException("Truncated model-info identity")
+                throw ModelInfoException("Truncated model-info identity (header $header)")
             }
             val start = offset.toInt()
             val model = payload.copyOfRange(start, start + modelSize).toString(Charsets.US_ASCII)
             val code = payload.copyOfRange(start + modelSize, start + modelSize + 5).hex()
-            return ModelInfo(model, code)
+            return ModelInfo(model, code, header)
         }
     }
 }
