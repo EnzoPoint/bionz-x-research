@@ -204,9 +204,11 @@ says the phone can install on this camera. Then:
    removals and the warnings.
 3. The Mac GUI's `start_install()`: `detect_camera()` and `plan_install()`
    again (nothing is written if the plan is not the one shown), the
-   phone's checks (no removal while Mod Loader reports a mod on; `/tmp_bt`
-   on tmpfs before the first file), then `execute_install()`
-   (`MacSync.kt`), step for step as the Mac, with the phone kept awake.
+   phone's checks (no removal while Mod Loader reports a mod on, read
+   before any write and again just before the files go; `/tmp_bt` in RAM,
+   read before the Mac's mkdir and again before the first file), then
+   `execute_install()` (`MacSync.kt`), step for step as the Mac, with the
+   phone kept awake.
 4. The result: each mod's status from the Mac's receipt, the step where a
    failure stopped and whether anything was written.
 
