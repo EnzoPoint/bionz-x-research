@@ -1607,6 +1607,23 @@ read_failed:
     return send_error(c, 503, "Service Unavailable", "{\"error\":\"read_failed\"}");
 }
 
+/* 1 when the file on the card no longer has the size the queue holds: it
+ * grew after it was queued or served (the camera was still writing it). The
+ * record takes the new size and drops its CRC, so the next /file sends the
+ * whole photo. A failed stat changes nothing. */
+static int entry_resync(ws_server *s, ws_entry *e) {
+    char path[WS_PATH_MAX];
+    uint32_t sz = 0, mt = 0;
+    if (ws_build_path(&s->cfg, e->index, e->ext, path) != 0) return 0;
+    if (s->fs.stat(s->fs.ctx, path, &sz, &mt) != 0 || sz == e->size) return 0;
+    e->size = sz;
+    e->mtime = mt;
+    e->crc_state = WS_CRC_PENDING;
+    e->crc32 = 0;
+    s->events++;
+    return 1;
+}
+
 static int handle_ack(ws_server *s, ws_conn *c, uint32_t seq, const char *body, uint32_t body_len) {
     int32_t idx;
     ws_entry *e;
@@ -1675,6 +1692,13 @@ static int handle_ack(ws_server *s, ws_conn *c, uint32_t seq, const char *body, 
         return send_error(c, 404, "Not Found", "{\"error\":\"unknown_seq\"}");
     }
     e = &s->q.slot[(uint32_t)idx];
+    /* The size and CRC the client checked are those of the copy it was
+     * served. If the file has changed since, that copy is truncated: refuse,
+     * whatever the body says. */
+    if (entry_resync(s, e)) {
+        log_http(s, "ack_file_changed", seq);
+        return send_error(c, 409, "Conflict", "{\"error\":\"file_changed\"}");
+    }
     if (has_size && want_size != e->size)
         return send_error(c, 409, "Conflict", "{\"error\":\"size_mismatch\"}");
     /* The CRC is known after any /file stream that reached the end of the
