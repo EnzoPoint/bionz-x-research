@@ -262,6 +262,7 @@
   "cameraLinkBadPassword": "Ce mot de passe ne peut pas marcher\u00a0: un mot de passe Wi-Fi compte de 8 à 63 caractères, sans lettres accentuées.",
   "cameraLinkNeedsPermission": "Android demande l'autorisation Appareils Wi-Fi à proximité (Position jusqu'à Android 12). Autorisez-la dans les réglages de l'application, puis touchez Se connecter.",
   "cameraLinkLost": "Le Wi-Fi de l'appareil a disparu. Touchez Se connecter quand l'appareil est de retour.",
+  "cameraLinkAsleepHint": "Appareil en veille ? Appuyez à mi-course sur le déclencheur pour le réveiller. Astuce : réglez le délai de mise en veille sur 30 min pendant la synchro.",
   "cameraLinkError": "Impossible de demander le Wi-Fi de l'appareil à Android\u00a0: {error}",
   "cameraLinkSavedTip": "Vous aviez rejoint le réseau de l'appareil à la main\u00a0? Oubliez-le dans les réglages Wi-Fi d'Android\u00a0: Android peut réutiliser ce réseau enregistré, et l'avoir marqué «\u00a0sans internet\u00a0».",
   "liveSyncing": "Synchronisation depuis l'appareil",

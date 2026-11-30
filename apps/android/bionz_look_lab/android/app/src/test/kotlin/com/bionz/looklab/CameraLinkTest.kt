@@ -202,7 +202,7 @@ class CameraLinkTest {
     }
 
     @Test
-    fun backoffStopsGrowingAtOneMinute() {
+    fun backoffStopsGrowingAtFifteenSeconds() {
         val link = link()
         approvals.markApproved(ssid, null)
         link.start(ssid, psk, userAsked = false, autoReconnect = true)
@@ -213,6 +213,37 @@ class CameraLinkTest {
         }
         assertEquals(LinkStatus.SEARCHING, link.status)
         assertTrue(requester.requests.size >= 8)
+    }
+
+    @Test
+    fun lostThenBackWithinTenSecondsIsRequestedAgainInsideTheCap() {
+        val link = link()
+        link.start(ssid, psk, userAsked = true, autoReconnect = true)
+        val first = net(1)
+        requester.callback!!.onAvailable(first)
+        requester.callback!!.onLost(first)
+        clock.advance(CameraLink.FIRST_BACKOFF_MS)
+        assertEquals(2, requester.requests.size)
+        val again = net(2)
+        requester.callback!!.onAvailable(again)
+        assertEquals(LinkStatus.CONNECTED, link.status)
+        assertEquals(again, bound)
+    }
+
+    @Test
+    fun onUnavailableAsksAgainWithinTheCapEvenAfterManyFailures() {
+        val link = link()
+        approvals.markApproved(ssid, null)
+        link.start(ssid, psk, userAsked = false, autoReconnect = true)
+        repeat(6) { i ->
+            clock.advance(30_000) // Android's three scans
+            requester.callback!!.onUnavailable()
+            val before = requester.requests.size
+            clock.advance(CameraLink.MAX_BACKOFF_MS)
+            assertEquals("re-request $i inside the cap", before + 1, requester.requests.size)
+        }
+        assertEquals(15_000L, CameraLink.MAX_BACKOFF_MS)
+        assertEquals("one SEARCHING line, none per retry", 1, logs.count { it.startsWith("Looking for") })
     }
 
     @Test
