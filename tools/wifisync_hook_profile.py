@@ -96,6 +96,13 @@ METHOD = (
 )
 
 
+NOT_FOUND = ("the function WiFiSync hooks (the one that writes /sys/power/state) is not in this "
+             "im.elf. On this build another program or a library may write the file, or im.elf "
+             "reaches it in a way the hook cannot follow. No profile can be made, so the mod "
+             "cannot use its suspend hook on this build (docs/WIFISYNC_PORTING.md, 'When the "
+             "writer is not found').")
+
+
 class AnalysisError(Exception):
     """The im.elf does not fit the hook; the message says why."""
 
@@ -146,11 +153,18 @@ class Image:
         self.loads = [s for s in self.elf.segments if s.p_type == PT_LOAD]
         if not self.loads:
             raise AnalysisError("no PT_LOAD segment")
-        self.exec_ranges = [
-            (s.sh_addr, s.sh_addr + s.sh_size, s.name)
-            for s in self.elf.sections
-            if (s.sh_flags & 0x6) == 0x6 and s.sh_type != 8 and s.sh_size
-        ]
+        # Executable sections, cut to the bytes the file really holds, so that a damaged
+        # header can neither send a scan past the end of the file nor make it endless.
+        backed = [(s.p_vaddr, s.p_vaddr + max(0, min(s.p_filesz, len(data) - s.p_offset)))
+                  for s in self.loads]
+        self.exec_ranges = []
+        for sec in self.elf.sections:
+            if (sec.sh_flags & 0x6) != 0x6 or sec.sh_type == 8 or not sec.sh_size:
+                continue
+            for lo, hi in backed:
+                a, b = max(lo, sec.sh_addr), min(hi, sec.sh_addr + sec.sh_size)
+                if a < b:
+                    self.exec_ranges.append((a, b, sec.name))
 
     @classmethod
     def from_file(cls, path: Path) -> "Image":
@@ -158,8 +172,9 @@ class Image:
 
     def off(self, va: int, n: int = 1) -> int | None:
         for s in self.loads:
-            if s.p_vaddr <= va and va + n <= s.p_vaddr + s.p_filesz:
-                return s.p_offset + va - s.p_vaddr
+            o = s.p_offset + va - s.p_vaddr
+            if s.p_vaddr <= va and va + n <= s.p_vaddr + s.p_filesz and o + n <= len(self.data):
+                return o
         return None
 
     def read(self, va: int, n: int) -> bytes | None:
@@ -694,7 +709,7 @@ def analyze(img: Image, ident: str, label: str, targets: list[str]) -> Analysis:
                f"NUL-terminated '/sys/power/state' in a loaded segment: "
                + (", ".join(hx(c) for c in candidates) or "none"))
     if not candidates:
-        raise AnalysisError("no '/sys/power/state' string in a loaded segment")
+        raise AnalysisError("no '/sys/power/state' string in a loaded segment: " + NOT_FOUND)
 
     # 2. every reference to every candidate (and to longer strings that contain it)
     all_refs: list[tuple[int, Ref]] = []
@@ -722,7 +737,7 @@ def analyze(img: Image, ident: str, label: str, targets: list[str]) -> Analysis:
     loads = [(s, r) for s, r in all_refs if r.kind != "data_word"]
     words = [(s, r) for s, r in all_refs if r.kind == "data_word"]
     if not loads:
-        raise AnalysisError("no instruction loads '/sys/power/state'")
+        raise AnalysisError("no instruction loads '/sys/power/state': " + NOT_FOUND)
     fn_lo, fn_hi, bounds_src = _function_of(img, loads[0][1].va)
     explained = set()
     artefacts = []
@@ -1054,8 +1069,12 @@ def fingerprint_libs(directory: Path, layout: Path | None = None) -> dict:
             found[lib] = {"missing": f"{directory}/lib/{lib}"}
             continue
         data = path.read_bytes()
-        elf = Elf32Image(data, path)
-        dyn = {x.name: x for x in elf._read_symtab_entries(".dynsym", "dynsym") if x.name}
+        try:
+            elf = Elf32Image(data, path)
+            dyn = {x.name: x for x in elf._read_symtab_entries(".dynsym", "dynsym") if x.name}
+        except (ValueError, struct.error, IndexError) as exc:
+            found[lib] = {"file": str(path), "error": f"not a readable ELF32: {exc}"}
+            continue
         values[len_m], values[fnv_m] = len(data), fnv1a32(data[:4096])
         entry = {"file": str(path), "size": len(data), "sha256": hashlib.sha256(data).hexdigest(),
                  "fnv1a32_first_4096": hx(values[fnv_m]), "symbols": {}}
@@ -1166,8 +1185,15 @@ def main(argv: list[str] | None = None) -> int:
         same = rep["same_as_target"]
         print("libraries match the pinned target(s): " + (", ".join(same) if same else
               "none: a new TARGET block is needed (docs/WIFISYNC_PORTING.md, part 2)"))
+        wifi = rep["wifi_files"]
+        print(f"Wi-Fi files found under {args.directory}: {sum(v is not None for v in wifi.values())} "
+              f"of {len(wifi)} (give the extracted /usr tree to check them)")
         return 0
-    img, source = load_input(args)
+    try:
+        img, source = load_input(args)
+    except (OSError, ValueError, struct.error, IndexError, AnalysisError) as exc:
+        print(f"cannot read the input as an ARM ELF32 executable: {exc}")
+        return 2
     if args.cmd == "check":
         results = check_existing(img, args.profiles)
         print(f"input: {source} ({len(img.data)} bytes, SHA-256 {hashlib.sha256(img.data).hexdigest()})")
@@ -1196,8 +1222,14 @@ def main(argv: list[str] | None = None) -> int:
             print(f"The mod would use {first['id']} on this im.elf: expect 'hook_profile {first['log_id']}' "
                   "then 'suspend_hook 1' in its log at ON. Nothing to port for the suspend hook.")
             return 0
-        print("No existing profile fits this im.elf: make one with the analyze command "
-              "(docs/WIFISYNC_PORTING.md, step 3).")
+        print("No existing profile fits this im.elf.")
+        try:
+            found = analyze(img, "check", "check", [])
+            fn = found.profile["ranges"][0]
+            print(f"The analysis finds the suspend writer at {fn['addr']} ({fn['len']} bytes): make a "
+                  "profile with the analyze command (docs/WIFISYNC_PORTING.md, step 3).")
+        except AnalysisError as exc:
+            print(f"NO PROFILE: {exc}")
         return 1
     if args.cmd == "verify":
         profile = json.loads(args.profile.read_text(encoding="utf-8"))

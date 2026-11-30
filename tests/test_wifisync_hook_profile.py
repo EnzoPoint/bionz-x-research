@@ -10,6 +10,7 @@ import contextlib
 import hashlib
 import io
 import json
+import os
 import shutil
 import struct
 import subprocess
@@ -85,7 +86,7 @@ def movw(rd: int, imm16: int) -> tuple[int, int]:
 
 
 def build_im_elf(extra: str | None = None, errno: bool = False, relro: bool = False,
-                 et_dyn: bool = False, rodata_pointer: bool = False, shell: bool = False) -> tuple[bytes, dict]:
+                 et_dyn: bool = False, rodata_pointer: bool = False, writer: str = "im.elf") -> tuple[bytes, dict]:
     """A non-PIE ARM ELF shaped like im.elf: PLT stubs for open/write/close through
     R_ARM_JUMP_SLOT GOT words, one suspend function and its upm caller, .ARM.exidx."""
     TEXT, RODATA, EXIDX, GOT = 0x8240, 0x8400, 0x8480, 0x10500
@@ -106,11 +107,14 @@ def build_im_elf(extra: str | None = None, errno: bool = False, relro: bool = Fa
         stub[n] = va
     strings = {"path": RODATA, "warm": RODATA + 17, "mem": RODATA + 22, "shell": RODATA + 26}
     rodata = bytearray(b"/sys/power/state\0warm\0mem\0" + b"echo mem > /sys/power/state\0")
+    if writer == "elsewhere":                  # no '/sys/power/state' in this im.elf at all
+        rodata = rodata.replace(b"state", b"stale")
     if rodata_pointer:
         rodata += bytes(-len(rodata) % 4) + struct.pack("<I", strings["path"])
 
     fn = Thumb(TEXT)
-    fn.h(0xB510).ldr(0, strings["path"]).call(stub["open"], True).h(0x4604)
+    opened = strings["mem"] if writer == "unused" else strings["path"]   # "unused": the string stays unread
+    fn.h(0xB510).ldr(0, opened).call(stub["open"], True).h(0x4604)
     fn.ldr(1, strings["warm"]).h(0x2204, 0x4620).call(stub["write"], True)
     fn.ldr(1, strings["mem"]).h(0x2203, 0x4620).call(stub["write"], True)
     fn.h(0x4620).call(stub["close"], True).h(0xBD10)
@@ -267,6 +271,56 @@ class TestSyntheticImElf(unittest.TestCase):
             checks = dict((n, ok) for n, ok, _ in hp.verify(prof, hp.Image(bytes(changed))))
             self.assertFalse(checks["range_suspend_fn_fnv"])
 
+    def test_writer_not_in_this_im_elf(self):
+        for writer, why in (("elsewhere", "no '/sys/power/state' string"),
+                            ("unused", "no instruction loads")):
+            with self.subTest(writer=writer):
+                data, _ = build_im_elf(writer=writer)
+                with self.assertRaises(hp.AnalysisError) as cm:
+                    analyze_bytes(data)
+                self.assertIn(why, str(cm.exception))
+                self.assertIn("not in this im.elf", str(cm.exception))
+                with tempfile.TemporaryDirectory() as tmp:
+                    im = Path(tmp) / "im.elf"
+                    im.write_bytes(data)
+                    out = io.StringIO()
+                    with contextlib.redirect_stdout(out):
+                        self.assertEqual(hp.main(["check", str(im)]), 1)
+                        self.assertEqual(hp.main(["analyze", str(im), "--id", "x", "--label", "x"]), 1)
+                    self.assertEqual(out.getvalue().count("NO PROFILE:"), 2, out.getvalue())
+
+    def test_unreadable_inputs_end_with_a_message(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            junk = Path(tmp) / "im.elf"
+            junk.write_bytes(b"not an elf")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(hp.main(["check", str(junk)]), 2)
+                self.assertEqual(hp.main(["analyze", str(Path(tmp) / "missing"), "--id", "x", "--label", "x"]), 2)
+            self.assertEqual(out.getvalue().count("cannot read the input"), 2)
+            (Path(tmp) / "libmpr.so").write_bytes(b"\x7fELF" + bytes(10))
+            rep = hp.fingerprint_libs(Path(tmp))
+            self.assertIn("error", rep["libraries"]["libmpr.so"])
+
+    def test_damaged_images_are_refused_not_crashed(self):
+        data, _ = build_im_elf()
+        damaged = [data[:n] for n in range(0, len(data), 97)]
+        for off, fmt in ((0x1C, "<I"), (0x20, "<I"), (0x2C, "<H"), (0x30, "<H")):
+            b = bytearray(data)
+            struct.pack_into(fmt, b, off, 0xFFFF)
+            damaged.append(bytes(b))
+        b = bytearray(data)                          # .text claiming 1 GiB
+        shoff = struct.unpack_from("<I", data, 0x20)[0]
+        struct.pack_into("<I", b, shoff + 5 * 40 + 20, 0x40000000)
+        damaged.append(bytes(b))
+        for blob in damaged:
+            try:
+                img = hp.Image(blob)
+                hp.check_existing(img)
+                hp.analyze(img, "x", "x", [])
+            except (hp.AnalysisError, ValueError, struct.error, IndexError):
+                pass
+
     def test_cli_check_exit_codes(self):
         data, _ = build_im_elf()
         with tempfile.TemporaryDirectory() as tmp:
@@ -282,6 +336,21 @@ class TestSyntheticImElf(unittest.TestCase):
                 self.assertEqual(hp.main(["check", str(im), "--profiles", str(prof_dir)]), 0)
                 self.assertEqual(hp.main(["verify", str(prof_dir / "synthetic-1.json"), str(im)]), 0)
             self.assertIn("hook_profile", out.getvalue())
+
+
+@unittest.skipUnless(os.environ.get("WIFISYNC_EXTRA_IM_ELF"), "set WIFISYNC_EXTRA_IM_ELF to an im.elf to try")
+class TestExtraImElf(unittest.TestCase):
+    """Any other im.elf at hand (another build or body): a profile, or a clear refusal."""
+
+    def test_profile_or_clear_refusal(self):
+        img = hp.Image.from_file(Path(os.environ["WIFISYNC_EXTRA_IM_ELF"]))
+        try:
+            prof = hp.analyze(img, "extra", "extra", []).profile
+        except hp.AnalysisError as exc:
+            self.assertTrue(str(exc))
+            return
+        checks = dict((n, ok) for n, ok, _ in hp.verify(prof, img))
+        self.assertTrue(all(checks.values()), checks)
 
 
 @unittest.skipUnless(PUBLIC_IM_ELF.is_file(), f"public 8.2.5.7 im.elf not unpacked at {PUBLIC_IM_ELF}")
