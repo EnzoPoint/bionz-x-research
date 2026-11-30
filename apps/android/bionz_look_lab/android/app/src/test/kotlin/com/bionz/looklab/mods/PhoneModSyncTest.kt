@@ -217,6 +217,7 @@ class PhoneModSyncTest {
         val result = installTouch(camera)
         assertEquals(false, result["success"])
         assertTrue(result["message"].toString(), result["message"].toString().contains("not a RAM disk"))
+        assertEquals("not_ram", result["code"])
         // Not even the Mac's mkdir: it would create two folders on that storage.
         assertEquals(emptyList<String>(), writesSent(camera))
         assertEquals(false, result["wrote"])
@@ -362,8 +363,12 @@ class PhoneModSyncTest {
         assertEquals(false, scan["installReady"])
         assertTrue(scan["installBlockers"].toString(), scan["installBlockers"].toString().contains("Could not confirm the camera model and firmware"))
         assertTrue(plan["phone_blockers"].toString().contains("Could not confirm the camera model and firmware"))
+        // The codes beside the texts: the app picks its plain words by them.
+        assertTrue(scan["installBlockerCodes"].toString(), (scan["installBlockerCodes"] as List<*>).contains("identity"))
+        assertTrue(plan["phone_blocker_codes"].toString(), (plan["phone_blocker_codes"] as List<*>).contains("identity"))
         val result = scanner.install(confirmed = true, selection = PhoneModSync.selectionOf(listOf("menu_touch_full")))
         assertEquals(false, result["success"])
+        assertEquals("identity", result["code"])
         assertEquals(0, writes(camera))
     }
 
@@ -399,6 +404,7 @@ class PhoneModSyncTest {
         val sent = camera.cdbs.size
         val result = scanner.install(confirmed = true, selection = PhoneModSync.selectionOf(listOf("menu_touch_full")))
         assertTrue(result["message"].toString(), result["message"].toString().contains("Android has the camera's card mounted"))
+        assertEquals("card_mounted", result["code"])
         assertEquals(sent, camera.cdbs.size)
     }
 
@@ -411,6 +417,8 @@ class PhoneModSyncTest {
         assertTrue(plan["phone_blockers"].toString(), plan["phone_blockers"].toString().contains("restart the camera first"))
         val result = scanner.install(confirmed = true, selection = PhoneModSync.selectionOf(listOf("menu_touch_full")))
         assertTrue(result["message"].toString().contains("restart the camera first"))
+        assertEquals("no_room", result["code"])
+        assertTrue(plan["phone_blocker_codes"].toString(), (plan["phone_blocker_codes"] as List<*>).contains("no_room"))
         assertEquals(0, writes(camera))
     }
 

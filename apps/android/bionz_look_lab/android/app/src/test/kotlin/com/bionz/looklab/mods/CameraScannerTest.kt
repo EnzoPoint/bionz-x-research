@@ -258,6 +258,7 @@ class CameraScannerTest {
         val result = CameraScanner(host, FakeClock()).install(confirmed = true, selection = CameraScanner.TOUCH_MOD_SELECTION)
         assertEquals(false, result["success"])
         assertEquals("Detect the camera first.", result["message"])
+        assertEquals("not_read", result["code"])
         assertTrue(host.camera.cdbs.isEmpty())
     }
 

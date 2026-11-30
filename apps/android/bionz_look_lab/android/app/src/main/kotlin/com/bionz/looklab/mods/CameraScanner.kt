@@ -331,15 +331,20 @@ class CameraScanner(
      * and the only one [install] runs for that selection.
      */
     fun plan(selection: Map<String, Any?>): Map<String, Any?> {
-        val scan = last ?: return linkedMapOf("has_changes" to false, "blocking_errors" to listOf("Detect the camera first."))
-        val base = bundle ?: return linkedMapOf("has_changes" to false, "blocking_errors" to listOf("No Mod Loader v2 build in this app."))
+        val scan = last ?: return refusedPlan("Detect the camera first.")
+        val base = bundle ?: return refusedPlan("No Mod Loader v2 build in this app.")
         // The catalog of the camera that was read, for the build that was read.
-        val b = scan.bundle
-            ?: return linkedMapOf("has_changes" to false, "blocking_errors" to listOf(unsupportedCamera(scan.identity, base)))
+        val b = scan.bundle ?: return refusedPlan(unsupportedCamera(scan.identity, base))
         val catalog = b.catalog()
         val plan = PhonePlan.keepWhatThePhoneCannotInstall(MacPlan.plan(selection, catalog, scan.detect, scan.mlv2), catalog, selection, scan.detect)
         preview = Preview(scan.device, selection, plan, b)
-        return LinkedHashMap(plan).apply { put("phone_blockers", phoneBlockers(plan, scan.detect, b)) }
+        val blockers = phoneBlockers(plan, scan.detect, b)
+        return LinkedHashMap(plan).apply {
+            put("phone_blockers", blockers)
+            // Stable codes beside the texts, for the app's plain words (ModsErrors).
+            put("blocking_error_codes", ModsErrors.codes(plan["blocking_errors"] as? List<*>))
+            put("phone_blocker_codes", ModsErrors.codes(blockers))
+        }
     }
 
     /**
@@ -365,7 +370,7 @@ class CameraScanner(
         val b = shown.bundle
         val build = b.build() ?: return failure(report, (scan.mlv2["error"] as? String) ?: "No Mod Loader v2 build in this app.", emptyList())
         val blockers = phoneBlockers(shown.plan, scan.detect, b) + nothingToDo(shown.plan)
-        if (blockers.isNotEmpty()) return failure(report, blockers.joinToString("; "), emptyList())
+        if (blockers.isNotEmpty()) return failure(report, blockers.joinToString("; "), emptyList(), code = ModsErrors.code(blockers.first()))
         val (device, msc) = selectCamera(report) ?: return failure(report, report.message ?: "No camera", emptyList())
         if (device.name != scan.device) return failure(report, "Another camera is plugged in: detect it first.", emptyList())
         if (mountedCards().isNotEmpty()) return failure(report, cardMountedMessage(), emptyList())
@@ -413,7 +418,7 @@ class CameraScanner(
                 return failure(report, "USB exchange failed: ${e.message}. Nothing was written.", emptyList())
             }
             val again = phoneBlockers(plan, detect, b) + nothingToDo(plan)
-            if (again.isNotEmpty()) return failure(report, again.joinToString("; "), emptyList())
+            if (again.isNotEmpty()) return failure(report, again.joinToString("; "), emptyList(), code = ModsErrors.code(again.first()))
             if (planFiles(plan) != planFiles(shown.plan)) {
                 return failure(report, "The camera changed since it was read: detect it again. Nothing was written.", emptyList())
             }
@@ -522,6 +527,13 @@ class CameraScanner(
         )
         return DebuggerClient(ext::debuggerExchange, report::log, gateSession) to allow
     }
+
+    /** A plan refused before plan_install() runs: its one blocker, with its code. */
+    private fun refusedPlan(message: String): Map<String, Any?> = linkedMapOf(
+        "has_changes" to false,
+        "blocking_errors" to listOf(message),
+        "blocking_error_codes" to listOf(ModsErrors.code(message)),
+    )
 
     private fun copiesFiles(plan: Map<String, Any?>): Boolean =
         listOf("mods_to_add", "mods_to_update").any { (plan[it] as? List<*>).orEmpty().isNotEmpty() }
@@ -658,16 +670,21 @@ class CameraScanner(
         if (mlv2["available"] != true) add((mlv2["error"] as? String) ?: "No Mod Loader v2 build in this app.")
     }.distinct()
 
-    /** A failed install: [wrote] says whether any write was sent, [step] where it stopped. */
+    /**
+     * A failed install: [wrote] says whether any write was sent, [step] where
+     * it stopped, [code] which failure it is ([ModsErrors], from the text).
+     */
     private fun failure(
         report: ScanReport,
         message: String,
         logs: List<String>,
         wrote: Boolean = false,
         step: String? = null,
+        code: String = ModsErrors.code(message),
     ): Map<String, Any?> = linkedMapOf(
         "success" to false,
         "message" to message,
+        "code" to code,
         "wrote" to wrote,
         "step" to step,
         "receipt" to null,
@@ -849,6 +866,7 @@ class ScanReport(private val clock: Clock) {
         "plan" to plan,
         "installReady" to (stage == Stage.DONE && detect?.get("connected") == true && plan != null && installBlockers.isEmpty()),
         "installBlockers" to installBlockers,
+        "installBlockerCodes" to ModsErrors.codes(installBlockers),
         "camera" to camera,
         "commandsSent" to commandsSent,
         "log" to log,
