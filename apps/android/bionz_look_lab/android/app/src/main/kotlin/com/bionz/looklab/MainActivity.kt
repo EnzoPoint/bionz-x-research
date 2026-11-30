@@ -214,27 +214,31 @@ class MainActivity : FlutterActivity() {
                 result.success(true)
             }
             "getCameraHistory" -> {
-                result.success(SyncStore(this).cameraHistory())
+                result.success(SyncStore.open(this) { it.cameraHistory() })
             }
             "getRecentFiles" -> {
                 val args = call.arguments as? Map<*, *> ?: emptyMap<String, Any>()
                 val cameraId = (args["cameraId"] as? String)?.takeIf { it.isNotEmpty() }
                 val limit = (args["limit"] as? Number)?.toInt() ?: 50
-                result.success(SyncStore(this).recentFiles(limit, cameraId).map { it.toMap() })
+                result.success(SyncStore.open(this) { it.recentFiles(limit, cameraId) }.map { it.toMap() })
             }
             "forgetCamera" -> {
                 val args = call.arguments as? Map<*, *> ?: emptyMap<String, Any>()
                 val cameraId = (args["cameraId"] as? String) ?: ""
-                val store = SyncStore(this)
-                if (cameraId.isNotEmpty()) store.forgetCamera(cameraId)
+                val history = SyncStore.open(this) { store ->
+                    if (cameraId.isNotEmpty()) store.forgetCamera(cameraId)
+                    store.cameraHistory()
+                }
                 WifiSyncForegroundService.refreshFromStore(this)
-                result.success(store.cameraHistory())
+                result.success(history)
             }
             "clearSyncHistory" -> {
-                val store = SyncStore(this)
-                store.clearHistory()
+                val history = SyncStore.open(this) { store ->
+                    store.clearHistory()
+                    store.cameraHistory()
+                }
                 WifiSyncForegroundService.refreshFromStore(this)
-                result.success(store.cameraHistory())
+                result.success(history)
             }
             "getAppLanguage" -> {
                 result.success(uiPreferences().getString(KEY_APP_LANGUAGE, null))

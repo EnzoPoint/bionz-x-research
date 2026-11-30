@@ -1332,9 +1332,10 @@ class WifiSyncForegroundService : Service() {
         fun getSnapshot(context: Context): Map<String, Any> {
             return stateLock.withLock {
                 if (liveState.recentFiles.isEmpty()) {
-                    val store = SyncStore(context)
-                    liveState.syncedCount = store.totalCount()
-                    liveState.recentFiles = store.recentFiles()
+                    SyncStore.open(context) { store ->
+                        liveState.syncedCount = store.totalCount()
+                        liveState.recentFiles = store.recentFiles()
+                    }
                 }
                 val cfg = SyncConfig.load(context)
                 if (!liveState.serviceRunning) {
@@ -1369,9 +1370,7 @@ class WifiSyncForegroundService : Service() {
 
         /** Re-reads the synced list after records were forgotten. */
         fun refreshFromStore(context: Context) {
-            val store = SyncStore(context)
-            val total = store.totalCount()
-            val recent = store.recentFiles()
+            val (total, recent) = SyncStore.open(context) { it.totalCount() to it.recentFiles() }
             updateState {
                 syncedCount = total
                 recentFiles = recent
