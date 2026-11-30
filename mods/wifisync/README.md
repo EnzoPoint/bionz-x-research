@@ -95,7 +95,16 @@ describe the same thing):
   first line of the root file system's `/version.txt` (its digits before `_` name the body:
   `38111` ILCE-6400, `38115` ILCE-6100, `38117` ILCE-6400A); `/status` reports the first four
   (`model` is the body);
-* `camera_id`, what `/status` reports as such;
+* `camera_id`, what `/status` reports as such, and which the phone maps to a body: on the
+  ILCE-6400 `0xA64` and the low 24 bits of `libInfraFsys.so`'s 4 KiB FNV-1a, as the
+  single-build packages had it (`a6e41f02` for `8.2.5.7`, `a6c5b626` for `8.2.6.0`); on any
+  other body the FNV-1a of its body code is mixed in, since bodies share that library (the
+  ILCE-6100 and ILCE-7RM3A have the ILCE-6400 `8.2.6.0` one). The ILCE-6400A's is therefore
+  `a67af9ef`, no longer the `a6fb59f6` of the first multi-profile packages. The generator
+  refuses two profiles with one `camera_id`;
+* `radio`: `nvram`, the body's radio file under `/usr/share/network/nvram` that `ap.sh`
+  loads unless `wifisync.cfg` names one (`high/bcm4339_H_14.txt` on the three bodies here;
+  that file when a profile leaves it out);
 * `files`: size, SHA-256 and FNV-1a of the first 4096 bytes of `libmpr.so` and
   `libInfraFsys.so`;
 * `sites`: `WiFiSync.CON_PUT`, `MprMonCtrl::ConPutWriteStill` (`value`, the offset; `patch`,
@@ -175,20 +184,23 @@ it, which fits that byte being 0 there. The Unicorn suite now runs the start of
 each firmware's `ConPutWriteStill` as it is and through the jump and
 trampoline, and compares every register and the stack at `+0x0E`.
 
-In the ILCE-6400A 1.01 emulator (QEMU `sony-a6400a` with the BCM4339 model and that
-body's Mod Loader v2 build, 2026-11-30, package `e739244b`: before the `8.2.6.0` profile
-got its suspend-hook section and before the trampolines read the literal word from the
-running library; this revision's package has not been in an emulator), ON logged
-`camera_profile 2801490422`, `capture_hook 1`, `wlan_power_on 1`, `ap_rc 0`,
-`hook_profile 3727082674`, `suspend_hook 1`, `mod_active 0` and `ap_health 15`; the 12
-bytes at `libmpr.so + 0x869F18` read back as the jump to the third trampoline; `ap.log`
-had `no_wpa_cli: ap_completed (wpa_log)` and `up ok 36/80`; `/status` reported the
-ILCE-6400A profile; one photo of the card was served (CRC-32 as in the manifest) and
-acknowledged. A reload through the loader (OFF of the running copy, then ON of a new one)
-logged `ap_call_down`, `ap_rc 0`, `capture_hook_removed`, `mod_off`, then the same ON lines,
-the jump now pointing at the new copy's trampoline; no kernel Oops. The emulator delivered
-no still capture, so a call through a trampoline was not seen there. No camera has run this
-package.
+This revision's package (`7fce66e0`) ran in both emulators on 2026-11-30, each with its
+body's Mod Loader v2 build and the BCM4339 model: the ILCE-6400 `8.2.5.7` one (QEMU
+`sony-a6400`, public-updater inputs) and the ILCE-6400A 1.01 one (`sony-a6400a`, one owner's
+dump). On each, ON from the menu logged `body_code` (`38111`, `38117`), `camera_profile`
+(`2799968002`, `2801490422`), `capture_hook 1`, `wlan_power_on 1`, `ap_rc 0`, `hook_profile`
+(`2254907883`, `3727082674`), `suspend_hook 1`, `mod_active 0` and `ap_health 15`; `/status`
+reported the body's profile; the photos of the card were served with the manifest's CRC-32
+and acknowledged (3 and 1). On the ILCE-6400A the 12 bytes at `libmpr.so + 0x869F18` read
+back as the jump to the third trampoline after ON and as the original bytes after OFF;
+`ap.log` had `no_wpa_cli: ap_completed (wpa_log)` and `up ok 36/80`. OFF from the menu
+logged `worker_stop`, `ap_call_down`, `ap_rc 0`, `capture_hook_removed`, `mod_off`, and the
+next ON wrote the hook again (`capture_hook 1`). No kernel Oops on either. Not seen there:
+a call through a trampoline (the ILCE-6400A emulator delivered no still capture; a shutter
+press on the `8.2.5.7` one could not be followed, see next), and `/status` once the AP had
+gone to low-power standby after its idle time (both forwards stopped answering then, while
+the worker was waiting in poll and `wlan0` was up; an earlier ILCE-6400A run answered in
+standby; not investigated). No camera has run this package.
 
 The `8.2.5.7` and `8.2.6.0` profiles keep the addresses, checks and
 `camera_id` the former `ilce_6400_8257` and `ilce_6400` packages pinned
@@ -204,7 +216,12 @@ identity bytes are now compared as length + FNV-1a.
      before this fix froze the camera at ON as soon as the file had a comment, a
      blank line or a line without `=` (the parser looped forever inside `ws_on()`
      on the menu thread), and read only 767 bytes, so `folder=` in this example
-     was never reached)
+     was never reached). `nvram=`, `country=` and `allow_2g=` go on to `ap.sh`
+     through the mod's effective cfg (earlier builds dropped them, so `ap.sh`
+     always took its defaults); `nvram=` is best left unset, so that the camera
+     profile's radio file is used, and a value with a leading `/`, `..` or a
+     character other than letters, digits, `.`, `_`, `-`, `/` is ignored, as is a
+     `country=` other than up to 7 letters, digits and `/`
    - optional `wifisync_ap.sh` → `E:\mods\wifisync_ap.sh` (overrides the embedded script)
 2. Install/load Mod Loader v2 as usual (`tools/research/install_mlv2.py` or the
    Mod Manager GUI). The `.mod` is RAM-only; a camera restart unloads it.
