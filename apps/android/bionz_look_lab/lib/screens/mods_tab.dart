@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
@@ -35,12 +37,15 @@ class ModsController extends ChangeNotifier {
   ModsSection section = ModsSection.setup;
 
   Future<void>? _catalogLoad;
+  StreamSubscription<void>? _usbChanges;
+  bool _peekAfterScan = false;
   bool _disposed = false;
 
   /// The catalog of the connected camera (ILCE-6400 when there is none).
   ModsTarget? get target => catalog?.forModel(status?.model);
 
-  /// Called when the tab shows: loads the catalog once, reads the camera.
+  /// Called when the tab shows: loads the catalog once, looks at the
+  /// camera without reading it, and follows the cable from then on.
   void open() {
     _catalogLoad ??= _loadCatalog()
         .catchError((Object _) => const ModsCatalog([]))
@@ -48,22 +53,36 @@ class ModsController extends ChangeNotifier {
           catalog = c;
           _notify();
         });
-    scan();
+    _usbChanges ??= bridge.changes.listen((_) {
+      if (scanning) {
+        _peekAfterScan = true;
+      } else {
+        _read(bridge.peek);
+      }
+    });
+    _read(bridge.peek);
   }
 
-  /// Read-only camera scan. A failed scan reads as "no camera", as the
-  /// Mod Manager's detect_camera() does.
-  Future<void> scan() async {
+  /// "Detect camera": the read-only camera scan.
+  Future<void> scan() => _read(bridge.scanCamera);
+
+  /// A failed read reads as "no camera", as the Mod Manager's
+  /// detect_camera() does.
+  Future<void> _read(Future<ModsCameraStatus> Function() read) async {
     if (scanning) return;
     scanning = true;
     _notify();
     try {
-      status = await bridge.scanCamera();
+      status = await read();
     } catch (_) {
       status = ModsCameraStatus.offline;
     } finally {
       scanning = false;
       _notify();
+    }
+    if (_peekAfterScan && !_disposed) {
+      _peekAfterScan = false;
+      await _read(bridge.peek);
     }
   }
 
@@ -80,6 +99,7 @@ class ModsController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _usbChanges?.cancel();
     super.dispose();
   }
 }

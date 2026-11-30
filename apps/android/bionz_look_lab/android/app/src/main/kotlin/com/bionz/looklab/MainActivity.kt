@@ -11,6 +11,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import com.bionz.looklab.mods.ModsChannel
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -39,6 +40,7 @@ class MainActivity : FlutterActivity() {
     // First-run setup: its saved answers and the runtime permissions.
     private val setup = OnboardingChannel(this) { uiPreferences() }
     private var eventSink: EventChannel.EventSink? = null
+    private var modsChannel: ModsChannel? = null
     private val stateListener: (Map<String, Any>) -> Unit = { snap ->
         mainHandler.post {
             eventSink?.success(snap)
@@ -52,6 +54,12 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 handleMethod(call, result)
             }
+
+        // Mods (lab): read-only camera scan over USB.
+        modsChannel = ModsChannel(this, flutterEngine.dartExecutor.binaryMessenger).also {
+            // Opened by plugging the camera in: claim its interface at once.
+            it.handleIntent(intent)
+        }
 
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, EVENT_CHANNEL)
             .setStreamHandler(object : EventChannel.StreamHandler {
@@ -425,6 +433,11 @@ class MainActivity : FlutterActivity() {
         )
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        modsChannel?.handleIntent(intent)
+    }
+
     override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<out String>,
@@ -435,6 +448,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        modsChannel?.dispose()
+        modsChannel = null
         WifiSyncForegroundService.removeListener(stateListener)
         lookExecutor.shutdownNow()
         thumbExecutor.shutdownNow()
