@@ -16,8 +16,13 @@ import org.junit.Test
  *       -DliveSyncHost=127.0.0.1:<port> [-DliveSyncRoot=<the server's --root>]
  *
  * With liveSyncRoot, a new shot is dropped into the folder once the first full
- * file starts, to check that it jumps the backlog and is acked in seq order.
- * Works with a server that has GET /preview and with one that does not.
+ * file starts, to check that its preview comes before the rest of the backlog
+ * while full files and acks stay in seq order. Works with a server that has
+ * GET /preview and with one that does not.
+ *
+ * The JVM uses json.org's org.json, where optString on a JSON null gives "" (on
+ * Android it gives "null"); a crc32 still unknown to the camera is then sent as
+ * no CRC instead of "null". Both leave the CRC check to the camera.
  */
 class LiveSyncHostTest {
 
@@ -45,7 +50,6 @@ class LiveSyncHostTest {
 
         override fun transfer(
             entry: ManifestEntry,
-            ackNow: Boolean,
             progress: (Long) -> LiveSyncView
         ): DownloadResult {
             if (root != null && injected == null) injected = dropNewShot(root)
@@ -55,8 +59,9 @@ class LiveSyncHostTest {
             // Loopback is far faster than the camera (about 1 MB/s): give the host
             // time to scan its folder, so the dropped shot arrives mid-backlog.
             if (root != null) Thread.sleep(400)
+            // As the service: the ack follows the verified download, the record the ack.
+            ack(entry, dl.sizeBytes, dl.crc32Hex)
             check(part.renameTo(File(out, entry.name)))
-            if (ackNow) ack(entry, dl.sizeBytes, dl.crc32Hex)
             return dl
         }
 
@@ -112,7 +117,7 @@ class LiveSyncHostTest {
             val session = LiveSyncSession()
             val t0 = System.nanoTime()
             val pass = LiveSyncPass(
-                io, entries, session, policy, HashMap(),
+                io, entries, session, policy,
                 pollIntervalNanos = 300_000_000L
             )
             assertEquals(LiveSyncPass.Outcome.DONE, pass.run())
@@ -122,8 +127,13 @@ class LiveSyncHostTest {
             // queue the dropped shot; the checks on it then do not apply.
             val newShot = io.injected?.takeIf { shot -> io.calls.contains("full ${shot.name}") }
 
-            // Acks only after verified full files, in seq order, every file acked.
+            // Full files and acks in seq order, each ack right after its download.
             assertEquals(io.acks.sorted(), io.acks)
+            val fulls = io.calls.filter { it.startsWith("full") }
+            assertEquals(io.calls.filter { it.startsWith("ack") }.map { it.removePrefix("ack ") }, fulls.map { it.removePrefix("full ") })
+            for ((i, c) in io.calls.withIndex()) {
+                if (c.startsWith("full ")) assertEquals("ack " + c.removePrefix("full "), io.calls[i + 1])
+            }
             assertEquals(entries.size + (if (newShot != null) 1 else 0), io.acks.size)
             assertEquals(0, client.fetchStatus().queueLen)
 
@@ -141,12 +151,15 @@ class LiveSyncHostTest {
                 }
             }
             newShot?.let { shot ->
-                val full = io.calls.indexOf("full ${shot.name}")
                 val lastBacklogFull = io.calls.indexOfLast { c ->
                     c.startsWith("full") && entries.any { c == "full ${it.name}" }
                 }
-                assertTrue("the new shot jumps the backlog", full in 0 until lastBacklogFull)
-                assertEquals("its ack waits for the backlog", "ack ${shot.name}", io.calls.last { it.startsWith("ack") })
+                if (policy.supported == true) {
+                    val preview = io.calls.indexOfFirst { it.startsWith("preview ${shot.name}") }
+                    assertTrue("the new shot's preview comes before the backlog ends", preview in 0 until lastBacklogFull)
+                }
+                assertTrue("its full file waits its turn", io.calls.indexOf("full ${shot.name}") > lastBacklogFull)
+                assertEquals("ack ${shot.name}", io.calls.last { it.startsWith("ack") })
             }
             if (root != null) {
                 for (e in entries) assertArrayEquals(File(root, e.name).readBytes(), File(out, e.name).readBytes())

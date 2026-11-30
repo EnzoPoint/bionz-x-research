@@ -290,7 +290,11 @@ class CameraHttpClient(
      */
     fun fetchPreview(seqId: Int): PreviewFetch {
         val resp = requestText("GET", "/preview/$seqId", readTimeoutMs = DEFAULT_READ_TIMEOUT_MS)
-        return PreviewFetch.classify(resp.statusCode, resp.bodyBytes)
+        return PreviewFetch.classify(
+            resp.statusCode,
+            resp.bodyBytes,
+            resp.headers["content-length"]?.toLongOrNull()
+        )
     }
 
     /**

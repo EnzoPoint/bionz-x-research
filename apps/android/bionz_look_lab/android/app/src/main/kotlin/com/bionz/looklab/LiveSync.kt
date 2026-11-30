@@ -25,8 +25,20 @@ sealed class PreviewFetch {
     companion object {
         private val ERROR_CODE = Regex("\"error\"\\s*:\\s*\"([A-Za-z0-9_]+)\"")
 
-        fun classify(statusCode: Int, body: ByteArray): PreviewFetch = when (statusCode) {
-            200 -> if (isJpeg(body)) Jpeg(body) else NotAvailable
+        /**
+         * [contentLength] is the length the camera announced: a shorter body means
+         * it closed the connection mid-stream (a read failure), so try again later.
+         */
+        fun classify(
+            statusCode: Int,
+            body: ByteArray,
+            contentLength: Long? = null
+        ): PreviewFetch = when (statusCode) {
+            200 -> when {
+                contentLength != null && body.size.toLong() != contentLength -> Busy
+                isJpeg(body) -> Jpeg(body)
+                else -> NotAvailable
+            }
             // The route answers 404 with not_arw, unknown_seq or no_preview; an
             // older camera answers no_route (or a bare 404) for any unknown path.
             404 -> when (errorCode(body)) {
@@ -206,16 +218,14 @@ interface LiveSyncIo {
     fun onPreview(entry: ManifestEntry, jpeg: ByteArray)
 
     /**
-     * Downloads, verifies and saves the full file. With [ackNow] it acks right after
-     * the verified download, as the sync always did; otherwise the pass acks later,
-     * in seq order. [progress] gets the bytes received and returns the view to show.
+     * The sync's own transfer of one full file: download and verify, ack, then
+     * record it as synced (the record follows a successful ack). A refused ack
+     * throws and nothing is recorded, so the next pass downloads it again.
+     * [progress] gets the bytes received so far and returns the view to show.
      */
-    fun transfer(
-        entry: ManifestEntry,
-        ackNow: Boolean,
-        progress: (Long) -> LiveSyncView
-    ): DownloadResult
+    fun transfer(entry: ManifestEntry, progress: (Long) -> LiveSyncView): DownloadResult
 
+    /** Acks a file the phone already keeps, with the manifest's values (dedup rule). */
     fun ack(entry: ManifestEntry, sizeBytes: Long, crc32Hex: String)
 
     /**
@@ -240,25 +250,24 @@ interface LiveSyncIo {
 /**
  * One pass over the camera's queue, from the manifest until nothing is left.
  *
- * Order: new arrivals first (preview, then full file, newest first), then the
- * previews of everything already queued (newest first, so the whole card shows
- * quickly), then those full files oldest first. New arrivals are spotted with a
- * cheap /status check between steps, never with the long poll, which only runs once
- * the pass is over. Every request is sequential: the camera serves one connection
- * at a time.
+ * Full files go strictly in seq order, oldest first, each acked right after its
+ * verified download: the download and ack order of the sync before the live
+ * gallery. Only previews are reordered: those of new arrivals first, then those
+ * of everything already queued, newest first, so the whole card shows quickly.
+ * New arrivals are spotted with a cheap /status check between steps, never with
+ * the long poll, which only runs once the pass is over. Every request is
+ * sequential: the camera serves one connection at a time.
  *
- * Acks: a camera ack is a watermark (acking seq N also passes every pending seq
- * below N), so a file is acked only once every lower seq of the pass is acked. A
- * new arrival downloaded ahead of the backlog keeps its ack until the backlog
- * reaches it; [carried] remembers it if the pass ends first. A preview is never
- * acked and never recorded as synced.
+ * A camera ack is a watermark (acking seq N also passes every pending seq below
+ * N), which is why full files never jump the queue. A preview is never acked and
+ * never recorded as synced. On a camera without /preview, the pass asks once and
+ * then downloads and acks exactly as before.
  */
 class LiveSyncPass(
     private val io: LiveSyncIo,
     entries: List<ManifestEntry>,
     private val session: LiveSyncSession,
     private val previews: PreviewPolicy,
-    private val carried: MutableMap<String, DownloadResult>,
     /** Entries above this seq count as new arrivals (they arrived after we last looked). */
     private val freshAfterSeq: Int = Int.MAX_VALUE,
     private val nanoTime: () -> Long = System::nanoTime,
@@ -272,13 +281,13 @@ class LiveSyncPass(
         var previewSettled = false
         var hasPreview = false
         var received = 0L
-        var download: DownloadResult? = null
 
-        /** Downloaded by an earlier pass, only its ack is left. */
-        var carriedIn = false
+        /** Downloaded, verified and acked by this pass; its record is being saved. */
+        var downloaded = false
+
+        /** On the phone already: only acked, with the manifest's values. */
         var alreadySynced = false
         var acked = false
-        val complete get() = download != null || alreadySynced
     }
 
     private sealed class Step {
@@ -289,7 +298,10 @@ class LiveSyncPass(
     private val items = TreeMap<Int, Item>()
     private var lastPollNanos = nanoTime()
     private var inflight: Item? = null
-    private var inflightStartNanos = 0L
+
+    /** First progress report of the file in flight (a resumed download starts above 0). */
+    private var inflightBaseRx = -1L
+    private var inflightBaseNanos = 0L
     private var extraPendingBytes = 0L
 
     /** Highest seq seen in this pass. */
@@ -308,18 +320,16 @@ class LiveSyncPass(
             publish()
             while (true) {
                 if (!io.keepGoing()) return Outcome.STOPPED
-                flushAcks()
                 val idle = nextStep() == null
                 if (idle || nanoTime() - lastPollNanos >= pollIntervalNanos) {
-                    val added = poll() ?: return Outcome.CAMERA_RESTARTED
-                    if (idle && added == 0 && nextStep() == null) break
+                    if (!poll()) return Outcome.CAMERA_RESTARTED
+                    if (idle && nextStep() == null) break
                 }
                 when (val step = nextStep() ?: continue) {
                     is Step.Preview -> preview(step.item)
                     is Step.Full -> full(step.item)
                 }
             }
-            flushAcks()
             session.finish()
             return Outcome.DONE
         } finally {
@@ -328,39 +338,31 @@ class LiveSyncPass(
         }
     }
 
-    private fun add(entries: List<ManifestEntry>, poll: Boolean): Int {
-        var added = 0
+    private fun add(entries: List<ManifestEntry>, poll: Boolean) {
         for (e in entries.sortedBy { it.seqId }) {
             if (items.containsKey(e.seqId)) continue
             val item = Item(e, fresh = poll || e.seqId > freshAfterSeq)
-            val earlier = carried[e.name]?.takeIf { it.sizeBytes == e.sizeBytes }
-            when {
-                earlier != null -> {
-                    item.download = earlier
-                    item.carriedIn = true
-                }
-                io.isSynced(e) -> item.alreadySynced = true
-                else -> {
-                    item.hasPreview = io.hasCachedPreview(e)
-                    item.wantsPreview = item.hasPreview || previews.wants(e)
-                    item.previewSettled = item.hasPreview
-                    added++
-                }
+            if (io.isSynced(e)) {
+                item.alreadySynced = true
+            } else {
+                item.hasPreview = io.hasCachedPreview(e)
+                item.wantsPreview = item.hasPreview || previews.wants(e)
+                item.previewSettled = item.hasPreview
             }
             items[e.seqId] = item
             if (e.seqId > maxSeq) maxSeq = e.seqId
         }
-        return added
     }
 
-    /** Checks the camera for new arrivals; null when its queue started again. */
-    private fun poll(): Int? {
+    /** Checks the camera for new arrivals; false when its queue started again. */
+    private fun poll(): Boolean {
         lastPollNanos = nanoTime()
-        val fresh = io.pollNew(maxSeq) ?: return null
+        val fresh = io.pollNew(maxSeq) ?: return false
         noteCameraBytesPending()
-        val added = add(fresh.filter { it.seqId > maxSeq }, poll = true)
-        if (added > 0) publish()
-        return added
+        val before = items.size
+        add(fresh.filter { it.seqId > maxSeq }, poll = true)
+        if (items.size > before) publish()
+        return true
     }
 
     /** Bytes the camera still has that the manifest does not list (normally 0). */
@@ -374,17 +376,18 @@ class LiveSyncPass(
         i.wantsPreview && !i.previewSettled && previews.supported != false
 
     private fun nextStep(): Step? {
-        val pending = items.values.filter { !it.complete }
+        val pending = items.values.filter { !it.acked }
         if (pending.isEmpty()) return null
-        val (fresh, backlog) = pending.partition { it.fresh }
-        // Previews: first attempts before the one retry of a busy file.
+        // Previews: new arrivals first, newest first; first attempts before the
+        // one retry of a busy file.
         fun previewOf(list: List<Item>): Item? =
             list.lastOrNull { needsPreview(it) && it.previewAttempts == 0 }
                 ?: list.lastOrNull { needsPreview(it) }
+        val (fresh, backlog) = pending.partition { it.fresh }
         previewOf(fresh)?.let { return Step.Preview(it) }
-        fresh.lastOrNull()?.let { return Step.Full(it) }
         previewOf(backlog)?.let { return Step.Preview(it) }
-        return Step.Full(backlog.first())
+        // Full files: strictly in seq order.
+        return Step.Full(pending.first())
     }
 
     private fun preview(item: Item) {
@@ -420,61 +423,56 @@ class LiveSyncPass(
         publish()
     }
 
+    /** The head of the queue: acked if already on the phone, else transferred. */
     private fun full(item: Item) {
         if (io.isSynced(item.entry)) {
             item.alreadySynced = true
+            io.ack(item.entry, item.entry.sizeBytes, item.entry.crc32Hex)
+            item.acked = true
             publish()
             return
         }
-        val ackNow = items.headMap(item.entry.seqId).values.all { it.acked }
         inflight = item
-        inflightStartNanos = nanoTime()
+        val startNanos = nanoTime()
+        inflightBaseRx = -1L
         item.received = 0L
         publish()
-        val dl = io.transfer(item.entry, ackNow) { rx ->
+        val dl = io.transfer(item.entry) { rx ->
+            if (inflightBaseRx < 0L) {
+                inflightBaseRx = rx
+                inflightBaseNanos = nanoTime()
+            }
             item.received = rx
             view()
         }
-        val nanos = nanoTime() - inflightStartNanos
         inflight = null
-        item.download = dl
-        item.acked = ackNow
-        if (!ackNow) carried[item.entry.name] = dl
-        session.fileDone(item.entry.sizeBytes, dl.sizeBytes - dl.resumedFromBytes, nanos)
+        item.downloaded = true
+        item.acked = true
+        session.fileDone(
+            item.entry.sizeBytes,
+            dl.sizeBytes - dl.resumedFromBytes,
+            nanoTime() - startNanos
+        )
         publish()
-    }
-
-    /** Acks every completed file at the head of the pass, in seq order. */
-    private fun flushAcks() {
-        for (item in items.values) {
-            if (item.acked) continue
-            if (!item.complete) return
-            val dl = item.download
-            if (dl != null) {
-                io.ack(item.entry, dl.sizeBytes, dl.crc32Hex)
-            } else {
-                // Already on the phone: the values the sync always sent.
-                io.ack(item.entry, item.entry.sizeBytes, item.entry.crc32Hex)
-            }
-            item.acked = true
-            carried.remove(item.entry.name)
-        }
     }
 
     private fun publish() = io.publish(view())
 
     fun view(): LiveSyncView {
         val live = inflight
-        val incomplete = items.values.filter { !it.complete }
+        val waiting = items.values.filter { !it.acked && !it.alreadySynced }
         val inflightRx = live?.received ?: 0L
-        val inflightNanos = if (live != null) nanoTime() - inflightStartNanos else 0L
+        // Speed of this attempt only: a resumed download starts above 0.
+        val measured = live != null && inflightBaseRx >= 0L
+        val wireBytes = if (measured) inflightRx - inflightBaseRx else 0L
+        val wireNanos = if (measured) nanoTime() - inflightBaseNanos else 0L
         val shown = ArrayList<LiveQueueItem>()
         for (item in items.descendingMap().values) {
             if (shown.size >= MAX_SHOWN) break
-            // Already on the phone, or saved and shown in the synced list.
-            if (item.alreadySynced || item.carriedIn) continue
+            if (item.alreadySynced) continue
             val state = when {
-                item.download != null -> {
+                item.downloaded -> {
+                    // Saved and shown in the synced list: its tile goes.
                     if (io.hasLanded(item.entry)) continue
                     LiveItemState.SAVING
                 }
@@ -492,17 +490,17 @@ class LiveSyncPass(
                 )
             )
         }
-        val wanted = items.values.filter { it.wantsPreview && (it.previewSettled || !it.complete) }
+        val wanted = items.values.filter { it.wantsPreview && (it.previewSettled || !it.acked) }
         return LiveSyncView(
             items = shown,
             filesDone = session.filesDone,
-            filesTotal = session.filesDone + incomplete.size,
+            filesTotal = session.filesDone + waiting.size,
             bytesDone = session.bytesDone + inflightRx,
             bytesRemaining = maxOf(
                 0L,
-                incomplete.sumOf { it.entry.sizeBytes } - inflightRx + extraPendingBytes
+                waiting.sumOf { it.entry.sizeBytes } - inflightRx + extraPendingBytes
             ),
-            rateBytesPerSec = session.rateBytesPerSec(inflightRx, inflightNanos),
+            rateBytesPerSec = session.rateBytesPerSec(wireBytes, wireNanos),
             previewsDone = wanted.count { it.previewSettled },
             previewsTotal = wanted.size,
             previewsSupported = previews.supported
@@ -514,7 +512,69 @@ class LiveSyncPass(
         const val POLL_INTERVAL_MS = 2_000L
 
         /** Camera tiles sent to the app at most (the counts cover everything). */
-        const val MAX_SHOWN = 300
+        const val MAX_SHOWN = 120
+    }
+}
+
+/**
+ * Tells camera sessions apart. WiFiSync restarts seq at 1 every camera session
+ * while camera_id stays the same, so a new session shows as the camera_id
+ * changing, or its uptime, queue head or ack going back (the ack catches an
+ * OFF/ON after a long absence, when uptime and head may both be higher).
+ */
+class CameraSessionTracker {
+    enum class Change { SAME, NEW_SESSION, OTHER_CAMERA }
+
+    private var cameraId: String? = null
+    private var uptimeMs = 0L
+    private var head = 0
+    private var ack = 0
+
+    /** Notes [st] and says how it relates to the last status noted. */
+    fun note(st: CameraStatus): Change {
+        val change = when {
+            st.cameraId != cameraId -> Change.OTHER_CAMERA
+            st.uptimeMs < uptimeMs || st.queueHead < head || st.ack < ack -> Change.NEW_SESSION
+            else -> Change.SAME
+        }
+        cameraId = st.cameraId
+        uptimeMs = st.uptimeMs
+        head = st.queueHead
+        ack = st.ack
+        return change
+    }
+}
+
+/**
+ * The live view the app shows, written only by the sync run that owns it. Stop
+ * (or a new run) opens a new generation and clears the view, so a late write
+ * from an older run, such as a download's progress after Stop, is dropped. Not
+ * thread-safe by itself: the service uses it under its state lock.
+ */
+class LiveViewSlot {
+    var view: LiveSyncView = LiveSyncView.EMPTY
+        private set
+    private var generation = 0
+
+    /** Clears the view; returns the generation allowed to write it from now on. */
+    fun open(): Int {
+        generation++
+        view = LiveSyncView.EMPTY
+        return generation
+    }
+
+    fun isCurrent(gen: Int) = gen == generation
+
+    /** Writes [next] when [gen] is the current generation; false when dropped. */
+    fun write(gen: Int, next: LiveSyncView): Boolean {
+        if (gen != generation) return false
+        view = next
+        return true
+    }
+
+    /** The full file of [name] is saved and listed: its tile goes. */
+    fun drop(name: String) {
+        view = view.copy(items = view.items.filterNot { it.name == name })
     }
 }
 
@@ -528,7 +588,7 @@ class LivePreviewCache(private val dir: File) {
 
     fun put(name: String, jpeg: ByteArray) {
         dir.mkdirs()
-        val tmp = File(dir, ".partial")
+        val tmp = File(dir, "." + safe(name) + ".partial")
         tmp.writeBytes(jpeg)
         if (!tmp.renameTo(fileFor(name))) tmp.delete()
     }

@@ -18,7 +18,20 @@ private fun arw(seq: Int, size: Long = 24 * MB) =
 private fun jpg(seq: Int, size: Long = 9 * MB) =
     ManifestEntry(seq, "DSC%05d.JPG".format(seq), "JPG", size, 0L, "crc%05d".format(seq))
 
-/** A scripted camera and phone. Records every request in [calls]. */
+/**
+ * What the sync did before the live gallery, for the same entries: in seq order,
+ * a file already on the phone is acked, any other is downloaded then acked.
+ */
+private fun baseOrder(entries: List<ManifestEntry>, synced: Set<String>): List<String> =
+    entries.sortedBy { it.seqId }.flatMap {
+        if (it.name in synced) listOf("ack ${it.seqId}") else listOf("full ${it.seqId}", "ack ${it.seqId}")
+    }
+
+/**
+ * A scripted camera and phone. Records every request in [calls]. Like the
+ * service, a transfer acks right after its verified download and only then
+ * records the file as synced.
+ */
 private class FakeIo : LiveSyncIo {
     val calls = ArrayList<String>()
     val acks = ArrayList<Triple<Int, Long, String>>()
@@ -32,7 +45,16 @@ private class FakeIo : LiveSyncIo {
     var previewAnswer: (ManifestEntry) -> PreviewFetch = { PreviewFetch.Jpeg(byteArrayOf(-1, -40, 1)) }
     var polls = ArrayDeque<List<ManifestEntry>?>()
     var failTransferOf = -1
+
+    /** The first copy of these seqs is bad: the camera refuses its ack (409). */
+    val badFirstCopy = HashSet<Int>()
+    var stopDuringTransferOf = -1
+    var running = true
     var bytesPending = -1L
+
+    /** Bytes reported by the first progress call (a resumed download starts above 0). */
+    var resumeFrom = 0L
+    var beforeProgress: () -> Unit = {}
 
     override fun isSynced(entry: ManifestEntry) = entry.name in synced
     override fun hasCachedPreview(entry: ManifestEntry) = entry.name in cached
@@ -46,17 +68,22 @@ private class FakeIo : LiveSyncIo {
         previewsKept.add(entry.name)
     }
 
-    override fun transfer(
-        entry: ManifestEntry,
-        ackNow: Boolean,
-        progress: (Long) -> LiveSyncView
-    ): DownloadResult {
-        calls.add(if (ackNow) "full ${entry.seqId}" else "full ${entry.seqId} (ack later)")
-        progressViews.add(progress(entry.sizeBytes / 2))
+    override fun transfer(entry: ManifestEntry, progress: (Long) -> LiveSyncView): DownloadResult {
+        calls.add("full ${entry.seqId}")
+        beforeProgress()
+        progressViews.add(progress(maxOf(resumeFrom, entry.sizeBytes / 2)))
+        if (entry.seqId == stopDuringTransferOf) running = false
         if (entry.seqId == failTransferOf) throw IOException("Wi-Fi dropped")
+        beforeProgress()
         progressViews.add(progress(entry.sizeBytes))
-        val dl = DownloadResult(entry.sizeBytes, entry.crc32Hex, 0L)
-        if (ackNow) ack(entry, dl.sizeBytes, dl.crc32Hex)
+        val crc = if (badFirstCopy.remove(entry.seqId)) "badc0py0" else entry.crc32Hex
+        val dl = DownloadResult(entry.sizeBytes, crc, resumeFrom)
+        if (crc != entry.crc32Hex) {
+            calls.add("ack ${entry.seqId} refused")
+            throw CameraHttpException("/ack/${entry.seqId} failed with HTTP 409", 409)
+        }
+        ack(entry, dl.sizeBytes, dl.crc32Hex)
+        synced.add(entry.name) // recorded only after the ack
         return dl
     }
 
@@ -70,7 +97,7 @@ private class FakeIo : LiveSyncIo {
 
     override fun cameraBytesPending() = bytesPending
     override fun hasLanded(entry: ManifestEntry) = entry.name in landedNames
-    override fun keepGoing() = true
+    override fun keepGoing() = running
 
     override fun publish(view: LiveSyncView) {
         views.add(view)
@@ -90,11 +117,10 @@ class LiveSyncPassTest {
         entries: List<ManifestEntry>,
         previews: PreviewPolicy = PreviewPolicy(),
         session: LiveSyncSession = LiveSyncSession(),
-        carried: MutableMap<String, DownloadResult> = HashMap(),
         freshAfterSeq: Int = Int.MAX_VALUE,
         pollEveryStep: Boolean = false
     ) = LiveSyncPass(
-        io, entries, session, previews, carried, freshAfterSeq, clock,
+        io, entries, session, previews, freshAfterSeq, clock,
         pollIntervalNanos = if (pollEveryStep) 0L else Long.MAX_VALUE
     )
 
@@ -115,20 +141,131 @@ class LiveSyncPassTest {
     }
 
     @Test
+    fun withoutPreviewsTheDownloadAndAckOrderIsTheBaseOrder() {
+        // Today's camera: no /preview. The user keeps shooting while the backlog
+        // downloads, and one file is already on the phone.
+        val io = FakeIo().apply {
+            previewAnswer = { PreviewFetch.Unsupported }
+            synced.add("DSC00003.JPG")
+            polls.add(listOf(arw(6)))
+            polls.add(listOf(arw(7)))
+            polls.add(listOf(jpg(8)))
+        }
+        val backlog = listOf(arw(1), arw(2), jpg(3), arw(4), arw(5))
+        val synced = HashSet(io.synced)
+        pass(io, backlog, pollEveryStep = true).run()
+
+        val all = backlog + listOf(arw(6), arw(7), jpg(8))
+        assertEquals(baseOrder(all, synced), io.calls.filter { !it.startsWith("preview") })
+        assertEquals("asked once, then off", 1, io.calls.count { it.startsWith("preview") })
+    }
+
+    @Test
+    fun aNewShotJumpsTheQueueForItsPreviewOnly() {
+        val io = FakeIo().apply { polls.add(listOf(arw(4))) }
+        pass(io, listOf(arw(1), arw(2), arw(3)), pollEveryStep = true).run()
+
+        assertEquals(
+            listOf(
+                "preview 4", "preview 3", "preview 2", "preview 1",
+                "full 1", "ack 1", "full 2", "ack 2", "full 3", "ack 3", "full 4", "ack 4"
+            ),
+            io.calls
+        )
+        // Every ack right after its own download, in seq order.
+        assertEquals(listOf(1, 2, 3, 4), io.acks.map { it.first })
+    }
+
+    @Test
+    fun aNewShotDuringTheFullFilesShowsBeforeTheNextFile() {
+        val io = FakeIo().apply {
+            polls.add(emptyList()) // before preview 2
+            polls.add(emptyList()) // before preview 1
+            polls.add(emptyList()) // before full 1
+            polls.add(listOf(arw(3))) // before full 2
+        }
+        pass(io, listOf(arw(1), arw(2)), pollEveryStep = true).run()
+        assertEquals(
+            listOf(
+                "preview 2", "preview 1", "full 1", "ack 1",
+                "preview 3", "full 2", "ack 2", "full 3", "ack 3"
+            ),
+            io.calls
+        )
+    }
+
+    @Test
+    fun entriesNewerThanTheLastPassGetTheirPreviewFirst() {
+        val io = FakeIo()
+        pass(io, listOf(arw(1), arw(2), arw(3)), freshAfterSeq = 1).run()
+        assertEquals(
+            listOf(
+                "preview 3", "preview 2", "preview 1",
+                "full 1", "ack 1", "full 2", "ack 2", "full 3", "ack 3"
+            ),
+            io.calls
+        )
+    }
+
+    @Test
     fun previewIsNeverAcked() {
         val io = FakeIo().apply { failTransferOf = 2 }
-        val carried = HashMap<String, DownloadResult>()
         try {
-            pass(io, listOf(arw(1), arw(2), arw(3)), carried = carried).run()
+            pass(io, listOf(arw(1), arw(2), arw(3))).run()
             fail("the dropped transfer should end the pass")
         } catch (_: IOException) {
         }
         // All three previews arrived, only the one verified full file was acked.
         assertEquals(3, io.previewsKept.size)
         assertEquals(listOf(1), io.acks.map { it.first })
-        assertTrue(carried.isEmpty())
+        assertEquals(setOf("DSC00001.ARW"), io.synced)
         val firstAck = io.calls.indexOf("ack 1")
         assertEquals("full 1", io.calls[firstAck - 1])
+    }
+
+    @Test
+    fun aRefusedAckDoesNotWedgeTheNextPass() {
+        // A new shot arrives; its first copy is bad, so the camera refuses the ack.
+        val io = FakeIo().apply {
+            previewAnswer = { PreviewFetch.Unsupported }
+            polls.add(listOf(arw(3)))
+            badFirstCopy.add(3)
+        }
+        try {
+            pass(io, listOf(arw(1), arw(2)), pollEveryStep = true).run()
+            fail("the refused ack should end the pass")
+        } catch (e: CameraHttpException) {
+            assertEquals(409, e.httpCode)
+        }
+        assertEquals(listOf(1, 2), io.acks.map { it.first })
+        assertFalse("never recorded without its ack", "DSC00003.ARW" in io.synced)
+
+        // Next pass: the camera still lists 3 and a newer shot 4. The file is
+        // downloaded again (and checked again), then the sync goes on.
+        io.calls.clear()
+        pass(io, listOf(arw(3), arw(4))).run()
+        assertEquals(listOf("preview 4", "full 3", "ack 3", "full 4", "ack 4"), io.calls)
+        assertEquals(listOf(1, 2, 3, 4), io.acks.map { it.first })
+    }
+
+    @Test
+    fun aStopDuringATransferEndsThePassRightAfterIt() {
+        val io = FakeIo().apply { stopDuringTransferOf = 1 }
+        val outcome = pass(io, listOf(jpg(1), jpg(2), jpg(3))).run()
+        assertEquals(LiveSyncPass.Outcome.STOPPED, outcome)
+        // The file in flight finishes with its ack; nothing else is asked.
+        assertEquals(listOf("full 1", "ack 1"), io.calls)
+    }
+
+    @Test
+    fun aRestartedCameraEndsThePassWithoutAnotherRequest() {
+        val io = FakeIo().apply {
+            polls.add(emptyList()) // before full 1
+            polls.add(null) // before full 2: the camera's queue started again
+        }
+        val outcome = pass(io, listOf(jpg(1), jpg(2), jpg(3)), pollEveryStep = true).run()
+        assertEquals(LiveSyncPass.Outcome.CAMERA_RESTARTED, outcome)
+        assertEquals(listOf("full 1", "ack 1"), io.calls)
     }
 
     @Test
@@ -185,74 +322,12 @@ class LiveSyncPassTest {
     }
 
     @Test
-    fun aNewShotGoesFirstAndItsAckWaitsForTheBacklog() {
-        val io = FakeIo().apply { polls.add(listOf(arw(4))) }
-        val carried = HashMap<String, DownloadResult>()
-        pass(io, listOf(arw(1), arw(2), arw(3)), carried = carried, pollEveryStep = true).run()
-
-        assertEquals(
-            listOf(
-                "preview 4", "full 4 (ack later)",
-                "preview 3", "preview 2", "preview 1",
-                "full 1", "ack 1", "full 2", "ack 2", "full 3", "ack 3", "ack 4"
-            ),
-            io.calls
-        )
-        // Acks stay in seq order: acking 4 first would pass 1..3 on the camera.
-        assertEquals(listOf(1, 2, 3, 4), io.acks.map { it.first })
-        assertTrue(carried.isEmpty())
-    }
-
-    @Test
-    fun entriesNewerThanTheLastPassAreNewArrivals() {
-        val io = FakeIo()
-        pass(io, listOf(arw(1), arw(2), arw(3)), freshAfterSeq = 2).run()
-        assertEquals(
-            listOf(
-                "preview 3", "full 3 (ack later)", "preview 2", "preview 1",
-                "full 1", "ack 1", "full 2", "ack 2", "ack 3"
-            ),
-            io.calls
-        )
-    }
-
-    @Test
-    fun aDownloadWhoseAckWaitedIsAckedByTheNextPassWithoutDownloadingAgain() {
-        val carried = HashMap<String, DownloadResult>()
-        val io = FakeIo().apply {
-            polls.add(listOf(arw(3)))
-            failTransferOf = 1
-        }
-        try {
-            pass(io, listOf(arw(1), arw(2)), carried = carried, pollEveryStep = true).run()
-            fail("the dropped transfer should end the pass")
-        } catch (_: IOException) {
-        }
-        assertTrue(io.acks.isEmpty())
-        assertEquals(setOf("DSC00003.ARW"), carried.keys)
-
-        // Reconnected: the camera still lists 1..3 (OFF/ON would give new seqs, same names).
-        val io2 = FakeIo().apply { cached.addAll(listOf("DSC00001.ARW", "DSC00002.ARW")) }
-        pass(io2, listOf(arw(1), arw(2), arw(3)), carried = carried).run()
-        assertEquals(listOf("full 1", "ack 1", "full 2", "ack 2", "ack 3"), io2.calls)
-        assertTrue(carried.isEmpty())
-    }
-
-    @Test
     fun filesAlreadyOnThePhoneAreAckedInOrderWithTheManifestValues() {
         val io = FakeIo().apply { synced.add("DSC00002.JPG") }
         pass(io, listOf(jpg(1), jpg(2), jpg(3))).run()
         assertEquals(listOf("full 1", "ack 1", "ack 2", "full 3", "ack 3"), io.calls)
         assertEquals(Triple(2, 9 * MB, "crc00002"), io.acks[1])
         assertTrue(io.views.none { v -> v.items.any { it.name == "DSC00002.JPG" } })
-    }
-
-    @Test
-    fun aRestartedCameraEndsThePass() {
-        val io = FakeIo().apply { polls.add(null) }
-        val outcome = pass(io, listOf(arw(1)), pollEveryStep = true).run()
-        assertEquals(LiveSyncPass.Outcome.CAMERA_RESTARTED, outcome)
-        assertTrue(io.calls.isEmpty())
     }
 
     @Test
@@ -276,6 +351,23 @@ class LiveSyncPassTest {
         assertEquals(0L, end.bytesRemaining)
         assertEquals(30 * MB, end.bytesDone)
         assertFalse(session.isOpen)
+    }
+
+    @Test
+    fun aResumedDownloadDoesNotInflateTheSpeed() {
+        // 20 of 24 MB were already on the phone: only this attempt's bytes count.
+        // One second passes before each progress report.
+        var t = 0L
+        val io = FakeIo().apply {
+            resumeFrom = 20 * MB
+            beforeProgress = { t += 1_000_000_000L }
+        }
+        LiveSyncPass(
+            io, listOf(jpg(1, 24 * MB)), LiveSyncSession(), PreviewPolicy(),
+            nanoTime = { t }, pollIntervalNanos = Long.MAX_VALUE
+        ).run()
+        // 4 MB in the second between the two reports, not 24 MB in two seconds.
+        assertEquals(4.0 * MB, io.progressViews.last().rateBytesPerSec, 1.0)
     }
 
     @Test
@@ -353,6 +445,12 @@ class LiveSyncPassTest {
         val jpeg = byteArrayOf(-1, -40, -1, -32)
         fun body(code: String) = "{\"error\":\"$code\"}".toByteArray()
         assertTrue(PreviewFetch.classify(200, jpeg) is PreviewFetch.Jpeg)
+        assertTrue(PreviewFetch.classify(200, jpeg, 4L) is PreviewFetch.Jpeg)
+        assertEquals(
+            "a body shorter than announced: the camera closed mid-stream",
+            PreviewFetch.Busy,
+            PreviewFetch.classify(200, jpeg, 70_000L)
+        )
         assertEquals(PreviewFetch.NotAvailable, PreviewFetch.classify(200, "<html>".toByteArray()))
         assertEquals(PreviewFetch.Unsupported, PreviewFetch.classify(404, body("no_route")))
         assertEquals(PreviewFetch.Unsupported, PreviewFetch.classify(404, ByteArray(0)))
