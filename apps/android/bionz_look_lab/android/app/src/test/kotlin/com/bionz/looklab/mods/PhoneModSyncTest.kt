@@ -296,6 +296,18 @@ class PhoneModSyncTest {
         assertNull(result["receipt_path"])
     }
 
+    /** A guard upload that fails must not leave ~680 KiB in the camera's 1 MiB /tmp_bt. */
+    @Test
+    fun aFailedGuardUploadLeavesNoGuardBehind() {
+        val camera = fakeCamera()
+        camera.daemon!!.corruptUploadTo = ExecTemplates.GUARD
+        val result = installTouch(camera)
+        assertEquals(false, result["success"])
+        assertTrue(result["message"].toString(), result["message"].toString().contains("Upload read-back mismatch"))
+        assertTrue("the guard is removed", ExecTemplates.GUARD !in camera.daemon!!.files)
+        assertEquals(ExecCommand.RemoveGuard.text, camera.daemon!!.execs.last())
+    }
+
     @Test
     fun aMountFallbackOnTmpfsGoesOn() {
         val camera = fakeCamera()
