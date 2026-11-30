@@ -7,6 +7,7 @@ import 'package:bionz_look_lab/models/look_models.dart';
 import 'package:bionz_look_lab/models/sync_models.dart';
 import 'package:bionz_look_lab/services/camera_wifi.dart';
 import 'package:bionz_look_lab/services/connection_test.dart';
+import 'package:bionz_look_lab/services/mods_bridge.dart';
 import 'package:bionz_look_lab/services/sync_bridge.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter/widgets.dart'
@@ -1191,5 +1192,61 @@ void main() {
     expect(saved.host, '192.168.122.1');
     expect(saved.ssid, 'A6400-5G-SYNC');
     expect(find.text('A6400-TYPED'), findsOneWidget);
+  });
+
+  testWidgets('Mods is a tab between Gallery and Settings, opening on Setup',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      BionzLookLabApp(
+        bridge: _FakeSyncBridge(),
+        modsBridge: FakeModsBridge.noCamera(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final x = [
+      for (final tab in ['Home', 'Looks', 'Gallery', 'Mods', 'Settings'])
+        tester.getCenter(find.byTooltip(tab)).dx,
+    ];
+    expect(x, orderedEquals([...x]..sort()));
+
+    await tester.tap(find.byTooltip('Mods'));
+    await tester.pumpAndSettle();
+    expect(_ringProgress(tester, 'Mods'), 1);
+    expect(_ringProgress(tester, 'Home'), 0);
+    expect(find.text('No camera connected'), findsOneWidget);
+  });
+
+  testWidgets('With animations off the ring moves to Mods at once',
+      (WidgetTester tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pumpWidget(BionzLookLabApp(bridge: _FakeSyncBridge()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Mods'));
+    await tester.pump();
+    expect(_ringProgress(tester, 'Mods'), 1);
+    expect(_ringProgress(tester, 'Home'), 0);
+  });
+
+  testWidgets('The Mods tab keeps its section and reads the camera on each visit',
+      (WidgetTester tester) async {
+    final mods = FakeModsBridge.noCamera();
+    await tester.pumpWidget(
+      BionzLookLabApp(bridge: _FakeSyncBridge(), modsBridge: mods),
+    );
+    await tester.pumpAndSettle();
+    expect(mods.scans, 0, reason: 'no camera scan before the tab is opened');
+
+    await tester.tap(find.byTooltip('Mods'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Guides'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Home'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Mods'));
+    await tester.pumpAndSettle();
+    expect(find.text('How mods work'), findsOneWidget);
+    expect(mods.scans, 2);
   });
 }

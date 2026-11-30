@@ -1,0 +1,328 @@
+{
+  "source": "src/a6400/mod_manager/catalog.py",
+  "generator": "apps/android/bionz_look_lab/tool/gen_mods_catalog.py",
+  "targets": [
+    {
+      "target_id": "ilce_6400",
+      "target_model": "ILCE-6400",
+      "firmware_version": "2.00",
+      "max_active_runtime_mods": 12,
+      "runtime_mods": [
+        {
+          "id": "menu_touch_full",
+          "title": "Menu Touch Full (MTF2)",
+          "filename": "MenuTouchFull.mod",
+          "summary": "Full touch navigation across Sony's menu tabs, page dots, popups, and swipe paging.",
+          "details": "Adds tab taps, page-dot taps, horizontal swipe paging, 1st-tap row select / 2nd-tap popup open, popup option taps, vertical swipe scrolling, and outside-tap close.",
+          "status": "verified",
+          "target_note": "ILCE-6400 (FW 2.00)",
+          "persistence": "ram_only",
+          "exclusive_group": null,
+          "requires_ack": false,
+          "warning": null,
+          "default_enabled": true
+        },
+        {
+          "id": "arrivederci",
+          "title": "Arrivederci (ARRI Classic Look)",
+          "filename": "Arrivederci.mod",
+          "summary": "ARRI LogC3 Classic tone curve (EC record 31) and fitted Q10 color matrix for S-Log3 / S-Gamut3.Cine.",
+          "details": "Replaces S-Log3 tone curve and Movie S-Gamut3.Cine matrix (entry B8) when toggled ON in the camera Mods tab. Applies on menu exit under Mod Loader v2.",
+          "status": "usable",
+          "target_note": "ILCE-6400 (FW 2.00) · Movie PP S-Log3",
+          "persistence": "ram_only",
+          "exclusive_group": null,
+          "requires_ack": true,
+          "warning": "Turn Arrivederci OFF in camera MENU -> Mods before power-off (color matrix persists in Backup.bin).",
+          "default_enabled": false
+        },
+        {
+          "id": "rear_lcd_60fps",
+          "title": "Rear LCD 60fps (High Quality)",
+          "filename": "RearLcd60fps.mod",
+          "summary": "Unlocks 59.94 fps (60 fps) Live-View on the rear LCD while keeping Display Quality = High on EVF.",
+          "details": "Hooks Backup_read (libbackup.so+0x1204) to override BK4 0x01071489 (NoAdapter High Rear LCD EE FrameRate) from 30 fps (0x02) to 60 fps (0x01) in RAM without touching Backup.bin, EVF High Quality (1996x800), or LA-EA mount-adapter paths, and applies live on ON/OFF when Rear LCD is active.",
+          "status": "usable",
+          "target_note": "ILCE-6400 (FW 2.00) · Unicorn Verified",
+          "persistence": "ram_only",
+          "exclusive_group": null,
+          "requires_ack": false,
+          "warning": null,
+          "default_enabled": false
+        },
+        {
+          "id": "mods_tab_look",
+          "title": "Mods Tab Icon (ModsTabLook)",
+          "filename": "ModsTabLook.mod",
+          "summary": "Renders the custom MODS tab icon artwork instead of reusing the 6th tab star icon.",
+          "details": "Relocatable SMOD v2 module with AUTO_ON flag. Automatically enables once listed by Mod Loader v2.",
+          "status": "usable",
+          "target_note": "ILCE-6400 (FW 2.00)",
+          "persistence": "ram_only",
+          "exclusive_group": null,
+          "requires_ack": false,
+          "warning": null,
+          "default_enabled": false
+        },
+        {
+          "id": "open_gate_sensor",
+          "title": "Open Gate 3:2 (Sensor Stage)",
+          "filename": "OpenGateSensor.mod",
+          "summary": "3-tier 3:2 sensor gate (5.1K True 4K 5064x3376, 6K Reg01 6000x4000, or Full-FOV 1996x1332) into stock 3840x2160 / 1920x1080.",
+          "details": "SMOD v2 + SMNU submenu sensor stage: defaults to 5.1K True 4K (unbinned Mode 16/17 5064x3376 @ 24p/25p & Mode 15 4140x2760 @ 30p with FE <= 3445), plus experimental 6K Reg01 Full (reg 0x0001=0x40 + 6000x4000 + S-Ele crash guard) and Full-FOV 2K (Mode 10 1996x1332), leaving DMM/VPI/DVENC/libmpr stock.",
+          "status": "experimental",
+          "target_note": "ILCE-6400 (FW 2.00) · QEMU/Unicorn Verified",
+          "persistence": "ram_only",
+          "exclusive_group": "open_gate",
+          "requires_ack": true,
+          "warning": "Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 unbinned 3:2 in stock 16:9 container). Test this stage before Full.",
+          "default_enabled": false
+        },
+        {
+          "id": "open_gate_32",
+          "title": "Open Gate 3:2 (5.1K / 6K / Full-FOV -> 3240x2160 + Submenu)",
+          "filename": "OpenGate32.mod",
+          "summary": "3-tier 3:2 Open Gate Movie recording (5.1K True 4K 5064x3376, 6K Reg01 6000x4000, Full-FOV 2K) -> 3240x2160 / 1620x1080.",
+          "details": "SMOD v2 + 4-row SMNU submenu mod: defaults to 5.1K True 4K (17.1 MP 5064x3376 @ 24p/25p & 11.4 MP 4140x2760 @ 30p supersampled into 3240x2160 with stock FE <= 3445), plus 6K Reg01 Full (reg 0x0001=0x40 + 6000x4000 + S-Ele crash guard) and Full-FOV 2K (Mode 10 1996x1332), synchronized across DMM/VPI/DVENC/libmpr.",
+          "status": "experimental",
+          "target_note": "ILCE-6400 (FW 2.00) · QEMU/Unicorn Verified",
+          "persistence": "ram_only",
+          "exclusive_group": "open_gate",
+          "requires_ack": true,
+          "warning": "Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 -> 3240x2160 3:2). Verify Sensor Stage first.",
+          "default_enabled": false
+        }
+      ],
+      "pmca_tweaks": [
+        {
+          "id": "recLimit",
+          "title": "Unlimited Video Recording",
+          "summary": "Removes the 29m50s continuous movie recording cap.",
+          "details": "Updates Sony backup property 0x003c0373..75 via per-property PMCA Senser access and saves to flash.",
+          "persistence": "permanent_flash",
+          "requires_ack": true
+        },
+        {
+          "id": "recLimit4k",
+          "title": "Unlimited 4K Recording",
+          "summary": "Extends the 4K movie recording time cap on legacy 5-minute-capped bodies.",
+          "details": "Updates 2-byte Sony backup property 0x003c04b6 via per-property PMCA Senser access on bodies that define it.",
+          "persistence": "permanent_flash",
+          "requires_ack": true
+        },
+        {
+          "id": "language",
+          "title": "Unlock All 35 Languages",
+          "summary": "Enables all 35 Sony menu languages on region-locked camera bodies.",
+          "details": "Enables all 35 language flags (0x010d008f..b1) in Sony backup storage via per-property PMCA Senser access.",
+          "persistence": "permanent_flash",
+          "requires_ack": true
+        },
+        {
+          "id": "palNtscSelector",
+          "title": "PAL / NTSC Selector",
+          "summary": "Exposes the PAL / NTSC video standard selector in the Sony Setup menu.",
+          "details": "Enables the PAL/NTSC selector backup property (0x01070148) via per-property PMCA Senser access.",
+          "persistence": "permanent_flash",
+          "requires_ack": true
+        }
+      ]
+    },
+    {
+      "target_id": "ilce_6400a",
+      "target_model": "ILCE-6400A",
+      "firmware_version": "1.01",
+      "max_active_runtime_mods": 12,
+      "runtime_mods": [
+        {
+          "id": "menu_touch_full",
+          "title": "Menu Touch Full (MTF2)",
+          "filename": "MenuTouchFull.mod",
+          "summary": "Full touch navigation across Sony's menu tabs, page dots, popups, and swipe paging.",
+          "details": "Relocatable SMOD v2 port for ILCE-6400A (FW 1.01): tab taps, page-dot taps, horizontal swipe paging, 1st-tap row select / 2nd-tap popup open, popup option taps, vertical swipe scrolling, and outside-tap close.",
+          "status": "usable",
+          "target_note": "ILCE-6400A (FW 1.01) · QEMU/Unicorn Verified",
+          "persistence": "ram_only",
+          "exclusive_group": null,
+          "requires_ack": false,
+          "warning": null,
+          "default_enabled": true
+        },
+        {
+          "id": "arrivederci",
+          "title": "Arrivederci v5 (ARRI Classic Look)",
+          "filename": "Arrivederci.mod",
+          "summary": "ARRI LogC3 Classic tone curve, Q10 matrix, SABIN filters, and 3D LUT for ILCE-6400A S-Log3.",
+          "details": "Port of Arrivederci v5 to ILCE-6400A (FW 1.01): swaps S-Log3 EC gamma (0x03e560c4), B8 S-Gamut3.Cine matrix (0x0444fdc8), SABIN 4K tap tables, and 3D LUT (0x044b191b / 0x0444ed96).",
+          "status": "usable",
+          "target_note": "ILCE-6400A (FW 1.01) · Movie PP S-Log3",
+          "persistence": "ram_only",
+          "exclusive_group": null,
+          "requires_ack": true,
+          "warning": "Turn Arrivederci OFF in camera MENU -> Mods before power-off (color matrix persists in Backup.bin).",
+          "default_enabled": false
+        },
+        {
+          "id": "mods_tab_look",
+          "title": "Mods Tab Icon (ModsTabLook)",
+          "filename": "ModsTabLook.mod",
+          "summary": "Renders the custom MODS tab icon artwork instead of reusing the 6th tab star icon.",
+          "details": "Relocatable SMOD v2 module with AUTO_ON flag targeting ILCE-6400A libObj.so (+0x7e662e). Automatically enables once listed by Mod Loader v2.",
+          "status": "usable",
+          "target_note": "ILCE-6400A (FW 1.01) · QEMU/Unicorn Verified",
+          "persistence": "ram_only",
+          "exclusive_group": null,
+          "requires_ack": false,
+          "warning": null,
+          "default_enabled": false
+        },
+        {
+          "id": "rear_lcd_60fps",
+          "title": "Rear LCD 60fps (High Quality)",
+          "filename": "RearLcd60fps.mod",
+          "summary": "Unlocks 59.94 fps (60 fps) Live-View on the rear LCD while keeping Display Quality = High on EVF.",
+          "details": "Relocatable SMOD v2 port for ILCE-6400A (FW 1.01): hooks Backup_read (libbackup.so+0x1204) to override BK4 0x01071489 (NoAdapter High Rear LCD EE FrameRate) from 30 fps (0x02) to 60 fps (0x01) in RAM without touching Backup.bin, EVF High Quality, or LA-EA adapter paths, and applies live on ON/OFF when Rear LCD is active.",
+          "status": "usable",
+          "target_note": "ILCE-6400A (FW 1.01) · Unicorn Verified",
+          "persistence": "ram_only",
+          "exclusive_group": null,
+          "requires_ack": false,
+          "warning": null,
+          "default_enabled": false
+        },
+        {
+          "id": "open_gate_sensor",
+          "title": "Open Gate 3:2 (Sensor Stage)",
+          "filename": "OpenGateSensor.mod",
+          "summary": "3-tier 3:2 sensor gate (5.1K True 4K 5064x3376, 6K Reg01 6000x4000, or Full-FOV 1996x1332) into stock 3840x2160 / 1920x1080.",
+          "details": "ILCE-6400A 1.01 SMOD v2 + SMNU sensor stage: defaults to 5.1K True 4K (unbinned Mode 16/17 5064x3376 @ 24p/25p & Mode 15 4140x2760 @ 30p with FE <= 3445), plus experimental 6K Reg01 Full (reg 0x0001=0x40 + 6000x4000 + S-Ele crash guard) and Full-FOV 2K (Mode 10 1996x1332), leaving DMM/VPI/DVENC/libmpr stock.",
+          "status": "experimental",
+          "target_note": "ILCE-6400A (FW 1.01) · Unicorn Verified",
+          "persistence": "ram_only",
+          "exclusive_group": "open_gate",
+          "requires_ack": true,
+          "warning": "Emulator-verified. Defaults to 5.1K True 4K (5064x3376 unbinned 3:2 in stock 16:9 container, avoiding E0728 Lost CAMOUT_V). Test first.",
+          "default_enabled": false
+        },
+        {
+          "id": "open_gate_32",
+          "title": "Open Gate 3:2 (5.1K / 6K / Full-FOV -> 3240x2160 + Submenu)",
+          "filename": "OpenGate32.mod",
+          "summary": "3-tier 3:2 Open Gate Movie recording (5.1K True 4K 5064x3376, 6K Reg01 6000x4000, Full-FOV 2K) -> 3240x2160 / 1620x1080.",
+          "details": "Full SMOD v2 + 4-row SMNU submenu port for ILCE-6400A 1.01: defaults to 5.1K True 4K (5064x3376 @ 24p/25p & 4140x2760 @ 30p -> 3240x2160), plus 6K Reg01 Full (reg 0x0001=0x40 + 6000x4000 + S-Ele crash guard) and Full-FOV 2K (Mode 10 1996x1332), synchronized across DMM/VPI/DVENC/libmpr.",
+          "status": "experimental",
+          "target_note": "ILCE-6400A (FW 1.01) · Unicorn Verified",
+          "persistence": "ram_only",
+          "exclusive_group": "open_gate",
+          "requires_ack": true,
+          "warning": "Emulator-verified. Defaults to 5.1K True 4K (5064x3376 -> 3240x2160 3:2) and restores stock on OFF. Verify Sensor Stage first.",
+          "default_enabled": false
+        },
+        {
+          "id": "open_gate_5400_test",
+          "title": "Open Gate 5400 Test (LIRO Only)",
+          "filename": "OpenGate_5400_Test.mod",
+          "summary": "Experimental 5400x3600 sensor + DMM/VPI/VENC LIRO RAM test leaving libmpr.so untouched.",
+          "details": "Applies the 27 u32 + 14 u16 av-cam.bin 1.01 OpenGate swaps in LIRO RAM with m=skip.",
+          "status": "experimental",
+          "target_note": "ILCE-6400A (FW 1.01) · Diagnostic",
+          "persistence": "ram_only",
+          "exclusive_group": "open_gate",
+          "requires_ack": true,
+          "warning": "Diagnostic LIRO-only OpenGate test; mutually exclusive with other OpenGate stages.",
+          "default_enabled": false
+        },
+        {
+          "id": "rcraw_enable_test",
+          "title": "RCRAW Enable Test",
+          "filename": "RCRAW_Enable_Test.mod",
+          "summary": "Guarded >8-bit RCRAW global enable toggle (0x043f2b04) and AIF0 W1/W2 diagnostic logger.",
+          "details": "Swaps RCRAW_EN (0x043f2b04) 0 <-> 1 on ILCE-6400A 1.01 and logs RDRAW (0x043f2ec0), D1534 (0x043f2828), AIF0 W1/W2, and 0xF30317C8 to /tmp_bt/mods/rcraw_enable_test.log.",
+          "status": "experimental",
+          "target_note": "ILCE-6400A (FW 1.01) · Diagnostic",
+          "persistence": "ram_only",
+          "exclusive_group": null,
+          "requires_ack": true,
+          "warning": "Diagnostic >8-bit RCRAW gate probe; logs state transitions under /tmp_bt/mods/.",
+          "default_enabled": false
+        },
+        {
+          "id": "rcraw_w2_probe",
+          "title": "RCRAW W2 Read-Only Probe",
+          "filename": "RCRAW_W2_Probe.mod",
+          "summary": "Strictly read-only AIF0/AIF1 W1/W2 and SET_RAW_EXTERNAL_OUTPUT (0x044295bc) snapshot.",
+          "details": "Opens /dev/mem O_RDONLY and records AIF0/AIF1 DMA channel registers plus RAW_EXT state.",
+          "status": "usable",
+          "target_note": "ILCE-6400A (FW 1.01) · Read-Only Diagnostic",
+          "persistence": "ram_only",
+          "exclusive_group": null,
+          "requires_ack": false,
+          "warning": null,
+          "default_enabled": false
+        },
+        {
+          "id": "photon_bin_6mp",
+          "title": "PhotonBin 6MP (Low-Light RAW Convergence)",
+          "filename": "PhotonBin6MP.mod",
+          "summary": "Pre-demosaic 4x4->2x2 Bayer / 2x2 Mono RAW photon convergence into 6 MP .ARW plus IMX284 Mconv HCG and 14-bit 1H2H analog overrides via nested menu.",
+          "details": "Combines Option 3 IMX284 floating-diffusion conversion gain (Force HCG +9.8 dB / Auto / LCG) and Bulb/Silent 14-bit 1H2H readout overrides in av-cam.bin with Option 1 pre-demosaic 4-photosite convergence (3008x2008 / 3000x2000 active) into 16-bit Uncompressed, 14-bit Uncompressed, or 14-bit Sony cRAW .ARW files. Configurable live via a 6-item nested submenu.",
+          "status": "experimental",
+          "target_note": "ILCE-6400A (FW 1.01) · QEMU/Unicorn Verified",
+          "persistence": "ram_only",
+          "exclusive_group": null,
+          "requires_ack": false,
+          "warning": null,
+          "default_enabled": false
+        },
+        {
+          "id": "usb_streaming_test",
+          "title": "USB Streaming Test (QEMU Action)",
+          "filename": "UsbStreamingTest.mod",
+          "summary": "QEMU-guarded command-item mod triggering UsbControl configure/start on ILCE-6400A 1.01.",
+          "details": "Verifies ILCE-6400A 1.01 libUsbControl.so, libMWF.so, and libc-2.11.2.so FNV-1a and prologue bytes before dispatching UsbControl events. Refuses execution outside QEMU by default.",
+          "status": "experimental",
+          "target_note": "ILCE-6400A (FW 1.01) · QEMU Only",
+          "persistence": "ram_only",
+          "exclusive_group": null,
+          "requires_ack": true,
+          "warning": "QEMU-only action item; refuses real-camera execution unless explicitly compiled with override.",
+          "default_enabled": false
+        }
+      ],
+      "pmca_tweaks": [
+        {
+          "id": "recLimit",
+          "title": "Unlimited Video Recording",
+          "summary": "Removes the 29m50s continuous movie recording cap.",
+          "details": "Updates Sony backup property 0x003c0373..75 via per-property PMCA Senser access and saves to flash.",
+          "persistence": "permanent_flash",
+          "requires_ack": true
+        },
+        {
+          "id": "recLimit4k",
+          "title": "Unlimited 4K Recording",
+          "summary": "Extends the 4K movie recording time cap on legacy 5-minute-capped bodies.",
+          "details": "Updates 2-byte Sony backup property 0x003c04b6 via per-property PMCA Senser access on bodies that define it.",
+          "persistence": "permanent_flash",
+          "requires_ack": true
+        },
+        {
+          "id": "language",
+          "title": "Unlock All 35 Languages",
+          "summary": "Enables all 35 Sony menu languages on region-locked camera bodies.",
+          "details": "Enables all 35 language flags (0x010d008f..b1) in Sony backup storage via per-property PMCA Senser access.",
+          "persistence": "permanent_flash",
+          "requires_ack": true
+        },
+        {
+          "id": "palNtscSelector",
+          "title": "PAL / NTSC Selector",
+          "summary": "Exposes the PAL / NTSC video standard selector in the Sony Setup menu.",
+          "details": "Enables the PAL/NTSC selector backup property (0x01070148) via per-property PMCA Senser access.",
+          "persistence": "permanent_flash",
+          "requires_ack": true
+        }
+      ]
+    }
+  ]
+}

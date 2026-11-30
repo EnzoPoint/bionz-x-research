@@ -128,6 +128,12 @@ abstract class AppLocalizations {
   /// **'Gallery'**
   String get navGallery;
 
+  /// No description provided for @navMods.
+  ///
+  /// In en, this message translates to:
+  /// **'Mods'**
+  String get navMods;
+
   /// No description provided for @navSettings.
   ///
   /// In en, this message translates to:
@@ -2323,6 +2329,624 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The camera is not connected yet. The app keeps looking for it.'**
   String get syncNowNotConnected;
+
+  /// No description provided for @modsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Mods'**
+  String get modsTitle;
+
+  /// No description provided for @modsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add features to your Sony camera'**
+  String get modsSubtitle;
+
+  /// No description provided for @modsSectionGuides.
+  ///
+  /// In en, this message translates to:
+  /// **'Guides'**
+  String get modsSectionGuides;
+
+  /// No description provided for @modsSectionSetup.
+  ///
+  /// In en, this message translates to:
+  /// **'Setup'**
+  String get modsSectionSetup;
+
+  /// No description provided for @modsSectionCatalog.
+  ///
+  /// In en, this message translates to:
+  /// **'Mods & Tweaks'**
+  String get modsSectionCatalog;
+
+  /// No description provided for @modsSectionGuidesDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'How it works, in plain words'**
+  String get modsSectionGuidesDetail;
+
+  /// No description provided for @modsSectionSetupDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Your camera, and the next step'**
+  String get modsSectionSetupDetail;
+
+  /// No description provided for @modsSectionCatalogDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'What you can add to the camera'**
+  String get modsSectionCatalogDetail;
+
+  /// No description provided for @modsSafeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Safe by default'**
+  String get modsSafeTitle;
+
+  /// No description provided for @modsSafeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera mods only live in the camera\'s memory: turn the camera off and it is back to normal. Anything saved in the camera asks you first and can be undone.'**
+  String get modsSafeBody;
+
+  /// No description provided for @modsChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking the camera…'**
+  String get modsChecking;
+
+  /// No description provided for @modsCheckAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Check again'**
+  String get modsCheckAgain;
+
+  /// No description provided for @modsUnknownModel.
+  ///
+  /// In en, this message translates to:
+  /// **'This camera'**
+  String get modsUnknownModel;
+
+  /// No description provided for @modsStateUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The phone cannot read the camera yet'**
+  String get modsStateUnavailable;
+
+  /// No description provided for @modsStateUnavailableHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading the camera over USB from the phone is coming next.'**
+  String get modsStateUnavailableHint;
+
+  /// No description provided for @modsStateOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'No camera connected'**
+  String get modsStateOffline;
+
+  /// No description provided for @modsStateOfflineHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn the camera on and plug in its USB cable.'**
+  String get modsStateOfflineHint;
+
+  /// No description provided for @modsStateFound.
+  ///
+  /// In en, this message translates to:
+  /// **'{model} connected'**
+  String modsStateFound(String model);
+
+  /// No description provided for @modsStateFoundHint.
+  ///
+  /// In en, this message translates to:
+  /// **'One step before mods: the one-time setup, from a computer.'**
+  String get modsStateFoundHint;
+
+  /// No description provided for @modsStateBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'{model} cannot be set up automatically'**
+  String modsStateBlocked(String model);
+
+  /// No description provided for @modsStateBlockedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'This camera and firmware cannot take the USB debugger. Nothing was changed.'**
+  String get modsStateBlockedHint;
+
+  /// No description provided for @modsStateUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'{model} is not supported yet'**
+  String modsStateUnsupported(String model);
+
+  /// No description provided for @modsStateUnsupportedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was changed.'**
+  String get modsStateUnsupportedHint;
+
+  /// No description provided for @modsStateHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'{model} is set up'**
+  String modsStateHelper(String model);
+
+  /// No description provided for @modsStateHelperHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The Mod Loader starts when mods are installed.'**
+  String get modsStateHelperHint;
+
+  /// No description provided for @modsStateReady.
+  ///
+  /// In en, this message translates to:
+  /// **'{model} is ready for mods'**
+  String modsStateReady(String model);
+
+  /// No description provided for @modsStateReadyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch mods on or off on the camera: MENU → Mods.'**
+  String get modsStateReadyHint;
+
+  /// No description provided for @modsFactCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera'**
+  String get modsFactCamera;
+
+  /// No description provided for @modsFactModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Model'**
+  String get modsFactModel;
+
+  /// No description provided for @modsFactFirmware.
+  ///
+  /// In en, this message translates to:
+  /// **'Firmware'**
+  String get modsFactFirmware;
+
+  /// No description provided for @modsFactDebugger.
+  ///
+  /// In en, this message translates to:
+  /// **'USB debugger'**
+  String get modsFactDebugger;
+
+  /// No description provided for @modsFactLoader.
+  ///
+  /// In en, this message translates to:
+  /// **'Mod Loader'**
+  String get modsFactLoader;
+
+  /// No description provided for @modsValueConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected'**
+  String get modsValueConnected;
+
+  /// No description provided for @modsValueNotConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Not connected'**
+  String get modsValueNotConnected;
+
+  /// No description provided for @modsValueNotRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Not read yet'**
+  String get modsValueNotRead;
+
+  /// No description provided for @modsValueInstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'Installed'**
+  String get modsValueInstalled;
+
+  /// No description provided for @modsValueNotInstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'Not installed'**
+  String get modsValueNotInstalled;
+
+  /// No description provided for @modsValueRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get modsValueRunning;
+
+  /// No description provided for @modsValueStaged.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied, not started'**
+  String get modsValueStaged;
+
+  /// No description provided for @modsValueStopped.
+  ///
+  /// In en, this message translates to:
+  /// **'Not running'**
+  String get modsValueStopped;
+
+  /// No description provided for @modsValueUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown'**
+  String get modsValueUnknown;
+
+  /// No description provided for @modsNextStep.
+  ///
+  /// In en, this message translates to:
+  /// **'Next step'**
+  String get modsNextStep;
+
+  /// No description provided for @modsNextUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'For now, install mods with the Mod Manager on a computer: Guided Setup.\nThis page will show your camera once the phone can read it.'**
+  String get modsNextUnavailable;
+
+  /// No description provided for @modsNextOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Charge the battery to at least half.\nOn the camera: MENU → Setup → USB Connection → Auto.\nTurn Airplane Mode off.\nTurn the camera on and plug in the USB cable.'**
+  String get modsNextOffline;
+
+  /// No description provided for @modsNextFound.
+  ///
+  /// In en, this message translates to:
+  /// **'On a computer, open the Mod Manager: Guided Setup, then Install on my camera.\nThe camera restarts once during that step. Follow what the computer says.\nThen plug the camera back into the phone and check again.'**
+  String get modsNextFound;
+
+  /// No description provided for @modsNextBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Mods cannot be installed on this camera and firmware for now.\nNothing was changed on the camera.'**
+  String get modsNextBlocked;
+
+  /// No description provided for @modsNextUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was changed on the camera.\nOn a computer, the Mod Manager can export a read-only diagnostics file to help add this model.'**
+  String get modsNextUnsupported;
+
+  /// No description provided for @modsNextHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose your mods in Mods & Tweaks.\nInstalling from the phone is coming next. For now, use the Mod Manager on a computer.'**
+  String get modsNextHelper;
+
+  /// No description provided for @modsNextReady.
+  ///
+  /// In en, this message translates to:
+  /// **'On the camera, press MENU and open the Mods tab to switch features on or off.\nMemory-only mods go away when the camera turns off. Install them again next time.'**
+  String get modsNextReady;
+
+  /// No description provided for @modsComputerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Done once, from a computer'**
+  String get modsComputerTitle;
+
+  /// No description provided for @modsComputerBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The first setup puts a small helper on the camera, the USB debugger. For now this one-time step is done from a computer, with the Mod Manager: Guided Setup, then Install on my camera.'**
+  String get modsComputerBody;
+
+  /// No description provided for @modsComputerDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Already done on this camera.'**
+  String get modsComputerDone;
+
+  /// No description provided for @modsFirstOnPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'First on the phone'**
+  String get modsFirstOnPhone;
+
+  /// No description provided for @modsInstall.
+  ///
+  /// In en, this message translates to:
+  /// **'Install'**
+  String get modsInstall;
+
+  /// No description provided for @modsComingNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Coming next'**
+  String get modsComingNext;
+
+  /// No description provided for @modsComputerOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Computer only for now'**
+  String get modsComputerOnly;
+
+  /// No description provided for @modsRuntimeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera mods'**
+  String get modsRuntimeTitle;
+
+  /// No description provided for @modsRuntimeNote.
+  ///
+  /// In en, this message translates to:
+  /// **'They live in the camera\'s memory. Turn the camera off and it is back to normal.'**
+  String get modsRuntimeNote;
+
+  /// No description provided for @modsForTarget.
+  ///
+  /// In en, this message translates to:
+  /// **'For {model} · firmware {firmware} · up to {count} on at once'**
+  String modsForTarget(String model, String firmware, int count);
+
+  /// No description provided for @modsTweaksTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Permanent tweaks'**
+  String get modsTweaksTitle;
+
+  /// No description provided for @modsTweaksNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved in the camera until you undo them. Each one asks you first.'**
+  String get modsTweaksNote;
+
+  /// No description provided for @modsBadgeVerified.
+  ///
+  /// In en, this message translates to:
+  /// **'VERIFIED'**
+  String get modsBadgeVerified;
+
+  /// No description provided for @modsBadgeUsable.
+  ///
+  /// In en, this message translates to:
+  /// **'USABLE'**
+  String get modsBadgeUsable;
+
+  /// No description provided for @modsBadgeExperimental.
+  ///
+  /// In en, this message translates to:
+  /// **'EXPERIMENTAL'**
+  String get modsBadgeExperimental;
+
+  /// No description provided for @modsBadgeRecommended.
+  ///
+  /// In en, this message translates to:
+  /// **'RECOMMENDED'**
+  String get modsBadgeRecommended;
+
+  /// No description provided for @modsBadgeMemory.
+  ///
+  /// In en, this message translates to:
+  /// **'MEMORY ONLY'**
+  String get modsBadgeMemory;
+
+  /// No description provided for @modsBadgePermanent.
+  ///
+  /// In en, this message translates to:
+  /// **'PERMANENT'**
+  String get modsBadgePermanent;
+
+  /// No description provided for @modsAsksFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Asks you to confirm before it is installed.'**
+  String get modsAsksFirst;
+
+  /// No description provided for @modsExclusive.
+  ///
+  /// In en, this message translates to:
+  /// **'Only one {group} mod can be on at a time.'**
+  String modsExclusive(String group);
+
+  /// No description provided for @modsUndoable.
+  ///
+  /// In en, this message translates to:
+  /// **'Can be undone from the computer: Restore camera to stock.'**
+  String get modsUndoable;
+
+  /// No description provided for @modsWorksWith.
+  ///
+  /// In en, this message translates to:
+  /// **'Works with'**
+  String get modsWorksWith;
+
+  /// No description provided for @modsFile.
+  ///
+  /// In en, this message translates to:
+  /// **'File'**
+  String get modsFile;
+
+  /// No description provided for @modsCatalogText.
+  ///
+  /// In en, this message translates to:
+  /// **'Mod Manager description'**
+  String get modsCatalogText;
+
+  /// No description provided for @modsMoreDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Details'**
+  String get modsMoreDetails;
+
+  /// No description provided for @modPlainMenuTouchFull.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the touchscreen in the camera\'s menus: tabs, pages, pop-ups and scrolling.'**
+  String get modPlainMenuTouchFull;
+
+  /// No description provided for @modPlainArrivederci.
+  ///
+  /// In en, this message translates to:
+  /// **'ARRI\'s classic film look for S-Log3 video.'**
+  String get modPlainArrivederci;
+
+  /// No description provided for @modPlainRearLcd60fps.
+  ///
+  /// In en, this message translates to:
+  /// **'Smoother live view on the rear screen: 60 frames per second instead of 30.'**
+  String get modPlainRearLcd60fps;
+
+  /// No description provided for @modPlainModsTabLook.
+  ///
+  /// In en, this message translates to:
+  /// **'Gives the Mods tab of the camera menu its own icon.'**
+  String get modPlainModsTabLook;
+
+  /// No description provided for @modPlainOpenGateSensor.
+  ///
+  /// In en, this message translates to:
+  /// **'Films with the whole 3:2 sensor, saved in the usual 16:9 video file. Test this stage first.'**
+  String get modPlainOpenGateSensor;
+
+  /// No description provided for @modPlainOpenGate32.
+  ///
+  /// In en, this message translates to:
+  /// **'Records 3:2 Open Gate video at 3240 × 2160.'**
+  String get modPlainOpenGate32;
+
+  /// No description provided for @modWarnArrivederci.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn it off in MENU → Mods before you power off the camera, or its colors stay saved in the camera.'**
+  String get modWarnArrivederci;
+
+  /// No description provided for @modWarnOpenGateSensor.
+  ///
+  /// In en, this message translates to:
+  /// **'Checked in emulators only. Test this stage before the full version.'**
+  String get modWarnOpenGateSensor;
+
+  /// No description provided for @modWarnOpenGate32.
+  ///
+  /// In en, this message translates to:
+  /// **'Checked in emulators only. Check the sensor stage first.'**
+  String get modWarnOpenGate32;
+
+  /// No description provided for @tweakPlainRecLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Removes the 29 min 50 s limit on video recording.'**
+  String get tweakPlainRecLimit;
+
+  /// No description provided for @tweakPlainRecLimit4k.
+  ///
+  /// In en, this message translates to:
+  /// **'Extends the 4K recording time on older bodies capped at 5 minutes.'**
+  String get tweakPlainRecLimit4k;
+
+  /// No description provided for @tweakPlainLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Shows all 35 menu languages on region-locked cameras.'**
+  String get tweakPlainLanguage;
+
+  /// No description provided for @tweakPlainPalNtsc.
+  ///
+  /// In en, this message translates to:
+  /// **'Shows the PAL / NTSC choice in the camera\'s Setup menu.'**
+  String get tweakPlainPalNtsc;
+
+  /// No description provided for @modsGuideEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Guide'**
+  String get modsGuideEyebrow;
+
+  /// No description provided for @modsGuideSource.
+  ///
+  /// In en, this message translates to:
+  /// **'From the Mod Manager\'s Guided Setup and user guide.'**
+  String get modsGuideSource;
+
+  /// No description provided for @guideHowTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'How mods work'**
+  String get guideHowTitle;
+
+  /// No description provided for @guideHowSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'What changes on the camera, and for how long.'**
+  String get guideHowSummary;
+
+  /// No description provided for @guideHowBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera mods live in the camera\'s memory. Turn the camera off and it is back to normal.\nPermanent tweaks are saved in the camera. Each one asks you first and can be undone.\nYou switch mods on and off on the camera itself, in MENU → Mods.\nEverything the Mod Manager changes can be undone from the computer.'**
+  String get guideHowBody;
+
+  /// No description provided for @guideConnectTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect your camera'**
+  String get guideConnectTitle;
+
+  /// No description provided for @guideConnectSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Four things to check before you plug in.'**
+  String get guideConnectSummary;
+
+  /// No description provided for @guideNotFoundTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera not found?'**
+  String get guideNotFoundTitle;
+
+  /// No description provided for @guideNotFoundSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Cable, port and other apps.'**
+  String get guideNotFoundSummary;
+
+  /// No description provided for @guideNotFoundBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the cable that came with the camera. Some cables only charge and cannot carry data.\nPlug it straight in, not through a USB hub.\nClose other camera apps, such as Imaging Edge or a photo import.\nUnplug the cable, wait 5 seconds, and plug it back in.'**
+  String get guideNotFoundBody;
+
+  /// No description provided for @guideSwitchTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch mods on and off'**
+  String get guideSwitchTitle;
+
+  /// No description provided for @guideSwitchSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'On the camera, in MENU → Mods.'**
+  String get guideSwitchSummary;
+
+  /// No description provided for @guideSwitchBody.
+  ///
+  /// In en, this message translates to:
+  /// **'On the camera, press MENU and open the Mods tab to switch features on or off.\nMemory-only mods go away when the camera turns off. Install them again next time.\nArrivederci: always turn it off in MENU → Mods before you power off, or its color change is saved in the camera.'**
+  String get guideSwitchBody;
+
+  /// No description provided for @guideUndoTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo and restore'**
+  String get guideUndoTitle;
+
+  /// No description provided for @guideUndoSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'From the computer, for now.'**
+  String get guideUndoSummary;
+
+  /// No description provided for @guideUndoBody.
+  ///
+  /// In en, this message translates to:
+  /// **'In the Mod Manager, What changed & undo lists every saved change it made on your camera.\nUndo last install reverts the most recent install.\nRestore camera to stock reverts all of them: tweaks go back to their earlier values and the USB debugger is removed.\nMemory-only mods need nothing: turning the camera off clears them.\nA color change saved by Arrivederci (camera turned off with it on) cannot be undone automatically yet.'**
+  String get guideUndoBody;
 }
 
 class _AppLocalizationsDelegate
