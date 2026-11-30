@@ -904,8 +904,9 @@ class WifiSyncForegroundService : Service() {
     /**
      * Records a saved photo, shows it, and hands it to the grader (which then
      * frees its staged copy). The photo is already in its final place.
+     * Internal for RecordAfterStopTest.
      */
-    private fun recordReceived(
+    internal fun recordReceived(
         cameraId: String,
         entry: ManifestEntry,
         shownName: String,
@@ -918,7 +919,7 @@ class WifiSyncForegroundService : Service() {
     ) {
         val receivedNs = System.nanoTime()
         stagedInUse.add(verifiedFile.path)
-        postProcessExecutor.execute {
+        val recordTask = Runnable {
             var handedToGrader = false
             try {
                 val record = SyncedFileRecord(
@@ -975,6 +976,14 @@ class WifiSyncForegroundService : Service() {
             } finally {
                 if (!handedToGrader) releaseStaged(verifiedFile)
             }
+        }
+        try {
+            postProcessExecutor.execute(recordTask)
+        } catch (_: RejectedExecutionException) {
+            // The service was destroyed while this file finished (Stop does not
+            // abort a download): recorded here, on the worker. Left to the next
+            // start, its staged copy would be saved to the gallery a second time.
+            recordTask.run()
         }
     }
 
