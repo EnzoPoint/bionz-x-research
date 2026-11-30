@@ -111,7 +111,15 @@ class CameraHttpClient(
         return Pair(code, map)
     }
 
-    private fun readFixedBody(input: InputStream, contentLength: Long?): ByteArray {
+    /**
+     * Reads a body of [contentLength] bytes, or up to the end of the stream
+     * when the length is not given. Refuses more than [maxBytes], before
+     * reading when the length says so: [target] names the answer in the error.
+     */
+    private fun readFixedBody(input: InputStream, contentLength: Long?, maxBytes: Int, target: String): ByteArray {
+        if (contentLength != null && contentLength > maxBytes) {
+            throw CameraHttpException("$target: answer of $contentLength bytes, over the $maxBytes-byte limit")
+        }
         val out = ByteArrayOutputStream(contentLength?.toInt()?.coerceIn(64, 65536) ?: 1024)
         val buf = ByteArray(8192)
         var total = 0L
@@ -119,6 +127,9 @@ class CameraHttpClient(
             val want = if (contentLength == null) buf.size else minOf(buf.size.toLong(), contentLength - total).toInt()
             val n = input.read(buf, 0, want)
             if (n <= 0) break
+            if (total + n > maxBytes) {
+                throw CameraHttpException("$target: answer over the $maxBytes-byte limit")
+            }
             out.write(buf, 0, n)
             total += n
         }
@@ -145,7 +156,8 @@ class CameraHttpClient(
         target: String,
         body: ByteArray? = null,
         readTimeoutMs: Int = DEFAULT_READ_TIMEOUT_MS,
-        abortable: Boolean = false
+        abortable: Boolean = false,
+        maxBodyBytes: Int = MAX_JSON_BYTES
     ): HttpResponse {
         openBoundSocket(readTimeoutMs).use { sock ->
             if (abortable) waitSocket = sock
@@ -168,7 +180,7 @@ class CameraHttpClient(
             val input = BufferedInputStream(sock.getInputStream(), 16384)
             val (code, headers) = readHeaderBlock(input)
             val len = headers["content-length"]?.toLongOrNull()
-            val bytes = readFixedBody(input, len)
+            val bytes = readFixedBody(input, len, maxBodyBytes, target.substringBefore('?'))
             if (abortable) waitSocket = null
             return HttpResponse(code, headers, bytes)
         }
@@ -201,7 +213,7 @@ class CameraHttpClient(
 
     /** The camera's last log lines (GET /log, text); null when it has no such route. */
     fun fetchLog(): String? {
-        val resp = requestText("GET", "/log")
+        val resp = requestText("GET", "/log", maxBodyBytes = MAX_LOG_BYTES)
         if (resp.statusCode == 404) return null
         if (resp.statusCode != 200) {
             throw CameraHttpException("/log failed with HTTP ${resp.statusCode}", resp.statusCode)
@@ -350,10 +362,15 @@ class CameraHttpClient(
     /**
      * Fetches the JPEG embedded in a queued .ARW via GET /preview/<seqId>. An HTTP
      * error is an answer (no preview, busy, or no such route), not an exception;
-     * only network failures throw.
+     * only network failures throw, and an answer over [MAX_PREVIEW_BYTES].
      */
     fun fetchPreview(seqId: Int): PreviewFetch {
-        val resp = requestText("GET", "/preview/$seqId", readTimeoutMs = DEFAULT_READ_TIMEOUT_MS)
+        val resp = requestText(
+            "GET",
+            "/preview/$seqId",
+            readTimeoutMs = DEFAULT_READ_TIMEOUT_MS,
+            maxBodyBytes = MAX_PREVIEW_BYTES
+        )
         return PreviewFetch.classify(
             resp.statusCode,
             resp.bodyBytes,
@@ -381,6 +398,15 @@ class CameraHttpClient(
         private const val STREAM_READ_TIMEOUT_MS = 15000
         private const val EVENT_READ_TIMEOUT_MS = 28000
         private const val MAX_HEADER_BYTES = 8192
+
+        /**
+         * Largest answers kept in memory (only /file goes to disk), far above
+         * what WiFiSync sends: a /manifest page is at most 4 KiB
+         * (send_manifest in mods/wifisync/wifisync_core.c).
+         */
+        internal const val MAX_JSON_BYTES = 256 * 1024
+        internal const val MAX_LOG_BYTES = 1024 * 1024
+        internal const val MAX_PREVIEW_BYTES = 8 * 1024 * 1024
 
         /** One /manifest file; "folder" is absent on cameras before folder=auto. */
         fun manifestEntryOf(item: JSONObject) = ManifestEntry(
