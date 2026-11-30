@@ -495,11 +495,52 @@ class AppLocalizationsFr extends AppLocalizations {
       'Android peut suspendre les transferts pour économiser la batterie. Touchez Régler et autorisez l\'usage illimité.';
 
   @override
-  String get storageTitle => 'Dans la galerie du téléphone, album BionzLookLab';
+  String get storageNow => 'Vos photos sont enregistrées dans';
 
   @override
-  String get storageDetail =>
-      'Dossier DCIM/BionzLookLab. Les RAW sont gardés tels que l\'appareil les a créés ; les photos retouchées avec une pellicule sont enregistrées en plus, en JPEG, à côté.';
+  String get storageGalleryDetail =>
+      'La galerie du téléphone, album BionzLookLab. Les RAW sont gardés tels que l\'appareil les a créés ; les photos retouchées avec une pellicule sont enregistrées en plus, en JPEG, à côté.';
+
+  @override
+  String storageFolderDetail(String gallery) {
+    return 'Le dossier que vous avez choisi, visible aussi dans Fichiers. Les RAW sont gardés tels que l\'appareil les a créés ; les photos retouchées avec une pellicule sont enregistrées en JPEG dans $gallery.';
+  }
+
+  @override
+  String storageUnavailable(String gallery) {
+    return 'Dossier indisponible, les photos vont dans $gallery. Choisissez-le de nouveau, ou un autre dossier.';
+  }
+
+  @override
+  String get storageChoose => 'Choisir un dossier';
+
+  @override
+  String get storageOpenInFiles => 'Ouvrir dans Fichiers';
+
+  @override
+  String get storageUseGallery => 'Revenir à la galerie';
+
+  @override
+  String storageSavedIn(String place) {
+    return 'Les photos seront enregistrées dans $place.';
+  }
+
+  @override
+  String get storageRefused =>
+      'Ce dossier ne peut pas être utilisé. Choisissez-en un autre.';
+
+  @override
+  String get storageOpenFailed =>
+      'Aucune application ne peut ouvrir ce dossier.';
+
+  @override
+  String get storageSdCard => 'Carte SD';
+
+  @override
+  String get storagePhoneRoot => 'Mémoire du téléphone';
+
+  @override
+  String get storageChosenFolder => 'Dossier choisi';
 
   @override
   String get editorCancel => 'Annuler';

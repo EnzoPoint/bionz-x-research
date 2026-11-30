@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
 import '../models/sync_models.dart';
+import '../services/storage_bridge.dart';
 import '../services/sync_bridge.dart';
 import '../ui/lab_icons.dart';
 import '../ui/lab_widgets.dart';
 import '../ui/motion.dart';
 import '../ui/tokens.dart';
+import 'storage_section.dart';
 
 /// Settings, written for a photographer rather than a network engineer.
 /// Same settings and the same save calls as before.
@@ -23,6 +25,7 @@ class SettingsTab extends StatefulWidget {
     required this.currentCameraId,
     required this.onForgetCamera,
     required this.onClearHistory,
+    this.storage = const PlatformStorageBridge(),
   });
 
   final SyncBridge bridge;
@@ -35,6 +38,9 @@ class SettingsTab extends StatefulWidget {
   final String? currentCameraId;
   final Future<void> Function(String cameraId) onForgetCamera;
   final Future<void> Function() onClearHistory;
+
+  /// Where photos are saved (Settings › Storage).
+  final StorageBridge storage;
 
   @override
   State<SettingsTab> createState() => _SettingsTabState();
@@ -207,11 +213,7 @@ class _SettingsTabState extends State<SettingsTab> {
               ),
               const SizedBox(height: Space.lg),
               _GroupLabel(l.groupStorage),
-              RowGroup(
-                children: [
-                  SettingRow(title: l.storageTitle, subtitle: l.storageDetail),
-                ],
-              ),
+              StorageSection(bridge: widget.storage),
               const SizedBox(height: Space.lg),
               _GroupLabel(l.groupLanguage),
               _language(),
