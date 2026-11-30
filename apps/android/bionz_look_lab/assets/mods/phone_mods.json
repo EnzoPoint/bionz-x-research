@@ -1,0 +1,123 @@
+{
+  "generator": "apps/android/bionz_look_lab/tool/fetch_mods.py",
+  "catalog_source": "src/a6400/mod_manager/catalog.py",
+  "target_id": "ilce_6400_8257",
+  "catalog_target_id": "ilce_6400",
+  "model": "ILCE-6400",
+  "firmware_version": "2.00",
+  "build": "8.2.5.7",
+  "loader_release": "mlv2-layout-build-5",
+  "asset_dir": "mods",
+  "mods": [
+    {
+      "id": "menu_touch_full",
+      "filename": "MenuTouchFull.mod",
+      "title": "Menu Touch Full (MTF2)",
+      "exclusive_group": null,
+      "requires_ack": false,
+      "warning": null,
+      "available": true,
+      "size": 3016,
+      "sha256": "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5",
+      "smod_version": 2,
+      "version": "MTF2 for 8.2.5.7, release mlv2-layout-build-5",
+      "source": {
+        "kind": "release",
+        "repository": "ivica00/bionz-x-research",
+        "tag": "mlv2-layout-build-5",
+        "asset": "MenuTouchFull.mod",
+        "url": "https://github.com/ivica00/bionz-x-research/releases/download/mlv2-layout-build-5/MenuTouchFull.mod"
+      },
+      "reason": null,
+      "catalog_reason": null
+    },
+    {
+      "id": "arrivederci",
+      "filename": "Arrivederci.mod",
+      "title": "Arrivederci (ARRI Classic Look)",
+      "exclusive_group": null,
+      "requires_ack": true,
+      "warning": "Turn Arrivederci OFF in camera MENU -> Mods before power-off (color matrix persists in Backup.bin).",
+      "available": true,
+      "size": 129444,
+      "sha256": "46c41981e7b37231a6cadb0d033f514c5b05a17ecb38c85f68d909d64a0b64b7",
+      "smod_version": 2,
+      "version": "v5, release mlv2-layout-build-5 (the Mac's ARRIVEDERCI_V5_ASSET)",
+      "source": {
+        "kind": "release",
+        "repository": "ivica00/bionz-x-research",
+        "tag": "mlv2-layout-build-5",
+        "asset": "Arrivederci.mod",
+        "url": "https://github.com/ivica00/bionz-x-research/releases/download/mlv2-layout-build-5/Arrivederci.mod"
+      },
+      "reason": null,
+      "catalog_reason": null
+    },
+    {
+      "id": "rear_lcd_60fps",
+      "filename": "RearLcd60fps.mod",
+      "title": "Rear LCD 60fps (High Quality)",
+      "exclusive_group": null,
+      "requires_ack": false,
+      "warning": null,
+      "available": false,
+      "reason": "No RearLcd60fps.mod is published for build 8.2.5.7: the repository's mods/rear_lcd_60fps/RearLcd60fps.mod is the captured 8.2.6.0 build.",
+      "catalog_reason": "Missing RearLcd60fps.mod"
+    },
+    {
+      "id": "mods_tab_look",
+      "filename": "ModsTabLook.mod",
+      "title": "Mods Tab Icon (ModsTabLook)",
+      "exclusive_group": null,
+      "requires_ack": false,
+      "warning": null,
+      "available": false,
+      "reason": "No ModsTabLook.mod is published: the repository and its releases have none, for any build.",
+      "catalog_reason": "ModsTabLook.mod is not built on disk yet (build via WSL: mods/mods_tab_look/build_mtl_v2_wsl.sh)."
+    },
+    {
+      "id": "open_gate_sensor",
+      "filename": "OpenGateSensor.mod",
+      "title": "Open Gate 3:2 (Sensor Stage)",
+      "exclusive_group": "open_gate",
+      "requires_ack": true,
+      "warning": "Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 unbinned 3:2 in stock 16:9 container). Test this stage before Full.",
+      "available": true,
+      "size": 6672,
+      "sha256": "ae4d498b4f628db50e9a1478136d8a1d97393ca4a2f25f8928391509fbd57ee6",
+      "smod_version": 2,
+      "version": "8.2.5.7 port, emulator only, repository f958fd4e",
+      "source": {
+        "kind": "repository",
+        "repository": "ivica00/bionz-x-research",
+        "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
+        "path": "mods/ilce_6400_8257/OpenGateSensor.mod",
+        "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400_8257/OpenGateSensor.mod"
+      },
+      "reason": null,
+      "catalog_reason": null
+    },
+    {
+      "id": "open_gate_32",
+      "filename": "OpenGate32.mod",
+      "title": "Open Gate 3:2 (5.1K / 6K / Full-FOV -> 3240x2160 + Submenu)",
+      "exclusive_group": "open_gate",
+      "requires_ack": true,
+      "warning": "Emulator-verified (Unicorn + live sony-a6400 QEMU). Defaults to 5.1K True 4K (5064x3376 -> 3240x2160 3:2). Verify Sensor Stage first.",
+      "available": true,
+      "size": 9780,
+      "sha256": "dd06fa2671da5d7b1c4693f9d18e4b12a659aeee40b514f54a26f33b46af2de4",
+      "smod_version": 2,
+      "version": "8.2.5.7 port, emulator only, repository f958fd4e",
+      "source": {
+        "kind": "repository",
+        "repository": "ivica00/bionz-x-research",
+        "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
+        "path": "mods/ilce_6400_8257/OpenGate32.mod",
+        "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400_8257/OpenGate32.mod"
+      },
+      "reason": null,
+      "catalog_reason": null
+    }
+  ]
+}

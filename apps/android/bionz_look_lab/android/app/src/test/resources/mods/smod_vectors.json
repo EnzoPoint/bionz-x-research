@@ -1,0 +1,1082 @@
+{
+ "generator": "apps/android/bionz_look_lab/tool/gen_mod_vectors.py",
+ "source": "src/a6400/mod_manager/smod.py, catalog.import_custom_mod_bytes()",
+ "builtin_filenames": [
+  "arrivederci.mod",
+  "menutouchfull.mod",
+  "modstablook.mod",
+  "opengate32.mod",
+  "opengate_5400_test.mod",
+  "opengatesensor.mod",
+  "photonbin6mp.mod",
+  "rcraw_enable_test.mod",
+  "rcraw_w2_probe.mod",
+  "rearlcd60fps.mod",
+  "usbstreamingtest.mod"
+ ],
+ "cases": [
+  {
+   "case": "good_v2",
+   "note": "SMOD v2 with one hook and lifecycle entries",
+   "filename": "WiFiSyncTest.mod",
+   "size": 364,
+   "sha256": "846ede5fd08dd5810b50886b4dbc4d9ba4941bdad6910fac460e1ecbcae3fbd4",
+   "data": "U01PRAIAAAAAAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/A==",
+   "pad": 0,
+   "mac": {
+    "ok": true,
+    "info": {
+     "version": 2,
+     "name": "Test Mod",
+     "flags": 0,
+     "code_size": 256,
+     "bss_size": 64,
+     "hook_count": 1,
+     "fnv1a_32": "0x36c32bc5",
+     "sha256": "846ede5fd08dd5810b50886b4dbc4d9ba4941bdad6910fac460e1ecbcae3fbd4",
+     "file_size": 364,
+     "has_reloc": false,
+     "auto_on": false,
+     "lifecycle": true,
+     "state_init": false,
+     "code_addr": null,
+     "hooks": [
+      {
+       "target": "0x06309dc0",
+       "size": 12,
+       "fixup": 4,
+       "orig_hex": "2de9f04788b04ff014080122",
+       "tmpl_hex": "dff800f00000000000000000"
+      }
+     ]
+    },
+    "entry": {
+     "id": "custom:WiFiSyncTest.mod",
+     "title": "Test Mod",
+     "filename": "WiFiSyncTest.mod",
+     "summary": "Custom SMOD v2 binary (1 hook(s), 364 B).",
+     "details": "User-imported .mod binary validated with SMOD header and FNV-1a checksum checks.",
+     "status": "custom",
+     "target_note": "Custom .mod · Verify target firmware before enabling"
+    }
+   }
+  },
+  {
+   "case": "good_v2_reloc_submenu",
+   "note": "SMOD v2 with RLC1 and SMNU tables",
+   "filename": "OpenGateLike.mod",
+   "size": 704,
+   "sha256": "242ccb9dac28275c399181528df9118a492aba07907fe9fd0042dc25be931712",
+   "data": "U01PRAIAAAAkAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/FJMQzEBAAIAAIDRBQAQAABsaWJPYmouc28AAAAAAAAAAAAAAAAAAAAIAAAADAAAADKo8NtTTU5VAgAAABEAAAADAAAAUm93IDAAAAAAAAAAAAAAAAAAAAAAAAAAQQBCAEMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwAAAFJvdyAxAAAAAAAAAAAAAAAAAAAAAAAAAEEAQgBDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGoHU9Y=",
+   "pad": 0,
+   "mac": {
+    "ok": true,
+    "info": {
+     "version": 2,
+     "name": "Test Mod",
+     "flags": 36,
+     "code_size": 256,
+     "bss_size": 64,
+     "hook_count": 1,
+     "fnv1a_32": "0x36c32bc5",
+     "sha256": "242ccb9dac28275c399181528df9118a492aba07907fe9fd0042dc25be931712",
+     "file_size": 704,
+     "has_reloc": true,
+     "auto_on": false,
+     "lifecycle": true,
+     "state_init": false,
+     "code_addr": null,
+     "hooks": [
+      {
+       "target": "0x06309dc0",
+       "size": 12,
+       "fixup": 4,
+       "orig_hex": "2de9f04788b04ff014080122",
+       "tmpl_hex": "dff800f00000000000000000"
+      }
+     ]
+    },
+    "entry": {
+     "id": "custom:OpenGateLike.mod",
+     "title": "Test Mod",
+     "filename": "OpenGateLike.mod",
+     "summary": "Custom SMOD v2 binary (1 hook(s), 704 B).",
+     "details": "User-imported .mod binary validated with SMOD header and FNV-1a checksum checks.",
+     "status": "custom",
+     "target_note": "Custom .mod · Verify target firmware before enabling"
+    }
+   }
+  },
+  {
+   "case": "good_v1",
+   "note": "SMOD v1 with initial state; the Mac accepts v1 too",
+   "filename": "LegacyV1.mod",
+   "size": 268,
+   "sha256": "bea7fee8fa0b3825ce407b55405b30d81318497d17f8a282be7d2c52bc1d0cfe",
+   "data": "U01PRAEAAAABAAAATGVnYWN5IE1vZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAI1wAHgAAAACA5FAcgAAAAAQAAAEW4G05InTAGDAAAAC3p8EeIsE/wFAgBIgAAAAAA8AC4AAAAAAAAAAAAAAAAAQYLEBUaHyQpLjM4PUJHTFFWW2Blam90eX6DiI2Sl5yhpquwtbq/xMnO09jd4ufs8fb7AAUKDxQZHiMoLTI3PEFGS1BVWl9kaW5zeH2Ch4yRlpugpaqvtLm+w8jN0tfc4ebr8PX6/wQJDhMYHSInLDE2O0BFSk9UWV5jaG1yd3wAAQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHw==",
+   "pad": 0,
+   "mac": {
+    "ok": true,
+    "info": {
+     "version": 1,
+     "name": "Legacy Mod",
+     "flags": 1,
+     "code_size": 128,
+     "bss_size": 32,
+     "hook_count": 1,
+     "fnv1a_32": "0x4e1bb845",
+     "sha256": "bea7fee8fa0b3825ce407b55405b30d81318497d17f8a282be7d2c52bc1d0cfe",
+     "file_size": 268,
+     "has_reloc": false,
+     "auto_on": false,
+     "lifecycle": false,
+     "state_init": true,
+     "code_addr": "0x0700d708",
+     "hooks": [
+      {
+       "target": "0x06309d48",
+       "size": 12,
+       "orig_hex": "2de9f04788b04ff014080122",
+       "patch_hex": "00f000b80000000000000000"
+      }
+     ]
+    },
+    "entry": {
+     "id": "custom:LegacyV1.mod",
+     "title": "Legacy Mod",
+     "filename": "LegacyV1.mod",
+     "summary": "Custom SMOD v1 binary (1 hook(s), 268 B).",
+     "details": "User-imported .mod binary validated with SMOD header and FNV-1a checksum checks.",
+     "status": "custom",
+     "target_note": "Custom .mod · Verify target firmware before enabling"
+    }
+   }
+  },
+  {
+   "case": "good_v2_auto_on_action",
+   "note": "AUTO_ON and ACTION flags",
+   "filename": "AutoAction.mod",
+   "size": 364,
+   "sha256": "d9c292cfc23c4a88af195708a78f7e5f6de4e9ad8aa9bd1065971fc7055de965",
+   "data": "U01PRAIAAAAYAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/A==",
+   "pad": 0,
+   "mac": {
+    "ok": true,
+    "info": {
+     "version": 2,
+     "name": "Test Mod",
+     "flags": 24,
+     "code_size": 256,
+     "bss_size": 64,
+     "hook_count": 1,
+     "fnv1a_32": "0x36c32bc5",
+     "sha256": "d9c292cfc23c4a88af195708a78f7e5f6de4e9ad8aa9bd1065971fc7055de965",
+     "file_size": 364,
+     "has_reloc": false,
+     "auto_on": true,
+     "lifecycle": true,
+     "state_init": false,
+     "code_addr": null,
+     "hooks": [
+      {
+       "target": "0x06309dc0",
+       "size": 12,
+       "fixup": 4,
+       "orig_hex": "2de9f04788b04ff014080122",
+       "tmpl_hex": "dff800f00000000000000000"
+      }
+     ]
+    },
+    "entry": {
+     "id": "custom:AutoAction.mod",
+     "title": "Test Mod",
+     "filename": "AutoAction.mod",
+     "summary": "Custom SMOD v2 binary (1 hook(s), 364 B).",
+     "details": "User-imported .mod binary validated with SMOD header and FNV-1a checksum checks.",
+     "status": "custom",
+     "target_note": "Custom .mod · Verify target firmware before enabling"
+    }
+   }
+  },
+  {
+   "case": "good_v2_odd_name",
+   "note": "non-ASCII byte and spaces in the header name",
+   "filename": "Name_Test.mod",
+   "size": 364,
+   "sha256": "a6377301ed418b875095b607f909911751f761e08ca38edc13fbe6f7b81a9e87",
+   "data": "U01PRAIAAAAAAAAAICBDYWbpIE1vZCAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/A==",
+   "pad": 0,
+   "mac": {
+    "ok": true,
+    "info": {
+     "version": 2,
+     "name": "Caf� Mod",
+     "flags": 0,
+     "code_size": 256,
+     "bss_size": 64,
+     "hook_count": 1,
+     "fnv1a_32": "0x36c32bc5",
+     "sha256": "a6377301ed418b875095b607f909911751f761e08ca38edc13fbe6f7b81a9e87",
+     "file_size": 364,
+     "has_reloc": false,
+     "auto_on": false,
+     "lifecycle": true,
+     "state_init": false,
+     "code_addr": null,
+     "hooks": [
+      {
+       "target": "0x06309dc0",
+       "size": 12,
+       "fixup": 4,
+       "orig_hex": "2de9f04788b04ff014080122",
+       "tmpl_hex": "dff800f00000000000000000"
+      }
+     ]
+    },
+    "entry": {
+     "id": "custom:Name_Test.mod",
+     "title": "Caf� Mod",
+     "filename": "Name_Test.mod",
+     "summary": "Custom SMOD v2 binary (1 hook(s), 364 B).",
+     "details": "User-imported .mod binary validated with SMOD header and FNV-1a checksum checks.",
+     "status": "custom",
+     "target_note": "Custom .mod · Verify target firmware before enabling"
+    }
+   }
+  },
+  {
+   "case": "good_v2_empty_name",
+   "note": "empty header name",
+   "filename": "Unnamed.mod",
+   "size": 364,
+   "sha256": "8616de7e8fca5042292568e015a2e327ff89f70cda3a284e30340be6b229ceaa",
+   "data": "U01PRAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/A==",
+   "pad": 0,
+   "mac": {
+    "ok": true,
+    "info": {
+     "version": 2,
+     "name": "Unnamed Mod",
+     "flags": 0,
+     "code_size": 256,
+     "bss_size": 64,
+     "hook_count": 1,
+     "fnv1a_32": "0x36c32bc5",
+     "sha256": "8616de7e8fca5042292568e015a2e327ff89f70cda3a284e30340be6b229ceaa",
+     "file_size": 364,
+     "has_reloc": false,
+     "auto_on": false,
+     "lifecycle": true,
+     "state_init": false,
+     "code_addr": null,
+     "hooks": [
+      {
+       "target": "0x06309dc0",
+       "size": 12,
+       "fixup": 4,
+       "orig_hex": "2de9f04788b04ff014080122",
+       "tmpl_hex": "dff800f00000000000000000"
+      }
+     ]
+    },
+    "entry": {
+     "id": "custom:Unnamed.mod",
+     "title": "Unnamed Mod",
+     "filename": "Unnamed.mod",
+     "summary": "Custom SMOD v2 binary (1 hook(s), 364 B).",
+     "details": "User-imported .mod binary validated with SMOD header and FNV-1a checksum checks.",
+     "status": "custom",
+     "target_note": "Custom .mod · Verify target firmware before enabling"
+    }
+   }
+  },
+  {
+   "case": "good_max_name",
+   "note": "47-character file name",
+   "filename": "Abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.mod",
+   "size": 364,
+   "sha256": "846ede5fd08dd5810b50886b4dbc4d9ba4941bdad6910fac460e1ecbcae3fbd4",
+   "data": "U01PRAIAAAAAAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/A==",
+   "pad": 0,
+   "mac": {
+    "ok": true,
+    "info": {
+     "version": 2,
+     "name": "Test Mod",
+     "flags": 0,
+     "code_size": 256,
+     "bss_size": 64,
+     "hook_count": 1,
+     "fnv1a_32": "0x36c32bc5",
+     "sha256": "846ede5fd08dd5810b50886b4dbc4d9ba4941bdad6910fac460e1ecbcae3fbd4",
+     "file_size": 364,
+     "has_reloc": false,
+     "auto_on": false,
+     "lifecycle": true,
+     "state_init": false,
+     "code_addr": null,
+     "hooks": [
+      {
+       "target": "0x06309dc0",
+       "size": 12,
+       "fixup": 4,
+       "orig_hex": "2de9f04788b04ff014080122",
+       "tmpl_hex": "dff800f00000000000000000"
+      }
+     ]
+    },
+    "entry": {
+     "id": "custom:Abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.mod",
+     "title": "Test Mod",
+     "filename": "Abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.mod",
+     "summary": "Custom SMOD v2 binary (1 hook(s), 364 B).",
+     "details": "User-imported .mod binary validated with SMOD header and FNV-1a checksum checks.",
+     "status": "custom",
+     "target_note": "Custom .mod · Verify target firmware before enabling"
+    }
+   }
+  },
+  {
+   "case": "other_target_free_name",
+   "note": "a mod built for ILCE-6400A: SMOD carries no target, the Mac accepts it",
+   "filename": "MenuTouchFull6400A.mod",
+   "size": 364,
+   "sha256": "00665142d52bc2705f024a165bad84797217002dac9b1607fef1df60202b3f61",
+   "data": "U01PRAIAAAAAAAAATWVudSBUb3VjaCBGdWxsAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAACYrlkGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/A==",
+   "pad": 0,
+   "mac": {
+    "ok": true,
+    "info": {
+     "version": 2,
+     "name": "Menu Touch Full",
+     "flags": 0,
+     "code_size": 256,
+     "bss_size": 64,
+     "hook_count": 1,
+     "fnv1a_32": "0x36c32bc5",
+     "sha256": "00665142d52bc2705f024a165bad84797217002dac9b1607fef1df60202b3f61",
+     "file_size": 364,
+     "has_reloc": false,
+     "auto_on": false,
+     "lifecycle": true,
+     "state_init": false,
+     "code_addr": null,
+     "hooks": [
+      {
+       "target": "0x0659ae98",
+       "size": 12,
+       "fixup": 4,
+       "orig_hex": "2de9f04788b04ff014080122",
+       "tmpl_hex": "dff800f00000000000000000"
+      }
+     ]
+    },
+    "entry": {
+     "id": "custom:MenuTouchFull6400A.mod",
+     "title": "Menu Touch Full",
+     "filename": "MenuTouchFull6400A.mod",
+     "summary": "Custom SMOD v2 binary (1 hook(s), 364 B).",
+     "details": "User-imported .mod binary validated with SMOD header and FNV-1a checksum checks.",
+     "status": "custom",
+     "target_note": "Custom .mod · Verify target firmware before enabling"
+    }
+   }
+  },
+  {
+   "case": "other_target_reserved_name",
+   "note": "a built-in mod's file name is reserved, any target",
+   "filename": "MenuTouchFull.mod",
+   "size": 364,
+   "sha256": "00665142d52bc2705f024a165bad84797217002dac9b1607fef1df60202b3f61",
+   "data": "U01PRAIAAAAAAAAATWVudSBUb3VjaCBGdWxsAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAACYrlkGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/A==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "Filename 'MenuTouchFull.mod' is reserved by a built-in mod"
+   }
+  },
+  {
+   "case": "reserved_name_case",
+   "note": "built-in check is case-insensitive, after the name rules",
+   "filename": "arrivederci.MOD",
+   "size": 364,
+   "sha256": "846ede5fd08dd5810b50886b4dbc4d9ba4941bdad6910fac460e1ecbcae3fbd4",
+   "data": "U01PRAIAAAAAAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/A==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "Mod filename 'arrivederci.MOD' must be ASCII alphanumeric/._- and end with .mod"
+   }
+  },
+  {
+   "case": "reserved_name_lowercase",
+   "note": "built-in names are compared in lower case",
+   "filename": "menutouchfull.mod",
+   "size": 364,
+   "sha256": "846ede5fd08dd5810b50886b4dbc4d9ba4941bdad6910fac460e1ecbcae3fbd4",
+   "data": "U01PRAIAAAAAAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/A==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "Filename 'menutouchfull.mod' is reserved by a built-in mod"
+   }
+  },
+  {
+   "case": "reserved_6400a_name",
+   "note": "built-in names of both targets are reserved",
+   "filename": "PhotonBin6MP.mod",
+   "size": 364,
+   "sha256": "846ede5fd08dd5810b50886b4dbc4d9ba4941bdad6910fac460e1ecbcae3fbd4",
+   "data": "U01PRAIAAAAAAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/A==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "Filename 'PhotonBin6MP.mod' is reserved by a built-in mod"
+   }
+  },
+  {
+   "case": "truncated_header",
+   "note": "shorter than the 68-byte header",
+   "filename": "Short.mod",
+   "size": 67,
+   "sha256": "6a3d11bf571a0ffc716554cbbed3e3b372187aa817a636567f93617308d4a2fd",
+   "data": "U01PRAIAAAAAAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAA==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "File shorter than 68-byte SMOD header"
+   }
+  },
+  {
+   "case": "truncated_code",
+   "note": "one byte short of the code",
+   "filename": "Short.mod",
+   "size": 363,
+   "sha256": "e8ca8a7c59e1d782287012a1481b7f036572ed5bcd0eac46cfb7b7171c021551",
+   "data": "U01PRAIAAAAAAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "SMOD v2 file truncated before end of code"
+   }
+  },
+  {
+   "case": "truncated_reloc",
+   "note": "relocation table cut",
+   "filename": "Short.mod",
+   "size": 415,
+   "sha256": "e88fb13d80547ef93160a5fb41d543d3a2e447032d9979034de7824f9674b3c3",
+   "data": "U01PRAIAAAAEAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/FJMQzEBAAIAAIDRBQAQAABsaWJPYmouc28AAAAAAAAAAAAAAAAAAAAIAAAADAAAADKo8A==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "SMOD v2 relocation table truncated"
+   }
+  },
+  {
+   "case": "truncated_reloc_header",
+   "note": "relocation header cut",
+   "filename": "Short.mod",
+   "size": 367,
+   "sha256": "e1f47d75134c2ad4b8bc24325c0b99c634ba71dbe79daa459ded45a870f1e461",
+   "data": "U01PRAIAAAAEAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/FJMQw==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "SMOD v2 relocation table header truncated"
+   }
+  },
+  {
+   "case": "truncated_submenu",
+   "note": "submenu table cut",
+   "filename": "Short.mod",
+   "size": 651,
+   "sha256": "28fec24ab545a465413a7da6c36700d1566e80e08d13fc374360120a6759bd5a",
+   "data": "U01PRAIAAAAgAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/FNNTlUCAAAAEQAAAAMAAABSb3cgMAAAAAAAAAAAAAAAAAAAAAAAAABBAEIAQwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAAAAUm93IDEAAAAAAAAAAAAAAAAAAAAAAAAAQQBCAEMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAagdT",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "SMOD v2 submenu table truncated"
+   }
+  },
+  {
+   "case": "truncated_submenu_header",
+   "note": "submenu header cut",
+   "filename": "Short.mod",
+   "size": 367,
+   "sha256": "7f75dcbca359d0d059bdd5ead81f59fe126b0fd45936f5d3772bd355b0e0730c",
+   "data": "U01PRAIAAAAgAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/FNNTg==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "SMOD v2 submenu table header truncated"
+   }
+  },
+  {
+   "case": "truncated_v1_state",
+   "note": "v1 initial state cut",
+   "filename": "Short.mod",
+   "size": 267,
+   "sha256": "9f9d3f2026a3b2db415fdc46efac4ca11f75499bf041e24015e67dc4809d7e5b",
+   "data": "U01PRAEAAAABAAAATGVnYWN5IE1vZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAI1wAHgAAAACA5FAcgAAAAAQAAAEW4G05InTAGDAAAAC3p8EeIsE/wFAgBIgAAAAAA8AC4AAAAAAAAAAAAAAAAAQYLEBUaHyQpLjM4PUJHTFFWW2Blam90eX6DiI2Sl5yhpquwtbq/xMnO09jd4ufs8fb7AAUKDxQZHiMoLTI3PEFGS1BVWl9kaW5zeH2Ch4yRlpugpaqvtLm+w8jN0tfc4ebr8PX6/wQJDhMYHSInLDE2O0BFSk9UWV5jaG1yd3wAAQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0e",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "SMOD v1 file truncated before end of initial state"
+   }
+  },
+  {
+   "case": "truncated_v1_code",
+   "note": "v1 code cut",
+   "filename": "Short.mod",
+   "size": 118,
+   "sha256": "46195e61f5b8a2d5b00d93857cc60b1932684a3bb3d49e6b521530053f0665c8",
+   "data": "U01PRAEAAAABAAAATGVnYWN5IE1vZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAI1wAHgAAAACA5FAcgAAAAAQAAAEW4G05InTAGDAAAAC3p8EeIsE/wFAgBIgAAAAAA8AC4AAAAAAAAAAAAAAAAAQYLEBUaHyQpLg==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "SMOD v1 file truncated before end of code"
+   }
+  },
+  {
+   "case": "bad_hash_code",
+   "note": "code FNV-1a off by one bit",
+   "filename": "BadHash.mod",
+   "size": 364,
+   "sha256": "84e90606b1dfd562c720c96ba7ec45c73336e5c4e3bb4a342d9c5ba346fdd3df",
+   "data": "U01PRAIAAAAAAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxCvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/A==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "SMOD v2 code bytes fail FNV-1a checksum"
+   }
+  },
+  {
+   "case": "bad_hash_reloc",
+   "note": "relocation FNV-1a",
+   "filename": "BadHash.mod",
+   "size": 416,
+   "sha256": "adeb9a74bda6c8d7d74f464e5417b9d8feb4390840d72761bfbf68c12dbad5dd",
+   "data": "U01PRAIAAAAEAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/FJMQzEBAAIAAIDRBQAQAABsaWJPYmouc28AAAAAAAAAAAAAAAAAAAAIAAAADAAAADOo8Ns=",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "SMOD v2 relocation table fails FNV-1a checksum"
+   }
+  },
+  {
+   "case": "bad_hash_submenu",
+   "note": "submenu FNV-1a",
+   "filename": "BadHash.mod",
+   "size": 652,
+   "sha256": "ca97d2316120e6b441c84e9b6edbca29524cdb15bf4b45e8674c34c14e3a1be0",
+   "data": "U01PRAIAAAAgAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/FNNTlUCAAAAEQAAAAMAAABSb3cgMAAAAAAAAAAAAAAAAAAAAAAAAABBAEIAQwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAAAAUm93IDEAAAAAAAAAAAAAAAAAAAAAAAAAQQBCAEMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAawdT1g==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "SMOD v2 submenu table fails FNV-1a checksum"
+   }
+  },
+  {
+   "case": "bad_hash_v1",
+   "note": "v1 code FNV-1a",
+   "filename": "BadHash.mod",
+   "size": 268,
+   "sha256": "0b844ac72dd0d4e05f84a163a3c7cf6291a79121227339a60bcfd31a2ccf351d",
+   "data": "U01PRAEAAAABAAAATGVnYWN5IE1vZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAI1wAHgAAAACA5FAcgAAAAAQAAAAEAAABInTAGDAAAAC3p8EeIsE/wFAgBIgAAAAAA8AC4AAAAAAAAAAAAAAAAAQYLEBUaHyQpLjM4PUJHTFFWW2Blam90eX6DiI2Sl5yhpquwtbq/xMnO09jd4ufs8fb7AAUKDxQZHiMoLTI3PEFGS1BVWl9kaW5zeH2Ch4yRlpugpaqvtLm+w8jN0tfc4ebr8PX6/wQJDhMYHSInLDE2O0BFSk9UWV5jaG1yd3wAAQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHw==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "SMOD v1 code bytes fail FNV-1a checksum"
+   }
+  },
+  {
+   "case": "bad_magic",
+   "note": "wrong magic",
+   "filename": "Magic.mod",
+   "size": 364,
+   "sha256": "44b87085476bcbe00d3eb565e8b5c959e9a49c06e32b938e463d7198fae0eb34",
+   "data": "eFY0EgIAAAAAAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/A==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "Invalid SMOD magic 0x12345678"
+   }
+  },
+  {
+   "case": "bad_version",
+   "note": "unsupported version",
+   "filename": "Version.mod",
+   "size": 364,
+   "sha256": "b2ab3339d4e0ded7a369d41e3cf236b164c58c733c919b19a7039fec3f811d07",
+   "data": "U01PRAMAAAAAAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/A==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "Unsupported SMOD version 3"
+   }
+  },
+  {
+   "case": "zero_code",
+   "note": "code_size 0",
+   "filename": "Limits.mod",
+   "size": 108,
+   "sha256": "2be0a13a970cab0f84d7a0174cc3863818a5b34ab5383c1f59335db5701234aa",
+   "data": "U01PRAIAAAAAAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAxZ0cgUAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAA",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "SMOD v2 header outside loader limits"
+   }
+  },
+  {
+   "case": "unaligned_code",
+   "note": "code_size not a multiple of 4",
+   "filename": "Limits.mod",
+   "size": 114,
+   "sha256": "74c13825b22be8f7e182bfcf8ac3ae208ddbae3ef55da2a37787a08598835748",
+   "data": "U01PRAIAAAAAAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGAAAAnYd3f0AAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAAAAAAAA",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "SMOD v2 header outside loader limits"
+   }
+  },
+  {
+   "case": "too_many_hooks",
+   "note": "nine hooks",
+   "filename": "Limits.mod",
+   "size": 684,
+   "sha256": "a1de93237064103d02c6a2fe0415049c92c3c7f4414789a3d438b290e43fdb58",
+   "data": "U01PRAIAAAAAAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAkAAAAAAAAGBP8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAABgT/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAAYE/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwAAAGBP8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAABgT/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFAAAAYE/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgAAAGBP8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAcAAABgT/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAAYE/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADChEYHyYtNDtCSVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fj/Bg0UGyIpMDc+RUxTWmFob3Z9hIuSmaCnrrW8w8rR2N/m7fT7AgkQFx4lLDM6QUhPVl1ka3J5gIeOlZyjqrG4v8bN1Nvi6fD3/gUMExohKC82PURLUllgZ251fIOKkZifpq20u8LJ0Nfe5ezz+gEIDxYdJCsyOUBHTlVcY2pxeH+GjZSboqmwt77FzNPa4ejv9v0ECxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM/W3eTr8vkABw4VHCMqMTg/Rk1UW2JpcHd+hYyTmqGor7a9xMvS2eDn7vX8",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "SMOD v2 header outside loader limits"
+   }
+  },
+  {
+   "case": "payload_over_1mib",
+   "note": "code_size + bss_size over 1 MiB",
+   "filename": "Limits.mod",
+   "size": 112,
+   "sha256": "6d3abe774d61a7b95ca274a8951063746df7e41f4bc6527bf0328a6f99c88322",
+   "data": "U01PRAIAAAAAAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAxSvDNgAAEAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAAAAAA==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "SMOD v2 payload exceeds 1 MiB loader bound"
+   }
+  },
+  {
+   "case": "file_over_1mib",
+   "note": "file over 1 MiB",
+   "filename": "Big.mod",
+   "size": 1048940,
+   "sha256": "7efe8384422bcb76b961ce960ac545ef8ec548334d0866dc69fe259094c2a38c",
+   "data": "U01PRAIAAAAAAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/A==",
+   "pad": 1048576,
+   "mac": {
+    "ok": false,
+    "error": "SMOD file exceeds 1 MiB loader bound"
+   }
+  },
+  {
+   "case": "lifecycle_even",
+   "note": "ON entry not a Thumb address",
+   "filename": "Limits.mod",
+   "size": 364,
+   "sha256": "aa2e3fe7c6dbb12cb444bed84e9220b5fe466b53152f0f65509ed6c5c723b8e8",
+   "data": "U01PRAIAAAAAAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAAQAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/A==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "SMOD v2 lifecycle entry offset outside valid Thumb code range"
+   }
+  },
+  {
+   "case": "lifecycle_past_code",
+   "note": "OFF entry past the code",
+   "filename": "Limits.mod",
+   "size": 364,
+   "sha256": "6719bd2ab3ce11bc0223d7f3933365b22084889108eb6a3d9721ef966a4a90e8",
+   "data": "U01PRAIAAAAAAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAAQEAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/A==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "SMOD v2 lifecycle entry offset outside valid Thumb code range"
+   }
+  },
+  {
+   "case": "hook_patch_zero",
+   "note": "patch size 0",
+   "filename": "Limits.mod",
+   "size": 364,
+   "sha256": "d6f02a5a5573b77c809150c1a547eb6799a6fb6890abc8abbb06b98e6285b84d",
+   "data": "U01PRAIAAAAAAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAAAAAAAGAP8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/A==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "SMOD v2 hook 0 patch size 0 out of bounds"
+   }
+  },
+  {
+   "case": "hook_patch_17",
+   "note": "patch size 17",
+   "filename": "Limits.mod",
+   "size": 364,
+   "sha256": "b2c985d73ea82eaf3e4febf065495e5785e9dc538bdc1bb45456d7e8636900e5",
+   "data": "U01PRAIAAAAAAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAAAAAAAGEf8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/A==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "SMOD v2 hook 0 patch size 17 out of bounds"
+   }
+  },
+  {
+   "case": "hook_fixup_out",
+   "note": "fixup + 4 past the patch",
+   "filename": "Limits.mod",
+   "size": 364,
+   "sha256": "d61be1a22e01830b5ff0bad23e49319570e261a09ae7d6816e4bffa321462169",
+   "data": "U01PRAIAAAAAAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAAAAAAAGCAUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/A==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "SMOD v2 hook 0 fixup offset out of bounds"
+   }
+  },
+  {
+   "case": "submenu_and_action",
+   "note": "submenu and action together",
+   "filename": "Flags.mod",
+   "size": 652,
+   "sha256": "444cc152f372df1f195744ad16a6189c45c4b9586be319b66ef66cd65a79059e",
+   "data": "U01PRAIAAAAwAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/FNNTlUCAAAAEQAAAAMAAABSb3cgMAAAAAAAAAAAAAAAAAAAAAAAAABBAEIAQwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAAAAUm93IDEAAAAAAAAAAAAAAAAAAAAAAAAAQQBCAEMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAagdT1g==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "SMOD v2 submenu and action flags are mutually exclusive"
+   }
+  },
+  {
+   "case": "submenu_magic",
+   "note": "submenu magic",
+   "filename": "Menu.mod",
+   "size": 652,
+   "sha256": "e326ffb6d26c0556bbfd2505d7b0f9203933a562636b367e30e4d58c7aac7bc4",
+   "data": "U01PRAIAAAAgAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/AAAAAACAAAAEQAAAAMAAABSb3cgMAAAAAAAAAAAAAAAAAAAAAAAAABBAEIAQwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAAAAUm93IDEAAAAAAAAAAAAAAAAAAAAAAAAAQQBCAEMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS3flDQ==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "Invalid SMOD v2 submenu table magic"
+   }
+  },
+  {
+   "case": "submenu_items_zero",
+   "note": "no submenu item",
+   "filename": "Menu.mod",
+   "size": 380,
+   "sha256": "3c2eb6636415c662a9f56929bb84633c537225e7fe1af5590cd0c5d9775930c2",
+   "data": "U01PRAIAAAAgAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/FNNTlUAAAAAEQAAANWHTTM=",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "SMOD v2 submenu item count outside loader limits"
+   }
+  },
+  {
+   "case": "submenu_items_nine",
+   "note": "nine submenu items",
+   "filename": "Menu.mod",
+   "size": 1604,
+   "sha256": "4a16412a0ddf82b29d406855a92343cd09e84c357a8426c54818a37863cbc54f",
+   "data": "U01PRAIAAAAgAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/FNNTlUJAAAAEQAAAAMAAABSb3cgMAAAAAAAAAAAAAAAAAAAAAAAAABBAEIAQwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAAAAUm93IDEAAAAAAAAAAAAAAAAAAAAAAAAAQQBCAEMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwAAAFJvdyAyAAAAAAAAAAAAAAAAAAAAAAAAAEEAQgBDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMAAABSb3cgMwAAAAAAAAAAAAAAAAAAAAAAAABBAEIAQwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAAAAUm93IDQAAAAAAAAAAAAAAAAAAAAAAAAAQQBCAEMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwAAAFJvdyA1AAAAAAAAAAAAAAAAAAAAAAAAAEEAQgBDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMAAABSb3cgNgAAAAAAAAAAAAAAAAAAAAAAAABBAEIAQwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAAAAUm93IDcAAAAAAAAAAAAAAAAAAAAAAAAAQQBCAEMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwAAAFJvdyA4AAAAAAAAAAAAAAAAAAAAAAAAAEEAQgBDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAO8CAhU=",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "SMOD v2 submenu item count outside loader limits"
+   }
+  },
+  {
+   "case": "submenu_cfg_past_bss",
+   "note": "config slice past bss",
+   "filename": "Menu.mod",
+   "size": 652,
+   "sha256": "4842956edfcb4bbcb7eb2eb13f4973d80432b676c333f55ff331968ffdd08d33",
+   "data": "U01PRAIAAAAgAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNgIAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/FNNTlUCAQAAEQAAAAMAAABSb3cgMAAAAAAAAAAAAAAAAAAAAAAAAABBAEIAQwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAAAAUm93IDEAAAAAAAAAAAAAAAAAAAAAAAAAQQBCAEMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAxVlVcg==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "SMOD v2 submenu config slice exceeds bss_size"
+   }
+  },
+  {
+   "case": "submenu_callback_even",
+   "note": "callback not Thumb",
+   "filename": "Menu.mod",
+   "size": 652,
+   "sha256": "6294b2fb68ff3d074f40b6acf21c5946e898827b77de7146fdda32071eee5be9",
+   "data": "U01PRAIAAAAgAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/FNNTlUCAAAAEAAAAAMAAABSb3cgMAAAAAAAAAAAAAAAAAAAAAAAAABBAEIAQwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAAAAUm93IDEAAAAAAAAAAAAAAAAAAAAAAAAAQQBCAEMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAG3jvdA==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "SMOD v2 submenu callback offset outside valid Thumb code range"
+   }
+  },
+  {
+   "case": "submenu_options",
+   "note": "one option",
+   "filename": "Menu.mod",
+   "size": 652,
+   "sha256": "6827644aa35c3e08eee659f65ee87b48d4dc0cd6a0455dfbd306a5609bfe3a81",
+   "data": "U01PRAIAAAAgAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/FNNTlUCAAAAEQAAAAEAAABSb3cgMAAAAAAAAAAAAAAAAAAAAAAAAABBAEIAQwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAUm93IDEAAAAAAAAAAAAAAAAAAAAAAAAAQQBCAEMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABpmxAQ==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "SMOD v2 submenu item 0 options out of bounds"
+   }
+  },
+  {
+   "case": "submenu_default",
+   "note": "default past the options",
+   "filename": "Menu.mod",
+   "size": 652,
+   "sha256": "4b229dc83f6f8718df919efcbb0e432f7e6113535851082e8cf4d1497a1fac99",
+   "data": "U01PRAIAAAAgAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/FNNTlUCAAAAEQAAAAMDAABSb3cgMAAAAAAAAAAAAAAAAAAAAAAAAABBAEIAQwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAwAAUm93IDEAAAAAAAAAAAAAAAAAAAAAAAAAQQBCAEMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAATl8f7A==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "SMOD v2 submenu item 0 options out of bounds"
+   }
+  },
+  {
+   "case": "reloc_magic",
+   "note": "relocation magic",
+   "filename": "Reloc.mod",
+   "size": 416,
+   "sha256": "94981227165e70bd89da9ecaf2847de5c90d70ea35199c2d901f8112c1211f14",
+   "data": "U01PRAIAAAAEAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/AAAAAABAAIAAIDRBQAQAABsaWJPYmouc28AAAAAAAAAAAAAAAAAAAAIAAAADAAAAOxmluY=",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "Invalid SMOD v2 relocation table magic"
+   }
+  },
+  {
+   "case": "reloc_limits",
+   "note": "nine libraries",
+   "filename": "Reloc.mod",
+   "size": 672,
+   "sha256": "d0c4ed5e6f985a82cc121a3e36941255b435cc3ae1d36742e39cbc0fb0a0c8d7",
+   "data": "U01PRAIAAAAEAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/FJMQzEJAAIAAIDRBQAQAABsaWJPYmouc28AAAAAAAAAAAAAAAAAAAAAkNEFABAAAGxpYk9iai5zbwAAAAAAAAAAAAAAAAAAAACg0QUAEAAAbGliT2JqLnNvAAAAAAAAAAAAAAAAAAAAALDRBQAQAABsaWJPYmouc28AAAAAAAAAAAAAAAAAAAAAwNEFABAAAGxpYk9iai5zbwAAAAAAAAAAAAAAAAAAAADQ0QUAEAAAbGliT2JqLnNvAAAAAAAAAAAAAAAAAAAAAODRBQAQAABsaWJPYmouc28AAAAAAAAAAAAAAAAAAAAA8NEFABAAAGxpYk9iai5zbwAAAAAAAAAAAAAAAAAAAAAA0gUAEAAAbGliT2JqLnNvAAAAAAAAAAAAAAAAAAAACAAAAAwAAABtcdtE",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "SMOD v2 relocation table exceeds loader limits"
+   }
+  },
+  {
+   "case": "v1_limits",
+   "note": "v1 code_size not a multiple of 4",
+   "filename": "Legacy.mod",
+   "size": 146,
+   "sha256": "dddf65948dbd508a7ad89b43761f4656bb240776aa393c1e5144c683ca54b0e1",
+   "data": "U01PRAEAAAABAAAATGVnYWN5IE1vZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAI1wAHBgAAACA5FAcgAAAAAQAAAJ2Hd39InTAGDAAAAC3p8EeIsE/wFAgBIgAAAAAA8AC4AAAAAAAAAAAAAAAAAAAAAAAAAAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "SMOD v1 header outside loader limits"
+   }
+  },
+  {
+   "case": "name_path",
+   "note": "path in the name",
+   "filename": "../evil.mod",
+   "size": 364,
+   "sha256": "846ede5fd08dd5810b50886b4dbc4d9ba4941bdad6910fac460e1ecbcae3fbd4",
+   "data": "U01PRAIAAAAAAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/A==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "Mod filename must not contain path separators: '../evil.mod'"
+   }
+  },
+  {
+   "case": "name_slash",
+   "note": "slash in the name",
+   "filename": "dir/x.mod",
+   "size": 364,
+   "sha256": "846ede5fd08dd5810b50886b4dbc4d9ba4941bdad6910fac460e1ecbcae3fbd4",
+   "data": "U01PRAIAAAAAAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/A==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "Mod filename must not contain path separators: 'dir/x.mod'"
+   }
+  },
+  {
+   "case": "name_backslash",
+   "note": "backslash in the name",
+   "filename": "dir\\x.mod",
+   "size": 364,
+   "sha256": "846ede5fd08dd5810b50886b4dbc4d9ba4941bdad6910fac460e1ecbcae3fbd4",
+   "data": "U01PRAIAAAAAAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/A==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "Mod filename must not contain path separators: 'dir\\\\x.mod'"
+   }
+  },
+  {
+   "case": "name_too_long",
+   "note": "48 characters",
+   "filename": "Abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.mod",
+   "size": 364,
+   "sha256": "846ede5fd08dd5810b50886b4dbc4d9ba4941bdad6910fac460e1ecbcae3fbd4",
+   "data": "U01PRAIAAAAAAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/A==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "Mod filename 'Abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.mod' exceeds 47 characters"
+   }
+  },
+  {
+   "case": "name_upper_ext",
+   "note": "extension must be .mod in lower case",
+   "filename": "Foo.MOD",
+   "size": 364,
+   "sha256": "846ede5fd08dd5810b50886b4dbc4d9ba4941bdad6910fac460e1ecbcae3fbd4",
+   "data": "U01PRAIAAAAAAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/A==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "Mod filename 'Foo.MOD' must be ASCII alphanumeric/._- and end with .mod"
+   }
+  },
+  {
+   "case": "name_dot_start",
+   "note": "must start with a letter or digit",
+   "filename": ".hidden.mod",
+   "size": 364,
+   "sha256": "846ede5fd08dd5810b50886b4dbc4d9ba4941bdad6910fac460e1ecbcae3fbd4",
+   "data": "U01PRAIAAAAAAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/A==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "Mod filename '.hidden.mod' must be ASCII alphanumeric/._- and end with .mod"
+   }
+  },
+  {
+   "case": "name_space",
+   "note": "space in the name",
+   "filename": "My Mod.mod",
+   "size": 364,
+   "sha256": "846ede5fd08dd5810b50886b4dbc4d9ba4941bdad6910fac460e1ecbcae3fbd4",
+   "data": "U01PRAIAAAAAAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/A==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "Mod filename 'My Mod.mod' must be ASCII alphanumeric/._- and end with .mod"
+   }
+  },
+  {
+   "case": "name_quote",
+   "note": "quote in the name (Python repr)",
+   "filename": "it's.mod",
+   "size": 364,
+   "sha256": "846ede5fd08dd5810b50886b4dbc4d9ba4941bdad6910fac460e1ecbcae3fbd4",
+   "data": "U01PRAIAAAAAAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/A==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "Mod filename \"it's.mod\" must be ASCII alphanumeric/._- and end with .mod"
+   }
+  },
+  {
+   "case": "name_unicode",
+   "note": "non-ASCII letter",
+   "filename": "Café.mod",
+   "size": 364,
+   "sha256": "846ede5fd08dd5810b50886b4dbc4d9ba4941bdad6910fac460e1ecbcae3fbd4",
+   "data": "U01PRAIAAAAAAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/A==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "Mod filename 'Café.mod' must be ASCII alphanumeric/._- and end with .mod"
+   }
+  },
+  {
+   "case": "name_empty",
+   "note": "empty name",
+   "filename": "",
+   "size": 364,
+   "sha256": "846ede5fd08dd5810b50886b4dbc4d9ba4941bdad6910fac460e1ecbcae3fbd4",
+   "data": "U01PRAIAAAAAAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/A==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "Mod filename must be a non-empty string"
+   }
+  },
+  {
+   "case": "name_no_ext",
+   "note": "no extension",
+   "filename": "WiFiSync",
+   "size": 364,
+   "sha256": "846ede5fd08dd5810b50886b4dbc4d9ba4941bdad6910fac460e1ecbcae3fbd4",
+   "data": "U01PRAIAAAAAAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/A==",
+   "pad": 0,
+   "mac": {
+    "ok": false,
+    "error": "Mod filename 'WiFiSync' must be ASCII alphanumeric/._- and end with .mod"
+   }
+  },
+  {
+   "case": "name_trailing_newline",
+   "note": "newline at the end of the name",
+   "filename": "Trail.mod\n",
+   "size": 364,
+   "sha256": "846ede5fd08dd5810b50886b4dbc4d9ba4941bdad6910fac460e1ecbcae3fbd4",
+   "data": "U01PRAIAAAAAAAAAVGVzdCBNb2QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAxSvDNkAAAAARAAAAIQAAAAEAAADAnTAGDAQAAC3p8EeIsE/wFAgBIgAAAADf+ADwAAAAAAAAAAAAAAAAAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9/4FDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/b9BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/A==",
+   "pad": 0,
+   "mac": {
+    "ok": true,
+    "info": {
+     "version": 2,
+     "name": "Test Mod",
+     "flags": 0,
+     "code_size": 256,
+     "bss_size": 64,
+     "hook_count": 1,
+     "fnv1a_32": "0x36c32bc5",
+     "sha256": "846ede5fd08dd5810b50886b4dbc4d9ba4941bdad6910fac460e1ecbcae3fbd4",
+     "file_size": 364,
+     "has_reloc": false,
+     "auto_on": false,
+     "lifecycle": true,
+     "state_init": false,
+     "code_addr": null,
+     "hooks": [
+      {
+       "target": "0x06309dc0",
+       "size": 12,
+       "fixup": 4,
+       "orig_hex": "2de9f04788b04ff014080122",
+       "tmpl_hex": "dff800f00000000000000000"
+      }
+     ]
+    },
+    "entry": {
+     "id": "custom:Trail.mod\n",
+     "title": "Test Mod",
+     "filename": "Trail.mod\n",
+     "summary": "Custom SMOD v2 binary (1 hook(s), 364 B).",
+     "details": "User-imported .mod binary validated with SMOD header and FNV-1a checksum checks.",
+     "status": "custom",
+     "target_note": "Custom .mod · Verify target firmware before enabling"
+    }
+   }
+  }
+ ]
+}
