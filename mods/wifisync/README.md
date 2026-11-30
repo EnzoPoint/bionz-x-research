@@ -362,8 +362,9 @@ An ON that cannot start its worker after the AP came up (`stack_mmap_failed`,
 ## Without the suspend hook
 
 The hook's ranges come from hook profiles (`hook_profiles/*.json`, see the
-[porting guide](../../docs/WIFISYNC_PORTING.md)): at this revision that of the
-public updater's `im.elf` (`8.2.5.7`); no `8.2.6.0` one yet.
+[porting guide](../../docs/WIFISYNC_PORTING.md)): at this revision those of the
+public updater's `im.elf` (`8.2.5.7`) and of one ILCE-6400A 1.01 `im.elf`
+(`8.2.7.6`; no ILCE-6400A package is built yet); no `8.2.6.0` one yet.
 `python tools/wifisync_hook_profile.py check <im.elf>` tells offline whether
 a profile fits an `im.elf`. They are read only after `fsys_resolve()` has
 found the libraries of a build this package was made for (another build is
@@ -619,7 +620,7 @@ python3 -m unittest tests.test_wifisync_adapter_shim
 .\venv\Scripts\python.exe mods\wifisync\test_wifisync_unicorn.py artifacts\tests\wifisync-build-8257 --no-build --target ilce_6400_8257
 
 # hook profile tool, header generator (--check) and --from-dump, on the public im.elf when unpacked
-# and on synthetic ELF images (27 tests; WIFISYNC_EXTRA_IM_ELF=PATH adds one for any other im.elf)
+# and on synthetic ELF images (32 tests; WIFISYNC_EXTRA_IM_ELF=PATH adds one for any other im.elf)
 python -m unittest tests.test_wifisync_hook_profile
 python -m tools.research.wifisync_hook_header --check
 

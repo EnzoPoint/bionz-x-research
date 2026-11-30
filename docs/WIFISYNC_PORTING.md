@@ -309,8 +309,22 @@ lines of step 7. Never attach `im.elf`, a dump or a library. The project's other
 
 A new body (first case: ILCE-6400A 1.01, Sony CE Linux `8.2.7.6` per
 [mods/ilce_6400a](../mods/ilce_6400a/README.md)) needs every build-specific value of the
-mod, not only the suspend hook. None of the ILCE-6400A values below have been derived:
-this part lists what to find and how, not the answers.
+mod, not only the suspend hook. This part lists what to find and how; the
+[last section](#ilce-6400a-101-what-the-tool-reports) gives what the tool reports on one
+ILCE-6400A 1.01 file set, as an example to compare yours with.
+
+The tool runs on your computer, on files you already have; nothing is searched for on the
+camera. It finds each piece in this order and says how it found it:
+
+1. by its **exported name** (`.dynsym`), then checks that its first bytes are the ones the
+   mod pins;
+2. if the name is not exported, by **the bytes the mod pins**, with the bytes that hold a
+   PC-relative offset masked: only a single match counts, and it is flagged for review;
+3. in `im.elf`, by the **unique string** `/sys/power/state` (Part 1).
+
+Anything doubtful (identity bytes that differ, a pattern that matches several places or
+none, a missing program) is printed as a `REVIEW:` line and left for a person to settle. The
+tool never picks one candidate among several.
 
 ### The per-target pieces
 
@@ -325,9 +339,10 @@ this part lists what to find and how, not the answers.
 | `ws_resume` and `--hook` target address | `wifisync_hook.S`, `build_wsl.sh` `HOOK_TARGET` | layout base of `libmpr.so` + offset (`+0x0C`, Thumb bit, for the resume) | yes: `libs --layout` |
 | Reference bases `MPR_REF_BASE`, `FSY_REF_BASE` and the relocation layout | `wifisync_mod.c`; `build_wsl.sh` `--reloc-layout` | the body's `tools/native_camera/mlv2/reference_layout_*.txt` (ILCE-6400A: `reference_layout_ilce6400a.txt`, from E0679) | yes: `libs --layout` |
 | Six Fsys entry offsets | `FSY_OPEN_OFF` ... `FSY_FINDNEXT_OFF` (common to both ILCE-6400 targets today) | dynsym | yes: `libs` |
-| Fsys identity bytes (6 to 8 per entry) | `fsys_resolve()` | bytes at the symbols | compared: `libs` says whether they equal the pinned ones |
+| Fsys identity bytes (6 to 8 per entry) | `fsys_resolve()` | bytes at the symbols | compared: `libs` says whether they equal the pinned ones, and notes a common shift of the six offsets |
 | Fsys calling contract (buffer sizes, flags) | `fsys_resolve()`, `wfs_*`, `find_buf` | disassembly of each function ([receipt, section 3](evidence/external-wifisync-retail-200/README.md)) | no |
-| Wi-Fi modules, firmware, nvram, `wpa_supplicant`, `dhcpd` | `wifisync_ap.sh` (`/usr/kmod/*.ko`, `/usr/wlan/bcm/bcm4339.bin`, `/usr/share/network/nvram/high/...`, `/usr/sbin/dhcpd`) | files in `/usr` | presence, size and SHA-256: `libs` on an `/usr` tree |
+| Wi-Fi modules, firmware, nvram | `wifisync_ap.sh` (`/usr/kmod/*.ko`, `/usr/wlan/bcm/bcm4339.bin`, `/usr/share/network/nvram/high/...`) | files in `/usr` | presence, size and SHA-256: `libs` on an `/usr` tree |
+| Programs the AP script runs: `wpa_supplicant`, `wpa_cli` (AP readiness, `ap_completed()`), `wl`, `dhcpd` | `wifisync_ap.sh` | files in `/usr` and the root tree | presence: `libs` (with `--root` for `/bin` and `/sbin`); a missing one is a `REVIEW:` line, its replacement is manual |
 | Driver behaviour: module names in `/proc/modules`, kernel log lines of an SDIO failure | `wifisync_ap.sh`, `ws_kmsg_sdio_fail_ms()` in `wifisync_core.c` | strings of the body's `bcmdhd.ko`, `/proc/modules` on the camera | no |
 | WL_REG_ON GPIO (group 9, bit 18 on the ILCE-6400) | `wifisync_mod.c`, `WLAN_GPIO_GROUP`, `WLAN_GPIO_BIT`, `SONY_GPIO_CMD_SET_MODE` | Backup IDs `0x00F905ED`/`0x00F905EE` (`tools/native_camera/wifi_5ghz_bootstrap.sh`) | no |
 | `camera_id` in `/status` | derived from `LIBFSYS_FNV4096` | none | nothing to do |
@@ -344,10 +359,13 @@ You need `/usr/bin/im.elf`, `/usr/lib/libmpr.so`, `/usr/lib/libInfraFsys.so`, th
 of the table, and `/proc/version`.
 
 - **From Sony's updater, when it is your camera's build.** For the ILCE-6400A 1.01,
-  [E0679](evidence/0679-ilce-6400a-mod-loader-v2-and-mods-port.md) found every user-space
-  library of a captured 1.01 camera bit-for-bit identical to `Update_ILCE6400AV101.exe`,
+  [E0679](evidence/0679-ilce-6400a-mod-loader-v2-and-mods-port.md) found the user-space
+  libraries of a captured 1.01 camera bit-for-bit identical to `Update_ILCE6400AV101.exe`,
   which `tools/research/extract_reference_firmware.py` unpacks as data (it never runs the
-  updater). That is the first thing to try for a 1.01 body: no camera access at all.
+  updater). Check before relying on it: E0679's table gives `libmpr.so` as 11,363,404
+  bytes, while its own reference layout maps about 12.5 MB of it and the 1.01 file set of
+  the last section has 12,666,664 bytes. Compare the size and SHA-256 that `libs` prints
+  for your files; as on the ILCE-6400 2.00, two builds may show the same menu version.
 - **From a partition dump**: `debugfs -c -R "dump /lib/libmpr.so libmpr.so" nflasha15.bin`,
   and the same for the other files (paths inside the image drop the `/usr` prefix).
 - **From the running camera**: on the ILCE-6400, `tools/camera_debugger.py read <path>
@@ -364,11 +382,14 @@ python tools/wifisync_hook_profile.py libs path/to/usr --layout tools/native_cam
 python tools/wifisync_hook_profile.py check path/to/usr/bin/im.elf
 ```
 
-`libs` accepts the extracted `/usr` tree or a flat folder with the two libraries. It prints,
-for each library, size, SHA-256, FNV of the first 4096 bytes, the symbol offsets and whether
-the identity bytes equal the ones the mod pins (it never prints them), then which existing
-target matches (`same_as_target`), a `draft_defines` block with the numbers for a new
-`TARGET_` block, the addresses derived from the layout, and the Wi-Fi files found.
+`libs` accepts the extracted `/usr` tree or a flat folder with the two libraries (add
+`--root path/to/root` to look for the AP programs in `/bin` and `/sbin` too). It prints,
+for each library, size, SHA-256, FNV of the first 4096 bytes, and for each symbol its
+offset, how it was found (`found_by`) and whether its identity bytes equal the ones the mod
+pins (it never prints the bytes); then which existing target matches (`same_as_target`), a
+`draft_defines` block with the numbers for a new `TARGET_` block, the addresses derived from
+the layout, the Wi-Fi files and AP programs found, `note:` lines (such as a common shift of
+the Fsys entries) and `REVIEW:` lines.
 
 ### How the two ILCE-6400 targets were derived
 
@@ -386,17 +407,19 @@ target matches (`same_as_target`), a `draft_defines` block with the numbers for 
 
 ### What the tool does and what stays manual
 
-Automated: the suspend hook (Part 1, all of it); library sizes, FNV, symbol offsets, and
-whether the identity bytes and the 12 hook bytes equal the pinned ones; `ws_lit_r1`; the
-layout bases, `HOOK_TARGET` and `ws_resume` from a reference layout; the presence and hashes
-of the Wi-Fi files.
+Automated: the suspend hook (Part 1, all of it); library sizes, FNV, symbol offsets (by
+exported name, else by pinned bytes when they match once), and whether the identity bytes
+and the 12 hook bytes equal the pinned ones; `ws_lit_r1`; the layout bases, `HOOK_TARGET`
+and `ws_resume` from a reference layout; the presence and hashes of the Wi-Fi files and the
+presence of the AP programs.
 
 Manual: a `ConPutWriteStill` prologue that differs (rewrite the trampoline in
 `wifisync_hook.S` and the 8-byte check in `fsys_resolve()`); Fsys identity bytes that differ
 (copy the new ones into `fsys_resolve()`, as the existing targets do); the Fsys calling
-contract; the Wi-Fi driver, module list, nvram choice and kernel log patterns; the WL_REG_ON
-GPIO; the reference layout itself if the body has none (a `/proc/<pid>/maps` of `im.elf`,
-see E0679); the Unicorn target table; and the camera test.
+contract; the Wi-Fi driver, module list, nvram choice and kernel log patterns; a replacement
+for a missing AP program; the WL_REG_ON GPIO; the reference layout itself if the body has
+none (a `/proc/<pid>/maps` of `im.elf`, see E0679); the Unicorn target table; every
+`REVIEW:` line; and the camera test.
 
 ### Adding a `TARGET_` block
 
@@ -416,7 +439,8 @@ other ILCE-6400A mods already use, for example `mods/open_gate/build_wsl.sh`):
    body's unpacked `libmpr.so`.
 5. `tools/research/wifisync_contracts.py`: the body's `EXPECT` values.
 6. `wifisync_ap.sh` (or an SD override, `A:/mods/wifisync_ap.sh`) if the Wi-Fi files differ.
-7. A hook profile with `--target ilce_6400a` (Part 1, steps 3 and 4).
+7. A hook profile with `--target ilce_6400a` (Part 1, steps 3 and 4); for the 1.01 file
+   set of the last section it exists, `ilce6400a-fw101-8276.json`.
 8. A receipt in `docs/evidence/` written like the 8.2.5.7 one, with hashes and offsets only.
 
 Build and check as in Part 1, steps 5 and 6, with `--target ilce_6400a`. The Unicorn suite
@@ -432,3 +456,28 @@ the ILCE-6400A today: E0679 records that a physical ILCE-6400A needs an active n
 debugger session or a service-shell bootstrap to load Mod Loader v2, and neither is
 qualified yet. Until that changes, a 6400A port can be built and checked offline and in
 QEMU, not run on a camera.
+
+### ILCE-6400A 1.01: what the tool reports
+
+On one ILCE-6400A 1.01 file set (Sony CE Linux `8.2.7.6`: `im.elf`, `libmpr.so`,
+`libInfraFsys.so`), read offline, the tool reports the following. Compare with what it
+prints for your own files before using any of it; the files themselves are not in the
+repository.
+
+| Piece | ILCE-6400 2.00 (`8.2.5.7`, pinned) | ILCE-6400A 1.01 (tool output) |
+| --- | --- | --- |
+| `libmpr.so` size, FNV of 4096 bytes | 12,740,352, `0x7A4ED0D1` | 12,666,664, `0xB8343B5E` |
+| `libInfraFsys.so` size, FNV | 411,548, `0x61E41F02` | 411,536, `0x70BB59F6` |
+| `ConPutWriteStill` | exported, `+0x008791A4` | exported, `+0x00869F18`; the 12 hook bytes equal the pinned ones; `ws_lit_r1` word `0x00B1B8CC` |
+| Six Fsys entries | exported, `0x0001BF84` (Open) ... | exported, all shifted by `+0x60`; identity bytes equal the pinned ones |
+| Layout bases (`reference_layout_ilce6400a.txt`) | `0x07144000`, `0x04CDE000` | `0x075CE000`, `0x0481D000`; `HOOK_TARGET` `0x07E37F18`, `ws_resume` `0x07E37F25` |
+| Suspend writer in `im.elf` | `0x93D8`, path `0xBF5E` | `0x9548` (`0x5C` bytes), path `0xC22E`; one caller, after the upm `0x0092014F` compare |
+| `open@plt` / GOT, `close@plt` / GOT | `0x8E6C` / `0x14C20`, `0x9024` / `0x14CAC` | `0x912C` / `0x151E8`, `0x90E4` / `0x151D0` |
+
+The hook profile is committed as `mods/wifisync/hook_profiles/ilce6400a-fw101-8276.json`
+(addresses and hashes only): `check` on that `im.elf` names it. Left for a person: that
+build's root and `/usr` trees have no `wpa_cli` (not checked by the tool on this file set,
+which has no `/usr` tree; `libs` with the trees reports it), so the AP readiness check
+needs another tool; the WL_REG_ON pin must be read from that camera's configuration, not
+copied from the ILCE-6400; Mod Loader v2 has never run on a physical ILCE-6400A (previous
+section).
