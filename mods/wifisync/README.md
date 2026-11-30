@@ -2,7 +2,7 @@
 
 | | |
 | :--- | :--- |
-| **Status** | **Proof of concept.** Earlier builds of this branch ran on one ILCE-6400 (`8.2.5.7`) in supervised sessions (AP up on 36/80, `ap_health` 15; a camera suspend with the driver loaded rebooted the camera, which the suspend handling below addresses). This build (one package for the ILCE-6400 `8.2.5.7` and `8.2.6.0` and the ILCE-6400A 1.01) has run on no camera; it is verified offline (369 host checks, 458 Unicorn checks with the `8.2.5.7` and ILCE-6400A files, 168 end-to-end TCP checks, 130 adapter-shim checks, 40 profile-tool tests) and was switched ON in the ILCE-6400A 1.01 emulator (see [Camera profiles](#camera-profiles)); [E0698](../../docs/evidence/0698-wifisync-camera-side-mod.md) for the first version) |
+| **Status** | **Proof of concept.** Earlier builds of this branch ran on one ILCE-6400 (`8.2.5.7`) in supervised sessions (AP up on 36/80, `ap_health` 15; a camera suspend with the driver loaded rebooted the camera, which the suspend handling below addresses). This build (one package for the ILCE-6400 `8.2.5.7` and `8.2.6.0` and the ILCE-6400A 1.01) has run on no camera; it is verified offline (369 host checks, 485 Unicorn checks with the `8.2.5.7`, `8.2.6.0` and ILCE-6400A files, 168 end-to-end TCP checks, 131 adapter-shim checks, 41 profile-tool tests) and was switched ON in the ILCE-6400A 1.01 emulator (see [Camera profiles](#camera-profiles)); [E0698](../../docs/evidence/0698-wifisync-camera-side-mod.md) for the first version) |
 | **Tested on** | Earlier POC builds only, on one ILCE-6400 `8.2.5.7`; not this build |
 | **Known issues** | None reported; the physical 5 GHz AP gate is open |
 | **Not tested yet** | The 5 GHz access point on a camera, transfer speed, battery drain |
@@ -63,7 +63,7 @@ One package for every camera profile in `camera_profiles/` (see
 older commands keep working.
 
 The output is `artifacts/tests/wifisync-build/WiFiSync.mod` (69,716 bytes at
-this revision, SHA-256 `e739244b2209dfc1b4e24648cf60aa1e35f71fdb8705c5e2c6a8deed6b2d6b62`,
+this revision, SHA-256 `c03bb2db0c3207d3dc994fb26835ded9fbc85ed9645becbc27bcf66b94a2af65`,
 reproduced by two builds and by each target name) plus
 `pack.json`, the disassembly and the symbol map. The build enforces: no
 absolute/GOT relocations, no libc/`__aeabi_*` helpers, no TBB/TBH jump table,
@@ -85,7 +85,7 @@ says how), and compiled into one table (`wifisync_camera_profiles.h`):
 | Profile | Body, firmware, build | `target` | Suspend hook | Source |
 | --- | --- | --- | --- | --- |
 | `ilce6400-fw200-8257` | ILCE-6400 2.00, `8.2.5.7` (Sony's public updater) | `ilce_6400_8257` | yes | the updater's files |
-| `ilce6400-fw200-8260` | ILCE-6400 2.00, `8.2.6.0` (live camera capture) | `ilce_6400` | no section | the values the former `ilce_6400` target pinned; its files are not in the repository |
+| `ilce6400-fw200-8260` | ILCE-6400 2.00, `8.2.6.0` | `ilce_6400` | yes (the `8.2.5.7` ranges and GOT words, its own `im.elf`) | a read-only camera dump; every library value equals the one the former `ilce_6400` target pinned |
 | `ilce6400a-fw101-8276` | ILCE-6400A 1.01, `8.2.7.6` | `ilce_6400a` | yes | one owner's read-only dump (values match `docs/PORTABILITE-6400A`'s study) |
 
 A profile holds (field names shared with `tools/fw_profiles`' per-body profiles where both
@@ -144,7 +144,8 @@ string only when the `MprMonCtrl` byte at `[this+8]` is non-zero
 (`wifisync_hook.S`).
 
 In the ILCE-6400A 1.01 emulator (QEMU `sony-a6400a` with the BCM4339 model and that
-body's Mod Loader v2 build, 2026-11-30, package `e739244b`), ON logged
+body's Mod Loader v2 build, 2026-11-30, package `e739244b`: the same code, before the
+`8.2.6.0` profile got its suspend-hook section), ON logged
 `camera_profile 2801490422`, `capture_hook 1`, `wlan_power_on 1`, `ap_rc 0`,
 `hook_profile 3727082674`, `suspend_hook 1`, `mod_active 0` and `ap_health 15`; the 12
 bytes at `libmpr.so + 0x869F18` read back as the jump to the third trampoline; `ap.log`
@@ -477,13 +478,13 @@ An ON that cannot start its worker after the AP came up (`stack_mmap_failed`,
 
 The hook's ranges come from the camera profiles' suspend-hook sections
 (`camera_profiles/*.json`, see the [porting guide](../../docs/WIFISYNC_PORTING.md)):
-at this revision those of the public updater's `im.elf` (`8.2.5.7`) and of one
-ILCE-6400A 1.01 `im.elf` (`8.2.7.6`); none for `8.2.6.0`.
+at this revision those of the public updater's `im.elf` (`8.2.5.7`), of one `8.2.6.0`
+dump's `im.elf` (same ranges and GOT words) and of one ILCE-6400A 1.01 `im.elf` (`8.2.7.6`).
 `python tools/wifisync_hook_profile.py check <im.elf>` tells offline whether
 a section fits an `im.elf`. They are read only after `fsys_resolve()` has
 chosen a camera profile from the libraries (with none ON is refused first,
 `on_refused_profile`), and only where `/proc/self/maps` shows them mapped.
-On a body whose `im.elf` no section matches (possibly `8.2.6.0`), ON goes on without the hook:
+On a body whose `im.elf` no section matches, ON goes on without the hook:
 `suspend_hook_unavailable` in the log, `"suspend_hook":0` and
 `"suspend_protection":"unavailable for this firmware build"` in `/status`
 (`"hook"` with it). A camera sleep then cuts the chip's power under our
@@ -744,18 +745,18 @@ wsl.exe --exec bash -lc "cd '/mnt/c/.../a6400 project' && python3 mods/wifisync/
 # test_wifisync_host.py on Linux and by `python -m unittest discover -s tests`
 python3 -m unittest tests.test_wifisync_adapter_shim
 
-# Cortex-A5 Thumb + packaging + every camera profile against its firmware files (458 checks with
-# the 8.2.5.7 updater tree and the ILCE-6400A 1.01 files; the 8.2.6.0 profile, without file
-# hashes, is a note; a profile whose files are not given is a skip, which fails the run unless
-# --allow-skip) -> artifacts/tests/wifisync-unicorn/receipt.json
+# Cortex-A5 Thumb + packaging + every camera profile against its firmware files (485 checks with
+# the 8.2.5.7 updater tree, an 8.2.6.0 dump's /usr tree and the ILCE-6400A 1.01 files; a profile
+# whose files are not given is a skip, which fails the run unless --allow-skip)
+# -> artifacts/tests/wifisync-unicorn/receipt.json
 # (--im-elf PATH also checks which suspend-hook section another im.elf would get)
 .\venv\Scripts\python.exe mods\wifisync\test_wifisync_unicorn.py artifacts\tests\wifisync-build --no-build \
-    --firmware-dir PATH\fw-ilce6400-2.00-8.2.5.7 --firmware-dir PATH\fw-ilce6400a-1.01-extract
+    --firmware-dir PATH\fw-ilce6400-2.00-8.2.5.7 --firmware-dir PATH\fw-8260\usr --firmware-dir PATH\fw-ilce6400a-1.01-extract
 
 # profile tool (analyze, check, verify, libs), header generator and its refusals, the values the
 # former targets pinned, --from-dump; on synthetic ELF images, and on firmware folders listed in
-# WIFISYNC_FIRMWARE_DIRS (40 tests with both folders; WIFISYNC_EXTRA_IM_ELF=PATH adds one im.elf)
-WIFISYNC_FIRMWARE_DIRS=PATH/fw-ilce6400-2.00-8.2.5.7:PATH/fw-ilce6400a-1.01-extract \
+# WIFISYNC_FIRMWARE_DIRS (41 tests with the three folders; WIFISYNC_EXTRA_IM_ELF=PATH adds one im.elf)
+WIFISYNC_FIRMWARE_DIRS=PATH/fw-ilce6400-2.00-8.2.5.7:PATH/fw-8260/usr:PATH/fw-ilce6400a-1.01-extract \
     python -m unittest tests.test_wifisync_hook_profile
 python -m tools.research.wifisync_camera_header --check
 

@@ -107,17 +107,17 @@ The mod would use the suspend hook of ilce6400-fw200-8257 on this im.elf: expect
   was given). 1: no profile has the libraries, or no section fits. 2: the `im.elf` is not
   an ARM ELF32 executable.
 
-On `8.2.6.0`: the committed `ilce6400-fw200-8260` profile holds the library values the
-former single-build `8.2.6.0` package pinned, so `LIBRARIES MATCH ilce6400-fw200-8260`
-(`camera_profile 2797975078`) means your libraries are those. That profile has no
-suspend-hook section (no `8.2.6.0` `im.elf` has been analysed), so the `im.elf` part says
-whether the `8.2.5.7` or the ILCE-6400A section fits yours.
+On `8.2.6.0`: the committed `ilce6400-fw200-8260` profile was made from a read-only
+`8.2.6.0` dump, and its library values equal the ones the former single-build `8.2.6.0`
+package pinned, so `LIBRARIES MATCH ilce6400-fw200-8260` (`camera_profile 2797975078`)
+means your libraries are those. That dump's `im.elf` (21,820 bytes) differs from the
+`8.2.5.7` one but has the same suspend writer, path, PLT stubs and GOT words, so on such an
+`im.elf` both the `8.2.5.7` and the `8.2.6.0` sections print `MATCH`; the mod uses its own
+profile's first (`hook_profile 2877222145`).
 
 Exit code 0 means nothing to port: build the package (step 5), run the checks (step 6) and
 do the supervised test (step 7). Please still report the result (step 8): a match on a new
-build is worth recording in the profile's `also_seen_on`. On `8.2.6.0`, do step 3 even
-then: the committed profile records no file hashes and no suspend-hook section, and your
-files can give both.
+build is worth recording in the profile's `also_seen_on`.
 
 **On the camera**, if you already run WiFiSync: switch it ON and read `/status`
 (`"camera_profile"` names the profile in use; `"suspend_hook":1` and
@@ -153,7 +153,7 @@ temporary folder, and checks that the dump did not change:
 
 ```bash
 python tools/wifisync_hook_profile.py analyze --from-dump dumps/a6400-nflasha-readonly/nflasha15.bin \
-    --id ilce6400-fw200-8260 --label "ILCE-6400 FW 2.00, Sony CE Linux 8.2.6.0 (live camera capture)" \
+    --id ilce6400-fw200-8260 --label "ILCE-6400 FW 2.00, Sony CE Linux 8.2.6.0 (camera dump)" \
     --body ILCE-6400 --firmware 2.00 --build 8.2.6.0 --target ilce_6400 \
     --keep-im-elf artifacts/private/fw-8260/im.elf
 ```
@@ -199,7 +199,7 @@ it is.
 
 ```bash
 python tools/wifisync_hook_profile.py analyze --firmware-dir artifacts/private/fw-8260 \
-    --id ilce6400-fw200-8260 --label "ILCE-6400 FW 2.00, Sony CE Linux 8.2.6.0 (live camera capture)" \
+    --id ilce6400-fw200-8260 --label "ILCE-6400 FW 2.00, Sony CE Linux 8.2.6.0 (camera dump)" \
     --body ILCE-6400 --firmware 2.00 --build 8.2.6.0 --target ilce_6400 \
     --out mods/wifisync/camera_profiles/ilce6400-fw200-8260.json
 ```
@@ -232,19 +232,16 @@ suspend-hook section: <why>` line: for example when a second function also uses
 writer is not in `im.elf` at all (next section). Such a build runs without the suspend hook
 unless another profile's section fits its `im.elf`. Explain the note in the pull request.
 
-**On `8.2.6.0`.** The committed `ilce6400-fw200-8260.json` holds the values the former
-single-build `8.2.6.0` package pinned from the libraries captured from the maintainer's
-camera (`artifacts/dumps/a6400-live-lib/`, see
+**On `8.2.6.0`.** The committed `ilce6400-fw200-8260.json` was made with this command
+from a read-only `8.2.6.0` dump (system version `38111_06.2021081003`). Every library
+value in it (sizes and FNV-1a, the capture site and its literal word, the six Fsys entries,
+the `camera_id`) equals the one the former single-build `8.2.6.0` package pinned from the
+libraries captured from the maintainer's camera (`artifacts/dumps/a6400-live-lib/`, see
 [E0698](evidence/0698-wifisync-camera-side-mod.md) and
-[E0757](evidence/0757-opengate-a1-captured-libmpr-hooks-and-fast-loop-kit.md)): library
-sizes and FNV-1a, the capture site, the six Fsys entries and the `camera_id`, with no file
-hashes (`"sha256": null`) and no suspend-hook section. With real `8.2.6.0` files,
-regenerate it under the same id, label and identity (the command above), then compare
-with `git diff`. Only the `sha256` values, `found_by`, `notes`, `suspend_hook` and `method`
-may change. A different `size`, `fnv1a32_first_4096`, `value`, `len`, `fnv1a32`,
-`literal_word` or `camera_id` means your files are not the ones those values came from:
-stop, keep the committed file, and report it. The unit tests of step 6 check the same
-pinned values.
+[E0757](evidence/0757-opengate-a1-captured-libmpr-hooks-and-fast-loop-kit.md)), and the
+unit tests of step 6 check them. If your `8.2.6.0` files give another `size`,
+`fnv1a32_first_4096`, `value`, `len`, `fnv1a32` or `literal_word`, they are not that build:
+keep the committed file and report it.
 
 **Review the report** before going on. On the `8.2.5.7` files it reads (SHA-256 shortened,
 other lines left out where `...` stands):
@@ -327,8 +324,7 @@ trampoline per profile for `wifisync_hook.S`. `verify` recomputes every value fr
 files (library size, SHA-256 and FNV-1a, the capture site, the six Fsys entries, the
 `camera_id`, and with the `im.elf` every range and GOT word of the suspend-hook section plus
 a fresh analysis), prints `PASS` or `FAIL` for each check, then `N/N checks pass for <id> on
-<folder>`, and exits with 1 on any difference. On the committed `8.2.6.0` file, before step
-3, its two `sha256` checks fail because that profile records none.
+<folder>`, and exits with 1 on any difference.
 
 `git status` should show two changes only: your JSON and the regenerated header.
 
@@ -411,7 +407,7 @@ suspend-hook section also `PASS profile_<id>_suspend:mod_accepts_it` and
 A profile whose files are not given is a `SKIP profile_<id>`, which fails the run without
 `--allow-skip` (the `8.2.5.7` profile's files are found without an option when the public
 updater is unpacked at `firmware/extracted_a6400`). A profile that records no file hashes
-(the committed `8.2.6.0` one) is only a `NOTE`. An `im.elf` that no profile records reports
+(none at this revision) is only a `NOTE`. An `im.elf` that no profile records reports
 `NOTE im_elf_<sha>: ... the mod would use the section of <id>` when another section fits
 (step 1), or `SKIP im_elf_<sha>:mod_selects_a_section` when none does.
 
@@ -425,7 +421,7 @@ python -m tools.research.ci_check
 The unit tests check the committed profiles (the pinned `8.2.5.7` and `8.2.6.0` values, the
 ILCE-6400A ones), the generator, and the tool on small synthetic ELF images. From the
 folders in `WIFISYNC_FIRMWARE_DIRS` they use those whose `libmpr.so` is the one of the
-`8.2.5.7` or ILCE-6400A profile, and run `analyze`, `verify` and `check` there; a profile of
+`8.2.5.7`, `8.2.6.0` or ILCE-6400A profile, and run `analyze`, `verify` and `check` there; a profile of
 your own is checked against its files by `verify` (step 4) and the Unicorn suite.
 
 The host suites in the [README](../mods/wifisync/README.md#tests-and-receipts) need Linux
