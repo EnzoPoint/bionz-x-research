@@ -106,6 +106,19 @@ class MainActivity : FlutterActivity() {
                 }
                 result.success(true)
             }
+            "getItNow" -> {
+                // Only a running sync can act on it: no service started for it.
+                val name = call.argument<String>("dcfName").orEmpty()
+                if (name.isNotEmpty()) {
+                    startService(
+                        Intent(this, WifiSyncForegroundService::class.java).apply {
+                            action = WifiSyncForegroundService.ACTION_GET_NOW
+                            putExtra(WifiSyncForegroundService.EXTRA_DCF_NAME, name)
+                        }
+                    )
+                }
+                result.success(true)
+            }
             "getConfig" -> {
                 result.success(SyncConfig.load(this).toMap())
             }

@@ -20,6 +20,10 @@ import org.junit.Test
  * while full files and acks stay in seq order. Works with a server that has
  * GET /preview and with one that does not.
  *
+ * With -DliveSyncPeek=true, every backlog download pauses after a few chunks to
+ * look for new shots, then resumes with a Range request: the files must still
+ * arrive byte for byte (with liveSyncRoot) and be acked in seq order.
+ *
  * The JVM uses json.org's org.json, where optString on a JSON null gives "" (on
  * Android it gives "null"); a crc32 still unknown to the camera is then sent as
  * no CRC instead of "null". Both leave the CRC check to the camera.
@@ -48,24 +52,28 @@ class LiveSyncHostTest {
 
         override fun onPreview(entry: ManifestEntry, jpeg: ByteArray) = previews.put(entry.name, jpeg)
 
-        override fun transfer(
-            entry: ManifestEntry,
-            progress: (Long) -> LiveSyncView
-        ): DownloadResult {
+        override fun transfer(entry: ManifestEntry, control: TransferControl): TransferEnd {
             if (root != null && injected == null) injected = dropNewShot(root)
-            calls.add("full ${entry.name}")
             val part = File(out, entry.name + ".part")
-            val dl = client.downloadWithResume(entry, part) { rx, _ -> progress(rx) }
+            val from = if (part.isFile) part.length() else 0L
+            calls.add(if (from > 0L) "full ${entry.name} from $from" else "full ${entry.name}")
+            val dl = client.downloadWithResume(
+                entry, part, { rx, _ -> control.progress(rx) }, control::shouldPause
+            )
+            if (dl == null) {
+                calls.add("pause ${entry.name}")
+                return TransferEnd.Paused(part.length())
+            }
             // Loopback is far faster than the camera (about 1 MB/s): give the host
             // time to scan its folder, so the dropped shot arrives mid-backlog.
             if (root != null) Thread.sleep(400)
             // As the service: the ack follows the verified download, the record the ack.
-            ack(entry, dl.sizeBytes, dl.crc32Hex)
+            ack(entry, dl.sizeBytes, dl.crc32Hex, control.watermarkCap)
             check(part.renameTo(File(out, entry.name)))
-            return dl
+            return TransferEnd.Done(dl)
         }
 
-        override fun ack(entry: ManifestEntry, sizeBytes: Long, crc32Hex: String) {
+        override fun ack(entry: ManifestEntry, sizeBytes: Long, crc32Hex: String, watermarkCap: Int) {
             client.postAck(entry.seqId, sizeBytes, crc32Hex)
             calls.add("ack ${entry.name}")
             acks.add(entry.seqId)
@@ -105,6 +113,7 @@ class LiveSyncHostTest {
         val hostPort = System.getProperty("liveSyncHost").orEmpty()
         assumeTrue("set -DliveSyncHost=127.0.0.1:<port> to run", hostPort.isNotBlank())
         val root = System.getProperty("liveSyncRoot").orEmpty().takeIf { it.isNotBlank() }?.let(::File)
+        val peek = System.getProperty("liveSyncPeek") == "true"
         val (host, port) = hostPort.split(":").let { it[0] to it[1].toInt() }
         val client = CameraHttpClient(host, port, requireBoundNetwork = false) { null }
         val out = Files.createTempDirectory("livesync-host").toFile()
@@ -118,7 +127,10 @@ class LiveSyncHostTest {
             val t0 = System.nanoTime()
             val pass = LiveSyncPass(
                 io, entries, session, policy,
-                pollIntervalNanos = 300_000_000L
+                pollIntervalNanos = 300_000_000L,
+                perFileAcks = status.perFileAcks,
+                peekIntervalNanos = if (peek) 0L else LiveSyncPass.PEEK_INTERVAL_MS * 1_000_000L,
+                peekMinLeftNanos = if (peek) 0L else LiveSyncPass.PEEK_MIN_LEFT_MS * 1_000_000L
             )
             assertEquals(LiveSyncPass.Outcome.DONE, pass.run())
             val seconds = (System.nanoTime() - t0) / 1e9
@@ -127,22 +139,30 @@ class LiveSyncHostTest {
             // queue the dropped shot; the checks on it then do not apply.
             val newShot = io.injected?.takeIf { shot -> io.calls.contains("full ${shot.name}") }
 
-            // Full files and acks in seq order, each ack right after its download.
-            assertEquals(io.acks.sorted(), io.acks)
-            val fulls = io.calls.filter { it.startsWith("full") }
-            assertEquals(io.calls.filter { it.startsWith("ack") }.map { it.removePrefix("ack ") }, fulls.map { it.removePrefix("full ") })
+            // Full files and acks in seq order, each ack right after the download
+            // attempt that completed its file.
+            if (!status.perFileAcks) assertEquals(io.acks.sorted(), io.acks)
             for ((i, c) in io.calls.withIndex()) {
-                if (c.startsWith("full ")) assertEquals("ack " + c.removePrefix("full "), io.calls[i + 1])
+                if (!c.startsWith("ack ")) continue
+                val name = c.removePrefix("ack ")
+                val last = io.calls[i - 1]
+                if (!last.startsWith("full ")) continue // a file already here: only acked
+                assertTrue("$c follows its download, not $last", last == "full $name" || last.startsWith("full $name from "))
+            }
+            val pauses = io.calls.count { it.startsWith("pause ") }
+            if (peek) {
+                assertTrue("long downloads paused to look", pauses > 0)
+                assertTrue("and resumed with Range", io.calls.any { it.contains(" from ") })
             }
             assertEquals(entries.size + (if (newShot != null) 1 else 0), io.acks.size)
             assertEquals(0, client.fetchStatus().queueLen)
 
             val arws = entries.filter { isArwName(it.name) }
             val previewCalls = io.calls.filter { it.startsWith("preview") }
+            val firstFull = io.calls.indexOfFirst { it.startsWith("full") }
             if (policy.supported == false) {
                 assertEquals("no /preview: asked once, then off", 1, previewCalls.size)
             } else {
-                val firstFull = io.calls.indexOfFirst { it.startsWith("full") }
                 for (e in arws) {
                     val at = io.calls.indexOfFirst { it.startsWith("preview ${e.name}") }
                     assertTrue("${e.name}: preview before the full files", at in 0 until firstFull)
@@ -152,24 +172,27 @@ class LiveSyncHostTest {
             }
             newShot?.let { shot ->
                 val lastBacklogFull = io.calls.indexOfLast { c ->
-                    c.startsWith("full") && entries.any { c == "full ${it.name}" }
+                    entries.any { c == "full ${it.name}" || c.startsWith("full ${it.name} from ") }
                 }
                 if (policy.supported == true) {
                     val preview = io.calls.indexOfFirst { it.startsWith("preview ${shot.name}") }
                     assertTrue("the new shot's preview comes before the backlog ends", preview in 0 until lastBacklogFull)
                 }
-                assertTrue("its full file waits its turn", io.calls.indexOf("full ${shot.name}") > lastBacklogFull)
-                assertEquals("ack ${shot.name}", io.calls.last { it.startsWith("ack") })
+                if (!status.perFileAcks) {
+                    assertTrue("its full file waits its turn", io.calls.indexOf("full ${shot.name}") > lastBacklogFull)
+                    assertEquals("ack ${shot.name}", io.calls.last { it.startsWith("ack") })
+                }
             }
             if (root != null) {
                 for (e in entries) assertArrayEquals(File(root, e.name).readBytes(), File(out, e.name).readBytes())
             }
             val bytes = session.bytesDone
             println(
-                "LiveSyncHostTest: ${io.acks.size} files, ${bytes / 1024} KiB in %.2f s, previews=%s (%d asked, %d kept), new shot=%s"
+                "LiveSyncHostTest: ${io.acks.size} files, ${bytes / 1024} KiB in %.2f s, previews=%s (%d asked, %d kept), %d pauses, new shot=%s"
                     .format(
                         seconds, policy.supported, previewCalls.size,
                         arws.count { io.previews.has(it.name) },
+                        pauses,
                         newShot?.name ?: io.injected?.let { "${it.name} not queued by the server" }
                     )
             )

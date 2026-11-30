@@ -306,11 +306,39 @@ class _HomeScreenState extends State<HomeScreen> {
       _openEditor(item.asPreviewFile(_snapshot.cameraId));
       return;
     }
+    final l = context.l10n;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(context.l10n.liveStillOnCamera(fileStem(item.dcfName))),
+          content: Text(l.liveStillOnCamera(fileStem(item.dcfName))),
+          action: item.canAsk
+              ? SnackBarAction(
+                  label: l.liveGetItNow,
+                  onPressed: () => _getItNow(item),
+                )
+              : null,
+        ),
+      );
+  }
+
+  /// "Get it now" (a long press on a camera tile): that photo goes first.
+  /// When the camera sends its photos strictly in order and the preview is
+  /// already here, nothing can come sooner: say so instead.
+  void _getItNow(CameraQueueItem item) {
+    if (item.state != CameraItemState.onCamera) return;
+    final l = context.l10n;
+    final stem = fileStem(item.dcfName);
+    if (item.canAsk) widget.bridge.getItNow(item.dcfName);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            item.canAsk || item.priority
+                ? l.liveGetItNowQueued(stem)
+                : l.liveInOrder(stem),
+          ),
         ),
       );
   }
@@ -547,6 +575,7 @@ class _HomeScreenState extends State<HomeScreen> {
           onSelectCamera: _selectCamera,
           cameraItems: _shownCameraItems,
           onCameraItemTap: _openCameraItem,
+          onCameraItemLongPress: _getItNow,
           gradedNames: _gradedNames,
           thumbFor: _thumbFor,
           onOpenPhoto: _openEditor,
@@ -579,6 +608,7 @@ class _HomeScreenState extends State<HomeScreen> {
           onCameraTap: _onCameraCardTap,
           cameraItems: _shownCameraItems,
           onCameraItemTap: _openCameraItem,
+          onCameraItemLongPress: _getItNow,
           onOpenDetails: _openSyncDetails,
           onSelectAutoApply: _selectAutoApply,
           onOpenPhoto: _openEditor,

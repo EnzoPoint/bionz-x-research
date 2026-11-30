@@ -1616,6 +1616,60 @@ abstract class AppLocalizations {
   /// **'{name}, arriving'**
   String liveTileArriving(String name);
 
+  /// No description provided for @liveLaneNew.
+  ///
+  /// In en, this message translates to:
+  /// **'New photos: {count} arriving'**
+  String liveLaneNew(int count);
+
+  /// No description provided for @liveLaneAsked.
+  ///
+  /// In en, this message translates to:
+  /// **'Asked for: {count} arriving'**
+  String liveLaneAsked(int count);
+
+  /// No description provided for @liveLaneOlder.
+  ///
+  /// In en, this message translates to:
+  /// **'Older photos: {done} of {total} · {size} left'**
+  String liveLaneOlder(int done, int total, String size);
+
+  /// No description provided for @liveTileNext.
+  ///
+  /// In en, this message translates to:
+  /// **'UP NEXT'**
+  String get liveTileNext;
+
+  /// No description provided for @liveTileDone.
+  ///
+  /// In en, this message translates to:
+  /// **'DONE'**
+  String get liveTileDone;
+
+  /// No description provided for @liveTileUpNext.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, up next'**
+  String liveTileUpNext(String name);
+
+  /// No description provided for @liveGetItNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Get it now'**
+  String get liveGetItNow;
+
+  /// No description provided for @liveGetItNowQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} comes next.'**
+  String liveGetItNowQueued(String name);
+
+  /// No description provided for @liveInOrder.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} arrives in its turn: this camera sends photos in order.'**
+  String liveInOrder(String name);
+
   /// No description provided for @liveStillOnCamera.
   ///
   /// In en, this message translates to:

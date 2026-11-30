@@ -460,6 +460,8 @@ class _SampleBridge
 
   @override
   Future<void> syncNow() async {}
+  @override
+  Future<void> getItNow(String dcfName) async {}
 
   @override
   Future<bool> isIgnoringBatteryOptimizations() async => true;

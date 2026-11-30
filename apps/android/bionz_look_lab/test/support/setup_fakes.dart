@@ -175,6 +175,9 @@ class SetupSyncBridge implements SyncBridge, CameraWifiJoining {
   Future<void> syncNow() async {}
 
   @override
+  Future<void> getItNow(String dcfName) async {}
+
+  @override
   Future<bool> isIgnoringBatteryOptimizations() async => batteryExempt;
 
   @override

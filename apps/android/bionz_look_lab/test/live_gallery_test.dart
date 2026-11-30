@@ -1,6 +1,6 @@
 // Live camera gallery: the snapshot's camera queue and session progress,
-// their maths and wording, and the tiles in their three states (on the
-// camera, preview, full file).
+// their maths and wording, the tiles in their states (on the camera,
+// preview, up next, arriving, done, full file), and the two lanes.
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
@@ -34,6 +34,8 @@ CameraQueueItem _item(
   CameraItemState state = CameraItemState.onCamera,
   double received = 0,
   String ext = 'ARW',
+  bool priority = false,
+  bool canAsk = false,
 }) => CameraQueueItem(
   seqId: n,
   dcfName: 'DSC0$n.$ext',
@@ -41,6 +43,8 @@ CameraQueueItem _item(
   state: state,
   hasPreview: preview,
   receivedBytes: (received * 24 * _mb).round(),
+  priority: priority,
+  canAsk: canAsk,
 );
 
 class _LiveBridge implements SyncBridge {
@@ -51,6 +55,7 @@ class _LiveBridge implements SyncBridge {
   final thumb = File('test/assets/sample_photos/test_asset_dune.jpg')
       .readAsBytesSync();
   final opened = <String>[];
+  final asked = <String>[];
 
   @override
   Stream<SyncSnapshot> get events => ctrl.stream;
@@ -66,6 +71,8 @@ class _LiveBridge implements SyncBridge {
   Future<void> stopService() async {}
   @override
   Future<void> syncNow() async {}
+  @override
+  Future<void> getItNow(String dcfName) async => asked.add(dcfName);
   @override
   Future<bool> isIgnoringBatteryOptimizations() async => true;
   @override
@@ -654,6 +661,192 @@ void main() {
         find.text('81\u00a0Mo restants · environ 2\u00a0min'),
         findsOneWidget,
       );
+    });
+  });
+
+  group('two lanes', () {
+    // A long backfill of older photos while a new shot comes in first.
+    SyncSnapshot twoLanes({bool asked = false}) => SyncSnapshot(
+      serviceRunning: true,
+      connectionState: 'Connected',
+      cameraId: 'a6c5b626',
+      activeFile: 'DSC03081.ARW',
+      progress: 0.25,
+      speedMbps: 6.5,
+      syncedCount: 2431,
+      cameraQueue: [
+        _item(3081, state: CameraItemState.receiving, received: 0.25),
+        _item(3080, preview: true, priority: true),
+        _item(3079, state: CameraItemState.saving),
+        _item(1848, ext: 'JPG', canAsk: true),
+        _item(1847, ext: 'JPG'),
+      ],
+      live: LiveSession(
+        filesDone: 2431,
+        filesTotal: 3082,
+        bytesDone: 30000 * _mb,
+        bytesRemaining: 7000 * _mb,
+        rateBytesPerSec: 6.5 * _mb,
+        newArriving: 2,
+        askedArriving: asked ? 1 : 0,
+        olderDone: 2431,
+        olderTotal: 3080,
+        olderBytesRemaining: (6.8 * 1024 * _mb).round(),
+      ),
+    );
+
+    test('parses the lanes and the tile flags', () {
+      final snap = SyncSnapshot.fromMap({
+        'cameraQueue': [
+          {
+            'seqId': 9,
+            'dcfName': 'DSC00109.ARW',
+            'state': 'camera',
+            'priority': true,
+            'canAsk': false,
+          },
+          {'seqId': 8, 'dcfName': 'DSC00108.ARW', 'canAsk': true},
+          {'seqId': 7, 'dcfName': 'DSC00107.ARW'},
+        ],
+        'liveSession': {
+          'filesTotal': 3,
+          'newArriving': 1,
+          'askedArriving': 0,
+          'olderDone': 4,
+          'olderTotal': 6,
+          'olderBytesRemaining': 2048,
+        },
+      });
+      expect(snap.cameraQueue[0].priority, isTrue);
+      expect(snap.cameraQueue[0].canAsk, isFalse);
+      expect(snap.cameraQueue[1].canAsk, isTrue);
+      expect(
+        snap.cameraQueue[2].priority || snap.cameraQueue[2].canAsk,
+        isFalse,
+      );
+      expect(snap.live.twoLanes, isTrue);
+      expect(snap.live.olderTotal, 6);
+      expect(snap.live.olderBytesRemaining, 2048);
+      expect(const LiveSession(olderTotal: 9).twoLanes, isFalse);
+    });
+
+    testWidgets('the bar names both lanes in plain words', (tester) async {
+      await _pump(tester, twoLanes(asked: true));
+      expect(find.text('New photos: 2 arriving'), findsOneWidget);
+      expect(find.text('Asked for: 1 arriving'), findsOneWidget);
+      expect(
+        find.text('Older photos: 2,431 of 3,080 · 6.8 GB left'),
+        findsOneWidget,
+      );
+      // Each lane line carries its count: no overall one, no seq numbers.
+      expect(find.text('2431 of 3082'), findsNothing);
+      expect(find.textContaining('seq'), findsNothing);
+    });
+
+    testWidgets('one lane: the usual count and time left', (tester) async {
+      await _pump(tester, _midSession());
+      expect(find.textContaining('New photos'), findsNothing);
+      expect(find.textContaining('Older photos'), findsNothing);
+      expect(find.text('12 of 16'), findsOneWidget);
+    });
+
+    testWidgets('the bar in French', (tester) async {
+      await _pump(tester, twoLanes(), language: 'fr');
+      expect(find.text('Nouvelles photos : 2 en route'), findsOneWidget);
+      final older = tester
+          .widget<Text>(find.textContaining('Photos plus anciennes'))
+          .data!;
+      // French groups thousands with a narrow space.
+      expect(
+        older.replaceAll(RegExp('[   ]'), ' '),
+        'Photos plus anciennes : 2 431 sur 3 080 · 6,8 Go restants',
+      );
+    });
+
+    testWidgets('tiles: up next, arriving with its share, done', (
+      tester,
+    ) async {
+      await _pump(tester, twoLanes());
+      Finder on(String name, Finder f) => find.descendant(
+        of: find.byKey(ValueKey('camera:$name')),
+        matching: f,
+      );
+      expect(on('DSC03080.ARW', find.text('UP NEXT')), findsOneWidget);
+      expect(on('DSC03081.ARW', find.text('25%')), findsOneWidget);
+      expect(on('DSC03081.ARW', find.text('UP NEXT')), findsNothing);
+      expect(on('DSC01848.JPG', find.text('UP NEXT')), findsNothing);
+      // Saved and being listed: shown as done, if it shows at all.
+      expect(on('DSC03079.ARW', find.text('100%')), findsNothing);
+    });
+
+    testWidgets('the done badge on a tile being saved', (tester) async {
+      await tester.pumpWidget(
+        Localizations(
+          locale: const Locale('en'),
+          delegates: const [
+            AppLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+          ],
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: Center(
+              child: SizedBox(
+                width: 160,
+                height: 160,
+                child: CameraTile(
+                  item: _item(3079, state: CameraItemState.saving),
+                  bytes: null,
+                  onTap: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('DONE'), findsOneWidget);
+      expect(find.text('100%'), findsNothing);
+    });
+
+    testWidgets('a long press asks for the photo now', (tester) async {
+      final bridge = await _pump(tester, twoLanes());
+      final tile = find.byKey(const ValueKey('camera:DSC01848.JPG'));
+      await tester.ensureVisible(tile);
+      await tester.pumpAndSettle();
+      await tester.longPress(tile);
+      await tester.pump();
+      expect(bridge.asked, ['DSC01848.JPG']);
+      expect(find.text('DSC01848 comes next.'), findsOneWidget);
+    });
+
+    testWidgets('a photo that cannot come sooner says why', (tester) async {
+      final bridge = await _pump(tester, twoLanes());
+      final tile = find.byKey(const ValueKey('camera:DSC01847.JPG'));
+      await tester.ensureVisible(tile);
+      await tester.pumpAndSettle();
+      await tester.longPress(tile);
+      await tester.pump();
+      expect(bridge.asked, isEmpty);
+      expect(
+        find.text(
+          'DSC01847 arrives in its turn: this camera sends photos in order.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a tap on a photo still on the camera offers Get it now', (
+      tester,
+    ) async {
+      final bridge = await _pump(tester, twoLanes());
+      final tile = find.byKey(const ValueKey('camera:DSC01848.JPG'));
+      await tester.ensureVisible(tile);
+      await tester.pumpAndSettle();
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Get it now'));
+      await tester.pump();
+      expect(bridge.asked, ['DSC01848.JPG']);
     });
   });
 }

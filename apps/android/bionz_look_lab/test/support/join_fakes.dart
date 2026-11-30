@@ -51,6 +51,9 @@ class PlainBridge implements SyncBridge {
   Future<void> syncNow() async {}
 
   @override
+  Future<void> getItNow(String dcfName) async {}
+
+  @override
   Future<bool> isIgnoringBatteryOptimizations() async => true;
 
   @override

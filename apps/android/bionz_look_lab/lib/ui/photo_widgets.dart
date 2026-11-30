@@ -237,6 +237,7 @@ class CameraTile extends StatelessWidget {
     required this.item,
     required this.bytes,
     required this.onTap,
+    this.onLongPress,
     this.aspectRatio,
     this.caption,
   });
@@ -246,6 +247,9 @@ class CameraTile extends StatelessWidget {
   /// The preview's thumbnail, once it has arrived.
   final Uint8List? bytes;
   final VoidCallback onTap;
+
+  /// "Get it now".
+  final VoidCallback? onLongPress;
   final double? aspectRatio;
   final String? caption;
 
@@ -254,6 +258,7 @@ class CameraTile extends StatelessWidget {
     final l = context.l10n;
     final preview = bytes;
     final arriving = item.state != CameraItemState.onCamera;
+    final done = item.state == CameraItemState.saving;
     final photo = Stack(
       fit: StackFit.expand,
       children: [
@@ -280,11 +285,19 @@ class CameraTile extends StatelessWidget {
                   outlined: true,
                 ),
         ),
+        if (item.priority && !arriving)
+          Positioned(
+            right: 5,
+            top: 5,
+            child: LabBadge(l.liveTileNext, color: LabColors.live),
+          ),
         if (arriving) ...[
           Positioned(
             right: 5,
             top: 5,
-            child: LabBadge('${(item.progress * 100).round()}%'),
+            child: LabBadge(
+              done ? l.liveTileDone : '${(item.progress * 100).round()}%',
+            ),
           ),
           Positioned(
             left: 0,
@@ -308,10 +321,15 @@ class CameraTile extends StatelessWidget {
       enabled: true,
       child: Semantics(
         button: true,
-        label: arriving ? l.liveTileArriving(stem) : l.liveTileOnCamera(stem),
+        label: arriving
+            ? l.liveTileArriving(stem)
+            : item.priority
+            ? l.liveTileUpNext(stem)
+            : l.liveTileOnCamera(stem),
         child: Pressable(
           child: GestureDetector(
             onTap: onTap,
+            onLongPress: onLongPress,
             behavior: HitTestBehavior.opaque,
             child: _framed(photo, aspectRatio, caption),
           ),
@@ -392,6 +410,7 @@ class MasonryGallery extends StatelessWidget {
     required this.onLongPress,
     this.cameraItems = const [],
     this.onCameraItemTap,
+    this.onCameraItemLongPress,
   });
 
   final List<SyncedFile> files;
@@ -401,6 +420,7 @@ class MasonryGallery extends StatelessWidget {
   final ValueChanged<SyncedFile> onLongPress;
   final List<CameraQueueItem> cameraItems;
   final ValueChanged<CameraQueueItem>? onCameraItemTap;
+  final ValueChanged<CameraQueueItem>? onCameraItemLongPress;
 
   static const _flex = [1.4, 1.0, 0.8];
 
@@ -423,6 +443,7 @@ class MasonryGallery extends StatelessWidget {
               item: item,
               bytes: item.hasPreview ? thumbFor(item.dcfName) : null,
               onTap: () => onCameraItemTap?.call(item),
+              onLongPress: () => onCameraItemLongPress?.call(item),
             ),
           for (final f in files)
             PhotoTile(
