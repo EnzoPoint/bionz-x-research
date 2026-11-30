@@ -1,33 +1,49 @@
 #!/usr/bin/env python3
-"""WiFiSync suspend-hook profile: find, in one im.elf, the code the hook depends on.
+"""WiFiSync camera profile: find, in one firmware, every value the mod depends on.
 
-WiFiSync stops its Wi-Fi before the camera sleeps by redirecting two of im.elf's GOT
-words (``open`` and ``close``) to its own functions. That is only safe on an im.elf
-where one function opens "/sys/power/state", writes to it and closes it, through the
-PLT stubs of those two words. This tool proves that on a given im.elf and writes a
-*hook profile*: addresses, lengths and an FNV-1a hash of every byte range the mod
-checks before it touches the GOT. A profile carries no firmware bytes, so it can be
-published; the im.elf it comes from must not be.
+WiFiSync runs on several bodies and firmware builds from one package: at ON it fingerprints
+the running libmpr.so and libInfraFsys.so (size and FNV-1a of the first 4096 bytes) and uses
+the first *camera profile* (mods/wifisync/camera_profiles/<id>.json) that has them. A
+profile holds, for one body and build:
 
-Read-only. Standard library only (plus ``tools/research/elf32_lite.py``). The im.elf is
+- the two library fingerprints, and the camera_id, target, model, firmware and build that
+  /status reports;
+- MprMonCtrl::ConPutWriteStill in libmpr.so (offset, FNV-1a of the 12 bytes the capture
+  hook replaces, the raw word its ldr r1 reads), found by exported name, else by pattern;
+- the six Fsys entry points in libInfraFsys.so (offset, FNV-1a of the bytes checked at each),
+  by exported name;
+- the suspend hook in im.elf, when that build has one: WiFiSync stops its Wi-Fi before the
+  camera sleeps by redirecting two of im.elf's GOT words (``open`` and ``close``) to its own
+  functions. That is only safe on an im.elf where one function opens "/sys/power/state",
+  writes to it and closes it, through the PLT stubs of those two words; this tool proves
+  that and records addresses, lengths and FNV-1a hashes of every byte range the mod checks
+  before it touches the GOT.
+
+A profile carries no firmware code bytes, so it can be published; the files it comes from
+must not be. mods/wifisync/wifisync_camera_profiles.h is generated from the profiles by
+tools/research/wifisync_camera_header.py.
+
+Read-only. Standard library only (plus ``tools/research/elf32_lite.py``). The files are
 parsed as data and never executed.
 
 Usage (from the repository root):
 
-    # step 1: does an existing profile already fit this im.elf? (writes nothing)
-    python tools/wifisync_hook_profile.py check IM_ELF        (or: check --from-dump nflasha15.bin)
+    # step 1: does an existing profile already fit this firmware? (writes nothing)
+    python tools/wifisync_hook_profile.py check --firmware-dir DIR   (or: IM_ELF, --from-dump nflasha15.bin)
 
-    # an im.elf you already have (from a dump, an updater, or read from the camera)
-    python tools/wifisync_hook_profile.py analyze IM_ELF --id ID --label "TEXT" \\
-        [--target ilce_6400] [--out mods/wifisync/hook_profiles/ID.json]
+    # a camera profile from a firmware folder (an extracted /usr tree with bin/im.elf and
+    # lib/*.so, a flat folder, or an unpacked Sony updater)
+    python tools/wifisync_hook_profile.py analyze --firmware-dir DIR --id ID --label "TEXT" \\
+        --model ILCE-6400A --firmware 1.01 --build 8.2.7.6 --target ilce_6400a \\
+        [--out mods/wifisync/camera_profiles/ID.json]
 
     # straight from a read-only nflasha15 partition dump (ext2, needs debugfs)
-    python tools/wifisync_hook_profile.py analyze --from-dump nflasha15.bin --id ID --label "TEXT"
+    python tools/wifisync_hook_profile.py analyze --from-dump nflasha15.bin --id ID ...
 
-    # check a profile against an im.elf (exit 1 on any difference)
-    python tools/wifisync_hook_profile.py verify mods/wifisync/hook_profiles/ID.json IM_ELF
+    # check a profile against firmware files (exit 1 on any difference)
+    python tools/wifisync_hook_profile.py verify mods/wifisync/camera_profiles/ID.json --firmware-dir DIR
 
-    # fingerprint the libraries a new body also needs (part 2 of the porting guide)
+    # the library values alone, the profile they match, and the Wi-Fi files of a /usr tree
     python tools/wifisync_hook_profile.py libs DIR_WITH_libmpr.so_AND_libInfraFsys.so
 
 See docs/WIFISYNC_PORTING.md.
@@ -53,8 +69,9 @@ if str(ROOT) not in sys.path:
 
 from tools.research.elf32_lite import Elf32Image, is_thumb32, thumb_bl_target  # noqa: E402
 
-TOOL_VERSION = 1
-SCHEMA = "wifisync-hook-profile/1"
+TOOL_VERSION = 2
+SCHEMA = "wifisync-hook-profile/1"          # analyze(): the im.elf suspend-hook section
+CAMERA_SCHEMA = "wifisync-camera-profile/1"
 PATH_TEXT = b"/sys/power/state"
 UPM_SUSPEND_MESSAGE = 0x0092014F          # upm "suspend allowed" (README, E0799)
 R_ARM_JUMP_SLOT = 22
@@ -907,10 +924,12 @@ def analyze(img: Image, ident: str, label: str, targets: list[str]) -> Analysis:
 # ---------------------------------------------------------------- verify
 
 CORE_KEYS = ("im_elf", "ranges", "got", "log_id")
+SUSPEND_KEYS = ("im_elf", "log_id", "ranges", "got", "evidence")
 
 
 def verify(profile: dict, img: Image) -> list[tuple[str, bool, str]]:
-    """Named checks of a profile against an im.elf, recomputed from the file."""
+    """Named checks of a suspend-hook section (or the output of analyze()) against an
+    im.elf, recomputed from the file."""
     out = []
     sha = hashlib.sha256(img.data).hexdigest()
     out.append(("im_elf_sha256", profile["im_elf"]["sha256"] == sha, sha))
@@ -925,7 +944,7 @@ def verify(profile: dict, img: Image) -> list[tuple[str, bool, str]]:
         want = int(profile["got"][name], 16)
         out.append((f"got_{name}_jump_slot", slots.get(name) == want, hx(slots.get(name, 0))))
     try:
-        fresh = analyze(img, profile["id"], profile["label"], profile.get("targets", [])).profile
+        fresh = analyze(img, "verify", "verify", []).profile
         same = all(fresh[k] == profile[k] for k in CORE_KEYS)
         out.append(("analysis_reproduces_profile", same,
                     "" if same else json.dumps({k: fresh[k] for k in CORE_KEYS})))
@@ -934,26 +953,35 @@ def verify(profile: dict, img: Image) -> list[tuple[str, bool, str]]:
     return out
 
 
-PROFILE_DIR = ROOT / "mods" / "wifisync" / "hook_profiles"
+CAMERA_DIR = ROOT / "mods" / "wifisync" / "camera_profiles"
+PROFILE_DIR = CAMERA_DIR      # the directory check_existing() reads by default
+
+
+def load_camera_profiles(directory: Path = CAMERA_DIR) -> list[dict]:
+    """The camera profiles in the order the mod tries them (file name order)."""
+    return [json.loads(f.read_text(encoding="utf-8")) for f in sorted(directory.glob("*.json"))]
 
 
 def check_existing(img: Image, directory: Path = PROFILE_DIR) -> list[dict]:
-    """Does an existing profile already fit this im.elf? For each profile, in the order the
-    mod tries them: every range hashed at the profile's address, and the two GOT words
-    against .rel.plt. Writes nothing."""
+    """Does the suspend-hook section of an existing camera profile already fit this im.elf?
+    For each profile that has one, in table order: every range hashed at the profile's
+    address, and the two GOT words against .rel.plt. Writes nothing. (The mod tries the
+    section of the profile its libraries matched first, then the others in this order.)"""
     sha = hashlib.sha256(img.data).hexdigest()
     slots = {x.symbol_name: x.r_offset for x in img.elf.relocations((".rel.plt",))
              if x.r_type == R_ARM_JUMP_SLOT}
     out = []
-    for f in sorted(directory.glob("*.json")):
-        prof = json.loads(f.read_text(encoding="utf-8"))
+    for prof in load_camera_profiles(directory):
+        sec = prof.get("suspend_hook")
+        if not sec:
+            continue
         ranges = {}
-        for r in prof["ranges"]:
+        for r in sec["ranges"]:
             b = img.read(int(r["addr"], 16), r["len"])
             ranges[r["name"]] = b is not None and hx(fnv1a32(b)) == r["fnv1a32"]
-        gots = {n: slots.get(n) == int(prof["got"][n], 16) for n in ("open", "close")}
-        out.append({"id": prof["id"], "log_id": prof["log_id"], "same_file": prof["im_elf"]["sha256"] == sha,
-                    "ranges": ranges, "got": gots,
+        gots = {n: slots.get(n) == int(sec["got"][n], 16) for n in ("open", "close")}
+        out.append({"id": prof["id"], "log_id": sec["log_id"], "same_file": sec["im_elf"]["sha256"] == sha,
+                    "ranges": ranges, "got": gots, "section": sec,
                     "match": all(ranges.values()) and all(gots.values())})
     return out
 
@@ -969,6 +997,24 @@ from it without writing to it, install e2fsprogs and run this command again:
 or extract it yourself, read-only, and pass the file instead of --from-dump:
   debugfs -c -R "dump /bin/im.elf im.elf" nflasha15.bin
 (-c opens the image read-only; no -w). Never mount the image read-write."""
+
+# Where each file sits in an extracted /usr tree (nflasha15), flat in one folder, or in an
+# unpacked Sony updater (fwtool layout); the first that exists is used.
+FIRMWARE_FILES = {
+    "im.elf": ("bin/im.elf", "im.elf"),
+    "libmpr.so": ("lib/libmpr.so", "libmpr.so"),
+    "libInfraFsys.so": ("lib/libInfraFsys.so", "libInfraFsys.so"),
+}
+UPDATER_USR = "firmware.tar_unpacked/0700_part_image/dev/nflasha15_unpacked"
+
+
+def firmware_files(directory: Path) -> dict[str, Path | None]:
+    """im.elf, libmpr.so and libInfraFsys.so in a firmware folder, None when absent."""
+    out: dict[str, Path | None] = {}
+    for name, rels in FIRMWARE_FILES.items():
+        out[name] = next((directory / base / rel for base in ("", UPDATER_USR) for rel in rels
+                          if (directory / base / rel).is_file()), None)
+    return out
 
 
 def extract_from_dump(dump: Path, dest: Path, inner: str = "/bin/im.elf") -> None:
@@ -988,61 +1034,74 @@ def extract_from_dump(dump: Path, dest: Path, inner: str = "/bin/im.elf") -> Non
         raise SystemExit(f"debugfs could not read {inner} from {dump}:\n{proc.stderr.strip()}")
 
 
-def load_input(args) -> tuple[Image, str]:
+def extract_firmware(dump: Path, dest: Path, im_path: str = "/bin/im.elf") -> dict[str, Path | None]:
+    """Read im.elf and the two libraries out of a read-only nflasha15 dump into ``dest``."""
+    inner = {"im.elf": im_path, "libmpr.so": "/lib/libmpr.so", "libInfraFsys.so": "/lib/libInfraFsys.so"}
+    out: dict[str, Path | None] = {}
+    for name, path in inner.items():
+        target = dest / name
+        if name == "im.elf":
+            extract_from_dump(dump, target, path)          # im.elf is required
+            out[name] = target
+            continue
+        try:
+            extract_from_dump(dump, target, path)
+            out[name] = target
+        except SystemExit:
+            out[name] = None
+    return out
+
+
+def load_input(args, tmp: Path) -> tuple[dict[str, Path | None], str]:
+    """The firmware files named on the command line: --from-dump, --firmware-dir, or an im.elf
+    path (its libraries then come from --libs, or from ../lib next to a bin/im.elf)."""
     if args.from_dump:
-        with tempfile.TemporaryDirectory() as tmp:
-            dest = Path(tmp) / "im.elf"
-            extract_from_dump(Path(args.from_dump), dest, args.dump_path)
-            img = Image(dest.read_bytes(), dest)
-            if args.keep_im_elf:
-                Path(args.keep_im_elf).parent.mkdir(parents=True, exist_ok=True)
-                Path(args.keep_im_elf).write_bytes(img.data)
-        return img, f"{args.from_dump}:{args.dump_path}"
+        files = extract_firmware(Path(args.from_dump), tmp, args.dump_path)
+        if args.keep_im_elf:
+            Path(args.keep_im_elf).parent.mkdir(parents=True, exist_ok=True)
+            Path(args.keep_im_elf).write_bytes(files["im.elf"].read_bytes())
+        return files, f"{args.from_dump}:{args.dump_path}"
+    if args.firmware_dir:
+        files = firmware_files(Path(args.firmware_dir))
+        if args.im_elf:
+            files["im.elf"] = Path(args.im_elf)
+        return files, args.im_elf or args.firmware_dir
     if not args.im_elf:
-        raise SystemExit("give an im.elf path or --from-dump nflasha15.bin")
-    return Image.from_file(Path(args.im_elf)), args.im_elf
+        raise SystemExit("give an im.elf path, --firmware-dir DIR or --from-dump nflasha15.bin")
+    im = Path(args.im_elf)
+    libs = Path(args.libs) if args.libs else (im.parent.parent / "lib" if im.parent.name == "bin" else im.parent)
+    files = firmware_files(libs)
+    files["im.elf"] = im
+    return files, args.im_elf
 
 
 # ---------------------------------------------------------- libraries
 
 MOD_SRC = ROOT / "mods" / "wifisync" / "wifisync_mod.c"
 AP_SCRIPT = ROOT / "mods" / "wifisync" / "wifisync_ap.sh"
-BUILD_SCRIPT = ROOT / "mods" / "wifisync" / "build_wsl.sh"
 CON_PUT = "_ZNK10MprMonCtrl16ConPutWriteStillEPN5MprIf13Cb_WriteStillE"
 FSYS = {"open": "Fsys_Open", "read": "Fsys_Read", "close": "Fsys_Close", "stat": "Fsys_Stat",
         "find_first": "Fsys_FindFirst", "find_next": "Fsys_FindNext"}
-FSY_MACRO = {"open": "FSY_OPEN_OFF", "read": "FSY_READ_OFF", "close": "FSY_CLOSE_OFF", "stat": "FSY_STAT_OFF",
-             "find_first": "FSY_FINDFIRST_OFF", "find_next": "FSY_FINDNEXT_OFF"}
 NVRAM_DEFAULT = "share/network/nvram/high/bcm4339_H_14.txt"
 
-
-def pinned_targets(src: str) -> dict[str, dict[str, int]]:
-    """The per-target #defines of wifisync_mod.c: {target: {MACRO: value}}; common ones in both."""
-    out = {"ilce_6400": {}, "ilce_6400_8257": {}}
-    branch = None
-    for line in src.splitlines():
-        t = line.strip()
-        if t.startswith("#ifdef TARGET_ILCE6400_8257"):
-            branch = "ilce_6400_8257"
-        elif t.startswith("#else") and branch:
-            branch = "ilce_6400"
-        elif t.startswith("#endif"):
-            branch = None
-        m = re.match(r"#define\s+(LIB\w+|MPR_\w+|FSY_\w+)\s+(0x[0-9A-Fa-f]+|\d+)u", t)
-        if m:
-            for tgt in ([branch] if branch else out):
-                out[tgt][m.group(1)] = int(m.group(2), 0)
-    return out
-
-
-def pinned_prologues(src: str) -> dict[str, bytes]:
-    """Identity bytes fsys_resolve() checks at each Fsys entry and at ConPutWriteStill."""
-    out = {k: bytes(int(x, 16) for x in re.findall(r"\\x([0-9a-fA-F]{2})", b))
-           for k, b in re.findall(r'same_code\(\(uint32_t\)WS_STATE->fsys\.(\w+),\s*"([^"]+)"', src)}
-    m = re.search(r'same_code\(mpr_base \+ MPR_CON_PUT_WS_OFF, "([^"]+)"', src)
-    if m:
-        out["con_put"] = bytes(int(x, 16) for x in re.findall(r"\\x([0-9a-fA-F]{2})", m.group(1)))
-    return out
+# The 12 instructions bytes at MprMonCtrl::ConPutWriteStill that the capture hook replaces and
+# its trampoline (wifisync_hook.S) replays: push.w {r4-r8, lr}; mov r5, r1; add r7, sp, #0;
+# mov r4, r0; ldr r1, [pc, #0x100]. Same bytes in every build seen so far (ILCE-6400 8.2.5.7
+# and 8.2.6.0, ILCE-6400A 8.2.7.6); a build whose function starts otherwise needs its own
+# trampoline. Byte 10 is the ldr's word offset, wild in the pattern search.
+CON_PUT_REPLAY = bytes.fromhex("2de9f0410d4600af04464049")
+CON_PUT_WILD = frozenset({10})
+# The bytes the mod checks at each Fsys entry point before it calls it: the prologues
+# wifisync_mod.c compared byte for byte before camera profiles (now as length + FNV-1a).
+FSYS_IDENTITY = {
+    "open": bytes.fromhex("2de9f04f8946"),
+    "read": bytes.fromhex("2de9f04f0e46"),
+    "close": bytes.fromhex("7a492de9f0410546"),
+    "stat": bytes.fromhex("2de9f0410e46"),
+    "find_first": bytes.fromhex("2de9f0438846"),
+    "find_next": bytes.fromhex("53492de9f843"),
+}
+AP_TOOLS = ("wpa_supplicant", "wpa_cli", "wl", "dhcpd")
 
 
 def _find(directory: Path, *names: str) -> Path | None:
@@ -1051,10 +1110,6 @@ def _find(directory: Path, *names: str) -> Path | None:
             if cand.is_file():
                 return cand
     return None
-
-
-CON_PUT_WILD = frozenset({10})   # imm8 of "ldr r1, [pc, #imm]" at +0x0A: the literal moves per build
-AP_TOOLS = ("wpa_supplicant", "wpa_cli", "wl", "dhcpd")
 
 
 def find_pattern(elf: Elf32Image, data: bytes, pattern: bytes, wild: frozenset = frozenset()) -> list[int]:
@@ -1091,7 +1146,7 @@ def find_pattern(elf: Elf32Image, data: bytes, pattern: bytes, wild: frozenset =
 
 def resolve(elf: Elf32Image, data: bytes, dyn: dict, name: str, pattern: bytes,
             wild: frozenset = frozenset()) -> dict:
-    """Where ``name`` is, by its exported name first, then by the bytes the mod pins (unique
+    """Where ``name`` is, by its exported name first, then by the bytes the mod checks (unique
     match only). Anything a person should look at is said in ``review``; nothing is guessed."""
     x = dyn.get(name)
     if x is not None and x.address:
@@ -1102,92 +1157,270 @@ def resolve(elf: Elf32Image, data: bytes, dyn: dict, name: str, pattern: bytes,
                                                  if t not in wild)
         out = {"offset": hx(va), "found_by": "exported name", "identity_as_pinned": same}
         if not same:
-            out["review"] = ("exported, but its first bytes differ from the ones the mod pins: "
+            out["review"] = ("exported, but its first bytes differ from the ones the mod checks: "
                              "read its code and set the new identity by hand")
         return out
     hits = find_pattern(elf, data, pattern, wild)
     if len(hits) == 1:
-        return {"offset": hx(hits[0]), "found_by": f"pinned bytes ({len(pattern)}, unique match)",
+        return {"offset": hx(hits[0]), "found_by": f"masked pattern ({len(pattern)} bytes, unique match)",
                 "identity_as_pinned": True,
-                "review": "not exported: found by its pinned bytes alone; confirm by disassembly"}
+                "review": "not exported: found by its pattern alone; confirm by disassembly"}
     return {"offset": None, "found_by": None,
-            "review": (f"not exported, and its pinned bytes match {len(hits)} places: not chosen"
-                       if hits else "not exported, and its pinned bytes are not in the library")}
+            "review": (f"not exported, and its pattern matches {len(hits)} places: not chosen"
+                       if hits else "not exported, and its pattern is not in the library")}
+
+
+def _open_lib(path: Path) -> tuple[bytes, Elf32Image, dict]:
+    data = path.read_bytes()
+    try:
+        elf = Elf32Image(data, path)
+        dyn = {x.name: x for x in elf._read_symtab_entries(".dynsym", "dynsym") if x.name}
+    except (ValueError, struct.error, IndexError) as exc:
+        raise AnalysisError(f"{path}: not a readable ELF32 ({exc})") from exc
+    first = min((s.p_vaddr for s in elf.load_segments()), default=None)
+    if first != 0:
+        raise AnalysisError(f"{path}: first PT_LOAD at {first}, expected 0 (offsets are taken from the "
+                            "library's load base)")
+    return data, elf, dyn
+
+
+def library_print(data: bytes) -> dict:
+    return {"size": len(data), "sha256": hashlib.sha256(data).hexdigest(),
+            "fnv1a32_first_4096": hx(fnv1a32(data[:4096]))}
+
+
+def capture_hook_of(path: Path) -> tuple[dict, list[str]]:
+    """MprMonCtrl::ConPutWriteStill in a libmpr.so: by its exported name, then by the masked
+    replay pattern. Returns the capture_hook section and the points a person must review."""
+    data, elf, dyn = _open_lib(path)
+    r = resolve(elf, data, dyn, CON_PUT, CON_PUT_REPLAY, CON_PUT_WILD)
+    review = [f"libmpr.so ConPutWriteStill: {r['review']}"] if "review" in r else []
+    if r["offset"] is None:
+        raise AnalysisError("libmpr.so: MprMonCtrl::ConPutWriteStill not found: " + r["review"])
+    off = int(r["offset"], 16)
+    fo = elf.va_to_offset(off)
+    head = data[fo:fo + 12] if fo is not None else b""
+    if len(head) != 12:
+        raise AnalysisError(f"libmpr.so: ConPutWriteStill {hx(off)} is not file-backed")
+    if off & 3:
+        review.append("libmpr.so ConPutWriteStill is not 4-byte aligned: the 12-byte jump and the "
+                      "trampoline's literal offset assume it is")
+    if head != CON_PUT_REPLAY:
+        review.append("libmpr.so ConPutWriteStill does not start with the 12 bytes the trampoline "
+                      "replays: this build needs its own trampoline (wifisync_hook.S)")
+    lit_at = ((off + 0x0A + 4) & ~3) + head[10] * 4 if len(head) == 12 else None
+    lfo = elf.va_to_offset(lit_at) if lit_at is not None else None
+    if lfo is None or lfo + 4 > len(data):
+        raise AnalysisError("libmpr.so: the literal word of ConPutWriteStill's ldr r1 is not file-backed")
+    section = {"symbol": CON_PUT, "found_by": r["found_by"], "offset": hx(off), "len": 12,
+               "fnv1a32": hx(fnv1a32(head)), "literal_word": hx(struct.unpack_from("<I", data, lfo)[0])}
+    return section, review
+
+
+def fsys_of(path: Path) -> tuple[dict, list[str]]:
+    """The six Fsys entry points of a libInfraFsys.so, by exported name (then by their identity
+    bytes, unique matches only), with the length and FNV-1a of the bytes the mod checks."""
+    data, elf, dyn = _open_lib(path)
+    out, review, missing = {}, [], []
+    for key, sym in FSYS.items():
+        r = resolve(elf, data, dyn, sym, FSYS_IDENTITY[key])
+        if "review" in r:
+            review.append(f"libInfraFsys.so {sym}: {r['review']}")
+        if r["offset"] is None:
+            missing.append(sym)
+            continue
+        off = int(r["offset"], 16)
+        fo = elf.va_to_offset(off)
+        n = len(FSYS_IDENTITY[key])
+        head = data[fo:fo + n] if fo is not None else b""
+        if len(head) != n:
+            missing.append(sym)
+            continue
+        out[key] = {"symbol": sym, "found_by": r["found_by"], "offset": hx(off), "len": n,
+                    "fnv1a32": hx(fnv1a32(head))}
+    if missing:
+        raise AnalysisError("libInfraFsys.so: not found: " + ", ".join(missing) + "; " + "; ".join(review))
+    return out, review
+
+
+def camera_id_of(fsys_fnv: int) -> int:
+    """The /status camera_id: 0xA64 and the low 24 bits of libInfraFsys.so's 4 KiB FNV-1a, as
+    wifisync_mod.c derived it before camera profiles (a6e41f02 = 8.2.5.7, a6c5b626 = 8.2.6.0)."""
+    return 0xA6400000 | (fsys_fnv & 0x00FFFFFF)
+
+
+def library_match(profiles: list[dict], mpr: dict | None, fsys: dict | None) -> str | None:
+    """The id of the first profile whose two library fingerprints (size, FNV-1a of the first
+    4096 bytes) are these: the profile the mod would pick on this body."""
+    if not mpr or not fsys:
+        return None
+    for p in profiles:
+        lm, lf = p["libraries"]["libmpr.so"], p["libraries"]["libInfraFsys.so"]
+        if (lm["size"], lm["fnv1a32_first_4096"], lf["size"], lf["fnv1a32_first_4096"]) == (
+                mpr["size"], mpr["fnv1a32_first_4096"], fsys["size"], fsys["fnv1a32_first_4096"]):
+            return p["id"]
+    return None
+
+
+CAMERA_METHOD = (
+    "libmpr.so and libInfraFsys.so: file size and 32-bit FNV-1a of the first 4096 bytes, the "
+    "fingerprint the mod reads from /usr/lib at ON. The first profile with both fingerprints "
+    "is used; with none, ON is refused.",
+    "MprMonCtrl::ConPutWriteStill: the exported .dynsym symbol, else the 12 replayed bytes as "
+    "a pattern with byte 10 (the ldr offset) wild, unique match only. Its 12 bytes must be the "
+    "ones the trampoline replays; literal_word is the raw file word its 'ldr r1, [pc, #imm]' "
+    "reads, which the trampoline loads in its place.",
+    "Fsys_Open, Fsys_Read, Fsys_Close, Fsys_Stat, Fsys_FindFirst, Fsys_FindNext: exported "
+    ".dynsym symbols, else their identity bytes as a pattern, unique match only. len and "
+    "fnv1a32 cover the bytes the mod hashes at each entry before calling it.",
+    "Offsets are from the library's load base (first PT_LOAD at 0). The profile holds sizes, "
+    "offsets, one pointer-sized literal and hashes, never code bytes.",
+)
+STRING_LIMITS = {"target": 15, "model": 11, "firmware": 7, "build": 7}
+
+
+def analyze_camera(files: dict[str, Path | None], ident: str, label: str, status: dict) -> Analysis:
+    """A full camera profile from one firmware's im.elf, libmpr.so and libInfraFsys.so."""
+    if not ID_RE.match(ident) or len(ident) > 23:
+        raise AnalysisError(f"--id {ident!r}: letters, digits, '.', '_' or '-', 23 at most")
+    for k, n in STRING_LIMITS.items():
+        v = status.get(k) or ""
+        if not v or len(v) > n or not v.isprintable() or '"' in v or "\\" in v:
+            raise AnalysisError(f"--{k} {v!r}: 1 to {n} printable characters (it goes to /status)")
+    if not TARGET_RE.match(status["target"]):
+        raise AnalysisError(f"--target {status['target']!r}: expected a name such as ilce_6400a")
+    for lib in ("libmpr.so", "libInfraFsys.so"):
+        if files.get(lib) is None:
+            raise AnalysisError(f"{lib} not found: a camera profile needs both libraries "
+                                "(--firmware-dir, --libs or --from-dump)")
+    rep: list[str] = []
+    mpr_data = files["libmpr.so"].read_bytes()
+    fsys_data = files["libInfraFsys.so"].read_bytes()
+    libs = {"libmpr.so": library_print(mpr_data), "libInfraFsys.so": library_print(fsys_data)}
+    for name, v in libs.items():
+        rep.append(f"{name}: {v['size']} bytes, SHA-256 {v['sha256']}, FNV-1a 4096 {v['fnv1a32_first_4096']}")
+    capture, review = capture_hook_of(files["libmpr.so"])
+    fsys, fsys_review = fsys_of(files["libInfraFsys.so"])
+    review += fsys_review
+    rep.append(f"ConPutWriteStill {capture['offset']} ({capture['found_by']}), 12 bytes FNV-1a "
+               f"{capture['fnv1a32']}, literal word {capture['literal_word']}")
+    for key, v in fsys.items():
+        rep.append(f"{v['symbol']:<15} {v['offset']} ({v['found_by']}), {v['len']} bytes FNV-1a {v['fnv1a32']}")
+    suspend, notes = None, []
+    if files.get("im.elf") is None:
+        notes.append("im.elf not given: no suspend-hook section, the mod runs without the suspend hook "
+                     "on this build unless another profile's section matches its im.elf")
+    else:
+        try:
+            res = analyze(Image.from_file(files["im.elf"]), ident, label, [status["target"]])
+            suspend = {k: res.profile[k] for k in SUSPEND_KEYS}
+            rep += res.report
+        except AnalysisError as exc:
+            notes.append(f"no suspend-hook section: {exc}")
+    fsys_fnv = int(libs["libInfraFsys.so"]["fnv1a32_first_4096"], 16)
+    profile = {
+        "schema": CAMERA_SCHEMA,
+        "id": ident,
+        "label": label,
+        "status": {k: status[k] for k in ("target", "model", "firmware", "build")},
+        "camera_id": hx(camera_id_of(fsys_fnv)),
+        "libraries": libs,
+        "capture_hook": capture,
+        "fsys": fsys,
+        "suspend_hook": suspend,
+    }
+    if notes:
+        profile["notes"] = notes
+    profile["tool"] = {"name": "tools/wifisync_hook_profile.py", "version": TOOL_VERSION}
+    profile["method"] = list(CAMERA_METHOD) + (list(METHOD) if suspend else [])
+    return Analysis(profile, rep + [f"NOTE: {n}" for n in notes] + [f"REVIEW: {r}" for r in review])
+
+
+def verify_camera(profile: dict, files: dict[str, Path | None]) -> list[tuple[str, bool, str]]:
+    """Named checks of a camera profile against firmware files: every value recomputed."""
+    out: list[tuple[str, bool, str]] = []
+    for lib in ("libmpr.so", "libInfraFsys.so"):
+        path = files.get(lib)
+        if path is None:
+            out.append((f"{lib}_present", False, "not given"))
+            continue
+        got = library_print(path.read_bytes())
+        for k, v in got.items():
+            want = profile["libraries"][lib][k]
+            out.append((f"{lib}_{k}", want == v, f"{v} != {want}"))
+    if all(files.get(lib) for lib in ("libmpr.so", "libInfraFsys.so")):
+        try:
+            cap, _ = capture_hook_of(files["libmpr.so"])
+            out.append(("capture_hook", cap == profile["capture_hook"], json.dumps(cap)))
+            fs, _ = fsys_of(files["libInfraFsys.so"])
+            out.append(("fsys", fs == profile["fsys"], json.dumps(fs)))
+        except AnalysisError as exc:
+            out.append(("libraries_analysis", False, str(exc)))
+        fnv = int(profile["libraries"]["libInfraFsys.so"]["fnv1a32_first_4096"], 16)
+        out.append(("camera_id", profile["camera_id"] == hx(camera_id_of(fnv)), profile["camera_id"]))
+    sec = profile.get("suspend_hook")
+    if sec and files.get("im.elf") is not None:
+        out += [(f"suspend_{n}", ok, d) for n, ok, d in verify(sec, Image.from_file(files["im.elf"]))]
+    elif sec:
+        out.append(("im.elf_present", False, "the profile has a suspend-hook section; give its im.elf"))
+    return out
 
 
 def fingerprint_libs(directory: Path, layout: Path | None = None, root: Path | None = None) -> dict:
-    """What a WiFiSync target pins in libmpr.so and libInfraFsys.so, read from the given files,
-    compared with the values the existing targets pin. Hashes and offsets only."""
-    src = MOD_SRC.read_text(encoding="utf-8")
-    pins, proto = pinned_targets(src), pinned_prologues(src)
-    hook_hex = re.search(r'--hook "\$HOOK_TARGET:([0-9a-f]+):', BUILD_SCRIPT.read_text(encoding="utf-8"))
-    hook_bytes = bytes.fromhex(hook_hex.group(1)) if hook_hex else b""
-    found: dict[str, object] = {}
-    values: dict[str, int] = {}
+    """The camera-profile values of the libraries in ``directory`` and the existing profile
+    they match. Hashes and offsets only."""
+    files = firmware_files(directory)
+    found: dict[str, dict] = {}
     review: list[str] = []
-    for lib, (len_m, fnv_m) in (("libmpr.so", ("LIBMPR_LEN", "LIBMPR_FNV4096")),
-                                ("libInfraFsys.so", ("LIBFSYS_LEN", "LIBFSYS_FNV4096"))):
-        path = _find(directory, f"lib/{lib}", lib)
+    prints: dict[str, dict] = {}
+    sections: dict[str, dict] = {}           # capture_hook (libmpr.so), fsys (libInfraFsys.so)
+    for lib, key, finder in (("libmpr.so", "capture_hook", capture_hook_of),
+                             ("libInfraFsys.so", "fsys", fsys_of)):
+        path = files[lib]
         if path is None:
             found[lib] = {"missing": f"{directory}/lib/{lib}"}
             continue
-        data = path.read_bytes()
         try:
-            elf = Elf32Image(data, path)
-            dyn = {x.name: x for x in elf._read_symtab_entries(".dynsym", "dynsym") if x.name}
-        except (ValueError, struct.error, IndexError) as exc:
-            found[lib] = {"file": str(path), "error": f"not a readable ELF32: {exc}"}
-            continue
-        values[len_m], values[fnv_m] = len(data), fnv1a32(data[:4096])
-        entry = {"file": str(path), "size": len(data), "sha256": hashlib.sha256(data).hexdigest(),
-                 "fnv1a32_first_4096": hx(values[fnv_m]), "symbols": {}}
-        if lib == "libInfraFsys.so":
-            wanted = [(FSYS[k], proto.get(k, b""), frozenset(), FSY_MACRO[k]) for k in FSYS]
-        else:
-            wanted = [(CON_PUT, hook_bytes, CON_PUT_WILD, "MPR_CON_PUT_WS_OFF")]
-        for sym, pattern, wild, macro in wanted:
-            r = resolve(elf, data, dyn, sym, pattern, wild)
-            if r["offset"] is not None:
-                values[macro] = int(r["offset"], 16)
-            if sym == CON_PUT and r["offset"] is not None:
-                fo = elf.va_to_offset(values[macro])
-                body = data[fo:fo + 0x110]
-                r["hook_bytes_as_build_wsl_expects"] = body[:12] == hook_bytes
-                r["ws_lit_r1_word_at_plus_0x10c"] = (hx(struct.unpack_from("<I", body, 0x10C)[0])
-                                                     if len(body) >= 0x110 else None)
-            if "review" in r:
-                review.append(f"{lib} {sym}: {r['review']}")
-            entry["symbols"][sym] = r
-        found[lib] = entry
-    matches, notes = {}, []
-    for tgt, pin in pins.items():
-        keys = [k for k in values if k in pin]
-        matches[tgt] = {k: values[k] == pin[k] for k in keys}
-        shifts = {values[m] - pin[m] for m in FSY_MACRO.values() if m in values and m in pin}
-        if len(shifts) == 1 and len([m for m in FSY_MACRO.values() if m in values]) == len(FSY_MACRO):
-            d = shifts.pop()
-            notes.append(f"the six Fsys entries are at the {tgt} offsets" if d == 0 else
-                         f"the six Fsys entries are those of {tgt} shifted by {'+' if d > 0 else '-'}{abs(d):#x}")
-    report = {"libraries": found, "against_pinned_targets": matches,
-              "same_as_target": [t for t, m in matches.items() if m and all(m.values())]}
+            prints[lib] = library_print(path.read_bytes())
+            sections[key], rev = finder(path)
+            found[lib] = {"file": str(path), **prints[lib], key: sections[key]}
+            review += rev
+        except AnalysisError as exc:
+            found[lib] = {"file": str(path), **prints.get(lib, {}), "error": str(exc)}
+            review.append(str(exc))
+    profiles = load_camera_profiles()
+    match = library_match(profiles, prints.get("libmpr.so"), prints.get("libInfraFsys.so"))
+    notes = []
+    fs = sections.get("fsys")
+    if fs:
+        for p in profiles:
+            shifts = {int(fs[k]["offset"], 16) - int(p["fsys"][k]["offset"], 16) for k in FSYS}
+            if len(shifts) == 1:
+                d = shifts.pop()
+                notes.append(f"the six Fsys entries are at the {p['id']} offsets" if d == 0 else
+                             f"the six Fsys entries are those of {p['id']} shifted by "
+                             f"{'+' if d > 0 else '-'}{abs(d):#x}")
+    report = {"libraries": found, "profile_match": match}
     if layout is not None:
         bases = {}
         for line in layout.read_text(encoding="utf-8").splitlines():
             parts = line.split()
             if len(parts) >= 6 and parts[1] == "r-xp" and parts[2] == "00000000":
                 bases.setdefault(parts[5].rsplit("/", 1)[-1], int(parts[0].split("-")[0], 16))
-        mpr, fsy = bases.get("libmpr.so"), bases.get("libInfraFsys.so")
-        draft = {"MPR_REF_BASE": hx(mpr) if mpr is not None else None,
-                 "FSY_REF_BASE": hx(fsy) if fsy is not None else None}
-        if mpr is not None and "MPR_CON_PUT_WS_OFF" in values:
-            off = values["MPR_CON_PUT_WS_OFF"]
-            draft["build_wsl.sh HOOK_TARGET"] = hx(mpr + off)
-            draft["wifisync_hook.S ws_resume"] = hx(mpr + off + 0x0C | 1)
+        mpr = bases.get("libmpr.so")
+        draft = {"libmpr.so": hx(mpr) if mpr is not None else None,
+                 "libInfraFsys.so": hx(bases["libInfraFsys.so"]) if "libInfraFsys.so" in bases else None}
+        cap = sections.get("capture_hook")
+        if mpr is not None and cap:
+            off = int(cap["offset"], 16)
+            draft["ConPutWriteStill"] = hx(mpr + off)
+            draft["trampoline resume"] = hx(mpr + off + 0x0C | 1)
         report["layout"] = {"file": str(layout), **draft}
-    report["draft_defines"] = {k: (v if k.endswith("_LEN") else hx(v)) for k, v in values.items()}
-    report["wifi_files"] = wifi_files(directory)
+    usr = files["libmpr.so"].parent.parent if files["libmpr.so"] and files["libmpr.so"].parent.name == "lib" \
+        else directory
+    report["wifi_files"] = wifi_files(usr)
     tree = root is not None or any(v is not None for v in report["wifi_files"].values())
-    report["ap_tools"] = ap_tools(directory, root) if tree else "not checked: give the /usr tree (and --root)"
+    report["ap_tools"] = ap_tools(usr, root) if tree else "not checked: give the /usr tree (and --root)"
     if tree and report["ap_tools"]["wpa_cli"] is None:
         review.append("wpa_cli not found" + ("" if root is not None else " under /usr (add --root to look in /bin "
                       "and /sbin too)") + ": wifisync_ap.sh's ap_completed() needs it, so the AP readiness "
@@ -1219,7 +1452,69 @@ def ap_tools(usr: Path, root: Path | None = None) -> dict:
     return out
 
 
+
+
 # ----------------------------------------------------------------- CLI
+
+def _check(files: dict[str, Path | None], source: str, directory: Path) -> int:
+    profiles = load_camera_profiles(directory)
+    prints = {lib: library_print(files[lib].read_bytes()) for lib in ("libmpr.so", "libInfraFsys.so")
+              if files.get(lib) is not None}
+    rc = 0
+    if len(prints) == 2:
+        match = library_match(profiles, prints["libmpr.so"], prints["libInfraFsys.so"])
+        for lib, v in prints.items():
+            print(f"{lib}: {v['size']} bytes, FNV-1a 4096 {v['fnv1a32_first_4096']}")
+        if match:
+            camera_id = int(next(p["camera_id"] for p in profiles if p["id"] == match), 16)
+            print(f"LIBRARIES MATCH {match}: the mod would pick this profile at ON (expect "
+                  f"'camera_profile {camera_id}' in its log). Check its offsets with: "
+                  f"verify camera_profiles/{match}.json")
+        else:
+            print("No camera profile has these libraries: the mod refuses ON on this build "
+                  "('camera_profile_none'). Make one with the analyze command (docs/WIFISYNC_PORTING.md).")
+            rc = 1
+    else:
+        print("libraries not given: library check skipped (--firmware-dir or --libs)")
+    if files.get("im.elf") is None:
+        return rc
+    img = Image.from_file(files["im.elf"])
+    results = check_existing(img, directory)
+    print(f"im.elf: {source} ({len(img.data)} bytes, SHA-256 {hashlib.sha256(img.data).hexdigest()})")
+    for r in results:
+        bad = [k for k, ok in r["ranges"].items() if not ok] + [f"got_{k}" for k, ok in r["got"].items() if not ok]
+        print(f"{'MATCH' if r['match'] else 'no   '} {r['id']} suspend hook"
+              + (" (the same file)" if r["same_file"] else "")
+              + ("" if r["match"] else f": differs at {', '.join(bad)}"))
+    first = next((r for r in results if r["match"]), None)
+    if first:
+        # The hashes say the bytes are the same; the analysis says the rest of this file
+        # does not use the path elsewhere and meets the hook's requirements.
+        try:
+            fresh = analyze(img, "check", "check", []).profile
+            agree = fresh["ranges"] == first["section"]["ranges"] and fresh["got"] == first["section"]["got"]
+            why = "" if agree else "it finds other ranges"
+        except AnalysisError as exc:
+            agree, why = False, str(exc)
+        if not agree:
+            print(f"{first['id']} matches by hash, but the analysis of this file does not agree "
+                  f"({why}): do not use the hook before a review (docs/WIFISYNC_PORTING.md).")
+            return 1
+        print("The analysis of this file agrees: one function writes /sys/power/state, through "
+              "these PLT stubs and GOT words.")
+        print(f"The mod would use the suspend hook of {first['id']} on this im.elf: expect "
+              f"'hook_profile {first['log_id']}' then 'suspend_hook 1' in its log at ON.")
+        return rc
+    print("No camera profile's suspend hook fits this im.elf.")
+    try:
+        found = analyze(img, "check", "check", [])
+        fn = found.profile["ranges"][0]
+        print(f"The analysis finds the suspend writer at {fn['addr']} ({fn['len']} bytes): make a "
+              "profile with the analyze command (docs/WIFISYNC_PORTING.md).")
+    except AnalysisError as exc:
+        print(f"NO PROFILE: {exc}")
+    return 1
+
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0],
@@ -1232,6 +1527,10 @@ def main(argv: list[str] | None = None) -> int:
         if name == "check":
             p.add_argument("--profiles", type=Path, default=PROFILE_DIR, help=argparse.SUPPRESS)
         p.add_argument("im_elf", nargs="?")
+        p.add_argument("--firmware-dir", metavar="DIR",
+                       help="a folder with im.elf, libmpr.so and libInfraFsys.so: an extracted /usr tree "
+                            "(bin/, lib/), a flat folder, or an unpacked Sony updater")
+        p.add_argument("--libs", metavar="DIR", help="where libmpr.so and libInfraFsys.so are (with IM_ELF)")
         p.add_argument("--from-dump", metavar="NFLASHA15_BIN",
                        help="read-only ext2 dump of nflasha15 (/usr on the camera); needs debugfs")
         p.add_argument("--dump-path", default="/bin/im.elf", help="path inside the dump (default /bin/im.elf)")
@@ -1239,8 +1538,10 @@ def main(argv: list[str] | None = None) -> int:
         if name == "analyze":
             p.add_argument("--id", required=True, help="profile id, also its file name (e.g. ilce6400-fw200-8260)")
             p.add_argument("--label", required=True, help="body, firmware and build, in words")
-            p.add_argument("--target", action="append", default=[],
-                           help="build target(s) of this im.elf (build_wsl.sh --target), repeatable")
+            p.add_argument("--model", help="/status model, e.g. ILCE-6400A")
+            p.add_argument("--firmware", help="/status firmware (the menu version), e.g. 1.01")
+            p.add_argument("--build", help="/status build (Sony CE Linux), e.g. 8.2.7.6")
+            p.add_argument("--target", help="/status target name, e.g. ilce_6400a")
             p.add_argument("--out", type=Path, help="write the profile JSON here")
     lp = sub.add_parser("libs")
     lp.add_argument("directory", type=Path,
@@ -1253,69 +1554,41 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "libs":
         rep = fingerprint_libs(args.directory, args.layout, args.root)
         print(json.dumps(rep, indent=2))
-        same = rep["same_as_target"]
-        print("libraries match the pinned target(s): " + (", ".join(same) if same else
-              "none: a new TARGET block is needed (docs/WIFISYNC_PORTING.md, part 2)"))
+        print("libraries match the camera profile: " + (rep["profile_match"] or
+              "none: a new camera profile is needed (docs/WIFISYNC_PORTING.md, part 2)"))
         wifi = rep["wifi_files"]
-        print(f"Wi-Fi files found under {args.directory}: {sum(v is not None for v in wifi.values())} "
+        print(f"Wi-Fi files found: {sum(v is not None for v in wifi.values())} "
               f"of {len(wifi)} (give the extracted /usr tree to check them)")
         for line in rep["notes"]:
             print(f"note: {line}")
         for line in rep["review"]:
             print(f"REVIEW: {line}")
         return 0
-    try:
-        img, source = load_input(args)
-    except (OSError, ValueError, struct.error, IndexError, AnalysisError) as exc:
-        print(f"cannot read the input as an ARM ELF32 executable: {exc}")
-        return 2
-    if args.cmd == "check":
-        results = check_existing(img, args.profiles)
-        print(f"input: {source} ({len(img.data)} bytes, SHA-256 {hashlib.sha256(img.data).hexdigest()})")
-        for r in results:
-            bad = [k for k, ok in r["ranges"].items() if not ok] + [f"got_{k}" for k, ok in r["got"].items() if not ok]
-            print(f"{'MATCH' if r['match'] else 'no   '} {r['id']}"
-                  + (" (the same file)" if r["same_file"] else "")
-                  + ("" if r["match"] else f": differs at {', '.join(bad)}"))
-        first = next((r for r in results if r["match"]), None)
-        if first:
-            # The hashes say the bytes are the same; the analysis says the rest of this file
-            # does not use the path elsewhere and meets the hook's requirements.
-            prof = json.loads((args.profiles / f"{first['id']}.json").read_text(encoding="utf-8"))
-            try:
-                fresh = analyze(img, "check", "check", []).profile
-                agree = fresh["ranges"] == prof["ranges"] and fresh["got"] == prof["got"]
-                why = "" if agree else "it finds other ranges"
-            except AnalysisError as exc:
-                agree, why = False, str(exc)
-            if not agree:
-                print(f"{first['id']} matches by hash, but the analysis of this file does not agree "
-                      f"({why}): do not use the hook before a review (docs/WIFISYNC_PORTING.md).")
-                return 1
-            print("The analysis of this file agrees: one function writes /sys/power/state, through "
-                  "these PLT stubs and GOT words.")
-            print(f"The mod would use {first['id']} on this im.elf: expect 'hook_profile {first['log_id']}' "
-                  "then 'suspend_hook 1' in its log at ON. Nothing to port for the suspend hook.")
-            return 0
-        print("No existing profile fits this im.elf.")
+    with tempfile.TemporaryDirectory() as tmp:
         try:
-            found = analyze(img, "check", "check", [])
-            fn = found.profile["ranges"][0]
-            print(f"The analysis finds the suspend writer at {fn['addr']} ({fn['len']} bytes): make a "
-                  "profile with the analyze command (docs/WIFISYNC_PORTING.md, step 3).")
-        except AnalysisError as exc:
-            print(f"NO PROFILE: {exc}")
-        return 1
+            files, source = load_input(args, Path(tmp))
+            if files.get("im.elf") is not None:
+                Image.from_file(files["im.elf"])              # readable before anything is said
+            return _run(args, files, source)
+        except (OSError, ValueError, struct.error, IndexError, AnalysisError) as exc:
+            print(f"cannot read the input as an ARM ELF32 executable: {exc}")
+            return 2
+
+
+def _run(args, files: dict[str, Path | None], source: str) -> int:
+    if args.cmd == "check":
+        return _check(files, source, args.profiles)
     if args.cmd == "verify":
         profile = json.loads(args.profile.read_text(encoding="utf-8"))
-        results = verify(profile, img)
+        results = verify_camera(profile, files)
         for name, ok, detail in results:
             print(("PASS " if ok else "FAIL ") + name + ("" if ok else f"  {detail}"))
         bad = [r for r in results if not r[1]]
         print(f"{len(results) - len(bad)}/{len(results)} checks pass for {profile['id']} on {source}")
         return 1 if bad else 0
+    status = {"target": args.target, "model": args.model, "firmware": args.firmware, "build": args.build}
     try:
-        res = analyze(img, args.id, args.label, args.target)
+        res = analyze_camera(files, args.id, args.label, status)
     except AnalysisError as exc:
         print(f"input: {source}")
         print(f"NO PROFILE: {exc}")
@@ -1323,7 +1596,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"input: {source}")
     print("\n".join(res.report))
     print("method:")
-    for n, line in enumerate(METHOD, 1):
+    for n, line in enumerate(res.profile["method"], 1):
         print(f"  {n}. {line}")
     text = json.dumps(res.profile, indent=2) + "\n"
     if args.out:
