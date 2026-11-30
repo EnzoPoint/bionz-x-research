@@ -15,7 +15,7 @@ Related: [mod README](../mods/wifisync/README.md),
 
 ```text
 im.elf (ILCE-6400 2.00)
-├── WiFiSync.mod (SMOD v2, 62,152 B, 315,392 B bss, 1 hook)
+├── WiFiSync.mod (SMOD v2, 64,552 B, 315,392 B bss, 1 hook)
 │   ├── ConPutWriteStill hook ──► capture counter + timestamp (O(1))
 │   ├── HTTP :8765 ◄── worker thread (SYS_clone, 64 KiB mmap stack)
 │   │     ├── /status /events /manifest /file /ack /preview
@@ -130,6 +130,10 @@ still-file types, not a path, so the mod does not interpret its layout.
 * Photos the full queue refused during the first sweep are walked by a
   separate backfill cursor behind the watch window, after the window has been
   offered each free slot.
+* The first sweep uses the floor of the ON, not one raised by acks during it.
+  A folder listing of 1,000 entries or more is checked once it has served:
+  each stem up to its highest that it did not name is probed once, last
+  (see the mod README, "Card listings").
 
 ## 6. Power state machine
 
