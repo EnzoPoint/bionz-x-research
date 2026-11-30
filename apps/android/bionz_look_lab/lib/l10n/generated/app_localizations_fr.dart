@@ -744,6 +744,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'Le Wi-Fi de l\'appareil a disparu. Touchez Se connecter quand l\'appareil est de retour.';
 
   @override
+  String get cameraLinkAsleepHint =>
+      'Appareil en veille ? Appuyez à mi-course sur le déclencheur pour le réveiller. Astuce : réglez le délai de mise en veille sur 30 min pendant la synchro.';
+
+  @override
   String cameraLinkError(String error) {
     return 'Impossible de demander le Wi-Fi de l\'appareil à Android : $error';
   }
