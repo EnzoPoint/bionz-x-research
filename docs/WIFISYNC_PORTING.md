@@ -78,6 +78,11 @@ In this revision, when no profile matches, ON is refused before anything starts
 degraded mode keeps Wi-Fi up without protection and reports `suspend_hook 0`; in that case
 do not let the camera sleep while WiFiSync is ON (set the power-save time to its maximum).
 
+When no profile matches, `check` also runs the analysis of step 3 on your file and says
+either where the suspend writer is (make a profile: steps 3 and 4) or why there is none
+(`NO PROFILE:`, see [When the writer is not found](#when-the-writer-is-not-found)). It ends
+with exit code 1 in both cases, and 2 when the file is not an ARM ELF32 executable.
+
 If neither way shows a match, continue with step 2.
 
 ### Step 2: get your `im.elf`, read-only
@@ -135,8 +140,9 @@ python tools/wifisync_hook_profile.py analyze artifacts/private/im.elf \
 
 The tool prints a report, the method it used, and writes the JSON. It refuses (prints
 `NO PROFILE:` and why, exit code 1) when your `im.elf` does not fit the hook, for example
-when a second function also uses `/sys/power/state`, when `im.elf` reads `errno`, or when
-the GOT is read-only. Do not work around a refusal: open an issue with the report.
+when a second function also uses `/sys/power/state`, when `im.elf` reads `errno`, when the
+GOT is read-only, or when the writer is not in `im.elf` at all (next section). Do not work
+around a refusal: open an issue with the report.
 
 **Review the report** before going on. On the `8.2.5.7` file it reads:
 
@@ -163,6 +169,23 @@ Check that on yours:
 
 The JSON holds addresses, lengths, FNV-1a hashes, the SHA-256 and size of your `im.elf`, and
 the evidence above. It holds no firmware bytes; check with `git diff` before committing.
+
+### When the writer is not found
+
+`NO PROFILE: no '/sys/power/state' string ...` or `... no instruction loads
+'/sys/power/state' ...` means this `im.elf` does not write the file the way the hook
+expects. On that build another program or a library may write it, or `im.elf` reaches it
+in a way the GOT hook cannot follow (the hook only sees `im.elf`'s own calls to `open` and
+`close`). That is not a profile problem and no option of the tool changes it:
+
+- the suspend hook cannot be used on that build. In this revision ON is refused there
+  (`on_refused_hook 1`); a revision with the degraded mode runs WiFiSync without it, so do
+  not let the camera sleep while WiFiSync is ON;
+- to find out who writes the file, search the extracted root and `/usr` trees read-only,
+  for example `grep -rl --binary-files=binary "/sys/power/state" path/to/usr path/to/root`,
+  and note the programs and libraries listed;
+- report it (issue or pull request) with the tool's output and that list. Hooking another
+  program is new work, a different interposition, not a profile.
 
 ### Step 4: add the profile to the mod
 

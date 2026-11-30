@@ -619,7 +619,7 @@ python3 -m unittest tests.test_wifisync_adapter_shim
 .\venv\Scripts\python.exe mods\wifisync\test_wifisync_unicorn.py artifacts\tests\wifisync-build-8257 --no-build --target ilce_6400_8257
 
 # hook profile tool, header generator (--check) and --from-dump, on the public im.elf when unpacked
-# and on synthetic ELF images (23 tests)
+# and on synthetic ELF images (27 tests; WIFISYNC_EXTRA_IM_ELF=PATH adds one for any other im.elf)
 python -m unittest tests.test_wifisync_hook_profile
 python -m tools.research.wifisync_hook_header --check
 
