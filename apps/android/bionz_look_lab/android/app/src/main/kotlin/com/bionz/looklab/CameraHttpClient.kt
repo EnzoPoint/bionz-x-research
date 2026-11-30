@@ -33,6 +33,7 @@ class CameraHttpClient(
     private val host: String,
     private val port: Int,
     private val requireBoundNetwork: Boolean = true,
+    private val connectTimeoutMs: Int = CONNECT_TIMEOUT_MS,
     private val networkProvider: () -> Network?
 ) {
     private data class HttpResponse(
@@ -50,7 +51,7 @@ class CameraHttpClient(
         sock.soTimeout = readTimeoutMs
         sock.tcpNoDelay = true
         sock.receiveBufferSize = 1024 * 1024
-        sock.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
+        sock.connect(InetSocketAddress(host, port), connectTimeoutMs)
         return sock
     }
 
@@ -138,8 +139,8 @@ class CameraHttpClient(
         }
     }
 
-    fun fetchStatus(): CameraStatus {
-        val resp = requestText("GET", "/status")
+    fun fetchStatus(readTimeoutMs: Int = DEFAULT_READ_TIMEOUT_MS): CameraStatus {
+        val resp = requestText("GET", "/status", readTimeoutMs = readTimeoutMs)
         if (resp.statusCode != 200) {
             throw CameraHttpException("/status failed with HTTP ${resp.statusCode}", resp.statusCode)
         }

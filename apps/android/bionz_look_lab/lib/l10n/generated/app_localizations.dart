@@ -890,6 +890,90 @@ abstract class AppLocalizations {
   /// **'Camera connection saved.'**
   String get connectionSaved;
 
+  /// No description provided for @testConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'Test connection'**
+  String get testConnection;
+
+  /// No description provided for @testingConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'Testing…'**
+  String get testingConnection;
+
+  /// No description provided for @testingConnectionLong.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving and asking the camera…'**
+  String get testingConnectionLong;
+
+  /// No description provided for @testOk.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera {id} answered. You are all set.'**
+  String testOk(String id);
+
+  /// No description provided for @testOkBand.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera {id} answered, on Wi-Fi {band}. You are all set.'**
+  String testOkBand(String id, String band);
+
+  /// No description provided for @testNotOnCameraWifi.
+  ///
+  /// In en, this message translates to:
+  /// **'Your phone is not on the camera\'s Wi-Fi. Check the network name and password, then join it in Android\'s Wi-Fi settings.'**
+  String get testNotOnCameraWifi;
+
+  /// No description provided for @testPasswordInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'This password cannot be right: a Wi-Fi password has 8 to 63 characters.'**
+  String get testPasswordInvalid;
+
+  /// No description provided for @testNoAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'The camera does not answer. Check that it is on and close to the phone.'**
+  String get testNoAnswer;
+
+  /// No description provided for @testWifiSyncOff.
+  ///
+  /// In en, this message translates to:
+  /// **'The camera\'s Wi-Fi is on, but WiFiSync is not running. Open WiFiSync on the camera.'**
+  String get testWifiSyncOff;
+
+  /// No description provided for @testUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'The test could not finish. Try again in a moment.'**
+  String get testUnknown;
+
+  /// No description provided for @addressCustomNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'This app is set to another address than the camera\'s own.'**
+  String get addressCustomNotice;
+
+  /// No description provided for @useDefaultAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the camera\'s default address'**
+  String get useDefaultAddress;
+
+  /// No description provided for @defaultAddressRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to the camera\'s default address.'**
+  String get defaultAddressRestored;
+
+  /// No description provided for @testWrongAddressHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Your phone is on the camera\'s Wi-Fi, but this app looks for the camera at another address.'**
+  String get testWrongAddressHint;
+
   /// No description provided for @instantPreview.
   ///
   /// In en, this message translates to:
