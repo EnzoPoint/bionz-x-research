@@ -56,6 +56,9 @@ object LookLabImageIO {
     private val previewCache = object : LruCache<String, Bitmap>(4) {}
     private val thumbCache = object : LruCache<String, ByteArray>(32) {}
 
+    // Enough of a file to hold its EXIF (in a Sony ARW the Interop IFD sits near 43 KB).
+    private const val EXIF_HEAD_BYTES = 65536
+
     fun loadThumbnailJpeg(context: Context, dcfName: String, maxDim: Int = 360): ByteArray? {
         val cacheKey = "$dcfName:$maxDim"
         thumbCache.get(cacheKey)?.let { return it }
@@ -428,6 +431,33 @@ object LookLabImageIO {
     }
 
     private fun decodeFileOrArw(file: File, maxDim: Int): Bitmap? {
+        val bmp = decodeFileAsStored(file, maxDim) ?: return null
+        val head = try {
+            FileInputStream(file).use { it.readNOrHead(EXIF_HEAD_BYTES) }
+        } catch (_: IOException) {
+            ByteArray(0)
+        }
+        return toSrgbIfAdobeRgb(bmp, head, file.name)
+    }
+
+    /**
+     * A camera JPEG or ARW preview in Adobe RGB has no ICC profile, so Android
+     * decoded its values as sRGB: converted here (see [AdobeRgb]). A bitmap
+     * already in another colour space came with its own profile and is kept.
+     */
+    private fun toSrgbIfAdobeRgb(bmp: Bitmap, head: ByteArray, name: String): Bitmap {
+        if (bmp.colorSpace?.isSrgb == false || !AdobeRgb.isAdobeRgb(head, name)) return bmp
+        val w = bmp.width
+        val h = bmp.height
+        val px = IntArray(w * h)
+        bmp.getPixels(px, 0, w, 0, 0, w, h)
+        AdobeRgb.toSrgb(px)
+        val out = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
+        bmp.recycle()
+        return out
+    }
+
+    private fun decodeFileAsStored(file: File, maxDim: Int): Bitmap? {
         val isArw = file.name.lowercase(Locale.US).endsWith(".arw")
         if (isArw) {
             if (maxDim >= 2400 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -471,6 +501,16 @@ object LookLabImageIO {
     }
 
     private fun decodeUriOrArw(context: Context, uri: Uri, dcfName: String, maxDim: Int): Bitmap? {
+        val bmp = decodeUriAsStored(context, uri, dcfName, maxDim) ?: return null
+        val head = try {
+            context.contentResolver.openInputStream(uri)?.use { it.readNOrHead(EXIF_HEAD_BYTES) }
+        } catch (_: Throwable) {
+            null
+        }
+        return toSrgbIfAdobeRgb(bmp, head ?: ByteArray(0), dcfName)
+    }
+
+    private fun decodeUriAsStored(context: Context, uri: Uri, dcfName: String, maxDim: Int): Bitmap? {
         val isArw = dcfName.lowercase(Locale.US).endsWith(".arw")
         val tmp = if (isArw) {
             // Stage embedded preview read via ParcelFileDescriptor when possible, else temp copy
