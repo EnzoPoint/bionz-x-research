@@ -270,6 +270,32 @@ class PhoneModSyncTest {
         assertEquals(true, result["wrote"])
     }
 
+    /** The rule is checked when the file goes, not only before the install starts. */
+    @Test
+    fun aModSwitchedOnDuringTheInstallIsNotRemoved() {
+        val camera = fakeCamera()
+        val daemon = camera.daemon!!
+        daemon.files["/tmp_bt/mods/Arrivederci.mod"] = ByteArray(16) { 7 }
+        daemon.files[PhoneChecks.LOADER_LOG] = "core_init 00000002\nmod_on 07e1d001\nmod_off 07e1d001\n".toByteArray()
+        // While the guard is being copied, the owner switches the mod back on in MENU > Mods.
+        daemon.onExec = { command ->
+            if (command == ExecCommand.ChmodGuard.text) {
+                daemon.files[PhoneChecks.LOADER_LOG] = daemon.files.getValue(PhoneChecks.LOADER_LOG) + "mod_on 07e1d001\n".toByteArray()
+            }
+        }
+        val scanner = CameraScanner(Host(camera, a6400), FakeClock(), bundle = bundle)
+        scanner.scan()
+        val selection = PhoneModSync.selectionOf(listOf("menu_touch_full"))
+        assertEquals(listOf("Arrivederci.mod"), names(scanner.plan(selection), "mods_to_remove"))
+        val result = scanner.install(confirmed = true, selection = selection)
+        assertEquals(false, result["success"])
+        assertTrue(result["message"].toString(), result["message"].toString().contains("was not removed"))
+        assertTrue("the file is still there", "/tmp_bt/mods/Arrivederci.mod" in daemon.files)
+        assertTrue("no rm of a mod", daemon.execs.none { it.startsWith("rm -f /tmp_bt/mods/") })
+        assertEquals(true, result["wrote"])
+        assertNull(result["receipt_path"])
+    }
+
     @Test
     fun aMountFallbackOnTmpfsGoesOn() {
         val camera = fakeCamera()

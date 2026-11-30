@@ -77,9 +77,11 @@ object PhoneChecks {
      * Before a plan removes staged mods: Mod Loader keeps a switched-on mod
      * whose file is gone as "ERR", and switching it off then is unproven. Its
      * log names mods by address, not by file, so any mod still on stops the
-     * removal (and an unreadable or overlong log does too).
+     * removal (and an unreadable or overlong log does too). It runs twice:
+     * before any write, and again just before the first file is removed
+     * ([midInstall]), because copying Mod Loader first takes about a minute.
      */
-    fun requireNoModOnBeforeRemoving(client: DebuggerClient, removing: List<String>) {
+    fun requireNoModOnBeforeRemoving(client: DebuggerClient, removing: List<String>, midInstall: Boolean = false) {
         if (removing.isEmpty()) return
         val text = try {
             val (data, longer) = client.readAll(LOADER_LOG, LOG_LIMIT)
@@ -89,12 +91,16 @@ object PhoneChecks {
         }
         val on = text?.let(::modsOn)
         if (on == null || on.isNotEmpty()) {
-            throw MacFailure(
-                "PhoneCheck",
-                "This install would remove ${removing.joinToString()} from the camera's memory, and Mod Loader " +
-                    "reports mods switched on (it does not say which file each one is). On the camera: MENU > Mods, " +
-                    "switch every mod OFF, or restart the camera; then detect it again. Nothing was written.",
-            )
+            val names = removing.joinToString()
+            val advice = "On the camera: MENU > Mods, switch every mod OFF, or restart the camera; then detect it again."
+            val message = if (midInstall) {
+                "Mod Loader now reports a mod switched on (it does not say which file each one is), so $names was not removed " +
+                    "from the camera's memory and the install stopped there. What was copied is in RAM only. $advice"
+            } else {
+                "This install would remove $names from the camera's memory, and Mod Loader " +
+                    "reports mods switched on (it does not say which file each one is). $advice Nothing was written."
+            }
+            throw MacFailure("PhoneCheck", message)
         }
     }
 

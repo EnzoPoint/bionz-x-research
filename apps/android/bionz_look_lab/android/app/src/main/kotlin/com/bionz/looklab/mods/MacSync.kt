@@ -34,6 +34,8 @@ class MacSync(
     private val beforeStage: () -> Unit = {},
     /** The phone's check before the first file is copied ([PhoneChecks.requireTmpBtInRam]); throws to stop. */
     private val beforeFirstWrite: () -> Unit = {},
+    /** The phone's check just before the first of these files is removed ([PhoneChecks.requireNoModOnBeforeRemoving]); throws to stop. */
+    private val beforeRemove: (List<String>) -> Unit = {},
 ) {
     val logs = mutableListOf<String>()
 
@@ -189,7 +191,9 @@ class MacSync(
             exec(dbg, ExecCommand.MoveMod(name), check = true)
             pushed += linkedMapOf("filename" to name.name, "sha256" to VerifiedArtifacts.sha256(bytes))
         }
-        for (item in items(plan, "mods_to_remove")) {
+        val toRemove = items(plan, "mods_to_remove")
+        if (toRemove.isNotEmpty()) beforeRemove(toRemove.map { it["filename"].toString() })
+        for (item in toRemove) {
             val name = modName(item)
             emit("mlv2_sync", "running", "Removing toggled-OFF mod ${name.name} from /tmp_bt/mods/...")
             exec(dbg, ExecCommand.RemoveMod(name), check = true)
