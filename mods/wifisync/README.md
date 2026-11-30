@@ -2,7 +2,7 @@
 
 | | |
 | :--- | :--- |
-| **Status** | **Proof of concept.** Earlier builds of this branch ran on one ILCE-6400 (`8.2.5.7`) in supervised sessions (AP up on 36/80, `ap_health` 15; a camera suspend with the driver loaded rebooted the camera, which the suspend handling below addresses). This build has run on no camera and no emulator: it is verified offline (362 host checks, 383 Unicorn checks for `8.2.5.7`, 168 end-to-end TCP checks, 68 adapter-shim checks; [E0698](../../docs/evidence/0698-wifisync-camera-side-mod.md) for the first version) |
+| **Status** | **Proof of concept.** Earlier builds of this branch ran on one ILCE-6400 (`8.2.5.7`) in supervised sessions (AP up on 36/80, `ap_health` 15; a camera suspend with the driver loaded rebooted the camera, which the suspend handling below addresses). This build has run on no camera and no emulator: it is verified offline (362 host checks, 383 Unicorn checks for `8.2.5.7`, 168 end-to-end TCP checks, 70 adapter-shim checks; [E0698](../../docs/evidence/0698-wifisync-camera-side-mod.md) for the first version) |
 | **Tested on** | Earlier POC builds only, on one ILCE-6400 `8.2.5.7`; not this build |
 | **Known issues** | None reported; the physical 5 GHz AP gate is open |
 | **Not tested yet** | The 5 GHz access point on a camera, transfer speed, battery drain |
@@ -62,10 +62,10 @@ the bytes at `+0x008791A4` of the `8.2.6.0` `libmpr.so` were not read. The
 mod's library size check is a second barrier for the worker only; it does not
 remove a hook.
 
-The output is `artifacts/tests/wifisync-build/WiFiSync.mod` (64,552 bytes for
-`ilce_6400_8257` and 64,548 for the default target at this revision; SHA-256
-`4ec516dcc4c90c356529aaca3c4d6d012bb282a15e2e015025f33fbec18754f6` for the
-default target and `def45b0fee3556898f45de4ecf1d07320fb74311ebe1674516069b96c5940db4`
+The output is `artifacts/tests/wifisync-build/WiFiSync.mod` (64,544 bytes for
+`ilce_6400_8257` and 64,540 for the default target at this revision; SHA-256
+`2a95b3ed7e9ef973ddeaa465319044d50de9af4eedc48f66068e60aa472b75ff` for the
+default target and `7635c3f58b8455087a637cf23dd0c15a47b99521694bf6e1d7cf4913a434d41d`
 for `ilce_6400_8257`, both reproduced by two builds) plus `pack.json`, the
 disassembly and the symbol map. The build enforces: no absolute/GOT
 relocations, no libc/`__aeabi_*` helpers, no TBB/TBH jump table, a single RLC1
@@ -348,13 +348,31 @@ is refused first, `on_refused_fsys`). On a body whose `im.elf` differs
 (possibly the default `8.2.6.0` target), ON goes on without the hook:
 `suspend_hook_unavailable` in the log, `"suspend_hook":0` and
 `"suspend_protection":"unavailable for this firmware build"` in `/status`
-(`"hook"` with it). A camera sleep is then seen at wake, by the sleep clock
-running ahead of the monotonic one (`wake_detected`) or by SDIO failures in
-the kernel log, and handled as a dead chip: SIGKILL to our own daemons by
+(`"hook"` with it). A camera sleep then cuts the chip's power under our
+loaded driver, and the mod can only learn of it afterwards, in two ways:
+
+* the sleep clock running ahead of the monotonic one (`wake_detected`). Not
+  proven on a camera: the one mod log captured across a real sleep (build
+  `ac57a84f`, the same comparison) has no `wake_detected` line;
+* SDIO failures in the kernel log (`request_cmd52 mmcio_..._ioreg failed!`,
+  about one line per millisecond after that sleep and after the one that
+  crashed). The worker reads the kernel log every 5 s, and every `ap.sh`
+  call reads it first. Whether those lines start by themselves on an idle
+  link is not known: in both captures a transfer or a command was under way.
+
+Once seen, the sleep is handled as a dead chip: SIGKILL to our own daemons by
 pidfile and `/proc/<pid>/comm`, no ioctl, no unload, `restart_needed` 1,
-Wi-Fi off until the camera restarts. Build `ac57a84f`, without probe or
-hook, came through real sleeps; the crash came from `wl` and `ifconfig` on
-the dead chip, which that gate forbids.
+Wi-Fi off until the camera restarts. Until it is seen, a command on the chip
+can block in D state, and the next sleep then reboots the camera (the
+captured crash: `wl` and `ifconfig`; whether a command that is the first to
+touch the dead chip blocks the same way is not known). So without the hook
+`ap.sh standby` and `active` (`wl pm`) are never run: the AP stays at full
+power. `ap.sh down` is still run at OFF, with `standby=deep` and in a
+recovery, and it is not safe after a sleep nobody saw. On such a body: turn WiFiSync OFF before the camera
+sleeps; after a sleep with WiFiSync ON, restart the camera instead of
+pressing OFF. Build `ac57a84f`, without probe or hook, came through the one
+sleep that was logged: a catch-up was under way and the AP at full power, so
+it ran no command on the chip after the wake.
 
 ON is still refused (`on_refused_hook <why>` in `/tmp_bt/mods/wifisync.log`)
 when 2 one of the two GOT words is already ours and the other not, and 3 a
@@ -400,6 +418,8 @@ start time to one minute or more for a session.
 | `STANDBY` (`standby=deep`) | AP down + WL_REG_ON low; needs the Phase 2.5 BLE wake (not implemented) |
 
 `ACTIVE -> STANDBY` after `idle_sec` (default 45 s) with an empty queue.
+Without the suspend hook the two `wl pm` calls are skipped (the states still
+change in `/status`): see [Without the suspend hook](#without-the-suspend-hook).
 
 Every `ap.sh` call is capped: `up` 30 s, `down` 10 s, `standby`/`active` 4 s.
 Inside `up`, the waits for `wlan0` (3 s) and for the AP (5 s) are bounded by
@@ -544,7 +564,7 @@ wsl.exe --exec bash -lc "cd '/mnt/c/.../a6400 project' && \
   mods/wifisync/test_checks_host.c && \
   ./artifacts/tests/wifisync/host/wifisync_checks"
 
-# end-to-end protocol matrix (168 checks; on Linux also the 68 adapter-shim checks) -> artifacts/tests/wifisync-host-matrix/receipt.json
+# end-to-end protocol matrix (168 checks; on Linux also the 70 adapter-shim checks) -> artifacts/tests/wifisync-host-matrix/receipt.json
 wsl.exe --exec bash -lc "cd '/mnt/c/.../a6400 project' && python3 mods/wifisync/test_wifisync_host.py"
 
 # the adapter itself (wifisync_mod.c) under a host shim, Linux only: its raw

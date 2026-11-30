@@ -15,7 +15,7 @@ Related: [mod README](../mods/wifisync/README.md),
 
 ```text
 im.elf (ILCE-6400 2.00)
-├── WiFiSync.mod (SMOD v2, 64,552 B, 315,392 B bss, 1 hook)
+├── WiFiSync.mod (SMOD v2, 64,544 B, 315,392 B bss, 1 hook)
 │   ├── ConPutWriteStill hook ──► capture counter + timestamp (O(1))
 │   ├── HTTP :8765 ◄── worker thread (SYS_clone, 64 KiB mmap stack)
 │   │     ├── /status /events /manifest /file /ack /preview
@@ -146,7 +146,9 @@ any --(menu OFF / shutdown)--> OFF
 `standby=low`: `wl pm 2`, AP stays associated (wake < 200 ms claimed by the
 plan; not measured). `standby=deep`: AP down + WL_REG_ON low, which is only
 useful once the Phase 2.5 BLE wake exists; the phone currently has to retry, so
-`low` is the default.
+`low` is the default. On a body without the suspend hook neither `wl pm` call
+is made (the AP stays at full power): see the mod README, "Without the suspend
+hook".
 
 ## 7. Safety boundaries
 
