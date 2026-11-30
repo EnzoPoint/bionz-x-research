@@ -793,7 +793,7 @@ class WifiSyncForegroundService : Service() {
                 }
                 // Same reason as last time: no new line every few seconds. The
                 // message carries ports and timings that change on every try
-                // ("from /192.168.0.34 (port 41234) after 3007ms"), so the
+                // ("from /192.0.2.34 (port 41234) after 3007ms"), so the
                 // reason is compared without its numbers.
                 val reason = retryReason(msg)
                 if (reason != lastRetryLogged) {
