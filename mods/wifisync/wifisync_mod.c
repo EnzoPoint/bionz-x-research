@@ -1215,6 +1215,7 @@ static void maintenance(void) {
                     WS_STATE->srv.next_index = new_max;
                 }
                 WS_STATE->srv.discovering = 0;
+                WS_STATE->srv.refused_index = 0;   /* its stems named the old folder's files */
                 (void)ws_scan(&WS_STATE->srv);
             }
         }

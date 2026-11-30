@@ -2150,6 +2150,28 @@ static void run_req_log_checks(void) {
     chk("req_log_end_always", logged("req_end 0", 0));
 }
 
+/* More than the queue holds, then a new capture: the backfill walk lags
+ * behind the acks (it does when more than about 2,048 photos are pending),
+ * and an in-order ack of the new capture raises acked_index above the
+ * refused stems. They must still be queued. */
+static void run_ring_skip_checks(void) {
+    uint32_t seq, k;
+    reset_all();
+    g_range_lo = 1; g_range_hi = 1100;
+    sweep();
+    fake_put(1101, WS_EXT_JPG, 3000);              /* new shot while the queue is full */
+    ws_queue_ack(&g_srv, 1);
+    ws_scan(&g_srv);
+    chk("ring_skip_new_shot_in_freed_slot", g_srv.q.head == WS_QUEUE_CAP + 1u && g_srv.q.slot[0].index == 1101u &&
+                                            g_srv.refused_index == WS_QUEUE_CAP + 1u);
+    for (seq = 2; seq <= WS_QUEUE_CAP + 1u; seq++) ws_queue_ack(&g_srv, seq);   /* no scan meanwhile */
+    chk("ring_skip_floor_above_refused", g_srv.acked_index == 1101u && g_srv.refused_index == WS_QUEUE_CAP + 1u);
+    for (k = 0; k < 4u; k++) ws_scan(&g_srv);
+    chk("ring_skip_refused_still_queued", queued_stems_between(1025, 1100) == 76u && g_srv.refused_index == 0u);
+    chk("ring_skip_delivered_not_requeued", queued_stems_between(1, 1024) == 0u && queued_stems_between(1101, 1101) == 0u);
+    g_range_lo = g_range_hi = 0;
+}
+
 int ws_run_checks(void);
 
 int ws_run_checks(void) {
@@ -2339,6 +2361,7 @@ int ws_run_checks(void) {
     run_client_gone_checks();
     run_req_log_checks();
     run_pace_checks();
+    run_ring_skip_checks();
     run_folder_plan_checks();
     run_cfg_checks();
     run_status_progress_checks();
