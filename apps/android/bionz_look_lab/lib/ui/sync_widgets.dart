@@ -85,7 +85,10 @@ class SyncActivity extends StatelessWidget {
                 child: body,
               ),
             ),
-            if (s.serviceRunning && s.queueLen > 0 && !live) ...[
+            if (s.cameraMayBeAsleep) ...[
+              const SizedBox(height: Space.xs),
+              Text(l.cameraLinkAsleepHint, style: LabType.caption),
+            ] else if (s.serviceRunning && s.queueLen > 0 && !live) ...[
               const SizedBox(height: Space.xs),
               Text(l.syncRawJpegNote, style: LabType.caption),
             ],

@@ -275,6 +275,17 @@ class _SearchingBridge extends _FakeSyncBridge {
       );
 }
 
+/// The camera's Wi-Fi went away mid-sync (power save): the link searches.
+class _AsleepBridge extends _FakeSyncBridge {
+  @override
+  Future<SyncSnapshot> getSnapshot() async => const SyncSnapshot(
+        serviceRunning: true,
+        connectionState: 'Searching',
+        cameraLink: 'searching',
+        queueLen: 12,
+      );
+}
+
 /// The camera answered, then saving the photo failed: phone full.
 class _StorageFullBridge extends _FakeSyncBridge {
   @override
@@ -750,6 +761,34 @@ void main() {
     // A network error is just "looking": its text stays in the details.
     expect(find.textContaining('connect timed out'), findsNothing);
     expect(find.textContaining(' ms'), findsNothing);
+  });
+
+  testWidgets('A camera gone quiet mid-sync gets the wake-up hint',
+      (WidgetTester tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    const hint = 'Camera asleep? Press the shutter halfway to wake it. '
+        'Tip: set Power Save Start Time to 30 min while syncing.';
+    await tester.pumpWidget(BionzLookLabApp(bridge: _AsleepBridge()));
+    await tester.pumpAndSettle();
+    expect(find.text(hint), findsOneWidget);
+
+    await tester.tap(find.text('ILCE-6400'));
+    await tester.pumpAndSettle();
+    expect(find.text(hint), findsOneWidget);
+    expect(find.text('Check that the camera is on and WiFiSync is running.'),
+        findsNothing);
+  });
+
+  testWidgets('No wake-up hint while searching with nothing to receive',
+      (WidgetTester tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pumpWidget(BionzLookLabApp(bridge: _SearchingBridge()));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Camera asleep?'), findsNothing);
   });
 
   testWidgets('With animations off the searching dot stays still',
