@@ -214,6 +214,13 @@ says the phone can install on this camera. Then:
 
 Turning the camera off undoes it.
 
+Before any write the phone also requires (USB_MODS_PARITY.md section 8): the
+camera's model, product code and firmware read positively (ILCE-6400, 2.00);
+no card Android has mounted from the camera; room for everything in the
+1 MiB `/tmp_bt`. A catalog mod staged from the computer that the phone cannot
+install is kept. The install runs in a foreground service with an ongoing
+notification, and its raw log is written as it goes.
+
 - Files: release `mlv2-layout-build-5` of ivica00/bionz-x-research (MIT,
   LICENSE at the repository root): `core.bin`, `mlv2.req`,
   `mlv2_guard_arm`, `build.json` (`tool/fetch_mlv2_release.py`) and the
