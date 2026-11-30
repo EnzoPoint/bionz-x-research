@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:bionz_look_lab/l10n/l10n.dart';
@@ -10,6 +11,7 @@ import 'package:bionz_look_lab/services/phone_mods_bridge.dart';
 import 'package:bionz_look_lab/services/usb_mods_bridge.dart';
 import 'package:bionz_look_lab/ui/theme.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _mtfSha =
@@ -19,25 +21,44 @@ PhoneModsManifest _manifest() => PhoneModsManifest.fromJson(
   File(PhoneModsManifest.assetPath).readAsStringSync(),
 );
 
-/// A camera read over USB that can take an install.
-CameraScan _read({List<String> staged = const []}) => CameraScan(
-  stage: 'done',
-  usbVendorId: 0x054C,
-  usbProductId: 0x0CA8,
-  model: 'ILCE-6400',
-  debuggerReachable: true,
-  imElfPid: 152,
-  tmpBtIsRam: true,
-  installReady: true,
-  stagedModFiles: staged,
-  stagedModHashes: {for (final s in staged) s: _mtfSha},
-);
+/// A camera read over USB that can take an install: the Mac's
+/// detect_camera() dict (MacDetect.kt).
+CameraScan _read({List<String> staged = const [], bool ready = true}) =>
+    CameraScan(
+      stage: 'done',
+      usbVendorId: 0x054C,
+      usbProductId: 0x0CA8,
+      detect: {
+        'connected': true,
+        'state': 'debugger_ready',
+        'debugger_active': true,
+        'model_name': 'ILCE-6400',
+        'firmware_version': '2.00',
+        'mlv2_hook_state': 'unknown',
+        'staged_mods': [
+          for (final s in staged)
+            {
+              'filename': s,
+              'remote_path': '/tmp_bt/mods/$s',
+              'sha256': _mtfSha,
+            },
+        ],
+        'im_pid': 152,
+      },
+      installReady: ready,
+    );
 
 class _Camera extends ModsBridge {
   _Camera(this.scan);
 
   CameraScan scan;
   int scans = 0;
+
+  /// A cable coming or going, as the USB layer reports it.
+  final cable = StreamController<void>.broadcast();
+
+  @override
+  Stream<void> get changes => cable.stream;
 
   @override
   Future<ModsCameraStatus> scanCamera() async {
@@ -53,15 +74,14 @@ class _Phone extends PhoneModsBridge {
   ModPlanPreview plan = const ModPlanPreview();
   ModInstallResult result = const ModInstallResult(
     success: true,
-    step: ModInstallStep.done,
     message: 'Installed',
     wrote: true,
   );
 
   List<String>? planned;
-  Map<String, Object?>? plannedCamera;
   List<String>? installed;
-  ModPlanPreview? confirmed;
+  bool? acknowledged;
+  int installs = 0;
 
   @override
   Future<PhoneModsState> state() async => st;
@@ -80,26 +100,34 @@ class _Phone extends PhoneModsBridge {
   }
 
   @override
-  Future<ModPlanPreview> planMods(
-    List<String> mods,
-    Map<String, Object?> camera,
-  ) async {
+  Future<ModPlanPreview> planMods(List<String> mods) async {
     planned = mods;
-    plannedCamera = camera;
     return plan;
   }
 
   @override
   Future<ModInstallResult> installMods({
     required List<String> mods,
-    required ModPlanPreview confirmed,
     required bool acknowledged,
-    String? fallbackModel,
     void Function(ModInstallProgress)? onProgress,
   }) async {
+    installs++;
     installed = mods;
-    this.confirmed = confirmed;
-    onProgress?.call(const ModInstallProgress(ModInstallStep.pushMod, 1, 2));
+    this.acknowledged = acknowledged;
+    onProgress?.call(
+      const ModInstallProgress(
+        step: 'mlv2_sync',
+        message: 'Pushing MenuTouchFull.mod with read-back verification...',
+      ),
+    );
+    onProgress?.call(
+      const ModInstallProgress(
+        step: 'upload',
+        path: '/tmp_bt/mods/.MenuTouchFull.mod.part',
+        done: 1,
+        total: 4,
+      ),
+    );
     await Future<void>.delayed(const Duration(milliseconds: 10));
     return result;
   }
@@ -117,6 +145,7 @@ Future<(ModsController, _Phone, _Camera)> _open(
   WidgetTester tester, {
   CameraScan? scan,
   String model = 'ILCE-6400',
+  String language = 'en',
 }) async {
   tester.view.physicalSize = const Size(393, 852);
   tester.view.devicePixelRatio = 1;
@@ -135,9 +164,11 @@ Future<(ModsController, _Phone, _Camera)> _open(
     ),
   );
   addTearDown(controller.dispose);
+  addTearDown(camera.cable.close);
   await tester.pumpWidget(
     MaterialApp(
       theme: buildLabTheme(),
+      locale: Locale(language),
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       home: Scaffold(body: ModsTab(controller: controller)),
@@ -148,7 +179,9 @@ Future<(ModsController, _Phone, _Camera)> _open(
     await controller.scan();
     await tester.pumpAndSettle();
   }
-  final tab = find.text('Mods & Tweaks');
+  final tab = find.text(
+    language == 'fr' ? 'Mods et ajustements' : 'Mods & Tweaks',
+  );
   await tester.ensureVisible(tab);
   await tester.tap(tab);
   await tester.pumpAndSettle();
@@ -185,13 +218,13 @@ void main() {
         expect(m.loaderRelease, 'mlv2-layout-build-5');
         expect(
           [for (final p in m.mods.where((p) => p.available)) p.filename],
-          [
-            'MenuTouchFull.mod',
-            'Arrivederci.mod',
-            'OpenGateSensor.mod',
-            'OpenGate32.mod',
-          ],
+          ['MenuTouchFull.mod', 'OpenGateSensor.mod', 'OpenGate32.mod'],
         );
+        // Controller ruling: Arrivederci stays on the computer for now.
+        final arri = m.pin('arrivederci')!;
+        expect(arri.available, isFalse);
+        expect(arri.computerOnly, isTrue);
+        expect(arri.reason, startsWith('Computer only for now'));
         final mtf = m.pin('menu_touch_full')!;
         expect(mtf.sha256, _mtfSha);
         expect(mtf.size, 3016);
@@ -221,39 +254,33 @@ void main() {
   });
 
   group('models', () {
-    test('the scan keeps the staged hashes; the result keeps its facts', () {
-      final scan = CameraScan.fromMap({
-        'stage': 'done',
-        'stagedModFiles': ['MenuTouchFull.mod'],
-        'stagedModHashes': {'MenuTouchFull.mod': _mtfSha},
-      });
-      expect(scan.stagedModHashes, {'MenuTouchFull.mod': _mtfSha});
-      final camera = planCamera(detectCameraMap(scan), scan);
-      expect(camera['staged_mods'], [
-        {
-          'filename': 'MenuTouchFull.mod',
-          'remote_path': '/tmp_bt/mods/MenuTouchFull.mod',
-          'sha256': _mtfSha,
-        },
-      ]);
+    test('per-mod status from the Mac receipt\'s lists', () {
       final r = ModInstallResult.fromMap({
         'success': true,
-        'step': 'done',
-        'facts': {
-          'mods_pushed': [
-            {'filename': 'Arrivederci.mod', 'sha256': 'x'},
-          ],
-          'mods_removed': ['OpenGate32.mod'],
-          'mods_kept': ['MenuTouchFull.mod'],
+        'message': 'Installed',
+        'wrote': true,
+        'receipt': {
+          'mlv2_sync': {
+            'mods_pushed': [
+              {'filename': 'OpenGate32.mod', 'sha256': 'x'},
+            ],
+            'mods_reloaded': [
+              {'filename': 'CustomProbe.mod', 'base': '0x7f00001'},
+            ],
+            'mods_removed': ['OpenGateSensor.mod'],
+          },
         },
       });
       final plan = ModPlanPreview.fromMap({
         'has_changes': true,
         'mods_to_add': [
+          {'id': 'open_gate_32', 'title': 'OG', 'filename': 'OpenGate32.mod'},
+        ],
+        'mods_to_update': [
           {
-            'id': 'arrivederci',
-            'title': 'Arrivederci',
-            'filename': 'Arrivederci.mod',
+            'id': 'custom:CustomProbe.mod',
+            'title': 'Probe',
+            'filename': 'CustomProbe.mod',
           },
         ],
         'mods_to_keep': [
@@ -265,23 +292,137 @@ void main() {
         ],
         'mods_to_remove': [
           {
-            'filename': 'OpenGate32.mod',
-            'remote_path': '/tmp_bt/mods/OpenGate32.mod',
+            'filename': 'OpenGateSensor.mod',
+            'remote_path': '/tmp_bt/mods/OpenGateSensor.mod',
           },
         ],
       });
-      expect(plan.push, ['Arrivederci.mod']);
+      expect(plan.push, ['OpenGate32.mod', 'CustomProbe.mod']);
       expect(modOutcomes(r, plan), {
-        'Arrivederci.mod': ModOutcome.installed,
+        'OpenGate32.mod': ModOutcome.installed,
+        'CustomProbe.mod': ModOutcome.installed,
         'MenuTouchFull.mod': ModOutcome.alreadyThere,
-        'OpenGate32.mod': ModOutcome.removed,
+        'OpenGateSensor.mod': ModOutcome.removed,
       });
       final failed = ModInstallResult.fromMap({
         'success': false,
-        'step': 'push_mod',
-        'facts': r.facts,
+        'message': 'mlv2_guard install failed',
+        'wrote': true,
+        'step': '[mlv2_sync] Applying Mod Loader v2 hooks (install)...',
       });
-      expect(modOutcomes(failed, plan)['Arrivederci.mod'], ModOutcome.notDone);
+      expect(failed.wrote, isTrue);
+      expect(failed.step, startsWith('[mlv2_sync]'));
+      expect(modOutcomes(failed, plan)['OpenGate32.mod'], ModOutcome.notDone);
+    });
+
+    test('a custom entry shows its SMOD version and AUTO_ON', () {
+      final e = CustomModEntry.fromMap({
+        'id': 'custom:Old.mod',
+        'filename': 'Old.mod',
+        'smod': {'version': 1, 'auto_on': true, 'sha256': 'ab'},
+      });
+      expect((e.version, e.autoOn), (1, true));
+    });
+
+    test('an import that ended while the app was recreated', () {
+      final st = PhoneModsState.fromMap({
+        'custom': [
+          {'id': 'custom:A.mod', 'filename': 'A.mod'},
+        ],
+        'lastImport': {
+          'added': {'id': 'custom:A.mod', 'filename': 'A.mod'},
+        },
+      });
+      expect(st.importedLate, 'A.mod');
+      expect(
+        PhoneModsState.fromMap({
+          'lastImport': {'error': 'Ignored x.txt'},
+        }).importErrorLate,
+        'Ignored x.txt',
+      );
+    });
+  });
+
+  group('the USB channel', () {
+    const channel = MethodChannel('com.bionz.looklab/mods');
+
+    test('planMods and installMods carry the ids and the tick', () async {
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final calls = <MethodCall>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        if (call.method == 'planMods') {
+          return {
+            'has_changes': true,
+            'mods_to_add': [
+              {'id': 'menu_touch_full', 'filename': 'MenuTouchFull.mod'},
+            ],
+            'phone_blockers': <Object>[],
+          };
+        }
+        if (call.method != 'installMods') return null;
+        await messenger.handlePlatformMessage(
+          channel.name,
+          const StandardMethodCodec().encodeMethodCall(
+            const MethodCall('installProgress', {
+              'step': 'upload',
+              'path': '/tmp_bt/mlv2/core.bin.tmp',
+              'done': 2,
+              'total': 15,
+            }),
+          ),
+          (_) {},
+        );
+        return {
+          'success': true,
+          'message': 'Installed',
+          'wrote': true,
+          'receipt': {'mlv2_sync': <String, Object>{}},
+          'receipt_path': '/data/install-receipt-20261130-045101.json',
+          'logs': ['[receipt] Receipt saved to /data/x.json'],
+          'log': ['a'],
+        };
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      const bridge = PlatformPhoneModsBridge();
+      final plan = await bridge.planMods(['menu_touch_full']);
+      expect(plan.push, ['MenuTouchFull.mod']);
+      final seen = <ModInstallProgress>[];
+      final result = await bridge.installMods(
+        mods: ['menu_touch_full'],
+        acknowledged: true,
+        onProgress: seen.add,
+      );
+      expect(calls.map((c) => c.method), ['planMods', 'installMods']);
+      expect(calls[1].arguments, {
+        'mods': ['menu_touch_full'],
+        'acknowledged': true,
+      });
+      expect(result.success, isTrue);
+      expect(result.receiptPath, '/data/install-receipt-20261130-045101.json');
+      expect(seen.single.isUpload, isTrue);
+    });
+
+    test('Export receipts asks the phone and answers how many', () async {
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async => 3);
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final bridge = UsbModsBridge();
+      expect(bridge.keepsReceipts, isTrue);
+      expect(await bridge.exportReceipts(), 3);
+      expect(FakeModsBridge().keepsReceipts, isFalse);
+    });
+
+    test('an upload count keeps its step message', () {
+      const step = ModInstallProgress(step: 'mlv2_sync', message: 'Pushing');
+      const up = ModInstallProgress(step: 'upload', done: 1, total: 2);
+      final merged = step.withUpload(up);
+      expect(
+        (merged.step, merged.message, merged.done),
+        ('mlv2_sync', 'Pushing', 1),
+      );
     });
   });
 
@@ -297,7 +438,17 @@ void main() {
         );
         // The Mac's default: the recommended touch mod on.
         expect(_ticked(tester, 'menu_touch_full'), isTrue);
-        expect(_ticked(tester, 'arrivederci'), isFalse);
+        // Arrivederci: on the computer for now (it can leave a colour matrix in Backup.bin).
+        final arri = find.byKey(const ValueKey('phoneMod-arrivederci'));
+        await tester.ensureVisible(arri);
+        expect(tester.widget<CheckboxListTile>(arri).onChanged, isNull);
+        expect(
+          find.descendant(
+            of: arri,
+            matching: find.text('Computer only for now'),
+          ),
+          findsOneWidget,
+        );
         final rear = find.byKey(const ValueKey('phoneMod-rear_lcd_60fps'));
         await tester.ensureVisible(rear);
         expect(tester.widget<CheckboxListTile>(rear).onChanged, isNull);
@@ -331,82 +482,214 @@ void main() {
       expect(_ticked(tester, 'open_gate_32'), isTrue);
     });
 
-    testWidgets('preview, explanation, confirm, progress, per-mod status', (
-      tester,
-    ) async {
-      final (controller, phone, camera) = await _open(tester);
+    testWidgets(
+      'preview, removals in red, warnings ticked, confirm, progress, status',
+      (tester) async {
+        final (controller, phone, camera) = await _open(
+          tester,
+          scan: _read(staged: ['OpenGateSensor.mod']),
+        );
+        phone.plan = ModPlanPreview.fromMap({
+          'has_changes': true,
+          'requires_confirmation': true,
+          'warnings': [
+            'Open Gate 3:2: Emulator-verified (Unicorn + live sony-a6400 QEMU), not tried on a camera.',
+          ],
+          'mods_to_add': [
+            {'id': 'open_gate_32', 'title': 'OG', 'filename': 'OpenGate32.mod'},
+          ],
+          'mods_to_keep': [
+            {
+              'id': 'menu_touch_full',
+              'title': 'MTF',
+              'filename': 'MenuTouchFull.mod',
+            },
+          ],
+          'mods_to_remove': [
+            {
+              'filename': 'OpenGateSensor.mod',
+              'remote_path': '/tmp_bt/mods/OpenGateSensor.mod',
+            },
+          ],
+          'phone_blockers': <Object>[],
+        });
+        phone.result = const ModInstallResult(
+          success: true,
+          message: 'Installed',
+          wrote: true,
+          receiptPath: '/data/mod-manager/receipts/install-receipt-1.json',
+          receipt: {
+            'mlv2_sync': {
+              'mods_pushed': [
+                {'filename': 'OpenGate32.mod'},
+              ],
+              'mods_removed': ['OpenGateSensor.mod'],
+            },
+          },
+        );
+        // The staged mod starts ticked; the owner unticks it and ticks another.
+        await _tapKey(tester, 'phoneMod-open_gate_sensor');
+        await _tapKey(tester, 'phoneMod-open_gate_32');
+        expect(find.text('Install (2)'), findsOneWidget);
+        final scansBefore = camera.scans;
+
+        await _tapKey(tester, 'installMods');
+        expect(phone.planned, ['menu_touch_full', 'open_gate_32']);
+        // What is removed comes first, in its own red block.
+        final removed = find.byKey(const ValueKey('phoneModsRemoveList'));
+        expect(removed, findsOneWidget);
+        expect(
+          find.descendant(
+            of: removed,
+            matching: find.text("Deleted from the camera's memory"),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: removed,
+            matching: find.text('· OpenGateSensor.mod'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('· OpenGate32.mod'), findsOneWidget);
+        expect(find.text('Read before you continue'), findsOneWidget);
+        // The battery and the warnings each need their own tick.
+        expect(_enabled(tester, 'phoneModsContinue'), isFalse);
+        await _tapKey(tester, 'phoneModsBattery');
+        expect(_enabled(tester, 'phoneModsContinue'), isFalse);
+        await _tapKey(tester, 'phoneModsAcknowledge');
+        await _tapKey(tester, 'phoneModsContinue');
+        // The confirm repeats the removals and the warnings.
+        expect(find.text('Write to the camera now?'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('phoneModsRemoveList')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const ValueKey('phoneModsWarnings')), findsOneWidget);
+        expect(phone.installs, 0, reason: 'nothing written before the confirm');
+
+        await tester.tap(find.byKey(const ValueKey('phoneModsConfirm')));
+        await tester.pump();
+        expect(find.text('Installing mods'), findsOneWidget);
+        expect(find.text("Writing to the camera's RAM"), findsOneWidget);
+        expect(
+          find.text('Pushing MenuTouchFull.mod with read-back verification...'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('/tmp_bt/mods/.MenuTouchFull.mod.part: block 1 of 4'),
+          findsOneWidget,
+        );
+        await tester.pumpAndSettle();
+        expect(phone.installed, ['menu_touch_full', 'open_gate_32']);
+        expect(phone.acknowledged, isTrue);
+        expect(find.text('Installed'), findsWidgets);
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('outcome-OpenGateSensor.mod')),
+            matching: find.text('Removed'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('outcome-MenuTouchFull.mod')),
+            matching: find.text('Already there'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Export receipts sends it'), findsOneWidget);
+        await _tapKey(tester, 'phoneModsClose');
+        expect(
+          camera.scans,
+          greaterThan(scansBefore),
+          reason: 'read again after',
+        );
+        expect(controller.phoneMods.installing, isFalse);
+      },
+    );
+
+    testWidgets('without warnings there is no tick to give', (tester) async {
+      final (_, phone, _) = await _open(tester);
       phone.plan = ModPlanPreview.fromMap({
         'has_changes': true,
-        'requires_confirmation': true,
-        'warnings': [
-          'Arrivederci (ARRI Classic Look): Turn Arrivederci OFF before power-off.',
-        ],
         'mods_to_add': [
-          {
-            'id': 'menu_touch_full',
-            'title': 'MTF',
-            'filename': 'MenuTouchFull.mod',
-          },
-          {'id': 'arrivederci', 'title': 'Arri', 'filename': 'Arrivederci.mod'},
-        ],
-        'mods_to_remove': [
-          {
-            'filename': 'OpenGate32.mod',
-            'remote_path': '/tmp_bt/mods/OpenGate32.mod',
-          },
+          {'id': 'menu_touch_full', 'filename': 'MenuTouchFull.mod'},
         ],
       });
-      phone.result = const ModInstallResult(
-        success: true,
-        step: ModInstallStep.done,
-        message: 'Installed',
-        wrote: true,
-        facts: {
-          'mods_pushed': [
-            {'filename': 'MenuTouchFull.mod'},
-            {'filename': 'Arrivederci.mod'},
-          ],
-          'mods_removed': ['OpenGate32.mod'],
-        },
-      );
-      await _tapKey(tester, 'phoneMod-arrivederci');
-      expect(find.text('Install (2)'), findsOneWidget);
-      final scansBefore = camera.scans;
-
       await _tapKey(tester, 'installMods');
-      expect(phone.planned, ['menu_touch_full', 'arrivederci']);
-      expect(phone.plannedCamera!['state'], 'debugger_ready');
-      expect(find.text("Copied into the camera's memory"), findsOneWidget);
-      expect(find.text('· Arrivederci.mod'), findsOneWidget);
-      expect(find.text('· OpenGate32.mod'), findsOneWidget);
-      expect(find.text('Read before you continue'), findsOneWidget);
-      expect(_enabled(tester, 'phoneModsContinue'), isFalse);
+      expect(find.byKey(const ValueKey('phoneModsAcknowledge')), findsNothing);
+      expect(find.byKey(const ValueKey('phoneModsRemoveList')), findsNothing);
+      await _tapKey(tester, 'phoneModsBattery');
+      await _tapKey(tester, 'phoneModsContinue');
+      await tester.tap(find.byKey(const ValueKey('phoneModsConfirm')));
+      await tester.pumpAndSettle();
+      expect(phone.acknowledged, isFalse);
+    });
+
+    testWidgets('a camera that left before the confirm ends on a result', (
+      tester,
+    ) async {
+      final (_, phone, camera) = await _open(tester);
+      phone.plan = ModPlanPreview.fromMap({
+        'has_changes': true,
+        'mods_to_add': [
+          {'id': 'menu_touch_full', 'filename': 'MenuTouchFull.mod'},
+        ],
+      });
+      await _tapKey(tester, 'installMods');
       await _tapKey(tester, 'phoneModsBattery');
       await _tapKey(tester, 'phoneModsContinue');
       expect(find.text('Write to the camera now?'), findsOneWidget);
-
-      await tester.tap(find.byKey(const ValueKey('phoneModsConfirm')));
-      await tester.pump();
-      expect(find.text('Installing mods'), findsOneWidget);
+      // The camera turns itself off while the confirm dialog is open.
+      camera.scan = const CameraScan(stage: 'no_camera');
+      camera.cable.add(null);
       await tester.pumpAndSettle();
-      expect(phone.installed, ['menu_touch_full', 'arrivederci']);
-      expect(phone.confirmed!.push, ['MenuTouchFull.mod', 'Arrivederci.mod']);
-      expect(phone.confirmed!.remove, ['OpenGate32.mod']);
-      expect(find.text('Installed'), findsWidgets);
+      await tester.tap(find.byKey(const ValueKey('phoneModsConfirm')));
+      await tester.pumpAndSettle();
+      expect(phone.installs, 0, reason: 'nothing is sent to a camera not read');
+      expect(find.text('Installing mods'), findsNothing);
+      expect(find.text('Install stopped'), findsOneWidget);
+      expect(find.text('Nothing was written to the camera.'), findsOneWidget);
+      await _tapKey(tester, 'phoneModsClose');
+      expect(find.text('Install stopped'), findsNothing);
+    });
+
+    testWidgets('a failed install says where it stopped, in French', (
+      tester,
+    ) async {
+      final (_, phone, _) = await _open(tester, language: 'fr');
+      phone.plan = ModPlanPreview.fromMap({
+        'has_changes': true,
+        'mods_to_add': [
+          {'id': 'menu_touch_full', 'filename': 'MenuTouchFull.mod'},
+        ],
+      });
+      phone.result = const ModInstallResult(
+        success: false,
+        message: 'mlv2_guard install failed: GUARD_EXIT=1',
+        wrote: true,
+        step: '[mlv2_sync] Applying Mod Loader v2 hooks (install)...',
+      );
+      await _tapKey(tester, 'installMods');
+      await _tapKey(tester, 'phoneModsBattery');
+      await _tapKey(tester, 'phoneModsContinue');
+      await tester.tap(find.byKey(const ValueKey('phoneModsConfirm')));
+      await tester.pumpAndSettle();
+      expect(find.text('Installation arrêtée'), findsOneWidget);
       expect(
-        find.descendant(
-          of: find.byKey(const ValueKey('outcome-OpenGate32.mod')),
-          matching: find.text('Removed'),
+        find.text('mlv2_guard install failed: GUARD_EXIT=1'),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Arrêté à\u00a0: [mlv2_sync] Applying Mod Loader v2 hooks (install)...',
         ),
         findsOneWidget,
       );
-      await _tapKey(tester, 'phoneModsClose');
-      expect(
-        camera.scans,
-        greaterThan(scansBefore),
-        reason: 'read again after',
-      );
-      expect(controller.phoneMods.installing, isFalse);
+      expect(find.textContaining('en mémoire vive'), findsOneWidget);
+      expect(find.textContaining('Rien n\'a été écrit'), findsNothing);
     });
 
     testWidgets('a blocked plan says why and writes nothing', (tester) async {

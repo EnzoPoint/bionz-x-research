@@ -172,7 +172,11 @@ class _CatalogChoice extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  published ? l.phoneModsNotInBuild : l.phoneModsNotForCamera,
+                  pin?.computerOnly ?? false
+                      ? l.modsComputerOnly
+                      : (published
+                            ? l.phoneModsNotInBuild
+                            : l.phoneModsNotForCamera),
                   style: LabType.caption.copyWith(
                     color: LabColors.warning,
                     fontWeight: FontWeight.w700,
@@ -223,10 +227,41 @@ class _CustomChoice extends StatelessWidget {
           ),
         ],
       ),
-      subtitle: Text(
-        '${entry.title} · ${entry.summary}',
-        locale: const Locale('en'),
-        style: LabType.caption,
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${entry.title} · ${entry.summary}',
+            locale: const Locale('en'),
+            style: LabType.caption,
+          ),
+          Wrap(
+            spacing: Space.xxs,
+            runSpacing: Space.xxs,
+            children: [
+              LabBadge(
+                'SMOD v${entry.version}',
+                background: entry.version == 1
+                    ? LabColors.warning
+                    : LabColors.surface,
+                color: entry.version == 1
+                    ? LabColors.surface
+                    : LabColors.inkSoft,
+                outlined: entry.version != 1,
+              ),
+              if (entry.autoOn)
+                LabBadge(
+                  l.phoneModsAutoOn,
+                  background: LabColors.warning,
+                  color: LabColors.surface,
+                ),
+            ],
+          ),
+          Text(
+            l.phoneModsCustomCheck,
+            style: LabType.caption.copyWith(color: LabColors.warning),
+          ),
+        ],
       ),
       secondary: IconButton(
         key: ValueKey('removeCustom-${entry.id}'),
@@ -238,10 +273,11 @@ class _CustomChoice extends StatelessWidget {
   }
 }
 
-/// The several-mod install: the preview (plan_install), an explanation
-/// with the plan, the battery check and the catalog's warnings, a confirm
-/// dialog, then a progress view that cannot be dismissed while the camera
-/// is written, and each mod's status.
+/// The install: the preview (plan_install() on the last camera read), an
+/// explanation with the plan (what is copied, kept and REMOVED from the
+/// camera's memory), the battery check, a separate tick for the plan's
+/// warnings, a confirm dialog that repeats them, then a progress view that
+/// cannot be dismissed while the camera is written, and each mod's status.
 Future<void> startPhoneModsInstall(
   BuildContext context,
   ModsController controller,
@@ -273,19 +309,33 @@ Future<void> startPhoneModsInstall(
     );
     return;
   }
-  final go = await showModalBottomSheet<bool>(
+  final acknowledged = await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
     builder: (_) => _Explanation(plan: plan),
   );
-  if (go != true || !context.mounted) return;
+  if (acknowledged == null || !context.mounted) return;
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
       title: Text(l.installConfirmTitle),
-      content: Text(
-        l.phoneModsConfirmBody(plan.push.length, plan.remove.length),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(l.phoneModsConfirmBody(plan.push.length, plan.remove.length)),
+            if (plan.remove.isNotEmpty) ...[
+              const SizedBox(height: Space.sm),
+              _RemoveList(names: plan.remove),
+            ],
+            if (plan.warnings.isNotEmpty) ...[
+              const SizedBox(height: Space.sm),
+              _Warnings(warnings: plan.warnings),
+            ],
+          ],
+        ),
       ),
       actions: [
         TextButton(
@@ -301,7 +351,14 @@ Future<void> startPhoneModsInstall(
     ),
   );
   if (confirmed != true || !context.mounted) return;
-  final running = phone.install(controller.status, plan);
+  // The camera may have left while the dialogs were open: then the refusal
+  // is the result the progress dialog shows, and nothing is sent.
+  final running = phone.install(
+    controller.status,
+    plan,
+    acknowledged: acknowledged,
+    ready: controller.canInstallMods,
+  );
   await showDialog<void>(
     context: context,
     barrierDismissible: false,
@@ -312,6 +369,77 @@ Future<void> startPhoneModsInstall(
   await controller.scan();
 }
 
+/// The mods an install deletes from the camera's memory, in red.
+class _RemoveList extends StatelessWidget {
+  const _RemoveList({required this.names});
+
+  final List<String> names;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return Container(
+      key: const ValueKey('phoneModsRemoveList'),
+      padding: const EdgeInsets.all(Space.sm),
+      decoration: const BoxDecoration(
+        border: Border(left: BorderSide(color: LabColors.danger, width: 3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l.phoneModsRemoveTitle(names.length),
+            style: LabType.label.copyWith(color: LabColors.danger),
+          ),
+          for (final n in names)
+            Text(
+              '· $n',
+              style: LabType.code.copyWith(
+                fontSize: 12,
+                color: LabColors.danger,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          const SizedBox(height: Space.xxs),
+          Text(l.phoneModsRemoveExplain, style: LabType.caption),
+        ],
+      ),
+    );
+  }
+}
+
+/// The plan's warnings (catalog and custom mods), in the catalog's English.
+class _Warnings extends StatelessWidget {
+  const _Warnings({required this.warnings});
+
+  final List<String> warnings;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return Column(
+      key: const ValueKey('phoneModsWarnings'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          l.phoneModsWarnings,
+          style: LabType.label.copyWith(color: LabColors.warning),
+        ),
+        for (final w in warnings)
+          Padding(
+            padding: const EdgeInsets.only(top: Space.xxs),
+            child: Text(
+              w,
+              locale: const Locale('en'),
+              style: LabType.caption.copyWith(color: LabColors.warning),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Pops true or false (the owner's tick for the warnings), or null to stop.
 class _Explanation extends StatefulWidget {
   const _Explanation({required this.plan});
 
@@ -323,11 +451,13 @@ class _Explanation extends StatefulWidget {
 
 class _ExplanationState extends State<_Explanation> {
   bool _battery = false;
+  bool _warningsRead = false;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     final p = widget.plan;
+    final needsAck = p.requiresConfirmation;
     Widget list(String title, List<String> names) => Padding(
       padding: const EdgeInsets.only(bottom: Space.sm),
       child: Column(
@@ -339,6 +469,7 @@ class _ExplanationState extends State<_Explanation> {
         ],
       ),
     );
+    final canGo = _battery && (!needsAck || _warningsRead);
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(
@@ -355,10 +486,13 @@ class _ExplanationState extends State<_Explanation> {
               style: LabType.heading.copyWith(fontSize: 18),
             ),
             const SizedBox(height: Space.sm),
+            if (p.remove.isNotEmpty) ...[
+              _RemoveList(names: p.remove),
+              const SizedBox(height: Space.sm),
+            ],
             if (p.push.isNotEmpty) list(l.phoneModsCopy, p.push),
             if (p.keep.isNotEmpty)
               list(l.phoneModsKeep, [for (final m in p.keep) m.filename]),
-            if (p.remove.isNotEmpty) list(l.phoneModsRemove, p.remove),
             for (final b in [
               l.phoneModsWhat,
               l.installWhere,
@@ -370,19 +504,7 @@ class _ExplanationState extends State<_Explanation> {
               const SizedBox(height: Space.sm),
             ],
             if (p.warnings.isNotEmpty) ...[
-              Text(
-                l.phoneModsWarnings,
-                style: LabType.label.copyWith(color: LabColors.warning),
-              ),
-              for (final w in p.warnings)
-                Padding(
-                  padding: const EdgeInsets.only(top: Space.xxs),
-                  child: Text(
-                    w,
-                    locale: const Locale('en'),
-                    style: LabType.caption.copyWith(color: LabColors.warning),
-                  ),
-                ),
+              _Warnings(warnings: p.warnings),
               const SizedBox(height: Space.sm),
             ],
             CheckboxListTile(
@@ -393,18 +515,27 @@ class _ExplanationState extends State<_Explanation> {
               onChanged: (v) => setState(() => _battery = v ?? false),
               title: Text(l.installBatteryOk, style: LabType.label),
             ),
+            if (needsAck)
+              CheckboxListTile(
+                key: const ValueKey('phoneModsAcknowledge'),
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                value: _warningsRead,
+                onChanged: (v) => setState(() => _warningsRead = v ?? false),
+                title: Text(l.phoneModsAcknowledge, style: LabType.label),
+              ),
             const SizedBox(height: Space.sm),
             Row(
               children: [
                 TextButton(
-                  onPressed: () => Navigator.of(context).pop(false),
+                  onPressed: () => Navigator.of(context).pop(),
                   child: Text(l.cancel),
                 ),
                 const Spacer(),
                 FilledButton(
                   key: const ValueKey('phoneModsContinue'),
-                  onPressed: _battery
-                      ? () => Navigator.of(context).pop(true)
+                  onPressed: canGo
+                      ? () => Navigator.of(context).pop(_warningsRead)
                       : null,
                   child: Text(l.installContinue),
                 ),
@@ -459,19 +590,25 @@ class _Progress extends StatelessWidget {
 
   Widget _running(BuildContext context) {
     final l = context.l10n;
-    final p =
-        phone.progress ?? const ModInstallProgress(ModInstallStep.checkFiles);
-    final detail = p.total > 1 ? ' (${p.done}/${p.total})' : '';
-    final label = p.step == ModInstallStep.pushMod
-        ? l.phoneModsStepMods
-        : l.installStep(p.step.wire);
+    final p = phone.progress ?? const ModInstallProgress(step: 'scan');
+    final upload = p.total > 0;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('$label$detail', style: LabType.label),
+        Text(l.installStep(p.step), style: LabType.label),
+        if (p.message.isNotEmpty) ...[
+          const SizedBox(height: Space.xxs),
+          // The Mac's own step message, as its Guided Setup shows it.
+          Text(p.message, locale: const Locale('en'), style: LabType.caption),
+        ],
+        if (upload)
+          Text(
+            l.installUploaded(p.path ?? '', p.done, p.total),
+            style: LabType.caption,
+          ),
         const SizedBox(height: Space.sm),
-        LinearProgressIndicator(value: p.overall),
+        LinearProgressIndicator(value: upload ? p.done / p.total : null),
         const SizedBox(height: Space.sm),
         Text(
           l.installDoNotUnplug,
@@ -486,7 +623,7 @@ class _Progress extends StatelessWidget {
 
   Widget _result(BuildContext context, ModInstallResult r) {
     final l = context.l10n;
-    final log = r.log.join('\n');
+    final log = [...r.logs, if (r.logs.isNotEmpty) '', ...r.log].join('\n');
     final plan = phone.installedPlan ?? const ModPlanPreview();
     final outcomes = modOutcomes(r, plan);
     return Column(
@@ -497,13 +634,27 @@ class _Progress extends StatelessWidget {
           Text(l.phoneModsDoneBody, style: LabType.body)
         else ...[
           Text(r.message, style: LabType.body),
+          if (r.step != null) ...[
+            const SizedBox(height: Space.xs),
+            Text(
+              l.installStoppedAt(r.step!),
+              locale: const Locale('en'),
+              style: LabType.caption,
+            ),
+          ],
           const SizedBox(height: Space.xs),
           Text(
             r.wrote ? l.installFailedRam : l.installFailedNothing,
             style: LabType.caption,
           ),
-          if (r.cleanup != 'not needed')
-            Text(l.installCleanup(r.cleanup), style: LabType.caption),
+        ],
+        if (r.receiptPath != null) ...[
+          const SizedBox(height: Space.xs),
+          Text(l.installReceiptSaved, style: LabType.caption),
+        ],
+        if (plan.warnings.isNotEmpty) ...[
+          const SizedBox(height: Space.sm),
+          _Warnings(warnings: plan.warnings),
         ],
         const SizedBox(height: Space.sm),
         for (final e in outcomes.entries)
@@ -531,6 +682,7 @@ class _Progress extends StatelessWidget {
             ),
           ),
         ExpansionTile(
+          key: const ValueKey('installLog'),
           tilePadding: EdgeInsets.zero,
           title: Text(l.modsRawLog, style: LabType.label),
           children: [

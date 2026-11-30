@@ -1,9 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../models/mods_models.dart';
 import '../models/phone_mods.dart';
 import '../services/phone_mods_bridge.dart';
-import '../services/usb_mods_bridge.dart';
 
 /// The phone's mod catalog and its several-mod install, kept with the Mods
 /// tab: which mods the phone can install on this camera build, the custom
@@ -40,11 +41,14 @@ class PhoneModsController extends ChangeNotifier {
   bool _defaultsApplied = false;
   String? _lastStaged;
   bool _disposed = false;
+  StreamSubscription<void>? _changes;
 
-  /// Loads the manifest and the native state once.
+  /// Loads the manifest and the native state once, then follows the native
+  /// side's own changes (a file picked while the app was recreated).
   Future<void> open() => _opening ??= _open();
 
   Future<void> _open() async {
+    _changes ??= bridge.changes.listen((_) => refresh());
     try {
       manifest = await _loadManifest();
     } catch (_) {
@@ -56,6 +60,20 @@ class PhoneModsController extends ChangeNotifier {
   Future<void> refresh() async {
     try {
       state = await bridge.state();
+      // An import that ended while no call was waiting for it.
+      final late = state.importedLate;
+      if (late != null) {
+        importedName = late;
+        importError = null;
+        final id = state.custom
+            .where((c) => c.filename == late)
+            .firstOrNull
+            ?.id;
+        if (id != null) selected.add(id);
+      } else if (state.importErrorLate != null) {
+        importError = state.importErrorLate;
+        importedName = null;
+      }
     } catch (_) {
       // Keeps the last state: the native side answers again next time.
     }
@@ -91,10 +109,10 @@ class PhoneModsController extends ChangeNotifier {
   /// while building, before [selected] is read: it does not notify.
   void noteCameraRead(CameraScan? scan) {
     if (scan == null || !scan.done || manifest == null) return;
-    final key = scan.stagedModFiles.join('|');
+    final key = scan.stagedMods.join('|');
     if (key == _lastStaged) return;
     _lastStaged = key;
-    for (final file in scan.stagedModFiles) {
+    for (final file in scan.stagedMods) {
       final id = _idFor(file);
       if (id != null) selected.add(id);
     }
@@ -160,44 +178,54 @@ class PhoneModsController extends ChangeNotifier {
     _notify();
   }
 
-  /// plan_install() for the mods switched on and the last camera read.
+  /// plan_install() for the mods switched on, on the last camera read.
   Future<ModPlanPreview> plan(ModsCameraStatus? status) async {
     final usb = status?.usb;
     if (usb == null || !usb.done) {
       return ModPlanPreview.failed('The camera was not read.');
     }
     try {
-      return await bridge.planMods(
-        orderedSelection,
-        planCamera(detectCameraMap(usb), usb),
-      );
+      return await bridge.planMods(orderedSelection);
     } catch (e) {
       return ModPlanPreview.failed('$e');
     }
   }
 
-  /// One USB session: Mod Loader v2, then the confirmed plan.
+  /// One USB session: the Mac's start_install() of the plan [confirmed]
+  /// showed. [acknowledged] is the owner's own tick for its warnings. When
+  /// the camera can no longer take it, the refusal is the result, so a
+  /// progress dialog always ends.
   Future<ModInstallResult> install(
     ModsCameraStatus? status,
-    ModPlanPreview confirmed,
-  ) async {
-    final read = status?.usb;
-    installing = true;
-    progress = const ModInstallProgress(ModInstallStep.checkFiles);
-    result = null;
+    ModPlanPreview confirmed, {
+    required bool acknowledged,
+    required bool ready,
+  }) async {
     installedPlan = confirmed;
+    if (!ready) {
+      final refused = ModInstallResult.failed(
+        'The camera was not read, or cannot take the install now. Nothing was written.',
+      );
+      if (!installing) {
+        progress = null;
+        result = refused;
+        _notify();
+      }
+      return refused;
+    }
+    installing = true;
+    progress = const ModInstallProgress(step: 'scan');
+    result = null;
     _notify();
     ModInstallResult r;
     try {
       r = await bridge.installMods(
         mods: orderedSelection,
-        confirmed: confirmed,
-        acknowledged: true,
-        fallbackModel: read?.modelSource == 'usb_product_name'
-            ? read?.model
-            : null,
+        acknowledged: acknowledged,
         onProgress: (p) {
-          progress = p;
+          // An upload count keeps the Mac's step message it belongs to.
+          final current = progress;
+          progress = p.isUpload && current != null ? current.withUpload(p) : p;
           _notify();
         },
       );
@@ -217,6 +245,7 @@ class PhoneModsController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _changes?.cancel();
     super.dispose();
   }
 }

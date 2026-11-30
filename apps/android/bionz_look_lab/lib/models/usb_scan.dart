@@ -170,7 +170,7 @@ class ModInstallProgress {
       );
 }
 
-/// What installTouchMod() did: the Mac's receipt and logs, or its error.
+/// What installMods() did: the Mac's receipt and logs, or its error.
 class ModInstallResult {
   const ModInstallResult({
     required this.success,
@@ -179,12 +179,20 @@ class ModInstallResult {
     this.receiptPath,
     this.logs = const [],
     this.log = const [],
+    this.wrote = false,
+    this.step,
   });
 
   final bool success;
 
   /// "Installed", or the Mac's error text.
   final String message;
+
+  /// A write command was sent to the camera (RAM only), even if it failed.
+  final bool wrote;
+
+  /// The Mac's last step message before it stopped, "[mlv2_sync] ...".
+  final String? step;
 
   /// The receipt, as the Mac writes install-receipt-*.json.
   final Map<String, dynamic>? receipt;
@@ -203,6 +211,8 @@ class ModInstallResult {
     receiptPath: m['receipt_path'] as String?,
     logs: _strings(m['logs']),
     log: _strings(m['log']),
+    wrote: m['wrote'] == true,
+    step: m['step'] as String?,
   );
 
   factory ModInstallResult.failed(String message) =>

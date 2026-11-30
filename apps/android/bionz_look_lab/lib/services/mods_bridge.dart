@@ -22,13 +22,6 @@ abstract class ModsBridge {
   /// Fires when a USB device is plugged in or out.
   Stream<void> get changes => const Stream.empty();
 
-  /// The Mac's execute_install() of the last scan's plan: Mod Loader v2 and
-  /// MenuTouchFull.mod into the camera's RAM. Only offered after a read
-  /// that says it can be (CameraScan.installReady).
-  Future<ModInstallResult> installTouchMod(
-    void Function(ModInstallProgress) onProgress,
-  ) async => ModInstallResult.failed('Installing is not available here.');
-
   /// The phone keeps install receipts that [exportReceipts] can share.
   bool get keepsReceipts => false;
 

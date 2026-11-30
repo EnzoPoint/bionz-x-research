@@ -1890,23 +1890,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get modsFactModFiles => 'Mod files';
 
   @override
-  String get installTitle => 'Install Menu Touch Full from the phone';
-
-  @override
-  String get installWhat =>
-      'The phone copies Mod Loader v2 and Menu Touch Full into the camera\'s memory, then switches Mod Loader on in the running camera program. It takes about a minute.';
-
-  @override
   String get installWhere =>
       'What is written: files in /tmp_bt and a few patches in the running camera program, both in the camera\'s RAM. Nothing goes on the memory card or into the camera\'s permanent memory.';
-
-  @override
-  String get installUndo =>
-      'To undo: turn the camera off. Everything goes away and nothing needs restoring. The one-time USB debugger installed from the computer stays.';
-
-  @override
-  String get installChecked =>
-      'Checked before writing, as on the computer: the release files against their build.json and SHA-256, the mod file\'s header, the camera model and firmware. The installer on the camera (mlv2_guard) then checks the camera program\'s exact bytes and stops if anything differs.';
 
   @override
   String get installRules =>
@@ -1920,13 +1905,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get installConfirmTitle => 'Write to the camera now?';
-
-  @override
-  String get installConfirmBody =>
-      'Mod Loader v2 and Menu Touch Full go into the camera\'s RAM. Turning the camera off removes them.';
-
-  @override
-  String get installProgressTitle => 'Installing Menu Touch Full';
 
   @override
   String get installDoNotUnplug =>
@@ -1948,38 +1926,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get installDoneTitle => 'Installed';
 
   @override
-  String get installDoneBody =>
-      'On the camera: MENU → Mods → Menu Touch Full → ON. Turning the camera off removes it.';
-
-  @override
   String get installFailedTitle => 'Install stopped';
 
   @override
   String get installFailedRam =>
       'Nothing permanent was changed. Whatever was copied is in the camera\'s RAM: turn the camera off and on to clear it.';
-
-  @override
-  String get installNeedsScan => 'Detect the camera in Setup first.';
-
-  @override
-  String installBlocked(String reason) {
-    return 'Not possible now: $reason';
-  }
-
-  @override
-  String installPlanAdd(String files) {
-    return 'Mods to add: $files';
-  }
-
-  @override
-  String installPlanUpdate(String files) {
-    return 'Mods to update: $files';
-  }
-
-  @override
-  String installPlanRemove(String files) {
-    return 'Mods to remove: $files';
-  }
 
   @override
   String installUploaded(String path, int done, int total) {
@@ -2007,10 +1958,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get modsUptime => 'Uptime';
-
-  @override
-  String get installReadyNote =>
-      'Ready: the camera was read and matches the release.';
 
   @override
   String get phoneModsTitle => 'Install from the phone';
@@ -2086,10 +2033,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get phoneModsKeep => 'Already in the camera\'s memory, left as is';
 
   @override
-  String get phoneModsRemove =>
-      'Removed from the camera\'s memory (unticked here)';
-
-  @override
   String get phoneModsWhat =>
       'The phone copies Mod Loader v2 into the camera\'s memory and switches it on in the running camera program, then copies and removes the mods listed above. It takes about a minute, more for big mods.';
 
@@ -2111,9 +2054,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get phoneModsProgressTitle => 'Installing mods';
-
-  @override
-  String get phoneModsStepMods => 'Copying and removing mods';
 
   @override
   String get phoneModsDoneBody =>
@@ -2141,4 +2081,37 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get phoneModsReadyNote => 'Ready to install the ticked mods.';
+
+  @override
+  String get phoneModsAutoOn => 'Switches on by itself';
+
+  @override
+  String get phoneModsCustomCheck =>
+      'Not from the release: check it was built for the ILCE-6400, firmware 2.00, build 8.2.5.7.';
+
+  @override
+  String phoneModsRemoveTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'These $count mods are deleted from the camera\'s memory',
+      one: 'Deleted from the camera\'s memory',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get phoneModsRemoveExplain =>
+      'They are in the camera\'s memory but not ticked here. Tick them to keep them. If one is switched on in MENU → Mods, switch it off first: otherwise the phone stops before writing anything.';
+
+  @override
+  String get phoneModsAcknowledge => 'I have read the warnings above';
+
+  @override
+  String installStoppedAt(String step) {
+    return 'Stopped at: $step';
+  }
+
+  @override
+  String get installFailedNothing => 'Nothing was written to the camera.';
 }

@@ -45,17 +45,12 @@ class ModsController extends ChangeNotifier {
   ModsCameraStatus? status;
   bool scanning = false;
 
-  /// Touch-mod install from the phone: running, its progress, its result.
-  bool installing = false;
-  ModInstallProgress? installProgress;
-  ModInstallResult? installResult;
-
-  /// The last read says the install can be offered (see CameraScan).
-  bool get canInstallTouchMod =>
-      !scanning && !installing && (status?.usb?.installReady ?? false);
-
-  /// The same, for the several-mod install.
-  bool get canInstallMods => canInstallTouchMod && !phoneMods.installing;
+  /// The last read says the phone can install on this camera (see
+  /// CameraScan.installReady), and nothing else runs on it.
+  bool get canInstallMods =>
+      !scanning &&
+      !phoneMods.installing &&
+      (status?.usb?.installReady ?? false);
 
   /// Opens on Setup, as the Mod Manager opens on its Guided Setup.
   ModsSection section = ModsSection.setup;
@@ -90,38 +85,6 @@ class ModsController extends ChangeNotifier {
 
   /// "Detect camera": the read-only camera scan.
   Future<void> scan() => _read(bridge.scanCamera);
-
-  /// Writes Mod Loader v2 and MenuTouchFull.mod to the camera's RAM, then
-  /// reads the camera again. Only after the explanation and the confirm
-  /// dialog (mods_install_flow.dart).
-  Future<ModInstallResult> installTouchMod() async {
-    if (!canInstallTouchMod) {
-      return ModInstallResult.failed(
-        'The camera was not read, or cannot take the install.',
-      );
-    }
-    installing = true;
-    installProgress = const ModInstallProgress(step: 'scan');
-    installResult = null;
-    _notify();
-    ModInstallResult result;
-    try {
-      result = await bridge.installTouchMod((p) {
-        // An upload count keeps the Mac's step message it belongs to.
-        installProgress = p.isUpload
-            ? (installProgress?.withUpload(p) ?? p)
-            : p;
-        _notify();
-      });
-    } catch (e) {
-      result = ModInstallResult.failed('$e');
-    }
-    installing = false;
-    installResult = result;
-    _notify();
-    await scan();
-    return result;
-  }
 
   /// "Export receipts": shares what the phone kept; how many files.
   Future<int> exportReceipts() => bridge.exportReceipts();
@@ -168,7 +131,7 @@ class ModsController extends ChangeNotifier {
 
 /// Mods: install camera mods from the phone instead of the Mac Mod
 /// Manager. This is the shell: it reads the catalog and the camera state;
-/// installing is not wired yet. One column on phones, a section list and
+/// installing runs from Mods & Tweaks. One column on phones, a section list and
 /// the section side by side on unfolded screens.
 class ModsTab extends StatefulWidget {
   const ModsTab({super.key, required this.controller});

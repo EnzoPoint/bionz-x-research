@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 
 import '../models/phone_mods.dart';
@@ -27,20 +29,21 @@ abstract class PhoneModsBridge {
 
   Future<PhoneModsState> removeCustomMod(String id);
 
-  /// plan_install() for [mods] (ids in order) on [camera] (detect_camera() keys).
-  Future<ModPlanPreview> planMods(
-    List<String> mods,
-    Map<String, Object?> camera,
-  );
+  /// plan_install() for [mods] (ids in order) on the last camera read.
+  Future<ModPlanPreview> planMods(List<String> mods);
 
-  /// Mod Loader v2 once, then the confirmed plan, in one USB session.
+  /// The Mac's start_install() of the plan [planMods] showed for [mods]:
+  /// Mod Loader v2 once, then that plan, in one USB session. [acknowledged]
+  /// is the owner's own tick for the plan's warnings.
   Future<ModInstallResult> installMods({
     required List<String> mods,
-    required ModPlanPreview confirmed,
     required bool acknowledged,
-    String? fallbackModel,
     void Function(ModInstallProgress)? onProgress,
   });
+
+  /// Fires when the native side changed the custom mods on its own (a file
+  /// picked while the app was being recreated).
+  Stream<void> get changes => const Stream.empty();
 }
 
 /// com.bionz.looklab/mods_catalog, and installMods() on com.bionz.looklab/mods.
@@ -52,6 +55,16 @@ class PlatformPhoneModsBridge extends PhoneModsBridge {
   static const MethodChannel _channel = MethodChannel(
     'com.bionz.looklab/mods_catalog',
   );
+
+  static final StreamController<void> _changes =
+      StreamController<void>.broadcast(
+        onListen: () => _channel.setMethodCallHandler((call) async {
+          if (call.method == 'customModsChanged') _changes.add(null);
+        }),
+      );
+
+  @override
+  Stream<void> get changes => _changes.stream;
 
   Future<Map<dynamic, dynamic>> _call(
     String method, [
@@ -88,30 +101,17 @@ class PlatformPhoneModsBridge extends PhoneModsBridge {
       PhoneModsState.fromMap(await _call('removeCustomMod', {'id': id}));
 
   @override
-  Future<ModPlanPreview> planMods(
-    List<String> mods,
-    Map<String, Object?> camera,
-  ) async {
-    final m = await _call('planMods', {'mods': mods, 'camera': camera});
-    final error = m['error'];
-    return error is String
-        ? ModPlanPreview.failed(error)
-        : ModPlanPreview.fromMap(m);
-  }
+  Future<ModPlanPreview> planMods(List<String> mods) async =>
+      ModPlanPreview.fromMap(await usb.planMods(mods));
 
   @override
   Future<ModInstallResult> installMods({
     required List<String> mods,
-    required ModPlanPreview confirmed,
     required bool acknowledged,
-    String? fallbackModel,
     void Function(ModInstallProgress)? onProgress,
   }) => usb.installMods(
     mods: mods,
-    push: confirmed.push,
-    remove: confirmed.remove,
     acknowledged: acknowledged,
-    fallbackModel: fallbackModel,
     onProgress: onProgress,
   );
 }

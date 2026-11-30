@@ -19,8 +19,18 @@ abstract class UsbScanBridge {
   /// Fires when a USB device is plugged in or out.
   Stream<void> get changes => const Stream.empty();
 
-  /// The Mac's execute_install() of the last scan's plan.
-  Future<ModInstallResult> installTouchMod({
+  /// plan_install() of [mods] (catalog ids and `custom:<file>`) on the last
+  /// read, plus "phone_blockers". Nothing is sent to the camera.
+  Future<Map<dynamic, dynamic>> planMods(List<String> mods) async => const {
+    'blocking_errors': ['Installing is not available here.'],
+  };
+
+  /// The Mac's start_install() of the plan [planMods] showed for the same
+  /// [mods]. [acknowledged]: the owner's own tick for the plan's warnings
+  /// (the Mac's confirmed_permanent).
+  Future<ModInstallResult> installMods({
+    required List<String> mods,
+    required bool acknowledged,
     void Function(ModInstallProgress)? onProgress,
   }) async => ModInstallResult.failed('Installing is not available here.');
 
@@ -55,13 +65,36 @@ class PlatformUsbScanBridge extends UsbScanBridge {
   Stream<void> get changes => _changes.stream;
 
   @override
-  Future<ModInstallResult> installTouchMod({
+  Future<Map<dynamic, dynamic>> planMods(List<String> mods) async {
+    try {
+      return await _channel.invokeMethod<Map<dynamic, dynamic>>('planMods', {
+            'mods': mods,
+          }) ??
+          const {
+            'blocking_errors': ['No answer from the USB layer.'],
+          };
+    } on MissingPluginException {
+      return const {
+        'blocking_errors': ['USB is only available in the Android app.'],
+      };
+    } on PlatformException catch (e) {
+      return {
+        'blocking_errors': ['${e.code}: ${e.message ?? ''}'],
+      };
+    }
+  }
+
+  @override
+  Future<ModInstallResult> installMods({
+    required List<String> mods,
+    required bool acknowledged,
     void Function(ModInstallProgress)? onProgress,
   }) async {
     final sub = _progress.stream.listen(onProgress);
     try {
       final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
-        'installTouchMod',
+        'installMods',
+        {'mods': mods, 'acknowledged': acknowledged},
       );
       return raw == null
           ? ModInstallResult.failed('No answer from the USB layer.')

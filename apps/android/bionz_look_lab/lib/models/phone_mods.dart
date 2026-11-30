@@ -57,6 +57,7 @@ class PhoneModPin {
     this.source,
     this.reason,
     this.catalogReason,
+    this.computerOnly = false,
   });
 
   final String id;
@@ -64,6 +65,9 @@ class PhoneModPin {
 
   /// A file is published for this camera build.
   final bool available;
+
+  /// Published, but left to the computer for now (the reason says why).
+  final bool computerOnly;
   final int? size;
   final String? sha256;
   final String? version;
@@ -87,6 +91,7 @@ class PhoneModPin {
         : null,
     reason: m['reason'] as String?,
     catalogReason: m['catalog_reason'] as String?,
+    computerOnly: m['computer_only'] == true,
   );
 }
 
@@ -144,6 +149,7 @@ class CustomModEntry {
     required this.targetNote,
     this.version = 2,
     this.sha256 = '',
+    this.autoOn = false,
   });
 
   final String id;
@@ -153,6 +159,9 @@ class CustomModEntry {
   final String targetNote;
   final int version;
   final String sha256;
+
+  /// The mod switches itself on when Mod Loader loads it (SMOD AUTO_ON).
+  final bool autoOn;
 
   factory CustomModEntry.fromMap(Map<dynamic, dynamic> m) {
     final smod = (m['smod'] as Map?) ?? const {};
@@ -164,6 +173,7 @@ class CustomModEntry {
       targetNote: '${m['target_note'] ?? ''}',
       version: (smod['version'] as num?)?.toInt() ?? 2,
       sha256: '${smod['sha256'] ?? ''}',
+      autoOn: smod['auto_on'] == true,
     );
   }
 }
@@ -175,12 +185,19 @@ class PhoneModsState {
     this.missingFiles = const {},
     this.loaderProblems = const [],
     this.custom = const [],
+    this.importedLate,
+    this.importErrorLate,
   });
 
   /// Catalog id -> why its file cannot be used from this build.
   final Map<String, String> missingFiles;
   final List<String> loaderProblems;
   final List<CustomModEntry> custom;
+
+  /// An import that finished while the app was being recreated: the file
+  /// added, or the Mac's reason for refusing it.
+  final String? importedLate;
+  final String? importErrorLate;
 
   factory PhoneModsState.fromMap(Map<dynamic, dynamic> m) => PhoneModsState(
     missingFiles: {
@@ -194,6 +211,14 @@ class PhoneModsState {
       for (final c in (m['custom'] as List? ?? const []))
         CustomModEntry.fromMap(c as Map),
     ],
+    importedLate: switch (m['lastImport']) {
+      {'added': final Map added} => '${added['filename']}',
+      _ => null,
+    },
+    importErrorLate: switch (m['lastImport']) {
+      {'error': final String error} => error,
+      _ => null,
+    },
   );
 }
 
@@ -274,48 +299,30 @@ class ModPlanPreview {
       ModPlanPreview(blockingErrors: [message]);
 }
 
-/// The camera snapshot plan_install() reads, from the phone's last USB
-/// read (the keys of the Mod Manager's detect_camera()).
-Map<String, Object?> planCamera(
-  Map<String, dynamic> detected,
-  CameraScan? scan,
-) => {
-  'connected': detected['connected'],
-  'state': detected['state'],
-  'model_name': detected['model_name'],
-  'firmware_version': detected['firmware_version'],
-  'debugger_active': detected['debugger_active'],
-  'mlv2_hook_state': detected['mlv2_hook_state'],
-  'detail': detected['detail'],
-  'staged_mods': [
-    for (final name in scan?.stagedModFiles ?? const <String>[])
-      {
-        'filename': name,
-        'remote_path': '/tmp_bt/mods/$name',
-        'sha256': scan?.stagedModHashes[name],
-      },
-  ],
-};
-
 /// What happened to one mod in the last install.
 enum ModOutcome { installed, alreadyThere, removed, notDone }
 
-/// Per-mod status after an install, from the receipt's lists.
+/// Per-mod status after an install, from the receipt's mlv2_sync lists
+/// (mods_pushed, mods_reloaded, mods_removed) and the plan's keep list.
 Map<String, ModOutcome> modOutcomes(ModInstallResult r, ModPlanPreview plan) {
+  final sync = (r.receipt?['mlv2_sync'] as Map?) ?? const {};
   List<String> names(Object? v) => [
     for (final e in (v as List? ?? const []))
       e is Map ? '${e['filename']}' : '$e',
   ];
-  final pushed = names(r.facts['mods_pushed']).toSet();
-  final removed = names(r.facts['mods_removed']).toSet();
-  final kept = names(r.facts['mods_kept']).toSet();
+  final installed = {
+    ...names(sync['mods_pushed']),
+    ...names(sync['mods_reloaded']),
+  };
+  final removed = names(sync['mods_removed']).toSet();
   final out = <String, ModOutcome>{};
-  for (final m in [...plan.add, ...plan.update, ...plan.keep]) {
-    out[m.filename] = switch (m.filename) {
-      final f when r.success && pushed.contains(f) => ModOutcome.installed,
-      final f when kept.contains(f) => ModOutcome.alreadyThere,
-      _ => ModOutcome.notDone,
-    };
+  for (final m in [...plan.add, ...plan.update]) {
+    out[m.filename] = r.success && installed.contains(m.filename)
+        ? ModOutcome.installed
+        : ModOutcome.notDone;
+  }
+  for (final m in plan.keep) {
+    out[m.filename] = r.success ? ModOutcome.alreadyThere : ModOutcome.notDone;
   }
   for (final f in plan.remove) {
     out[f] = r.success && removed.contains(f)
