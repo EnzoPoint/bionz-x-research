@@ -726,9 +726,13 @@ class WifiSyncForegroundService : Service() {
                 if (cameraLink.status != LinkStatus.SEARCHING) {
                     updateNotification("Waiting for ${cfg.ssid}...")
                 }
-                // Same reason as last time: no new line every few seconds.
-                if (msg != lastRetryLogged) {
-                    lastRetryLogged = msg
+                // Same reason as last time: no new line every few seconds. The
+                // message carries ports and timings that change on every try
+                // ("from /192.168.0.34 (port 41234) after 3007ms"), so the
+                // reason is compared without its numbers.
+                val reason = retryReason(msg)
+                if (reason != lastRetryLogged) {
+                    lastRetryLogged = reason
                     log("Retry in ${backoffMs}ms: $msg")
                 }
                 sleepWithSignal(backoffMs)
@@ -1050,6 +1054,9 @@ class WifiSyncForegroundService : Service() {
         const val ACTION_STOP = "com.bionz.looklab.STOP"
         const val ACTION_SYNC_NOW = "com.bionz.looklab.SYNC_NOW"
         const val ACTION_JOIN_WIFI = "com.bionz.looklab.JOIN_WIFI"
+
+        /** A retry message without its numbers: one log line per reason, not per try. */
+        internal fun retryReason(message: String) = message.replace(Regex("\\d+"), "#")
 
         /** Longest wait for the camera link before looking again (it wakes the worker). */
         private const val LINK_WAIT_MS = 30_000L
