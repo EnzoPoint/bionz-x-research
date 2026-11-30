@@ -15,7 +15,7 @@ Related: [mod README](../mods/wifisync/README.md),
 
 ```text
 im.elf (ILCE-6400 2.00)
-├── WiFiSync.mod (SMOD v2, 66,864 B, 315,392 B bss, 1 hook)
+├── WiFiSync.mod (SMOD v2, 69,716 B, 315,392 B bss, no hook record, 3 camera profiles)
 │   ├── ConPutWriteStill hook ──► capture counter + timestamp (O(1))
 │   ├── HTTP :8765 ◄── worker thread (SYS_clone, 64 KiB mmap stack)
 │   │     ├── /status /events /manifest /file /ack /preview
@@ -55,13 +55,19 @@ function prologues. Any mismatch logs `*_refused` and leaves the mod OFF.
 ## 3. Capture hook
 
 `ConPutWriteStill` is a monitor callback the camera calls when a still write
-completes. The SMOD hook replaces its first 12 bytes with a Thumb jump into
-`ws_capture_hook`, which:
+completes. The package has no SMOD hook record: at ON the mod itself replaces
+its first 12 bytes, at the offset of the camera profile in use, with a Thumb
+jump into that profile's trampoline (`ws_capture_hook_<n>` in
+`wifisync_hook.S`), and OFF puts the original bytes back
+([README, Camera profiles](../mods/wifisync/README.md#camera-profiles)). The
+trampoline:
 
 1. saves `r0-r3,r12,lr`,
 2. calls `ws_hook_note()` (`capture_count++`, `last_capture_ms = now`, `events++`),
-3. replays `push.w {r4-r8,lr}` / `mov r5,r1` / `add r7,sp,#0`,
-4. resumes at `+8` (the original `mov r4,r0` and the PC-relative literal load).
+3. replays `push.w {r4-r8,lr}` / `mov r5,r1` / `add r7,sp,#0` / `mov r4,r0`, and
+   loads its profile's literal word into `r1` in place of the PC-relative
+   `ldr r1,[pc,#0x100]`,
+4. resumes at `+0x0C`.
 
 The hook carries no file name; discovery is driven by the counter plus the
 bounded `Fsys_Stat` probe. `Cb_WriteStill` is a monitor record of entry IDs and
