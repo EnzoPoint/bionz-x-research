@@ -97,6 +97,7 @@ class FakeSonyCamera(
     var tagSkew = 0
     var unplugged = false
     var noCard = false
+    var modelReplyOverride: ByteArray? = null
     var onTransfer: () -> Unit = {}
 
     private enum class Phase { CBW, DATA_OUT, DATA_IN, CSW }
@@ -206,7 +207,7 @@ class FakeSonyCamera(
                 1 -> when {
                     !modelArmed -> fail(Sense.ILLEGAL_COMMAND)
                     busyModelReads > 0 -> { busyModelReads--; fail(Sense.SONY_BUSY) }
-                    else -> { modelArmed = false; ok(modelReply(model)) }
+                    else -> { modelArmed = false; ok(modelReplyOverride ?: modelReply(model)) }
                 }
                 DebuggerProtocol.FEATURE -> when {
                     daemon == null -> fail(Sense.ILLEGAL_COMMAND)

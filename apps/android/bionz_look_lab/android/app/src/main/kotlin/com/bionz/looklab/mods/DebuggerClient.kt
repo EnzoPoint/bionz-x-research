@@ -208,6 +208,38 @@ object DebuggerText {
 
     fun signedHex(value: Long): String = if (value < 0) "-0x%x".format(-value) else "+0x%x".format(value)
 
+    /** What /tmp_bt/mods/mod_loader.log says, one "event hexvalue" per line (mlv2_sys.h ml_log). */
+    data class LoaderLog(val coreLoaded: Boolean, val modsOn: Int, val problems: List<String>)
+
+    private val loaderProblems = setOf(
+        "core_bad", "core_reject", "core_refuse", "scan_bad", "reloc_nolib", "tgl_err", "mod_off_failed",
+    )
+
+    /**
+     * The core writes "core_load" when the shim loads it and "core_init" when
+     * it starts (core.c, shim.c); the shim only runs from the hooks, so either
+     * line means Mod Loader ran this boot. "mod_on"/"auto_on" and "mod_off"
+     * follow each mod by its address.
+     */
+    fun parseLoaderLog(text: String): LoaderLog {
+        var loaded = false
+        val on = mutableSetOf<String>()
+        val problems = mutableListOf<String>()
+        for (line in text.lines()) {
+            val parts = line.trim().split(Regex("\\s+"))
+            val event = parts.getOrNull(0) ?: continue
+            val value = parts.getOrNull(1).orEmpty()
+            when {
+                event == "core_load" || event == "core_init" -> loaded = true
+                event == "mod_on" -> on += value
+                event == "auto_on" && value.trimStart('0').isNotEmpty() -> on += value
+                event == "mod_off" -> on -= value
+                event in loaderProblems -> problems += line.trim()
+            }
+        }
+        return LoaderLog(loaded, on.size, problems.takeLast(5))
+    }
+
     /** The last [count] non-empty lines. */
     fun tail(text: String, count: Int = 20): String =
         text.lines().filter { it.isNotBlank() }.takeLast(count).joinToString("\n")

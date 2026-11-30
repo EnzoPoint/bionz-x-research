@@ -1926,5 +1926,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get modsValueInMemory => 'In memory, not checked';
 
   @override
-  String get modsValueNotInMemory => 'Not in memory';
+  String get modsValueLoaderSeen => 'Running (seen in its log)';
+
+  @override
+  String get modsValueNoTrace => 'Unknown: no trace found';
+
+  @override
+  String get modsFactModsOn => 'Mods switched on';
+
+  @override
+  String get modsFactModFiles => 'Mod files';
 }

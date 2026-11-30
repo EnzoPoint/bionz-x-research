@@ -232,6 +232,63 @@ class CameraScannerTest {
     }
 
     @Test
+    fun aBrokenModelReplyFallsBackToAModelLikeUsbProductName() {
+        val named = a6400.copy(productName = "ILCE-6400")
+        val host = FakeHost(listOf(named))
+        host.camera.modelReplyOverride = ByteArray(8192) // size 0: unreadable
+        val report = CameraScanner(host, FakeClock()).scan()
+        val map = report.toMap()
+        assertEquals("done", map["stage"])
+        assertEquals("ILCE-6400", map["model"])
+        assertEquals("usb_product_name", map["modelSource"])
+        assertTrue(map["modelError"].toString(), map["modelError"].toString().startsWith("ModelInfoException"))
+        assertTrue(report.log.any { it.contains("Model info failed") })
+        assertEquals(true, map["debuggerReachable"])
+
+        val dsc = FakeHost(listOf(a6400.copy(productName = "DSC")))
+        dsc.camera.modelReplyOverride = ByteArray(8192)
+        val noModel = CameraScanner(dsc, FakeClock()).scan()
+        assertNull(noModel.toMap()["model"])
+        assertTrue(noModel.log.any { it.contains("USB product string is \"DSC\"") })
+    }
+
+    @Test
+    fun aRunningLoaderIsSeenInItsLogEvenWithoutCoreBin() {
+        val host = FakeHost(listOf(a6400))
+        val files = host.camera.daemon!!.files
+        files.remove("/tmp_bt/mlv2/core.bin")
+        files["/tmp_bt/mods/mod_loader.log"] =
+            "core_init 00000002\ncore_load edb08afb\nmod_on 07e1d001\n".toByteArray()
+        files["/tmp_bt/mods/MenuTouchFull.mod"] = ByteArray(3016)
+        val map = scan(host).toMap()
+        assertEquals(false, map["modLoaderStaged"])
+        assertEquals(true, map["loaderLogSeen"])
+        assertEquals(true, map["loaderSeenInLog"])
+        assertEquals(1, map["modsSwitchedOn"])
+        assertEquals(listOf("MenuTouchFull.mod"), map["stagedModFiles"])
+        assertEquals(true, map["pocModStaged"])
+        // Every name read is on the allowlist.
+        assertTrue(host.camera.daemon!!.paths.all { ReadablePaths.isAllowed(it) })
+    }
+
+    @Test
+    fun noTraceOfTheLoaderStaysUnknownNotAbsent() {
+        val host = FakeHost(listOf(a6400))
+        val files = host.camera.daemon!!.files
+        files.remove("/tmp_bt/mlv2/core.bin")
+        files.remove("/tmp_bt/mods/mod_loader.log")
+        val map = scan(host).toMap()
+        assertEquals(false, map["loaderLogSeen"])
+        assertNull(map["loaderSeenInLog"])
+        assertEquals(emptyList<String>(), map["stagedModFiles"])
+    }
+
+    @Test
+    fun modelSourceIsSonyModelInfoWhenItWorks() {
+        assertEquals("sony_model_info", scan(FakeHost(listOf(a6400))).toMap()["modelSource"])
+    }
+
+    @Test
     fun peekClaimsAtOnceWhenAllowedAndSendsNothing() {
         val host = FakeHost(listOf(a6400))
         val scanner = CameraScanner(host, FakeClock())

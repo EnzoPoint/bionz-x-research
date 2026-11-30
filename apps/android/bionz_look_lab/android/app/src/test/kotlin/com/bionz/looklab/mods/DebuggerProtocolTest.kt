@@ -244,6 +244,19 @@ class DebuggerProtocolTest {
     }
 
     @Test
+    fun readsTheLoaderLog() {
+        val log = "core_init 00000002\ncore_load edb08afb\nmod_on 07e1d001\nmod_on 07e2a001\n" +
+            "mod_off 07e2a001\nauto_on 00000000\ntgl_err 00000002\n"
+        val parsed = DebuggerText.parseLoaderLog(log)
+        assertTrue(parsed.coreLoaded)
+        assertEquals(1, parsed.modsOn)
+        assertEquals(listOf("tgl_err 00000002"), parsed.problems)
+        val empty = DebuggerText.parseLoaderLog("line 1\nline 2\n")
+        assertFalse(empty.coreLoaded)
+        assertEquals(0, empty.modsOn)
+    }
+
+    @Test
     fun parsesInfoAndFindsImElfLikeCameraService() {
         val info = DebuggerText.parseInfo(
             "A6400_USB_DEBUG_V1\nprotocol=2\npid=1793\nuid=0\nfeature=0x23\nops=info,read\n",

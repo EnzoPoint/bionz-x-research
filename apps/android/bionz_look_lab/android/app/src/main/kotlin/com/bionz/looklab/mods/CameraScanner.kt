@@ -170,7 +170,7 @@ class CameraScanner(
             val link = claimAndHold(device, selection, report)
                 ?: return report.finish(Stage.OPEN_FAILED, "Could not open the camera's USB interface: ${report.openError}")
             logVolumes(report)
-            val result = inspect(link, report)
+            val result = inspect(link, device, report)
             if (result.stage == Stage.TRANSPORT_ERROR || result.stage == Stage.UNPLUGGED) {
                 // A broken exchange leaves the pipe in an unknown state: start clean next time.
                 synchronized(lock) { if (held?.second === link) dropHeld() }
@@ -241,7 +241,7 @@ class CameraScanner(
         report.log("Android removable volumes: ${volumes.ifEmpty { listOf("none") }.joinToString("; ")}")
     }
 
-    private fun inspect(pipe: BulkPipe, report: ScanReport): ScanReport {
+    private fun inspect(pipe: BulkPipe, device: DeviceInfo, report: ScanReport): ScanReport {
         val bot = MscBulkOnly(pipe, log = report::log, onCommand = report::count)
         val ext = SonyExtTransport(bot, clock)
         try {
@@ -253,6 +253,7 @@ class CameraScanner(
                 return report.finish(Stage.NOT_A_CAMERA, "This Sony device is not a camera in Mass Storage mode (${report.inquiry}).")
             }
             readModel(ext, report)
+            if (report.model == null) modelFromUsbName(device, report)
             val client = DebuggerClient({ frame -> ext.debuggerExchange(frame) }, report::log)
             if (!readDebugger(client, report)) return report.finish(Stage.DONE, null)
             step(report, "Process check") { readImElf(client, report) }
@@ -279,13 +280,34 @@ class CameraScanner(
         try {
             val model = ext.modelInfo()
             report.model = model.model
+            report.modelSource = "sony_model_info"
             report.productCode = model.productCode
-            report.log("Model ${model.model}, product code ${model.productCode} (serial not kept)")
+            report.log(
+                "Model info: ${model.model}, product code ${model.productCode}, reply header ${model.header}, " +
+                    "busy request ${model.busyRequests}x, busy reply ${model.busyReplies}x (serial not kept)",
+            )
         } catch (e: MscTransportException) {
             throw e
         } catch (e: Exception) {
-            report.modelError = e.message
-            report.log("Model info: ${e.message}")
+            report.modelError = "${e.javaClass.simpleName}: ${e.message}"
+            report.log("Model info failed: ${report.modelError}")
+        }
+    }
+
+    /**
+     * Fallback when GetModelInfo gives nothing: the USB product string
+     * Android read at enumeration, only if it looks like a Sony model name.
+     * INQUIRY only says "DSC" and the debugger's INFO has no model, so
+     * neither can stand in.
+     */
+    private fun modelFromUsbName(device: DeviceInfo, report: ScanReport) {
+        val name = device.productName?.trim()
+        if (name != null && SONY_MODEL.matches(name)) {
+            report.model = name
+            report.modelSource = "usb_product_name"
+            report.log("Model from the USB product string: $name")
+        } else {
+            report.log("No model: USB product string is ${name?.let { "\"$it\"" } ?: "absent"}")
         }
     }
 
@@ -352,20 +374,40 @@ class CameraScanner(
         report.log("/tmp_bt mount: ${line ?: "none"}")
     }
 
+    /**
+     * Read-only evidence of Mod Loader, strongest first: its own log in
+     * /tmp_bt (RAM, so from this boot), the known .mod files, the core file.
+     * core.bin alone is not enough: once loaded the core lives in anonymous
+     * memory, so its file says nothing either way.
+     */
     private fun readModLoader(client: DebuggerClient, report: ScanReport) {
         report.modLoaderStaged = presence(client, ReadablePaths.MOD_LOADER_CORE)
+        report.stagedModFiles = KNOWN_MOD_FILES.filter { presence(client, ReadablePaths.stagedMod(it)) }
+        report.log("Known mod files in /tmp_bt/mods: ${report.stagedModFiles.ifEmpty { listOf("none") }.joinToString()}")
         val modPath = ReadablePaths.stagedMod(POC_MOD_NAME)
-        report.pocModStaged = presence(client, modPath)
+        report.pocModStaged = POC_MOD_NAME in report.stagedModFiles
         if (report.pocModStaged == true) {
             val (bytes, longer) = client.readAll(modPath, POC_MOD_LIMIT)
             val sha = MessageDigest.getInstance("SHA-256").digest(bytes).hex()
             report.pocModMatchesRelease = !longer && sha == POC_MOD_SHA256
             report.log("$POC_MOD_NAME: ${bytes.size} bytes, sha256 $sha")
         }
-        if (presence(client, ReadablePaths.MOD_LOADER_LOG)) {
+        report.loaderLogSeen = presence(client, ReadablePaths.MOD_LOADER_LOG)
+        if (report.loaderLogSeen == true) {
             val (log, longer) = client.readAll(ReadablePaths.MOD_LOADER_LOG, LOG_LIMIT)
-            report.modLoaderLogTail = DebuggerText.tail(log.toString(Charsets.UTF_8))
+            val text = log.toString(Charsets.UTF_8)
+            val evidence = DebuggerText.parseLoaderLog(text)
+            report.loaderSeenInLog = evidence.coreLoaded
+            report.modsSwitchedOn = evidence.modsOn
+            report.loaderLogProblems = evidence.problems
+            report.modLoaderLogTail = DebuggerText.tail(text)
+            report.log(
+                "mod_loader.log: ${log.size} bytes, core loaded ${evidence.coreLoaded}, " +
+                    "mods on ${evidence.modsOn}, problems ${evidence.problems.size}",
+            )
             if (longer) report.log("mod_loader.log is longer than $LOG_LIMIT bytes; only the start was read.")
+        } else {
+            report.log("mod_loader.log: absent")
         }
     }
 
@@ -387,6 +429,7 @@ class CameraScanner(
 
     companion object {
         private const val ENOENT = -2
+        private val SONY_MODEL = Regex("^(ILCE|ILME|ILCA|ZV|DSC|NEX|SLT)-[A-Z0-9]{2,}$")
         const val LOG_LIMIT = 64 * 1024
 
         /** Same limit as CameraService._read_im_layout(). */
@@ -397,6 +440,16 @@ class CameraScanner(
         const val POC_MOD_NAME = "MenuTouchFull.mod"
         const val POC_MOD_SHA256 = "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
         const val POC_MOD_LIMIT = 1024 * 1024
+
+        /**
+         * The ILCE-6400 catalog's mod files (assets/mods/catalog.json), read
+         * by name: a directory cannot be READ. Hash-named builds (WiFiSync
+         * POCs) cannot be guessed and show only through the log.
+         */
+        val KNOWN_MOD_FILES = listOf(
+            "MenuTouchFull.mod", "Arrivederci.mod", "RearLcd60fps.mod",
+            "ModsTabLook.mod", "OpenGateSensor.mod", "OpenGate32.mod",
+        )
     }
 }
 
@@ -446,6 +499,12 @@ class ScanReport(private val clock: Clock) {
     var interfaceHeld = false
     var storageVolumes: List<String> = emptyList()
     var openError: String? = null
+    var modelSource: String? = null
+    var stagedModFiles: List<String> = emptyList()
+    var loaderLogSeen: Boolean? = null
+    var loaderSeenInLog: Boolean? = null
+    var modsSwitchedOn: Int? = null
+    var loaderLogProblems: List<String> = emptyList()
 
     private val commands = linkedMapOf<String, Int>()
 
@@ -476,6 +535,7 @@ class ScanReport(private val clock: Clock) {
         "usbProductId" to usbProductId,
         "inquiry" to inquiry,
         "model" to model,
+        "modelSource" to modelSource,
         "productCode" to productCode,
         "modelError" to modelError,
         "firmware" to null,
@@ -503,6 +563,11 @@ class ScanReport(private val clock: Clock) {
         "pocModStaged" to pocModStaged,
         "pocModMatchesRelease" to pocModMatchesRelease,
         "interfaceHeld" to interfaceHeld,
+        "stagedModFiles" to stagedModFiles,
+        "loaderLogSeen" to loaderLogSeen,
+        "loaderSeenInLog" to loaderSeenInLog,
+        "modsSwitchedOn" to modsSwitchedOn,
+        "loaderLogProblems" to loaderLogProblems,
         "storageVolumes" to storageVolumes,
         "commandsSent" to commandsSent,
         "log" to log,

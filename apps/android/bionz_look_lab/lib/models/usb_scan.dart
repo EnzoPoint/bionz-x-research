@@ -12,6 +12,7 @@ class CameraScan {
     this.usbDevices = const [],
     this.inquiry,
     this.model,
+    this.modelSource,
     this.productCode,
     this.modelError,
     this.firmwareNote,
@@ -33,6 +34,11 @@ class CameraScan {
     this.pocModName,
     this.pocModStaged,
     this.pocModMatchesRelease,
+    this.stagedModFiles = const [],
+    this.loaderLogSeen,
+    this.loaderSeenInLog,
+    this.modsSwitchedOn,
+    this.loaderLogProblems = const [],
     this.interfaceHeld = false,
     this.storageVolumes = const [],
     this.commandsSent = const {},
@@ -49,6 +55,10 @@ class CameraScan {
   final List<String> usbDevices;
   final String? inquiry;
   final String? model;
+
+  /// Where the model came from: "sony_model_info" (GetModelInfo) or
+  /// "usb_product_name" (Android's USB product string, as a fallback).
+  final String? modelSource;
   final String? productCode;
   final String? modelError;
   final String? firmwareNote;
@@ -70,6 +80,21 @@ class CameraScan {
   final String? pocModName;
   final bool? pocModStaged;
   final bool? pocModMatchesRelease;
+
+  /// Catalog mod files found in /tmp_bt/mods (read by name).
+  final List<String> stagedModFiles;
+
+  /// /tmp_bt/mods/mod_loader.log exists.
+  final bool? loaderLogSeen;
+
+  /// The loader's log shows the core loaded this boot (core_load/core_init).
+  final bool? loaderSeenInLog;
+
+  /// Mods switched on according to the log (mod_on minus mod_off).
+  final int? modsSwitchedOn;
+
+  /// The log's last error lines (core_bad, tgl_err, ...).
+  final List<String> loaderLogProblems;
 
   /// The phone holds the camera's USB interface (Android's storage driver
   /// is kept off the card).
@@ -96,6 +121,7 @@ class CameraScan {
       usbDevices: l('usbDevices'),
       inquiry: s('inquiry'),
       model: s('model'),
+      modelSource: s('modelSource'),
       productCode: s('productCode'),
       modelError: s('modelError'),
       firmwareNote: s('firmwareNote'),
@@ -117,6 +143,11 @@ class CameraScan {
       pocModName: s('pocModName'),
       pocModStaged: b('pocModStaged'),
       pocModMatchesRelease: b('pocModMatchesRelease'),
+      stagedModFiles: l('stagedModFiles'),
+      loaderLogSeen: b('loaderLogSeen'),
+      loaderSeenInLog: b('loaderSeenInLog'),
+      modsSwitchedOn: i('modsSwitchedOn'),
+      loaderLogProblems: l('loaderLogProblems'),
       interfaceHeld: b('interfaceHeld') ?? false,
       storageVolumes: l('storageVolumes'),
       commandsSent: {
