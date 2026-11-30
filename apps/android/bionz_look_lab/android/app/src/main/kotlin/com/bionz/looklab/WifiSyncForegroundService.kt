@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.LinkProperties
@@ -221,8 +222,10 @@ class WifiSyncForegroundService : Service() {
             return
         }
         val cfg = SyncConfig.load(this)
+        appliedCfg = cfg
+        SyncConfig.preferences(this).registerOnSharedPreferenceChangeListener(prefsListener)
         registerWifiSuggestion(cfg)
-        registerNetworkCallback(cfg)
+        registerNetworkCallback()
         acquireWifiLock()
 
         updateState {
@@ -242,6 +245,7 @@ class WifiSyncForegroundService : Service() {
     private fun stopSyncLoop() {
         if (!running.compareAndSet(true, false)) return
         wakeWorker()
+        SyncConfig.preferences(this).unregisterOnSharedPreferenceChangeListener(prefsListener)
         unregisterNetworkCallback()
         try {
             workerThread?.join(1500)
@@ -259,6 +263,50 @@ class WifiSyncForegroundService : Service() {
             speedMbps = 0.0
         }
         log("Foreground sync stopped")
+    }
+
+    // Applies Settings changes to a running service. Registered in startSyncLoop and removed
+    // in stopSyncLoop; SharedPreferences keeps listeners weakly, hence the field.
+    // Limit: a worker already blocked in waitEvent() on a reachable old host only switches
+    // when that long poll returns (up to EVENT_READ_TIMEOUT_MS, about 28 s).
+    private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key in CONFIG_KEYS) onConfigChanged()
+    }
+
+    @Volatile
+    private var appliedCfg: SyncConfig? = null
+
+    private fun onConfigChanged() {
+        if (!running.get()) return
+        val cfg = SyncConfig.load(this)
+        val prev = appliedCfg ?: return
+        if (cfg == prev) return
+        appliedCfg = cfg
+        if (cfg.ssid != prev.ssid || cfg.psk != prev.psk || cfg.autoSuggestWifi != prev.autoSuggestWifi) {
+            registerWifiSuggestion(cfg)
+            updateState { ssid = cfg.ssid }
+        }
+        if (cfg.host != prev.host || cfg.port != prev.port) {
+            rebindForConfig(cfg)
+            updateState {
+                host = cfg.host
+                port = cfg.port
+            }
+            log("Endpoint changed -> ${cfg.host}:${cfg.port}")
+            wakeWorker()
+        }
+    }
+
+    // Keeps the current network when it is still valid for the new host; otherwise switches in
+    // a single assignment so the worker never sees an unbound gap (a postAck there would fail
+    // and the file would be downloaded twice).
+    @Suppress("DEPRECATION")
+    private fun rebindForConfig(cfg: SyncConfig) {
+        val current = boundCameraNetwork
+        if (current != null && isCameraWifiNetwork(current, cfg)) return
+        val replacement = connectivityManager.allNetworks.firstOrNull { isCameraWifiNetwork(it, cfg) }
+        boundCameraNetwork = replacement
+        if (replacement != null) log("Bound Wi-Fi network $replacement")
     }
 
     private fun wakeWorker() {
@@ -329,10 +377,11 @@ class WifiSyncForegroundService : Service() {
 
     private fun tryBindCameraNetwork(
         network: Network,
-        cfg: SyncConfig,
         lp: LinkProperties? = connectivityManager.getLinkProperties(network),
         caps: NetworkCapabilities? = connectivityManager.getNetworkCapabilities(network)
     ) {
+        // Read the config at call time: the host can change in Settings while the service runs.
+        val cfg = SyncConfig.load(this)
         if (!isCameraWifiNetwork(network, cfg, lp, caps)) return
         if (boundCameraNetwork == network) return
         val sameSubnet = hasMatchingSubnet(lp, hostSubnetPrefix(cfg.host))
@@ -342,28 +391,32 @@ class WifiSyncForegroundService : Service() {
         wakeWorker()
     }
 
-    private fun registerNetworkCallback(cfg: SyncConfig) {
-        unregisterNetworkCallback()
-        @Suppress("DEPRECATION")
+    @Suppress("DEPRECATION")
+    private fun bindExistingNetworks() {
         for (net in connectivityManager.allNetworks) {
-            tryBindCameraNetwork(net, cfg)
+            tryBindCameraNetwork(net)
             if (boundCameraNetwork != null) break
         }
+    }
+
+    private fun registerNetworkCallback() {
+        unregisterNetworkCallback()
+        bindExistingNetworks()
         val request = NetworkRequest.Builder()
             .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
             .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .build()
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                tryBindCameraNetwork(network, cfg)
+                tryBindCameraNetwork(network)
             }
 
             override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
-                tryBindCameraNetwork(network, cfg, lp = linkProperties)
+                tryBindCameraNetwork(network, lp = linkProperties)
             }
 
             override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
-                tryBindCameraNetwork(network, cfg, caps = networkCapabilities)
+                tryBindCameraNetwork(network, caps = networkCapabilities)
             }
 
             override fun onLost(network: Network) {
@@ -745,6 +798,7 @@ class WifiSyncForegroundService : Service() {
         const val ACTION_SYNC_NOW = "com.bionz.looklab.SYNC_NOW"
         private const val CHANNEL_ID = "bionz_wifisync_channel"
         private const val NOTIFICATION_ID = 4339
+        private val CONFIG_KEYS = setOf("host", "port", "ssid", "psk", "autoSuggestWifi")
 
         private val stateLock = ReentrantLock()
         private val listeners = CopyOnWriteArraySet<(Map<String, Any>) -> Unit>()
