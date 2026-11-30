@@ -236,8 +236,11 @@ class MacParityTest {
         // The owner's selection: the plan the explanation shows is the Mac's.
         val selection = f["selection"].asMap()
         val shown = scanner.plan(selection)
-        assertEquals(name, canon(f["plan"]), canon(shown.filterKeys { it != "phone_blockers" }))
+        // The phone's own keys beside the Mac's plan: its refusals and the codes of both (ModsErrors).
+        val phoneOnly = setOf("phone_blockers", "blocking_error_codes", "phone_blocker_codes")
+        assertEquals(name, canon(f["plan"]), canon(shown.filterKeys { it !in phoneOnly }))
         assertEquals(name, emptyList<Any?>(), shown["phone_blockers"])
+        assertEquals(name, emptyList<Any?>(), shown["phone_blocker_codes"])
         val events = mutableListOf<String>()
         val result = scanner.install(confirmed = true, selection = selection) { events += it["step"].toString() }
         assertEquals(result["message"].toString(), true, result["success"])
