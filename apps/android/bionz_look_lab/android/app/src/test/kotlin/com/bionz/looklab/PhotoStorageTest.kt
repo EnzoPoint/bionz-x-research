@@ -17,7 +17,7 @@ import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 
-/** The save, fallback and ack rules of a folder chosen in Settings (PhotoStorage.kt). */
+/** The save, fallback, ack and record rules of a received photo (PhotoStorage.kt). */
 class PhotoStorageTest {
 
     /** An in-memory document folder; [failOn] makes one operation throw. */
@@ -193,50 +193,128 @@ class PhotoStorageTest {
         assertEquals(listOf("DSC01844.ARW"), gallery.saved)
     }
 
-    // ---- Save, then ack ----
+    // ---- Save, then ack, then record (saveAckRecord, the sync's one path) ----
 
-    @Test
-    fun theAckFollowsTheSave() {
-        val order = ArrayList<String>()
-        val folder = PhotoDestination { _, name -> order.add("save $name"); "tree/$name" }
-        val saver = PhotoSaver(folder, FakeDestination("DCIM/BionzLookLab")) {}
+    /** What saveAckRecord did, in order; [ackError] makes the ack throw. */
+    private inner class Steps(
+        val saver: PhotoSaver = PhotoSaver(FakeDestination("tree"), FakeDestination("DCIM/BionzLookLab")) {},
+        var ackError: Exception? = null
+    ) {
+        val calls = ArrayList<String>()
 
-        val saved = saveThenAck(saver, photo, "DSC01844.ARW") { order.add("ack") }
+        fun run(): SavedPhoto = saveAckRecord(
+            staged = photo,
+            save = { saver.save(photo, "DSC01844.ARW").also { calls.add("save ${it.location}") } },
+            ack = {
+                calls.add("ack")
+                ackError?.let { throw it }
+            },
+            record = { calls.add("record ${it.location}") },
+            discard = { calls.add("discard ${it.location}") }
+        )
 
-        assertEquals(listOf("save DSC01844.ARW", "ack"), order)
-        assertEquals("tree/DSC01844.ARW", saved.location)
-    }
-
-    @Test
-    fun aFallbackSaveIsStillAcked() {
-        var acked = false
-        val saver = PhotoSaver(
-            FakeDestination("tree", SecurityException("permission revoked")),
-            FakeDestination("DCIM/BionzLookLab")
-        ) {}
-
-        val saved = saveThenAck(saver, photo, "DSC01844.ARW") { acked = true }
-
-        assertTrue(acked)
-        assertFalse(saved.inChosenFolder)
-    }
-
-    @Test
-    fun noAckWhenThePhotoCouldNotBeSavedAnywhere() {
-        var acked = false
-        val galleryError = IOException("storage full")
-        val saver = PhotoSaver(
-            FakeDestination("tree", SecurityException("permission revoked")),
-            FakeDestination("DCIM/BionzLookLab", galleryError)
-        ) {}
-
-        try {
-            saveThenAck(saver, photo, "DSC01844.ARW") { acked = true }
-            fail("a photo saved nowhere must not be acked")
-        } catch (e: IOException) {
-            assertSame(galleryError, e)
+        /** Runs, and checks the failure that comes out is [expected] itself. */
+        fun runFailing(expected: Exception) {
+            try {
+                run()
+                fail("${expected.message}: must be rethrown")
+            } catch (e: Exception) {
+                assertSame(expected, e)
+            }
         }
-        assertFalse(acked)
+    }
+
+    @Test
+    fun aPhotoIsSavedThenAckedThenRecorded() {
+        val steps = Steps()
+
+        val saved = steps.run()
+
+        assertEquals(listOf("save tree/DSC01844.ARW", "ack", "record tree/DSC01844.ARW"), steps.calls)
+        assertEquals(SavedPhoto("tree/DSC01844.ARW", inChosenFolder = true), saved)
+        assertTrue("the record step owns the staged copy", photo.exists())
+    }
+
+    @Test
+    fun aFallbackSaveIsStillAckedAndRecorded() {
+        val steps = Steps(
+            PhotoSaver(
+                FakeDestination("tree", SecurityException("permission revoked")),
+                FakeDestination("DCIM/BionzLookLab")
+            ) {}
+        )
+
+        val saved = steps.run()
+
+        assertFalse(saved.inChosenFolder)
+        assertEquals(
+            listOf("save DCIM/BionzLookLab/DSC01844.ARW", "ack", "record DCIM/BionzLookLab/DSC01844.ARW"),
+            steps.calls
+        )
+    }
+
+    @Test
+    fun aPhotoSavedNowhereIsNotAckedAndItsStagedCopyStays() {
+        // The gallery write fails too (storage full): the camera keeps the photo.
+        val galleryError = IOException("storage full")
+        val steps = Steps(
+            PhotoSaver(
+                FakeDestination("tree", SecurityException("permission revoked")),
+                FakeDestination("DCIM/BionzLookLab", galleryError)
+            ) {}
+        )
+
+        steps.runFailing(galleryError)
+
+        assertEquals("no ack, no record, nothing to remove", emptyList<String>(), steps.calls)
+        assertTrue("kept for the next try", photo.exists())
+    }
+
+    @Test
+    fun aRefusedAckRemovesTheCopyItSavedAndTheStagedOne() {
+        // MediaStore saved this copy under another name: that one goes, not
+        // the older photo of the name asked for.
+        val refused = CameraHttpException("/ack/7 failed with HTTP 409", 409)
+        val steps = Steps(
+            PhotoSaver(
+                FakeDestination("tree", SecurityException("no folder")),
+                PhotoDestination { _, _ -> "DCIM/BionzLookLab/DSC01844 (1).ARW" }
+            ) {},
+            ackError = refused
+        )
+
+        steps.runFailing(refused)
+
+        assertEquals(
+            listOf(
+                "save DCIM/BionzLookLab/DSC01844 (1).ARW",
+                "ack",
+                "discard DCIM/BionzLookLab/DSC01844 (1).ARW"
+            ),
+            steps.calls
+        )
+        assertFalse("downloaded again, not saved from this copy", photo.exists())
+    }
+
+    @Test
+    fun anAckWithoutAnAnswerStillRecordsTheSavedPhoto() {
+        // The camera may have acked it: recorded, so the next pass only acks it.
+        for (lost in listOf(
+            IOException("Read timed out"),
+            CameraHttpException("/ack/7 failed with HTTP 404", 404),
+            org.json.JSONException("Unterminated object at character 12")
+        )) {
+            val steps = Steps(ackError = lost)
+
+            steps.runFailing(lost)
+
+            assertEquals(
+                lost.message,
+                listOf("save tree/DSC01844.ARW", "ack", "record tree/DSC01844.ARW"),
+                steps.calls
+            )
+            assertTrue("the record step owns the staged copy", photo.exists())
+        }
     }
 
     // ---- How a chosen folder is named ----

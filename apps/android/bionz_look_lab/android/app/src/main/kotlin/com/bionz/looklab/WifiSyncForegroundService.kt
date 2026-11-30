@@ -647,8 +647,10 @@ class WifiSyncForegroundService : Service() {
                 if (!stagedInUse.add(vf.path)) return@execute
                 var keep = false
                 try {
-                    // Acked already: saved again unless a row holds these very
-                    // bytes (the name alone may be another folder's photo).
+                    // Acked already, or saved nowhere before its ack (saveAckRecord):
+                    // saved now unless a row holds these very bytes (the name
+                    // alone may be another folder's photo). One not acked yet is
+                    // then acked by the pass as a photo the phone keeps.
                     val crcHex = CameraHttpClient.computeFileCrc32Hex(vf)
                     if (!store.hasSameFile(camId, vf.name, vf.length(), crcHex)) {
                         val t0 = System.nanoTime()
@@ -869,35 +871,28 @@ class WifiSyncForegroundService : Service() {
             throw IOException("Failed to stage verified file ${entry.name}")
         }
 
-        // The photo goes to its final place first: the chosen folder (the gallery
-        // if the folder fails) or the gallery. Only then is it acked, in both
-        // lanes and both ack modes; one saved nowhere is not acked, so the
-        // camera offers it again.
-        val pubT0 = System.nanoTime()
-        val saved = try {
-            folderSaver?.save(verifiedFile, shownName)
-                ?: SavedPhoto(CameraHttpClient.publishToMediaStore(this, verifiedFile, shownName), inChosenFolder = false)
-        } catch (t: Throwable) {
-            verifiedFile.delete()
-            throw t
-        }
-        val pubMs = (System.nanoTime() - pubT0) / 1_000_000L
-        try {
-            val nextAck = client.postAck(entry.seqId, dl.sizeBytes, dl.crc32Hex)
-            store.updateWatermark(cameraId, minOf(nextAck, watermarkCap))
-        } catch (e: IOException) {
-            if (e is CameraHttpException && e.httpCode == 409) {
-                // The camera refused this copy: removed, and downloaded again.
-                discardSaved(saved.location, entry.name)
-                verifiedFile.delete()
-                throw e
-            }
-            // Saved, but the ack's answer was lost: recorded anyway, so the next
-            // pass acks it as a photo the phone keeps, not saved a second time.
-            recordReceived(cameraId, entry, shownName, dl, saved.location, verifiedFile, finalMbs, dlMs, pubMs)
-            throw e
-        }
-        recordReceived(cameraId, entry, shownName, dl, saved.location, verifiedFile, finalMbs, dlMs, pubMs)
+        // Saved in its final place (the chosen folder, the gallery if the folder
+        // fails, or the gallery), then acked, then recorded, in both lanes and
+        // both ack modes. The rules for each failure are in saveAckRecord.
+        var pubMs = 0L
+        saveAckRecord(
+            staged = verifiedFile,
+            save = {
+                val pubT0 = System.nanoTime()
+                val saved = folderSaver?.save(verifiedFile, shownName)
+                    ?: SavedPhoto(CameraHttpClient.publishToMediaStore(this, verifiedFile, shownName), inChosenFolder = false)
+                pubMs = (System.nanoTime() - pubT0) / 1_000_000L
+                saved
+            },
+            ack = {
+                val nextAck = client.postAck(entry.seqId, dl.sizeBytes, dl.crc32Hex)
+                store.updateWatermark(cameraId, minOf(nextAck, watermarkCap))
+            },
+            record = { saved ->
+                recordReceived(cameraId, entry, shownName, dl, saved.location, verifiedFile, finalMbs, dlMs, pubMs)
+            },
+            discard = { saved -> discardSaved(saved.location, entry.name) }
+        )
         return dl
     }
 
