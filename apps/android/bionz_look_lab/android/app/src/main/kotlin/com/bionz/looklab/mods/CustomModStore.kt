@@ -51,7 +51,7 @@ class CustomModStore(private val dir: File) {
         if (safe.lowercase() in BUILTIN_MOD_FILENAMES) {
             throw SmodError("Filename ${Smod.pyRepr(safe)} is reserved by a built-in mod")
         }
-        val info = Smod.parse(data, safe)
+        val info = parseCustom(data, safe)
         dir.mkdirs()
         val tmp = File(dir, ".$safe.tmp")
         tmp.writeBytes(data)
@@ -76,7 +76,7 @@ class CustomModStore(private val dir: File) {
             if (f.name.lowercase() in BUILTIN_MOD_FILENAMES) return@mapNotNull null
             try {
                 Smod.validateModFilename(f.name)
-                CustomMod(f.name, Smod.parse(readFile(f), f.name))
+                CustomMod(f.name, parseCustom(readFile(f), f.name))
             } catch (_: SmodError) {
                 null
             }
@@ -89,7 +89,7 @@ class CustomModStore(private val dir: File) {
         if (!file.isFile || filename.lowercase() in BUILTIN_MOD_FILENAMES) return null
         val data = readFile(file)
         return try {
-            CustomMod(filename, Smod.parse(data, filename)) to data
+            CustomMod(filename, parseCustom(data, filename)) to data
         } catch (_: SmodError) {
             null
         }
@@ -105,6 +105,13 @@ class CustomModStore(private val dir: File) {
 
     private fun readFile(file: File): ByteArray = file.inputStream().use(::readBounded)
 
+    /** parse_smod(), then the phone's own refusal of a computer-only mod ([computerOnlyReason]). */
+    private fun parseCustom(data: ByteArray, filename: String): SmodInfo {
+        val info = Smod.parse(data, filename)
+        computerOnlyReason(info.name, info.sha256)?.let { throw SmodError(it) }
+        return info
+    }
+
     companion object {
         const val DIR_NAME = "custom_mods"
         const val ID_PREFIX = "custom:"
@@ -118,6 +125,29 @@ class CustomModStore(private val dir: File) {
             "opengate_5400_test.mod", "opengatesensor.mod", "photonbin6mp.mod", "rcraw_enable_test.mod",
             "rcraw_w2_probe.mod", "rearlcd60fps.mod", "usbstreamingtest.mod",
         )
+
+        /**
+         * Arrivederci v5 as published (release mlv2-layout-build-5, the Mac's
+         * ARRIVEDERCI_V5_ASSET) and its ILCE-6400A port (mods/ilce_6400a).
+         */
+        val COMPUTER_ONLY_SHA256: Set<String> = setOf(
+            "46c41981e7b37231a6cadb0d033f514c5b05a17ecb38c85f68d909d64a0b64b7",
+            "31beab47dd10e4ec43c0419e558ec64734430dd5e40d71bc31bd6e29585f5694",
+        )
+
+        const val COMPUTER_ONLY_REASON =
+            "Arrivederci is computer only for now: it can leave its colour matrix saved in the camera's settings " +
+                "(Backup.bin), and a phone install must be undone by a restart. Install it with the Mod Manager on a computer."
+
+        /**
+         * Why a .mod is not taken as a custom mod, whatever its file is called:
+         * the phone leaves Arrivederci to the computer (controller ruling of
+         * 30/11), so neither the published file nor a build whose own SMOD name
+         * says Arrivederci is imported, listed or read for an install. Null for
+         * every other file.
+         */
+        fun computerOnlyReason(smodName: String, sha256: String): String? =
+            if (sha256.lowercase() in COMPUTER_ONLY_SHA256 || "arrivederci" in smodName.lowercase()) COMPUTER_ONLY_REASON else null
 
         fun readBounded(input: InputStream, limit: Int = Smod.MAX_TOTAL_BYTES + 1): ByteArray {
             val out = java.io.ByteArrayOutputStream()
