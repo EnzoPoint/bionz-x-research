@@ -244,8 +244,9 @@ For your profile it must print `PASS hook_profile_<id>:...` lines, among them
 and end with `failures=0`. Without `--im-elf` your profile is skipped with a message.
 `--allow-skip` covers the two `libmpr.so` checks that need the captured library; for
 `ilce_6400_8257` with the public updater unpacked at `firmware/extracted_a6400`, leave it
-out. If you already have a matching profile (step 1), the same command reports
-`NOTE im_elf_<sha>: ... the mod would use <id>`.
+out. Given an `im.elf` that has no profile of its own, the same command reports
+`NOTE im_elf_<sha>: ... the mod would use <id>` when an existing profile fits (step 1), or
+`SKIP im_elf_<sha>:mod_selects_a_profile` with the reason when none does.
 
 Then the tool and generator tests and the repository guardrails (standard library only):
 
