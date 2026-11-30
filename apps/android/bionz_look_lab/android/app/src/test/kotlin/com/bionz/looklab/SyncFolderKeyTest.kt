@@ -117,6 +117,25 @@ class SyncFolderKeyTest {
         assertTrue(store.isSynced(CAM, unread(1, "DSC00001.ARW", "100MSDCF")))
     }
 
+    /**
+     * The camera lists a photo while it may still be written, then corrects its
+     * size and date. Recorded with the first date, the photo would look like
+     * another one at the next listing and be downloaded a second time.
+     */
+    @Test
+    fun aPhotoListedWhileStillWrittenIsNotDownloadedTwice() {
+        val listedEarly = unread(1, "DSC00001.ARW", "100MSDCF", size = SIZE / 2, mtime = 1_000L)
+        store.recordSynced(
+            record("DSC00001.ARW", "100MSDCF", size = SIZE, mtime = recordedMtime(listedEarly, savedBytes = SIZE))
+        )
+
+        // After an OFF/ON: its final size and date.
+        assertTrue(store.isSynced(CAM, unread(7, "DSC00001.ARW", "100MSDCF", size = SIZE, mtime = 1_002L)))
+        // Listed complete, the date is kept and still tells two photos apart.
+        val listedWhole = unread(2, "DSC00002.ARW", "100MSDCF", mtime = 1_000L)
+        assertEquals(1_000L, recordedMtime(listedWhole, savedBytes = SIZE))
+    }
+
     @Test
     fun aVersion4DatabaseKeepsItsRowsWithoutADate() {
         store.close()

@@ -932,7 +932,7 @@ class WifiSyncForegroundService : Service() {
                     syncedAtMs = System.currentTimeMillis(),
                     folder = entry.folder,
                     shownName = shownName,
-                    mtime = entry.mtime
+                    mtime = recordedMtime(entry, dl.sizeBytes)
                 )
                 LookLabImageIO.invalidateCache(shownName)
                 store.recordSynced(record)

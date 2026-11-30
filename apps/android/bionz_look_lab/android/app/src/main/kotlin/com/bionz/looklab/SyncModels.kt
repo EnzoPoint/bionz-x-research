@@ -130,6 +130,16 @@ fun folderTaggedName(name: String, folder: String): String {
     return if (dot <= 0) "$name ($tag)" else "${name.substring(0, dot)} ($tag)${name.substring(dot)}"
 }
 
+/**
+ * The date to record for a saved photo of [savedBytes] bytes: the manifest's,
+ * unless the file's size changed between its listing and its download. The
+ * camera lists a file that may still be written and corrects its size and date
+ * later (ws_queue_push), so a date listed with another size is not the file's.
+ * 0 means unknown.
+ */
+fun recordedMtime(entry: ManifestEntry, savedBytes: Long): Long =
+    if (entry.sizeBytes == savedBytes) entry.mtime else 0L
+
 data class SyncedFileRecord(
     val cameraId: String,
     val dcfName: String,
