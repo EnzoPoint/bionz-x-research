@@ -65,15 +65,23 @@ uniform float uGainG;
 uniform float uGainB;
 
 uniform sampler2D uTexture;
+// Quarter-size maps of the same photo (lib/ui/shader_maps.dart), Log2, bilinear:
+// halation glow at three thresholds, and the local mean colour for Structure.
+uniform sampler2D uGlow;
+uniform sampler2D uMean;
 
 out vec4 fragColor;
+
+// 14-stop scene-referred Log2 decoding: [0..1] -> [0..15.9375] linear light
+vec3 decodeLog2(vec3 c) {
+  return max((exp2(c * 8.0) - 1.0) / 16.0, vec3(0.0));
+}
 
 vec3 decodeSample(vec2 uv) {
   vec2 clampedUv = clamp(uv, vec2(0.0005), vec2(0.9995));
   vec3 c = texture(uTexture, clampedUv).rgb;
   if (uIsLog2 > 0.5) {
-    // 14-stop scene-referred Log2 decoding: [0..1] -> [0..15.9375] linear light
-    return max((exp2(c * 8.0) - 1.0) / 16.0, vec3(0.0));
+    return decodeLog2(c);
   }
   // Exact inverse sRGB piecewise OETF
   vec3 lo = c / 12.92;
@@ -144,29 +152,17 @@ void main() {
 
   vec3 lin = baseLin * wbVec;
 
-  // Stage 2: Fast multi-tap red-layer optical halation scatter
+  // Stage 2: red-layer halation. The light above the threshold was soft-kneed
+  // and blurred beforehand (uGlow) at thresholds 0.62 x 2.5, 0.62 and 0.62 / 2.5
+  // (ShaderMaps.threshold, levelStep). k carries exposure and warmth:
+  // max(0, k * L - 0.62) = k * max(0, L - 0.62 / k).
   float halStr = uHalation * 1.15;
   if (halStr > 0.01) {
-    vec2 r1 = texel * 5.0;
-    vec2 r2 = texel * 11.0;
-    float acc = 0.0;
-    vec3 s0 = decodeSample(uv + vec2(r1.x, 0.0)) * wbVec;
-    vec3 s1 = decodeSample(uv - vec2(r1.x, 0.0)) * wbVec;
-    vec3 s2 = decodeSample(uv + vec2(0.0, r1.y)) * wbVec;
-    vec3 s3 = decodeSample(uv - vec2(0.0, r1.y)) * wbVec;
-    vec3 s4 = decodeSample(uv + vec2(r2.x, r2.y)) * wbVec;
-    vec3 s5 = decodeSample(uv - vec2(r2.x, r2.y)) * wbVec;
-    vec3 s6 = decodeSample(uv + vec2(-r2.x, r2.y)) * wbVec;
-    vec3 s7 = decodeSample(uv + vec2(r2.x, -r2.y)) * wbVec;
-    acc += max(0.0, dot(s0, vec3(0.35, 0.55, 0.10)) - 0.62);
-    acc += max(0.0, dot(s1, vec3(0.35, 0.55, 0.10)) - 0.62);
-    acc += max(0.0, dot(s2, vec3(0.35, 0.55, 0.10)) - 0.62);
-    acc += max(0.0, dot(s3, vec3(0.35, 0.55, 0.10)) - 0.62);
-    acc += max(0.0, dot(s4, vec3(0.35, 0.55, 0.10)) - 0.62) * 0.7;
-    acc += max(0.0, dot(s5, vec3(0.35, 0.55, 0.10)) - 0.62) * 0.7;
-    acc += max(0.0, dot(s6, vec3(0.35, 0.55, 0.10)) - 0.62) * 0.7;
-    acc += max(0.0, dot(s7, vec3(0.35, 0.55, 0.10)) - 0.62) * 0.7;
-    float gVal = (acc / 6.8) * halStr;
+    float k = max(dot(wbVec, vec3(0.35, 0.55, 0.10)), 0.01);
+    float s = clamp(-log2(k) / log2(2.5), -2.0, 2.0);
+    vec3 levels = decodeLog2(texture(uGlow, uv).rgb);
+    float glow = s >= 0.0 ? mix(levels.g, levels.r, s) : mix(levels.g, levels.b, -s);
+    float gVal = k * max(glow, 0.0) * halStr;
     lin += vec3(gVal * 1.45, gVal * 0.28, gVal * 0.04);
   }
 
@@ -187,13 +183,8 @@ void main() {
       if (preLum > 0.0005) lin *= clamp(targetB / preLum, 0.42, 2.2);
     }
     if (abs(uStructure) > 0.005) {
-      vec2 o = texel * 4.0;
-      float lMid = 0.0;
-      lMid += lumaRec709(decodeSample(uv + vec2(o.x, 0.0)) * wbVec);
-      lMid += lumaRec709(decodeSample(uv - vec2(o.x, 0.0)) * wbVec);
-      lMid += lumaRec709(decodeSample(uv + vec2(0.0, o.y)) * wbVec);
-      lMid += lumaRec709(decodeSample(uv - vec2(0.0, o.y)) * wbVec);
-      lMid *= 0.25;
+      // Smooth local mean (uMean), so thin bright lines leave no dark copies.
+      float lMid = lumaRec709(decodeLog2(texture(uMean, uv).rgb) * wbVec);
       float curL = max(lumaRec709(lin), 0.0005);
       float posGain = uStructure > 0.0 ? uStructure * 1.55 : uStructure * 0.92;
       float midW = uStructure > 0.0 ? (0.35 + 0.65 * (1.0 - abs(2.0 * clamp(curL, 0.0, 1.0) - 1.0))) : 1.0;
