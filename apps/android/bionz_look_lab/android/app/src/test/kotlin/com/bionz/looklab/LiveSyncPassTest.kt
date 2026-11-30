@@ -83,7 +83,13 @@ private class FakeIo : LiveSyncIo {
         previewsKept.add(entry.name)
     }
 
+    override fun keptBytes(entry: ManifestEntry) = parts[entry.name] ?: 0L
+
     override fun transfer(entry: ManifestEntry, control: TransferControl): TransferEnd {
+        if (!control.mayResume && parts.remove(entry.name) != null) {
+            calls.add("restart ${entry.seqId}")
+            written.remove(entry.name)
+        }
         val from = parts[entry.name] ?: 0L
         calls.add(if (from > 0L) "full ${entry.seqId} from $from" else "full ${entry.seqId}")
         val chunk = maxOf(1L, entry.sizeBytes / chunksPerFile)
@@ -177,15 +183,13 @@ class LiveSyncPassTest {
         pollEveryStep: Boolean = false,
         perFileAcks: Boolean = false,
         requests: PriorityRequests = PriorityRequests(),
-        /** A backlog download pauses after each chunk to look for new shots. */
-        peekEveryChunk: Boolean = false
+        resumes: ResumeBudget = ResumeBudget()
     ) = LiveSyncPass(
         io, entries, session, previews, freshAfterSeq, clock,
         pollIntervalNanos = if (pollEveryStep) 0L else Long.MAX_VALUE,
         perFileAcks = perFileAcks,
         requests = requests,
-        peekIntervalNanos = if (peekEveryChunk) 0L else Long.MAX_VALUE,
-        peekMinLeftNanos = 0L
+        resumes = resumes
     )
 
     @Test
@@ -592,86 +596,110 @@ class LiveSyncPassTest {
     }
 
     @Test
-    fun aNewShotPausesALongBacklogDownloadWhichResumesWithRange() {
+    fun aNewShotIsSeenBetweenFilesNeverByPausingOne() {
         val io = FakeIo().apply {
             chunksPerFile = 4
-            polls.add(listOf(arw(3)))
+            polls.addAll(listOf(emptyList(), emptyList(), emptyList(), listOf(arw(3))))
         }
-        pass(io, listOf(arw(1), arw(2)), peekEveryChunk = true).run()
+        pass(io, listOf(arw(1), arw(2)), pollEveryStep = true).run()
         assertEquals(
             listOf(
-                "preview 2", "preview 1",
-                "full 1", "pause 1", "preview 3", "full 1 from ${12 * MB}", "ack 1",
-                // A look with nothing new: the download goes on at once.
-                "full 2", "pause 2", "full 2 from ${12 * MB}", "ack 2",
-                // A new shot's own download is not paused to look for newer ones.
-                "full 3", "ack 3"
+                "preview 2", "preview 1", "full 1", "ack 1",
+                // Seen after file 1: its preview goes first, then the files in order.
+                "preview 3", "full 2", "ack 2", "full 3", "ack 3"
             ),
             io.calls
         )
-        assertEquals(listOf(1, 2, 3), io.acks.map { it.first })
-        for (seq in 1..3) io.assertWrittenOnce(arw(seq).name, 24 * MB)
+        assertTrue(io.calls.none { it.startsWith("pause") })
     }
-
     @Test
-    fun aNewShotDuringAResumePausesItAgainWithoutLosingAByte() {
+    fun aFileIsPausedAtMostOnce() {
+        val requests = PriorityRequests()
         val io = FakeIo().apply {
             chunksPerFile = 8
-            polls.add(listOf(arw(2)))
-            polls.add(listOf(arw(3)))
+            previewAnswer = { PreviewFetch.Unsupported }
+            afterChunk = { seq, at ->
+                if (seq == 1 && at == 3 * MB) requests.ask("DSC00004.ARW")
+                if (seq == 1 && at == 6 * MB) requests.ask("DSC00005.ARW")
+            }
         }
-        pass(io, listOf(arw(1)), peekEveryChunk = true).run()
+        // No time budget here: only the once-per-file rule holds file 1.
+        pass(
+            io, (1..5).map { arw(it) }, requests = requests, perFileAcks = true,
+            resumes = ResumeBudget(intervalNanos = 0L)
+        ).run()
         assertEquals(
             listOf(
-                "preview 1", "full 1", "pause 1",
-                "preview 2", "full 1 from ${6 * MB}", "pause 1",
-                // From 12 MB on, the file is over 70 % in by its next look: no pause.
-                "preview 3", "full 1 from ${12 * MB}", "ack 1",
+                "preview 5", "full 1", "pause 1", "full 4", "ack 4",
+                "full 1 from ${3 * MB}", "ack 1", "full 5", "ack 5",
                 "full 2", "ack 2", "full 3", "ack 3"
             ),
             io.calls
         )
         io.assertWrittenOnce("DSC00001.ARW", 24 * MB)
-        assertTrue(io.parts.isEmpty())
     }
 
     @Test
-    fun withPerFileAcksANewShotJumpsWithItsFullFileEvenWithoutPreviews() {
+    fun atMostOneRangeResumeAMinute() {
+        val requests = PriorityRequests()
+        val resumes = ResumeBudget()
         val io = FakeIo().apply {
             chunksPerFile = 4
             previewAnswer = { PreviewFetch.Unsupported }
-            polls.add(listOf(arw(3)))
+            afterChunk = { seq, at ->
+                if (seq == 1 && at == 6 * MB) requests.ask("DSC00004.ARW")
+                if (seq == 2 && at == 6 * MB) requests.ask("DSC00005.ARW")
+            }
         }
-        val session = LiveSyncSession()
-        pass(io, listOf(arw(1), arw(2)), session = session, perFileAcks = true, peekEveryChunk = true).run()
+        pass(io, (1..5).map { arw(it) }, requests = requests, perFileAcks = true, resumes = resumes).run()
         assertEquals(
             listOf(
-                "preview 2", "full 1", "pause 1", "full 3", "ack 3",
-                "full 1 from ${12 * MB}", "ack 1",
-                "full 2", "pause 2", "full 2 from ${12 * MB}", "ack 2"
+                "preview 5", "full 1", "pause 1", "full 4", "ack 4",
+                "full 1 from ${6 * MB}", "ack 1",
+                // The minute's resume is spent: file 2 is not paused.
+                "full 2", "ack 2", "full 5", "ack 5", "full 3", "ack 3"
             ),
             io.calls
         )
-        assertEquals(listOf(3, 1, 2), io.acks.map { it.first })
-        assertEquals(listOf(0, 1, 3), io.caps)
+
+        // A link lost within the minute: the file comes again from its start
+        // (one stream for the camera) rather than a second Range resume.
+        val io2 = FakeIo().apply { parts["DSC00007.ARW"] = 12 * MB }
+        pass(io2, listOf(arw(7)), resumes = resumes).run()
+        assertEquals(listOf("preview 7", "restart 7", "full 7", "ack 7"), io2.calls)
+        io2.assertWrittenOnce("DSC00007.ARW", 24 * MB)
+    }
+    @Test
+    fun withPerFileAcksANewShotJumpsWithItsFullFileEvenWithoutPreviews() {
+        val io = FakeIo().apply {
+            previewAnswer = { PreviewFetch.Unsupported }
+            polls.addAll(listOf(emptyList(), emptyList(), listOf(arw(3))))
+        }
+        val session = LiveSyncSession()
+        pass(io, listOf(arw(1), arw(2)), session = session, perFileAcks = true, pollEveryStep = true).run()
+        assertEquals(
+            listOf("preview 2", "full 1", "ack 1", "full 3", "ack 3", "full 2", "ack 2"),
+            io.calls
+        )
+        assertEquals(listOf(1, 1, 3), io.caps)
         assertEquals(1, session.priorityFilesDone)
         assertEquals(2, io.views.last().olderDone)
+        val newShot = io.progressViews.first { v -> v.items.any { it.seqId == 3 && it.state == LiveItemState.RECEIVING } }
+        assertEquals(1, newShot.newArriving)
     }
-
     @Test
     fun withCumulativeAcksAndNoPreviewsNothingJumpsAndNothingPauses() {
         val io = FakeIo().apply {
             chunksPerFile = 4
             previewAnswer = { PreviewFetch.Unsupported }
-            polls.add(listOf(arw(3)))
+            polls.addAll(listOf(emptyList(), emptyList(), listOf(arw(3))))
         }
-        pass(io, listOf(arw(1), arw(2)), peekEveryChunk = true).run()
+        pass(io, listOf(arw(1), arw(2)), pollEveryStep = true).run()
         assertEquals(
             listOf("preview 2", "full 1", "ack 1", "full 2", "ack 2", "full 3", "ack 3"),
             io.calls
         )
     }
-
     @Test
     fun getItNowPausesTheBacklogAndShowsOnTheTile() {
         val requests = PriorityRequests()
@@ -756,7 +784,9 @@ class LiveSyncPassTest {
         pass(io, entries, previews = policy, requests = requests, perFileAcks = true).run()
         assertEquals(
             listOf(
-                "full 3 from ${6 * MB}", "ack 3", "full 1 from ${6 * MB}", "ack 1", "full 2", "ack 2"
+                "full 3 from ${6 * MB}", "ack 3",
+                // One Range resume a minute: file 1 comes again from its start.
+                "restart 1", "full 1", "ack 1", "full 2", "ack 2"
             ),
             io.calls
         )
@@ -782,42 +812,31 @@ class LiveSyncPassTest {
     }
 
     @Test
-    fun aShortDownloadIsNotPausedToLook() {
-        val io = FakeIo().apply {
-            chunksPerFile = 4
-            polls.add(listOf(arw(3)))
-        }
-        LiveSyncPass(
-            io, listOf(arw(1), arw(2)), LiveSyncSession(), PreviewPolicy(),
-            nanoTime = clock, pollIntervalNanos = Long.MAX_VALUE,
-            peekIntervalNanos = 0L, peekMinLeftNanos = Long.MAX_VALUE
-        ).run()
-        assertTrue(io.calls.none { it.startsWith("pause") })
-    }
-
-    @Test
     fun theSessionBarCountsBothLanes() {
+        val requests = PriorityRequests()
         val io = FakeIo().apply {
             chunksPerFile = 4
-            polls.add(listOf(jpg(3, 10 * MB)))
+            afterChunk = { seq, at -> if (seq == 1 && at == (10 * MB) / 4) requests.ask("DSC00003.JPG") }
         }
-        pass(io, listOf(jpg(1, 10 * MB), jpg(2, 10 * MB)), perFileAcks = true, peekEveryChunk = true).run()
-        val newShot = io.progressViews.first { v -> v.items.any { it.seqId == 3 && it.state == LiveItemState.RECEIVING } }
-        assertEquals(1, newShot.newArriving)
-        assertEquals(0, newShot.askedArriving)
-        assertEquals(0, newShot.olderDone)
-        assertEquals(2, newShot.olderTotal)
-        // 5 MB of file 1 stay in its partial file: neither bar goes back.
-        assertEquals(15 * MB, newShot.olderBytesRemaining)
-        assertEquals(5 * MB + (10 * MB) / 4, newShot.bytesDone)
+        pass(
+            io, listOf(jpg(1, 10 * MB), jpg(2, 10 * MB), jpg(3, 10 * MB)),
+            perFileAcks = true, requests = requests
+        ).run()
+        val asked = io.progressViews.first { v -> v.items.any { it.seqId == 3 && it.state == LiveItemState.RECEIVING } }
+        assertEquals(1, asked.askedArriving)
+        assertEquals(0, asked.newArriving)
+        assertEquals(0, asked.olderDone)
+        assertEquals(2, asked.olderTotal)
+        // 2.5 MB of file 1 stay in its partial file: neither bar goes back.
+        assertEquals(10 * MB - (10 * MB) / 4 + 10 * MB, asked.olderBytesRemaining)
+        assertEquals((10 * MB) / 4 * 2, asked.bytesDone)
 
         val end = io.views.last()
-        assertEquals(0, end.newArriving)
+        assertEquals(0, end.askedArriving)
         assertEquals(2, end.olderDone)
         assertEquals(2, end.olderTotal)
         assertEquals(3, end.filesDone)
     }
-
     @Test
     fun withFewCameraSlotsLeftNewShotsWaitForTheOldestFile() {
         val io = FakeIo().apply {
@@ -839,32 +858,18 @@ class LiveSyncPassTest {
     }
 
     @Test
-    fun aBacklogFileNearlyInFinishesBeforeARequest() {
+    fun aFileHalfInFinishesBeforeARequest() {
         val requests = PriorityRequests()
         val io = FakeIo().apply {
             chunksPerFile = 4
             previewAnswer = { PreviewFetch.Unsupported }
-            // 18 of 24 MB in: 75 %.
-            afterChunk = { seq, at -> if (seq == 1 && at == 18 * MB) requests.ask("DSC00003.ARW") }
+            // 12 of 24 MB in: half way.
+            afterChunk = { seq, at -> if (seq == 1 && at == 12 * MB) requests.ask("DSC00003.ARW") }
         }
         pass(io, (1..3).map { arw(it) }, requests = requests, perFileAcks = true).run()
         assertEquals(
             listOf("preview 3", "full 1", "ack 1", "full 3", "ack 3", "full 2", "ack 2"),
             io.calls
         )
-    }
-
-    @Test
-    fun aBacklogFileNearlyInIsNotPausedToLook() {
-        val io = FakeIo().apply { chunksPerFile = 8 }
-        pass(io, listOf(arw(1)), peekEveryChunk = true).run()
-        assertEquals(
-            listOf(
-                "preview 1", "full 1", "pause 1", "full 1 from ${6 * MB}", "pause 1",
-                "full 1 from ${12 * MB}", "ack 1"
-            ),
-            io.calls
-        )
-        io.assertWrittenOnce("DSC00001.ARW", 24 * MB)
     }
 }

@@ -20,10 +20,6 @@ import org.junit.Test
  * while full files and acks stay in seq order. Works with a server that has
  * GET /preview and with one that does not.
  *
- * With -DliveSyncPeek=true, every backlog download pauses after a few chunks to
- * look for new shots, then resumes with a Range request: the files must still
- * arrive byte for byte (with liveSyncRoot) and be acked in seq order.
- *
  * The JVM uses json.org's org.json, where optString on a JSON null gives "" (on
  * Android it gives "null"); a crc32 still unknown to the camera is then sent as
  * no CRC instead of "null". Both leave the CRC check to the camera.
@@ -113,7 +109,6 @@ class LiveSyncHostTest {
         val hostPort = System.getProperty("liveSyncHost").orEmpty()
         assumeTrue("set -DliveSyncHost=127.0.0.1:<port> to run", hostPort.isNotBlank())
         val root = System.getProperty("liveSyncRoot").orEmpty().takeIf { it.isNotBlank() }?.let(::File)
-        val peek = System.getProperty("liveSyncPeek") == "true"
         val (host, port) = hostPort.split(":").let { it[0] to it[1].toInt() }
         val client = CameraHttpClient(host, port, requireBoundNetwork = false) { null }
         val out = Files.createTempDirectory("livesync-host").toFile()
@@ -128,9 +123,7 @@ class LiveSyncHostTest {
             val pass = LiveSyncPass(
                 io, entries, session, policy,
                 pollIntervalNanos = 300_000_000L,
-                perFileAcks = status.perFileAcks,
-                peekIntervalNanos = if (peek) 0L else LiveSyncPass.PEEK_INTERVAL_MS * 1_000_000L,
-                peekMinLeftNanos = if (peek) 0L else LiveSyncPass.PEEK_MIN_LEFT_MS * 1_000_000L
+                perFileAcks = status.perFileAcks
             )
             assertEquals(LiveSyncPass.Outcome.DONE, pass.run())
             val seconds = (System.nanoTime() - t0) / 1e9
@@ -150,10 +143,6 @@ class LiveSyncHostTest {
                 assertTrue("$c follows its download, not $last", last == "full $name" || last.startsWith("full $name from "))
             }
             val pauses = io.calls.count { it.startsWith("pause ") }
-            if (peek) {
-                assertTrue("long downloads paused to look", pauses > 0)
-                assertTrue("and resumed with Range", io.calls.any { it.contains(" from ") })
-            }
             assertEquals(entries.size + (if (newShot != null) 1 else 0), io.acks.size)
             assertEquals(0, client.fetchStatus().queueLen)
 

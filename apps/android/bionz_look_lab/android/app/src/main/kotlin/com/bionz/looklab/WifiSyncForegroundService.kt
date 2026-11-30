@@ -114,6 +114,9 @@ class WifiSyncForegroundService : Service() {
 
     // "Get it now" on a camera tile (main thread), read by the live pass.
     private val priorityRequests = PriorityRequests()
+
+    // One Range resume a minute at most, one pause per file (worker thread only).
+    private var resumeBudget = ResumeBudget()
     private var cameraSessions = CameraSessionTracker()
     private val landed: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val livePreviews by lazy { LookLabImageIO.livePreviews(this) }
@@ -1002,6 +1005,7 @@ class WifiSyncForegroundService : Service() {
         previewPolicy.forgetAnswer()
         cameraSessions = CameraSessionTracker()
         priorityRequests.clear()
+        resumeBudget = ResumeBudget()
         landed.clear()
         seenMaxSeq = 0
         livePreviews.clear()
@@ -1047,7 +1051,8 @@ class WifiSyncForegroundService : Service() {
             previews = previewPolicy,
             freshAfterSeq = if (seenMaxSeq > 0) seenMaxSeq else Int.MAX_VALUE,
             perFileAcks = status.perFileAcks,
-            requests = priorityRequests
+            requests = priorityRequests,
+            resumes = resumeBudget
         )
         var outcome = LiveSyncPass.Outcome.STOPPED
         try {
@@ -1093,9 +1098,14 @@ class WifiSyncForegroundService : Service() {
             if (running.get()) livePreviews.put(entry.name, jpeg)
         }
 
+        override fun keptBytes(entry: ManifestEntry) =
+            incoming.partOf(cameraId, entry).let { if (it.isFile) it.length() else 0L }
+
         override fun transfer(entry: ManifestEntry, control: TransferControl): TransferEnd {
             // A pass can outlast the wake lock's 10 minutes: renew it per file.
             acquireTransferWakeLock()
+            // Over the resume budget: the file comes again from its start.
+            if (!control.mayResume) incoming.partOf(cameraId, entry).delete()
             val dl = transferOneFile(
                 client, cameraId, entry,
                 onProgress = { rx, pct, mbs ->
@@ -1118,10 +1128,21 @@ class WifiSyncForegroundService : Service() {
                     this.progress = 0.0
                 }
             }
+            if (dl != null && dl.resumedFromBytes > 0L) logResumeCost(entry)
             return if (dl != null) {
                 TransferEnd.Done(dl)
             } else {
                 TransferEnd.Paused(incoming.partOf(cameraId, entry).length())
+            }
+        }
+
+        /** What the resume cost the camera, when it says (xfer_precrc_ms). */
+        private fun logResumeCost(entry: ManifestEntry) {
+            try {
+                val cost = client.fetchStatus().xferPrecrcMs
+                if (cost >= 0L) log("Resumed ${entry.name}: camera CRC pre-read $cost ms")
+            } catch (_: IOException) {
+                // Only a measurement: the next status check reports the link.
             }
         }
 

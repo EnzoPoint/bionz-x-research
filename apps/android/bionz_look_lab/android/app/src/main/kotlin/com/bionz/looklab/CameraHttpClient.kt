@@ -194,7 +194,8 @@ class CameraHttpClient(
             queueReady = if (j.has("queue_ready")) j.optInt("queue_ready", -1) else -1,
             bytesPending = if (j.has("bytes_pending")) j.optLong("bytes_pending", -1L) else -1L,
             perFileAcks = j.optString("ack_mode", "") == "per_file",
-            ringFree = if (j.has("ring_free")) j.optInt("ring_free", -1) else -1
+            ringFree = if (j.has("ring_free")) j.optInt("ring_free", -1) else -1,
+            xferPrecrcMs = if (j.has("xfer_precrc_ms")) j.optLong("xfer_precrc_ms", -1L) else -1L
         )
     }
 
