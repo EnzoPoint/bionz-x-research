@@ -2,7 +2,7 @@
 
 | | |
 | :--- | :--- |
-| **Status** | **Proof of concept.** Earlier builds of this branch ran on one ILCE-6400 (`8.2.5.7`) in supervised sessions (AP up on 36/80, `ap_health` 15; a camera suspend with the driver loaded rebooted the camera, which the suspend handling below addresses). This build has run on no camera and no emulator: it is verified offline (362 host checks, 392 Unicorn checks for `8.2.5.7` on the previous revision, 168 end-to-end TCP checks, 86 adapter-shim checks; [E0698](../../docs/evidence/0698-wifisync-camera-side-mod.md) for the first version) |
+| **Status** | **Proof of concept.** Earlier builds of this branch ran on one ILCE-6400 (`8.2.5.7`) in supervised sessions (AP up on 36/80, `ap_health` 15; a camera suspend with the driver loaded rebooted the camera, which the suspend handling below addresses). This build has run on no camera and no emulator: it is verified offline (362 host checks, 392 Unicorn checks for `8.2.5.7`, 168 end-to-end TCP checks, 88 adapter-shim checks; [E0698](../../docs/evidence/0698-wifisync-camera-side-mod.md) for the first version) |
 | **Tested on** | Earlier POC builds only, on one ILCE-6400 `8.2.5.7`; not this build |
 | **Known issues** | None reported; the physical 5 GHz AP gate is open |
 | **Not tested yet** | The 5 GHz access point on a camera, transfer speed, battery drain |
@@ -68,18 +68,19 @@ the bytes at `+0x008791A4` of the `8.2.6.0` `libmpr.so` were not read. The
 mod's library size check is a second barrier for the worker only; it does not
 remove a hook.
 
-The output is `artifacts/tests/wifisync-build/WiFiSync.mod` (65,912 bytes for
-`ilce_6400_8257` and 65,908 for the default target at this revision, over the
-64 KiB the Unicorn packaging check allows; SHA-256
-`55b56928aa817308d7f79051695ffc2c27bbaf6405297d7563c92b72f91093e4` for the
-default target and `0cae2f329a9bf99e49ca8780c58814681571d7ddfb54575cffc1b6973eaa6274`
+The output is `artifacts/tests/wifisync-build/WiFiSync.mod` (66,012 bytes for
+`ilce_6400_8257` and 66,008 for the default target at this revision; SHA-256
+`0f328a8819dd273c23232d9e02d859f41fac32829add77830a873cd35959e5f8` for the
+default target and `fd14785fdef1f32307ae3c55e1221191fcc2c70171be4e50e038ab3fb3fa1322`
 for `ilce_6400_8257`, both reproduced by two builds) plus `pack.json`, the
 disassembly and the symbol map. The build enforces: no absolute/GOT
 relocations, no libc/`__aeabi_*` helpers, no TBB/TBH jump table, a single RLC1
 word (the hook resume address), and an exact `--bss` derived from
-`sizeof(struct ws_mod_state)` (311,552 bytes, 315,392 page-aligned). The
-Unicorn packaging check keeps the image under 64 KiB; the embedded `ap.sh`
-leaves out comments and indentation to stay there.
+`sizeof(struct ws_mod_state)` (311,560 bytes, 315,392 page-aligned). Mod
+Loader v2 bounds an SMOD v2 file by code + bss <= 1 MiB
+(`tools/native_camera/mlv2/core.c`); the Unicorn packaging check keeps the
+file under 128 KiB and file + bss within that 1 MiB, as a tripwire for code
+growth. The embedded `ap.sh` leaves out comments and indentation.
 
 ## Install (RAM-only)
 
@@ -606,7 +607,7 @@ wsl.exe --exec bash -lc "cd '/mnt/c/.../a6400 project' && \
   mods/wifisync/test_checks_host.c && \
   ./artifacts/tests/wifisync/host/wifisync_checks"
 
-# end-to-end protocol matrix (168 checks; on Linux also the 86 adapter-shim checks) -> artifacts/tests/wifisync-host-matrix/receipt.json
+# end-to-end protocol matrix (168 checks; on Linux also the 88 adapter-shim checks) -> artifacts/tests/wifisync-host-matrix/receipt.json
 wsl.exe --exec bash -lc "cd '/mnt/c/.../a6400 project' && python3 mods/wifisync/test_wifisync_host.py"
 
 # the adapter itself (wifisync_mod.c) under a host shim, Linux only: its raw
