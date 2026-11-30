@@ -752,6 +752,17 @@ static void t_ap_logs_capped(void) {
                                    shim_file_get("/tmp_bt/wifisync/wpa.log")->len == 6u);
 }
 
+/* ---- the cfg ap.sh reads is replaced whole, never rewritten in place ---- */
+static void t_cfg_written_whole(void) {
+    shim_file *f;
+    fresh();
+    shim_file_put("/tmp_bt/wifisync/wifisync.cfg", "ssid=Old\npsk=old-own-passphrase\n");
+    ws_cfg(1);
+    f = shim_file_get("/tmp_bt/wifisync/wifisync.cfg");
+    chk("ap_cfg_replaced_by_rename", shim_called(38) == 1 && f != 0 && f->len > 0u &&
+                                     shim_file_get("/tmp_bt/wifisync/wifisync.cfg.m") == 0);
+}
+
 int shim_run_all(void) {
     t_run_ap();
     t_sock_send();
@@ -779,6 +790,7 @@ int shim_run_all(void) {
     t_stack_reused();
     t_hook_fail_closed();
     t_ap_logs_capped();
+    t_cfg_written_whole();
     printf("checks=%d failures=%d\n", g_checks, g_fail);
     return g_fail;
 }
