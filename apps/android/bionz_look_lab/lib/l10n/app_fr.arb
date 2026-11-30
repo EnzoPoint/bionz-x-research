@@ -498,7 +498,7 @@
   "modsDetect": "Détecter l'appareil",
   "modsDetecting": "Lecture de l'appareil…",
   "modsNothingWritten": "Rien n'a été écrit sur l'appareil.",
-  "modsStage": "{stage, select, done{Appareil lu.} no_camera{Aucun appareil trouvé. Vérifiez le câble et que l'appareil est allumé.} unsupported_mode{L'appareil n'est pas en mode Stockage de masse.} permission_denied{L'accès USB a été refusé.} unplugged{L'appareil a été débranché.} open_failed{Le téléphone n'a pas pu ouvrir le port USB de l'appareil.} not_a_camera{Cet appareil USB n'est pas un appareil photo Sony.} transport_error{L'échange USB a échoué. Débranchez puis rebranchez l'appareil.} other{La détection n'est pas disponible ici.}}",
+  "modsStage": "{stage, select, done{Appareil lu.} not_read{Appareil sur USB, pas encore lu.} no_camera{Aucun appareil trouvé. Vérifiez le câble et que l'appareil est allumé.} unsupported_mode{L'appareil n'est pas en mode Stockage de masse.} permission_denied{L'accès USB a été refusé.} unplugged{L'appareil a été débranché.} open_failed{Le téléphone n'a pas pu ouvrir le port USB de l'appareil.} not_a_camera{Cet appareil USB n'est pas un appareil photo Sony.} transport_error{L'échange USB a échoué. Débranchez puis rebranchez l'appareil.} other{La détection n'est pas disponible ici.}}",
   "modsCamera": "Appareil",
   "modsDebugger": "Débogueur de mods",
   "modsReachable": "Joignable : {version}",
@@ -521,5 +521,23 @@
   "modsUsb": "USB",
   "modsRawLog": "Journal brut",
   "modsCopyLog": "Copier le journal",
-  "modsLogCopied": "Journal copié"
+  "modsLogCopied": "Journal copié",
+
+  "usbSafetyTitle": "Avant de brancher l'appareil",
+  "usbSafetyFormat": "Android peut proposer de « configurer » ou de formater la carte de l'appareil (« Clé USB Sony non prise en charge »). N'acceptez jamais : vos photos seraient effacées. Ignorez cette notification.",
+  "usbSafetyAdapter": "Branchez un adaptateur OTG USB-C sur le téléphone, puis le câble USB de l'appareil. Un simple câble USB-C vers micro-USB ne marche pas : le téléphone reste en mode périphérique.",
+  "usbSafetyThisDevice": "Dans la notification USB du téléphone, « USB contrôlé par » doit être « Cet appareil ».",
+  "usbSafetyUnplug": "Ne débranchez pas pendant la lecture. Débranchez quand l'écran indique Terminé.",
+  "usbReading": "Lecture de l'appareil. Ne le débranchez pas.",
+  "usbDone": "Terminé. Vous pouvez débrancher l'appareil.",
+  "modsStateAttached": "Appareil branché, pas encore lu",
+  "modsStateAttachedHint": "Touchez Détecter l'appareil. Le téléphone ne fait que lire ; rien n'est écrit.",
+  "modsUsbNextOffline": "Allumez l'appareil. Sur l'appareil : MENU → Réglages → Connexion USB → Stockage de masse.\nDésactivez le mode avion de l'appareil.\nBranchez un adaptateur OTG USB-C sur le téléphone, puis le câble USB de l'appareil.",
+  "modsUsbNextAttached": "Touchez Détecter l'appareil.\nSi Android demande l'accès USB, choisissez OK.\nAttendez Terminé avant de débrancher.",
+  "modsUsbNoAnswerNext": "Étape ordinateur déjà faite sur cet appareil ? Désactivez le mode avion, redémarrez l'appareil, puis détectez à nouveau.",
+  "modsValuePlugged": "Branché",
+  "modsValueAnswers": "Répond",
+  "modsValueNoAnswer": "Ne répond pas",
+  "modsValueInMemory": "En mémoire, non vérifié",
+  "modsValueNotInMemory": "Pas en mémoire"
 }

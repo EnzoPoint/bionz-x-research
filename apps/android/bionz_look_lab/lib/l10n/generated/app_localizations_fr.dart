@@ -1798,6 +1798,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String modsStage(String stage) {
     String _temp0 = intl.Intl.selectLogic(stage, {
       'done': 'Appareil lu.',
+      'not_read': 'Appareil sur USB, pas encore lu.',
       'no_camera': 'Aucun appareil trouvé. Vérifiez le câble et que l\'appareil est allumé.',
       'unsupported_mode': 'L\'appareil n\'est pas en mode Stockage de masse.',
       'permission_denied': 'L\'accès USB a été refusé.',
@@ -1884,4 +1885,63 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get modsLogCopied => 'Journal copié';
+
+  @override
+  String get usbSafetyTitle => 'Avant de brancher l\'appareil';
+
+  @override
+  String get usbSafetyFormat =>
+      'Android peut proposer de « configurer » ou de formater la carte de l\'appareil (« Clé USB Sony non prise en charge »). N\'acceptez jamais : vos photos seraient effacées. Ignorez cette notification.';
+
+  @override
+  String get usbSafetyAdapter =>
+      'Branchez un adaptateur OTG USB-C sur le téléphone, puis le câble USB de l\'appareil. Un simple câble USB-C vers micro-USB ne marche pas : le téléphone reste en mode périphérique.';
+
+  @override
+  String get usbSafetyThisDevice =>
+      'Dans la notification USB du téléphone, « USB contrôlé par » doit être « Cet appareil ».';
+
+  @override
+  String get usbSafetyUnplug =>
+      'Ne débranchez pas pendant la lecture. Débranchez quand l\'écran indique Terminé.';
+
+  @override
+  String get usbReading => 'Lecture de l\'appareil. Ne le débranchez pas.';
+
+  @override
+  String get usbDone => 'Terminé. Vous pouvez débrancher l\'appareil.';
+
+  @override
+  String get modsStateAttached => 'Appareil branché, pas encore lu';
+
+  @override
+  String get modsStateAttachedHint =>
+      'Touchez Détecter l\'appareil. Le téléphone ne fait que lire ; rien n\'est écrit.';
+
+  @override
+  String get modsUsbNextOffline =>
+      'Allumez l\'appareil. Sur l\'appareil : MENU → Réglages → Connexion USB → Stockage de masse.\nDésactivez le mode avion de l\'appareil.\nBranchez un adaptateur OTG USB-C sur le téléphone, puis le câble USB de l\'appareil.';
+
+  @override
+  String get modsUsbNextAttached =>
+      'Touchez Détecter l\'appareil.\nSi Android demande l\'accès USB, choisissez OK.\nAttendez Terminé avant de débrancher.';
+
+  @override
+  String get modsUsbNoAnswerNext =>
+      'Étape ordinateur déjà faite sur cet appareil ? Désactivez le mode avion, redémarrez l\'appareil, puis détectez à nouveau.';
+
+  @override
+  String get modsValuePlugged => 'Branché';
+
+  @override
+  String get modsValueAnswers => 'Répond';
+
+  @override
+  String get modsValueNoAnswer => 'Ne répond pas';
+
+  @override
+  String get modsValueInMemory => 'En mémoire, non vérifié';
+
+  @override
+  String get modsValueNotInMemory => 'Pas en mémoire';
 }

@@ -2,20 +2,31 @@ import '../models/mods_models.dart';
 
 /// What the Mods tab asks of the camera.
 ///
-/// The USB transport is built separately: a Kotlin method channel
-/// `com.bionz.looklab/mods` whose first, read-only call is `scanCamera()`.
-/// It can answer with the map of the Mod Manager's
-/// CameraService.detect_camera(), which [ModsCameraStatus.fromMap] reads.
-/// Until it lands, the app runs on [FakeModsBridge].
+/// On the phone this is [UsbModsBridge] (usb_mods_bridge.dart): the Kotlin
+/// method channel `com.bionz.looklab/mods`, read-only, its answer mapped
+/// to the keys of the Mod Manager's CameraService.detect_camera(), which
+/// [ModsCameraStatus.fromMap] reads. Elsewhere (tests, previews) the app
+/// runs on [FakeModsBridge].
 abstract class ModsBridge {
-  /// Reads where the camera stands. Read-only: never writes to the camera.
+  const ModsBridge();
+
+  /// Reads where the camera stands ("Detect camera"). Read-only: never
+  /// writes to the camera.
   Future<ModsCameraStatus> scanCamera();
+
+  /// What can be known without reading the camera, when the tab opens or a
+  /// cable comes or goes. Defaults to [scanCamera] for bridges whose scan
+  /// is passive anyway.
+  Future<ModsCameraStatus> peek() => scanCamera();
+
+  /// Fires when a USB device is plugged in or out.
+  Stream<void> get changes => const Stream.empty();
 }
 
 /// Answers every scan with [status]. The phone uses it (as "cannot read
 /// the camera yet") until the USB transport exists; tests set the status
 /// they need.
-class FakeModsBridge implements ModsBridge {
+class FakeModsBridge extends ModsBridge {
   FakeModsBridge([this.status = ModsCameraStatus.unavailable]);
 
   /// No camera plugged in.

@@ -1,148 +1,51 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 
-/// Result of the read-only USB camera scan (native ScanReport.toMap()).
-class CameraScan {
-  const CameraScan({
-    required this.stage,
-    this.message,
-    this.usbVendorId,
-    this.usbProductId,
-    this.usbDevices = const [],
-    this.inquiry,
-    this.model,
-    this.productCode,
-    this.modelError,
-    this.firmwareNote,
-    this.debuggerReachable = false,
-    this.debuggerVersion,
-    this.debuggerError,
-    this.debuggerProblems = const [],
-    this.usbStateNote,
-    this.imElfPid,
-    this.imElfNote,
-    this.uptimeSeconds,
-    this.viewBias,
-    this.testcmdBias,
-    this.hookStateNote,
-    this.tmpBtMount,
-    this.tmpBtIsRam,
-    this.modLoaderStaged,
-    this.modLoaderLogTail,
-    this.pocModName,
-    this.pocModStaged,
-    this.pocModMatchesRelease,
-    this.commandsSent = const {},
-    this.log = const [],
-  });
+import '../models/usb_scan.dart';
 
-  /// done, no_camera, unsupported_mode, permission_denied, unplugged,
-  /// open_failed, not_a_camera, transport_error; "error" when the scan
-  /// could not run at all.
-  final String stage;
-  final String? message;
-  final int? usbVendorId;
-  final int? usbProductId;
-  final List<String> usbDevices;
-  final String? inquiry;
-  final String? model;
-  final String? productCode;
-  final String? modelError;
-  final String? firmwareNote;
-  final bool debuggerReachable;
-  final String? debuggerVersion;
-  final String? debuggerError;
-  final List<String> debuggerProblems;
-  final String? usbStateNote;
-  final int? imElfPid;
-  final String? imElfNote;
-  final String? uptimeSeconds;
-  final String? viewBias;
-  final String? testcmdBias;
-  final String? hookStateNote;
-  final String? tmpBtMount;
-  final bool? tmpBtIsRam;
-  final bool? modLoaderStaged;
-  final String? modLoaderLogTail;
-  final String? pocModName;
-  final bool? pocModStaged;
-  final bool? pocModMatchesRelease;
+export '../models/usb_scan.dart';
 
-  /// USB commands sent, by kind (scsi_inquiry, debugger_request, ...).
-  final Map<String, int> commandsSent;
-  final List<String> log;
-
-  factory CameraScan.fromMap(Map<dynamic, dynamic> m) {
-    String? s(String k) => m[k] as String?;
-    int? i(String k) => (m[k] as num?)?.toInt();
-    bool? b(String k) => m[k] as bool?;
-    List<String> l(String k) =>
-        (m[k] as List?)?.map((e) => '$e').toList() ?? const [];
-    return CameraScan(
-      stage: s('stage') ?? 'error',
-      message: s('message'),
-      usbVendorId: i('usbVendorId'),
-      usbProductId: i('usbProductId'),
-      usbDevices: l('usbDevices'),
-      inquiry: s('inquiry'),
-      model: s('model'),
-      productCode: s('productCode'),
-      modelError: s('modelError'),
-      firmwareNote: s('firmwareNote'),
-      debuggerReachable: b('debuggerReachable') ?? false,
-      debuggerVersion: s('debuggerVersion'),
-      debuggerError: s('debuggerError'),
-      debuggerProblems: l('debuggerProblems'),
-      usbStateNote: s('usbStateNote'),
-      imElfPid: i('imElfPid'),
-      imElfNote: s('imElfNote'),
-      uptimeSeconds: s('uptimeSeconds'),
-      viewBias: s('viewBias'),
-      testcmdBias: s('testcmdBias'),
-      hookStateNote: s('hookStateNote'),
-      tmpBtMount: s('tmpBtMount'),
-      tmpBtIsRam: b('tmpBtIsRam'),
-      modLoaderStaged: b('modLoaderStaged'),
-      modLoaderLogTail: s('modLoaderLogTail'),
-      pocModName: s('pocModName'),
-      pocModStaged: b('pocModStaged'),
-      pocModMatchesRelease: b('pocModMatchesRelease'),
-      commandsSent: {
-        for (final e in ((m['commandsSent'] as Map?) ?? const {}).entries)
-          '${e.key}': (e.value as num).toInt(),
-      },
-      log: l('log'),
-    );
-  }
-
-  factory CameraScan.failed(String message) =>
-      CameraScan(stage: 'error', message: message, log: [message]);
-
-  bool get done => stage == 'done';
-
-  /// "054c:0ca8", or null before a device was seen.
-  String? get usbId => usbVendorId == null || usbProductId == null
-      ? null
-      : '${usbVendorId!.toRadixString(16).padLeft(4, '0')}:'
-            '${usbProductId!.toRadixString(16).padLeft(4, '0')}';
-}
-
-/// Read-only camera access over USB: the native scanCamera() of the
-/// com.bionz.looklab/mods channel, as it answers.
+/// Read-only camera access over USB: the com.bionz.looklab/mods channel.
 abstract class UsbScanBridge {
+  const UsbScanBridge();
+
+  /// The read-only scan behind "Detect camera".
   Future<CameraScan> scanCamera();
+
+  /// Passive check: USB device list only, nothing sent to the camera.
+  Future<CameraScan> peekCamera() => scanCamera();
+
+  /// Fires when a USB device is plugged in or out.
+  Stream<void> get changes => const Stream.empty();
 }
 
-class PlatformUsbScanBridge implements UsbScanBridge {
+class PlatformUsbScanBridge extends UsbScanBridge {
   const PlatformUsbScanBridge();
 
   static const MethodChannel _channel = MethodChannel('com.bionz.looklab/mods');
 
+  static final StreamController<void> _changes =
+      StreamController<void>.broadcast(onListen: _listen);
+
+  static void _listen() {
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'usbChanged') _changes.add(null);
+    });
+  }
+
   @override
-  Future<CameraScan> scanCamera() async {
+  Stream<void> get changes => _changes.stream;
+
+  @override
+  Future<CameraScan> scanCamera() => _call('scanCamera');
+
+  @override
+  Future<CameraScan> peekCamera() => _call('peekCamera');
+
+  Future<CameraScan> _call(String method) async {
     try {
-      final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
-        'scanCamera',
-      );
+      final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(method);
       return raw == null
           ? CameraScan.failed('No answer from the USB layer.')
           : CameraScan.fromMap(raw);

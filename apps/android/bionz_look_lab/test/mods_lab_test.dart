@@ -44,7 +44,7 @@ final _doneMap = <dynamic, dynamic>{
   ],
 };
 
-class _FakeUsbScan implements UsbScanBridge {
+class _FakeUsbScan extends UsbScanBridge {
   _FakeUsbScan(this.result);
 
   final CameraScan result;
@@ -55,6 +55,13 @@ class _FakeUsbScan implements UsbScanBridge {
     calls++;
     return result;
   }
+}
+
+/// The safety notice can push the button below the test window.
+Future<void> _detect(WidgetTester tester) async {
+  await tester.ensureVisible(find.byKey(const ValueKey('modsDetect')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('modsDetect')));
 }
 
 Finder _logContaining(String text) => find.byWidgetPredicate(
@@ -89,7 +96,7 @@ void main() {
     expect(find.text('Mods (lab)'), findsOneWidget);
     expect(find.text('ILCE-6400'), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey('modsDetect')));
+    await _detect(tester);
     await tester.pumpAndSettle();
     expect(bridge.calls, 1);
     expect(find.text('Camera read.'), findsOneWidget);
@@ -118,7 +125,7 @@ void main() {
       ..['debuggerReachable'] = false
       ..['debuggerError'] = 'The debugger is not running.';
     await tester.pumpWidget(_app(_FakeUsbScan(CameraScan.fromMap(noDebugger))));
-    await tester.tap(find.byKey(const ValueKey('modsDetect')));
+    await _detect(tester);
     await tester.pumpAndSettle();
     expect(
       find.text('Not reachable\nThe debugger is not running.'),
@@ -137,7 +144,7 @@ void main() {
         language: 'fr',
       ),
     );
-    await tester.tap(find.byKey(const ValueKey('modsDetect')));
+    await _detect(tester);
     await tester.pumpAndSettle();
     expect(
       find.text(
@@ -164,7 +171,7 @@ void main() {
       ),
     );
     await tester.pumpWidget(_app(const PlatformUsbScanBridge()));
-    await tester.tap(find.byKey(const ValueKey('modsDetect')));
+    await _detect(tester);
     await tester.pumpAndSettle();
     expect(find.text('Detection is not available here.'), findsOneWidget);
     expect(

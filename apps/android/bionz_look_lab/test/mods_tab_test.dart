@@ -231,6 +231,8 @@ void main() {
       expect(find.text('Not connected'), findsOneWidget);
       expect(find.text('Charge the battery to at least half.'), findsOneWidget);
       // Help for a camera that does not show up.
+      await tester.ensureVisible(find.text('Camera not found?'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Camera not found?'));
       await tester.pumpAndSettle();
       expect(
@@ -280,12 +282,14 @@ void main() {
     });
   });
 
-  testWidgets('Check again scans the camera again', (tester) async {
+  testWidgets('Detect camera scans the camera again', (tester) async {
     final bridge = FakeModsBridge.noCamera();
     await _pumpMods(tester, bridge: bridge);
     expect(bridge.scans, 1);
     bridge.status = FakeModsBridge.ready().status;
-    await tester.tap(find.text('Check again'));
+    await tester.ensureVisible(find.text('Detect camera'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Detect camera'));
     await tester.pumpAndSettle();
     expect(bridge.scans, 2);
     expect(find.text('ILCE-6400 is ready for mods'), findsOneWidget);

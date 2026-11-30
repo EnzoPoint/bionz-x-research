@@ -6,11 +6,14 @@ import '../ui/lab_widgets.dart';
 import '../ui/mods_labels.dart';
 import '../ui/motion.dart';
 import '../ui/tokens.dart';
+import '../ui/usb_scan_widgets.dart';
 import 'mods_guides.dart';
 
 /// Setup: where the camera stands (the Mod Manager's camera pill and
 /// Guided Setup step 1), the five facts its Tools & Setup page checks, the
-/// next step in plain words, and the one-time computer step.
+/// next step in plain words, and the one-time computer step. On the phone
+/// it also carries the USB cable warnings, "Detect camera" (a read-only
+/// scan) and that scan's raw log.
 class ModsSetupSection extends StatelessWidget {
   const ModsSetupSection({
     super.key,
@@ -28,6 +31,12 @@ class ModsSetupSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final phase = ModsPhase.of(status);
+    final usb = status?.usb;
+    final finished =
+        !scanning &&
+        usb != null &&
+        usb.stage != 'not_read' &&
+        usb.usbId != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -44,15 +53,20 @@ class ModsSetupSection extends StatelessWidget {
             key: ValueKey(phase),
             phase: phase,
             model: status?.model,
+            hint: l.modsHintFor(status),
           ),
         ),
+        if (phase != ModsPhase.unavailable) ...[
+          const SizedBox(height: Space.md),
+          const UsbSafetyNotice(),
+        ],
         const SizedBox(height: Space.lg),
         _Facts(status: status),
         const SizedBox(height: Space.lg),
         if (phase != ModsPhase.checking) ...[
           Eyebrow(l.modsNextStep),
           const SizedBox(height: Space.xs),
-          ModsSteps(lines: l.modsNext(phase), numbered: true),
+          ModsSteps(lines: l.modsNextFor(status), numbered: true),
           if (phase == ModsPhase.offline)
             Align(
               alignment: Alignment.centerLeft,
@@ -66,10 +80,27 @@ class ModsSetupSection extends StatelessWidget {
         Align(
           alignment: Alignment.centerLeft,
           child: OutlinedButton(
+            key: const ValueKey('modsDetectCamera'),
             onPressed: scanning ? null : onCheckAgain,
-            child: Text(scanning ? l.modsChecking : l.modsCheckAgain),
+            child: Text(scanning ? l.modsChecking : l.modsDetect),
           ),
         ),
+        if (usb != null) ...[
+          const SizedBox(height: Space.xs),
+          if (scanning)
+            Text(l.usbReading, style: LabType.caption)
+          else if (finished)
+            Text(
+              l.usbDone,
+              style: LabType.caption.copyWith(
+                color: LabColors.live,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          Text(l.modsNothingWritten, style: LabType.caption),
+          const SizedBox(height: Space.md),
+          UsbRawLog(scan: usb),
+        ],
         const SizedBox(height: Space.xl),
         _ComputerStep(done: status?.debuggerInstalled ?? false),
       ],
@@ -79,15 +110,21 @@ class ModsSetupSection extends StatelessWidget {
 
 /// Dot, headline and one hint line, like the camera page's state line.
 class _StateLine extends StatelessWidget {
-  const _StateLine({super.key, required this.phase, required this.model});
+  const _StateLine({
+    super.key,
+    required this.phase,
+    required this.model,
+    required this.hint,
+  });
 
   final ModsPhase phase;
   final String? model;
+  final String? hint;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final hint = l.modsHint(phase);
+    final hint = this.hint;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -135,12 +172,15 @@ class _Facts extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final s = status;
+    final usb = s?.usb;
     var camera = l.modsValueNotRead;
     var model = '—', firmware = '—', debugger = '—', loader = '—';
     if (s != null && s.state != ModsCameraState.unavailable) {
-      camera = s.connected ? l.modsValueConnected : l.modsValueNotConnected;
+      camera = s.state == ModsCameraState.attached
+          ? l.modsValuePlugged
+          : (s.connected ? l.modsValueConnected : l.modsValueNotConnected);
     }
-    if (s != null && s.connected) {
+    if (s != null && s.connected && usb == null) {
       model = s.model ?? '—';
       firmware = s.firmware ?? '—';
       debugger = s.debuggerInstalled
@@ -156,23 +196,65 @@ class _Facts extends StatelessWidget {
       (l.modsFactDebugger, debugger),
       (l.modsFactLoader, loader),
     ];
+    // Read over USB by the phone: say what was read, and only that.
+    if (usb != null && usb.done) {
+      rows
+        ..[1] = (l.modsFactModel, usb.model ?? '—')
+        ..[2] = (l.modsFactFirmware, l.modsNotRead)
+        ..[3] = (
+          l.modsFactDebugger,
+          usb.debuggerReachable ? l.modsValueAnswers : l.modsValueNoAnswer,
+        );
+      if (usb.debuggerReachable) {
+        rows[4] = (
+          l.modsFactLoader,
+          switch (usb.modLoaderStaged) {
+            true => l.modsValueInMemory,
+            false => l.modsValueNotInMemory,
+            null => l.modsUnknown,
+          },
+        );
+        rows.addAll([
+          (
+            l.modsCameraProgram,
+            usb.imElfPid != null
+                ? l.modsRunning(usb.imElfPid!)
+                : (usb.imElfNote ?? l.modsUnknown),
+          ),
+          (
+            l.modsRamFolder,
+            switch (usb.tmpBtIsRam) {
+              true => l.modsRamYes,
+              false => l.modsRamNo,
+              null => l.modsUnknown,
+            },
+          ),
+        ]);
+      }
+    }
     return Column(
       children: [
         const Divider(height: 1),
         for (final (label, value) in rows) ...[
-          SizedBox(
-            height: 48,
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            // Value on the right; a long one wraps instead of overflowing.
             child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Expanded(child: Text(label, style: LabType.body)),
-                Text(
-                  value,
-                  style: LabType.label.copyWith(
-                    fontSize: 15,
-                    fontFeatures: LabType.tabular,
-                    color: value == '—' || value == l.modsValueNotRead
-                        ? LabColors.muted
-                        : LabColors.ink,
+                Flexible(child: Text(label, style: LabType.body)),
+                const SizedBox(width: Space.sm),
+                Flexible(
+                  child: Text(
+                    value,
+                    textAlign: TextAlign.end,
+                    style: LabType.label.copyWith(
+                      fontSize: 15,
+                      fontFeatures: LabType.tabular,
+                      color: value == '—' || value == l.modsValueNotRead
+                          ? LabColors.muted
+                          : LabColors.ink,
+                    ),
                   ),
                 ),
               ],

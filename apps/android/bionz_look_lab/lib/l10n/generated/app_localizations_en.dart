@@ -1781,6 +1781,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String modsStage(String stage) {
     String _temp0 = intl.Intl.selectLogic(stage, {
       'done': 'Camera read.',
+      'not_read': 'Camera on USB, not read yet.',
       'no_camera':
           'No camera found. Check the cable and that the camera is on.',
       'unsupported_mode': 'The camera is not in Mass Storage mode.',
@@ -1867,4 +1868,63 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get modsLogCopied => 'Log copied';
+
+  @override
+  String get usbSafetyTitle => 'Before you plug in the camera';
+
+  @override
+  String get usbSafetyFormat =>
+      'Android may offer to “set up” or format the camera\'s card (“Sony USB drive not supported”). Never accept: it would erase your photos. Dismiss that notification.';
+
+  @override
+  String get usbSafetyAdapter =>
+      'Plug a USB-C OTG adapter into the phone, then the camera\'s USB cable. A plain USB-C to micro-USB cable does not work: the phone stays a USB device.';
+
+  @override
+  String get usbSafetyThisDevice =>
+      'In the phone\'s USB notification, “USB controlled by” must be “This device”.';
+
+  @override
+  String get usbSafetyUnplug =>
+      'Do not unplug while the phone reads the camera. Unplug once it says Done.';
+
+  @override
+  String get usbReading => 'Reading the camera. Do not unplug it.';
+
+  @override
+  String get usbDone => 'Done. You can unplug the camera.';
+
+  @override
+  String get modsStateAttached => 'Camera plugged in, not read yet';
+
+  @override
+  String get modsStateAttachedHint =>
+      'Tap Detect camera. The phone only reads; nothing is written.';
+
+  @override
+  String get modsUsbNextOffline =>
+      'Turn the camera on. On the camera: MENU → Setup → USB Connection → Mass Storage.\nTurn the camera\'s Airplane Mode off.\nPlug a USB-C OTG adapter into the phone, then the camera\'s USB cable.';
+
+  @override
+  String get modsUsbNextAttached =>
+      'Tap Detect camera.\nIf Android asks for USB access, choose OK.\nWait for Done before you unplug.';
+
+  @override
+  String get modsUsbNoAnswerNext =>
+      'Computer step already done on this camera? Turn Airplane Mode off, restart the camera, then detect again.';
+
+  @override
+  String get modsValuePlugged => 'Plugged in';
+
+  @override
+  String get modsValueAnswers => 'Answers';
+
+  @override
+  String get modsValueNoAnswer => 'No answer';
+
+  @override
+  String get modsValueInMemory => 'In memory, not checked';
+
+  @override
+  String get modsValueNotInMemory => 'Not in memory';
 }
