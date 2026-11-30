@@ -25,6 +25,7 @@ import 'package:bionz_look_lab/models/look_models.dart';
 import 'package:bionz_look_lab/models/sync_models.dart';
 import 'package:bionz_look_lab/services/camera_wifi.dart';
 import 'package:bionz_look_lab/services/connection_test.dart';
+import 'package:bionz_look_lab/services/mods_bridge.dart';
 import 'package:bionz_look_lab/services/sync_bridge.dart';
 import 'package:bionz_look_lab/ui/camera_status.dart';
 import 'package:flutter/services.dart';
@@ -704,6 +705,7 @@ Future<void> _pumpApp(
   _Window w, {
   String language = 'en',
   SyncBridge? bridge,
+  ModsBridge? mods,
   bool still = false,
   SyncSnapshot? live,
 }) async {
@@ -728,6 +730,7 @@ Future<void> _pumpApp(
   await tester.pumpWidget(
     BionzLookLabApp(
       bridge: bridge ?? _SampleBridge(live: live),
+      modsBridge: mods,
       initialLanguage: language,
     ),
   );
@@ -844,6 +847,88 @@ final _searchingScenes = <String, (String, _Scene)>{
   'device_searching': ('en', (t) => _openCamera(t, 'Sync Details & Logs')),
   'fr_home_searching': ('fr', (t) async {}),
   'fr_device_searching': ('fr', (t) => _openCamera(t, 'Détails de la synchro')),
+};
+
+/// The Mods tab, on one of its sections.
+Future<void> _openMods(WidgetTester tester, [String? section]) async {
+  await _openTab(tester, 'Mods');
+  if (section != null) {
+    await tester.tap(find.text(section));
+    await tester.pumpAndSettle();
+  }
+}
+
+/// Mods tab scenes: (language, camera, scene). Committed on the phone and
+/// the unfolded landscape screen, in English and French.
+final _modsScenes = <String, (String, ModsBridge Function(), _Scene)>{
+  // What the phone shows today: no USB transport yet.
+  'mods_setup': ('en', FakeModsBridge.new, (t) => _openMods(t)),
+  'mods_setup_no_camera': ('en', FakeModsBridge.noCamera, (t) => _openMods(t)),
+  'mods_setup_no_debugger': (
+    'en',
+    FakeModsBridge.withoutDebugger,
+    (t) => _openMods(t),
+  ),
+  'mods_setup_ready': ('en', FakeModsBridge.ready, (t) => _openMods(t)),
+  'mods_catalog': (
+    'en',
+    FakeModsBridge.ready,
+    (t) => _openMods(t, 'Mods & Tweaks'),
+  ),
+  'mods_guides': ('en', FakeModsBridge.new, (t) => _openMods(t, 'Guides')),
+  'mods_guide': (
+    'en',
+    FakeModsBridge.new,
+    (t) async {
+      await _openMods(t, 'Guides');
+      await t.tap(find.text('Undo and restore'));
+      await t.pumpAndSettle();
+    },
+  ),
+  'fr_mods_setup_no_debugger': (
+    'fr',
+    FakeModsBridge.withoutDebugger,
+    (t) => _openMods(t),
+  ),
+  'fr_mods_catalog': (
+    'fr',
+    FakeModsBridge.ready,
+    (t) => _openMods(t, 'Mods et ajustements'),
+  ),
+  'fr_mods_guides': ('fr', FakeModsBridge.new, (t) => _openMods(t, 'Guides')),
+};
+
+/// Phone only: the catalog further down, a row opened, and the tweaks.
+final _modsPhoneScenes = <String, (String, _Scene)>{
+  'mods_catalog_details': (
+    'en',
+    (t) async {
+      await _openMods(t, 'Mods & Tweaks');
+      final row = find.text('Arrivederci (ARRI Classic Look)');
+      await t.ensureVisible(row);
+      await t.tap(row);
+      await t.pumpAndSettle();
+      // The opened row near the top of the screen.
+      await t.drag(row, Offset(0, 120 - t.getTopLeft(row).dy));
+      await t.pumpAndSettle();
+    },
+  ),
+  'mods_catalog_tweaks': (
+    'en',
+    (t) async {
+      await _openMods(t, 'Mods & Tweaks');
+      await t.drag(find.text('Camera mods'), const Offset(0, -4000));
+      await t.pumpAndSettle();
+    },
+  ),
+  'fr_mods_guide': (
+    'fr',
+    (t) async {
+      await _openMods(t, 'Guides');
+      await t.tap(find.text('Brancher votre appareil'));
+      await t.pumpAndSettle();
+    },
+  ),
 };
 
 void main() {
@@ -1002,6 +1087,30 @@ void main() {
     );
     await _expectScreen(_phone, 'fr_live_home');
   });
+
+  for (final w in [_phone, _landscape]) {
+    for (final MapEntry(key: name, value: (language, mods, scene))
+        in _modsScenes.entries) {
+      testWidgets('${w.name} $name', skip: _skip, (tester) async {
+        await _pumpApp(tester, w, language: language, mods: mods());
+        await scene(tester);
+        await _expectScreen(w, name);
+      });
+    }
+  }
+  for (final MapEntry(key: name, value: (language, scene))
+      in _modsPhoneScenes.entries) {
+    testWidgets('phone $name', skip: _skip, (tester) async {
+      await _pumpApp(
+        tester,
+        _phone,
+        language: language,
+        mods: FakeModsBridge.ready(),
+      );
+      await scene(tester);
+      await _expectScreen(_phone, name);
+    });
+  }
 
   for (final w in [_phone, _landscape, _portrait]) {
     for (final entry in _scenes.entries) {
