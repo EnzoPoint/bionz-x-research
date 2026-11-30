@@ -232,10 +232,15 @@ class MacParityTest {
         replay.assertDone()
         assertEquals("scan", events.first())
         assertEquals("receipt", events.last())
-        // The phone's own READs, beside the Mac's frames: the loader log before a removal,
-        // /proc/mounts before the Mac's mkdir and again before the first file.
+        // The phone's own READs, beside the Mac's frames: the loader log before any write and again
+        // before a removal, /proc/mounts before the Mac's mkdir and again before the first file.
         val removes = (f["plan"].asMap()["mods_to_remove"] as List<*>).isNotEmpty()
         assertEquals(name, listOfNotNull(PhoneChecks.LOADER_LOG.takeIf { removes }, PhoneChecks.MOUNTS), replay.phoneReads.distinct())
+        // The log is read twice when a file goes: before any write (first of all), then after the uploads.
+        if (removes) {
+            assertEquals(name, PhoneChecks.LOADER_LOG, replay.phoneReads.first())
+            assertTrue(name, replay.phoneReads.lastIndexOf(PhoneChecks.LOADER_LOG) > replay.phoneReads.lastIndexOf(PhoneChecks.MOUNTS))
+        }
         assertTrue(name, replay.phoneReads.count { it == PhoneChecks.MOUNTS } >= 2)
     }
 

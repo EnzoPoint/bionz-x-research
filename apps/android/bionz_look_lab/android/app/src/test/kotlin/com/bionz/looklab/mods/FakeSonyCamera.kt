@@ -45,6 +45,9 @@ class FakeDaemon(
     var uptime = 4242.17
     val memReads = mutableListOf<Long>()
 
+    /** Runs before each shell command is answered (the camera's own life during an install). */
+    var onExec: (String) -> Unit = {}
+
     /** The mount fallback, when it works, shows in /proc/mounts as the camera's kernel lists it. */
     var mountShowsInProcMounts = true
 
@@ -95,6 +98,7 @@ class FakeDaemon(
 
     private fun exec(op: Int, id: Int, text: String): ByteArray {
         execs += text
+        onExec(text)
         fun out(body: String, status: Int = 0) = frame(op, id, body.toByteArray(), status = status)
         val guardState = "STATE hooks=$hooks v1_build=-1 shim=${if (hooks == "v2") "shim" else "zero"}"
         val chunk = Regex("^echo -ne '((?:\\\\x[0-9a-f]{2})*)' (>|>>) (\\S+)$").matchEntire(text)

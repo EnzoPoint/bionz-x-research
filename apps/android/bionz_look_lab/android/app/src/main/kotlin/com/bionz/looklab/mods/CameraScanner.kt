@@ -353,6 +353,8 @@ class CameraScanner(
                 beforeStage = { PhoneChecks.requireStageInRam(checks()) },
                 // Before the first file is copied, after the Mac's mount fallback: /tmp_bt must be RAM.
                 beforeFirstWrite = { PhoneChecks.requireTmpBtInRam(checks()) },
+                // Again when the files go: a mod may have been switched on since the check above.
+                beforeRemove = { names -> PhoneChecks.requireNoModOnBeforeRemoving(checks(), names, midInstall = true) },
             )
             last = null
             preview = null
