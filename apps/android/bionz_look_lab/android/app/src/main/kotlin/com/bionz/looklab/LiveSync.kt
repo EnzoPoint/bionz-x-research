@@ -167,7 +167,14 @@ enum class LiveItemState(val wire: String) {
     RECEIVING("receiving"),
 
     /** Verified, being saved to the phone's gallery. */
-    SAVING("saving")
+    SAVING("saving"),
+
+    /**
+     * On the phone and listed, while older photos still wait on the camera:
+     * the tile stays in place as the photo instead of jumping to the synced
+     * list, after every tile still on the camera (a "Get it now" or a new shot).
+     */
+    LANDED("landed")
 }
 
 data class LiveQueueItem(
@@ -728,15 +735,21 @@ class LiveSyncPass(
         val measured = live != null && inflightBaseRx >= 0L
         val wireBytes = if (measured) live!!.received - inflightBaseRx else 0L
         val wireNanos = if (measured) nanoTime() - inflightBaseNanos else 0L
+        // The oldest photo not on the phone yet: a photo that landed before it
+        // keeps its tile in place.
+        val oldestOpen = items.values.firstOrNull {
+            !it.alreadySynced && !(it.downloaded && io.hasLanded(it.entry))
+        }?.entry?.seqId ?: Int.MAX_VALUE
         val shown = ArrayList<LiveQueueItem>()
         for (item in items.descendingMap().values) {
             if (shown.size >= MAX_SHOWN) break
             if (item.alreadySynced) continue
             val state = when {
-                item.downloaded -> {
-                    // Saved and shown in the synced list: its tile goes.
-                    if (io.hasLanded(item.entry)) continue
-                    LiveItemState.SAVING
+                item.downloaded -> when {
+                    !io.hasLanded(item.entry) -> LiveItemState.SAVING
+                    item.entry.seqId > oldestOpen -> LiveItemState.LANDED
+                    // In order: the synced list starts right after the tiles.
+                    else -> continue
                 }
                 item === live -> LiveItemState.RECEIVING
                 else -> LiveItemState.ON_CAMERA
@@ -848,9 +861,31 @@ class LiveViewSlot {
         return true
     }
 
-    /** The full file of [name] is saved and listed: its tile goes. */
+    /**
+     * The full file of [name] is saved and listed. Its tile goes, unless an
+     * older tile is still on its way: then it stays in place as the photo
+     * (LANDED), as the next view from the pass shows it too.
+     */
     fun drop(name: String) {
-        view = view.copy(items = view.items.filterNot { it.name == name })
+        val tile = view.items.firstOrNull { it.name == name } ?: return
+        val olderWaiting = view.items.any { it.seqId < tile.seqId && it.state != LiveItemState.LANDED }
+        val items = if (olderWaiting) {
+            view.items.map {
+                if (it.name != name) {
+                    it
+                } else {
+                    it.copy(
+                        state = LiveItemState.LANDED,
+                        receivedBytes = it.sizeBytes,
+                        priority = false,
+                        canAsk = false
+                    )
+                }
+            }
+        } else {
+            view.items.filterNot { it.name == name }
+        }
+        view = view.copy(items = items)
     }
 }
 

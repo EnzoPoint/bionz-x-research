@@ -64,6 +64,9 @@ private class FakeIo : LiveSyncIo {
     /** Byte ranges written into each file, attempt by attempt: never overlapping, never a gap. */
     val written = HashMap<String, MutableList<LongRange>>()
 
+    /** The record is saved and listed as soon as the ack is done. */
+    var landOnAck = false
+
     /** Chunks per file: each attempt writes from its partial file on, one chunk at a time. */
     var chunksPerFile = 2
 
@@ -122,6 +125,7 @@ private class FakeIo : LiveSyncIo {
         ack(entry, dl.sizeBytes, dl.crc32Hex, control.watermarkCap)
         parts.remove(entry.name)
         synced.add(entry.name) // recorded only after the ack
+        if (landOnAck) landedNames.add(entry.name)
         return TransferEnd.Done(dl)
     }
 
@@ -781,4 +785,36 @@ class LiveSyncPassTest {
         assertEquals(listOf(1, 2, 2, 4), io.caps)
     }
 
+    @Test
+    fun anAskedPhotoKeepsItsTileInPlaceUntilOlderPhotosArrive() {
+        // Sony names in Adobe RGB start with "_DSC": nothing assumes "DSC".
+        fun raw(n: Int) = ManifestEntry(n, "_DSC06%02d.ARW".format(n), "ARW", 24 * MB, 0L, "crc%05d".format(n))
+        val requests = PriorityRequests()
+        val io = FakeIo().apply {
+            chunksPerFile = 4
+            landOnAck = true
+            previewAnswer = { PreviewFetch.Unsupported }
+            afterChunk = { seq, at -> if (seq == 1 && at == 6 * MB) requests.ask("_DSC0604.ARW") }
+        }
+        pass(io, (1..5).map { raw(it) }, requests = requests, perFileAcks = true).run()
+        assertEquals(
+            listOf(
+                "preview 5", "full 1", "ack 1", "full 4", "ack 4",
+                "full 2", "ack 2", "full 3", "ack 3", "full 5", "ack 5"
+            ),
+            io.calls
+        )
+        // From the request on, the tile is in every view until the photos
+        // older than it are on the phone: up next, arriving, then the photo.
+        val fromAsk = io.views.dropWhile { v -> v.items.none { it.name == "_DSC0604.ARW" && it.priority } }
+        val states = fromAsk.map { v -> v.items.firstOrNull { it.name == "_DSC0604.ARW" }?.state }
+        val distinct = states.fold(listOf<LiveItemState?>()) { acc, st -> if (acc.lastOrNull() == st && acc.isNotEmpty()) acc else acc + st }
+        assertEquals(
+            listOf(LiveItemState.ON_CAMERA, LiveItemState.RECEIVING, LiveItemState.LANDED, null),
+            distinct
+        )
+        val gone = states.indexOf(null)
+        val olderIn = fromAsk.indexOfFirst { v -> v.items.none { it.name == "_DSC0603.ARW" } }
+        assertTrue("the tile goes only once 2 and 3 are in", gone >= olderIn)
+    }
 }
