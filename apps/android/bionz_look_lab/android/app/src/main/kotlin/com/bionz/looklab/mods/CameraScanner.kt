@@ -1,0 +1,430 @@
+package com.bionz.looklab.mods
+
+import java.security.MessageDigest
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/** What the scan needs from Android's UsbManager, so tests can use fakes. */
+interface UsbHost {
+    fun devices(): List<DeviceInfo>
+    fun hasPermission(device: DeviceInfo): Boolean
+
+    /**
+     * Shows Android's USB permission dialog; [onResult] runs once, on any thread.
+     * Returns a function that stops listening for the answer.
+     */
+    fun requestPermission(device: DeviceInfo, onResult: (Boolean) -> Unit): () -> Unit
+
+    /** Opens the device and claims the interface with force = true. Throws on failure. */
+    fun open(device: DeviceInfo, selection: Selection.Msc): UsbLink
+}
+
+enum class PermissionOutcome { ALREADY_GRANTED, GRANTED, DENIED, TIMED_OUT, UNPLUGGED }
+
+/** Waits for Android's answer to the USB permission dialog, on the scan thread. */
+class PermissionGate(private val host: UsbHost, private val timeoutMs: Long = 60_000) {
+
+    private class Pending {
+        val latch = CountDownLatch(1)
+
+        @Volatile
+        var outcome: PermissionOutcome = PermissionOutcome.TIMED_OUT
+
+        fun finish(value: PermissionOutcome) {
+            synchronized(this) {
+                if (latch.count == 0L) return
+                outcome = value
+                latch.countDown()
+            }
+        }
+    }
+
+    @Volatile
+    private var pending: Pending? = null
+
+    fun await(device: DeviceInfo): PermissionOutcome {
+        if (host.hasPermission(device)) return PermissionOutcome.ALREADY_GRANTED
+        val request = Pending()
+        pending = request
+        var stopListening: () -> Unit = {}
+        try {
+            stopListening = host.requestPermission(device) { granted ->
+                request.finish(if (granted) PermissionOutcome.GRANTED else PermissionOutcome.DENIED)
+            }
+            request.latch.await(timeoutMs, TimeUnit.MILLISECONDS)
+            return request.outcome
+        } finally {
+            pending = null
+            stopListening()
+        }
+    }
+
+    /** The camera was unplugged while the dialog was open. */
+    fun cancel() {
+        pending?.finish(PermissionOutcome.UNPLUGGED)
+    }
+}
+
+/**
+ * The read-only camera scan behind scanCamera(). It mirrors the Mac's
+ * CameraService.detect_camera() and _inspect_debugger_state(), with every
+ * shell command replaced by an OP_READ of one allowlisted file:
+ *
+ * 1. TEST UNIT READY, INQUIRY and Sony GetModelInfo (feature 1) for the model.
+ * 2. Debugger OP_INFO (reachable, version, ops).
+ * 3. OP_PS to find im.elf, OP_READ /proc/<pid>/comm to confirm it and
+ *    /proc/<pid>/maps for the viewUnified2.so and libtestcmd.so biases.
+ * 4. OP_READ /proc/uptime and /proc/mounts (/tmp_bt must be a tmpfs).
+ * 5. OP_READ one byte of /tmp_bt/mlv2/core.bin (Mod Loader staged or not),
+ *    the staged MenuTouchFull.mod (SHA-256) and mod_loader.log (last 20 lines).
+ *
+ * Not done here: hook bytes (needs OP_MEM, a ptrace attach), the firmware
+ * version (needs the updater command set), anything that writes.
+ * Nothing in this class can write: see [CommandGate] and [ReadOnlyOp].
+ */
+class CameraScanner(
+    private val host: UsbHost,
+    private val clock: Clock = RealClock,
+    permissionTimeoutMs: Long = 60_000,
+) {
+    private val gate = PermissionGate(host, permissionTimeoutMs)
+
+    @Volatile
+    private var current: DeviceInfo? = null
+
+    @Volatile
+    private var link: UsbLink? = null
+
+    @Volatile
+    private var unplugged = false
+
+    /** Android reported a detach: stop waiting, close the link, end the scan. */
+    fun onDetached(deviceName: String) {
+        if (current?.name != deviceName) return
+        unplugged = true
+        gate.cancel()
+        link?.close()
+    }
+
+    fun scan(): ScanReport {
+        val report = ScanReport(clock)
+        unplugged = false
+        report.log("Read-only scan: no write, exec or memory operation exists in this step.")
+        val sony = UsbSelection.sonyDevices(host.devices())
+        sony.forEach { report.log("Sony USB device ${it.describe()}") }
+        report.usbDevices = sony.map { it.describe() }
+        val picked = UsbSelection.pick(sony)
+            ?: return report.finish(Stage.NO_CAMERA, "No Sony camera on USB.")
+        val (device, selection) = picked
+        report.usbVendorId = device.vendorId
+        report.usbProductId = device.productId
+        if (selection is Selection.Refused) return report.finish(Stage.UNSUPPORTED_MODE, selection.reason)
+        selection as Selection.Msc
+        current = device
+        try {
+            val permission = gate.await(device)
+            report.log("USB permission: $permission")
+            when (permission) {
+                PermissionOutcome.ALREADY_GRANTED, PermissionOutcome.GRANTED -> Unit
+                PermissionOutcome.DENIED -> return report.finish(Stage.PERMISSION_DENIED, "USB access was refused.")
+                PermissionOutcome.TIMED_OUT -> return report.finish(Stage.PERMISSION_DENIED, "No answer to the USB permission dialog.")
+                PermissionOutcome.UNPLUGGED -> return report.finish(Stage.UNPLUGGED, "The camera was unplugged.")
+            }
+            val opened = try {
+                host.open(device, selection)
+            } catch (e: Exception) {
+                return report.finish(Stage.OPEN_FAILED, "Could not open the camera's USB interface: ${e.message}")
+            }
+            link = opened
+            report.log(
+                "Claimed interface ${selection.interfaceIndex} (force), bulk in %02x, bulk out %02x"
+                    .format(selection.inEndpoint, selection.outEndpoint),
+            )
+            try {
+                return inspect(opened, report)
+            } finally {
+                opened.close()
+                link = null
+                report.log("Interface released, connection closed.")
+            }
+        } finally {
+            current = null
+        }
+    }
+
+    private fun inspect(pipe: BulkPipe, report: ScanReport): ScanReport {
+        val bot = MscBulkOnly(pipe, log = report::log, onCommand = report::count)
+        val ext = SonyExtTransport(bot, clock)
+        try {
+            val ready = ext.testUnitReady()
+            if (!ready.ok) report.log("TEST UNIT READY sense $ready (no SD card answers 02/3a/00; not an error)")
+            val inquiry = ext.inquiry()
+            report.inquiry = "${inquiry.vendor} ${inquiry.product} ${inquiry.revision}".trim()
+            if (!inquiry.isSonyCamera) {
+                return report.finish(Stage.NOT_A_CAMERA, "This Sony device is not a camera in Mass Storage mode (${report.inquiry}).")
+            }
+            readModel(ext, report)
+            val client = DebuggerClient({ frame -> ext.debuggerExchange(frame) }, report::log)
+            if (!readDebugger(client, report)) return report.finish(Stage.DONE, null)
+            step(report, "Process check") { readImElf(client, report) }
+            step(report, "Mount check") { readMounts(client, report) }
+            step(report, "Mod Loader check") { readModLoader(client, report) }
+            return report.finish(Stage.DONE, null)
+        } catch (e: MscTransportException) {
+            return transportFailure(report, e)
+        }
+    }
+
+    /** Runs one read; a camera-side refusal is logged, a USB failure ends the scan. */
+    private inline fun step(report: ScanReport, name: String, block: () -> Unit) {
+        try {
+            block()
+        } catch (e: MscTransportException) {
+            throw e
+        } catch (e: Exception) {
+            report.log("$name: ${e.message}")
+        }
+    }
+
+    private fun readModel(ext: SonyExtTransport, report: ScanReport) {
+        try {
+            val model = ext.modelInfo()
+            report.model = model.model
+            report.productCode = model.productCode
+            report.log("Model ${model.model}, product code ${model.productCode} (serial not kept)")
+        } catch (e: MscTransportException) {
+            throw e
+        } catch (e: Exception) {
+            report.modelError = e.message
+            report.log("Model info: ${e.message}")
+        }
+    }
+
+    /** False when the debugger does not answer: the rest needs it. */
+    private fun readDebugger(client: DebuggerClient, report: ScanReport): Boolean {
+        try {
+            val info = DebuggerText.parseInfo(client.info())
+            report.debuggerReachable = true
+            report.debuggerVersion = info.version
+            report.debuggerPid = info.pid
+            report.debuggerOps = info.ops
+            report.debuggerProblems = info.problems
+            report.log("Debugger INFO: ${info.banner} ${info.values}")
+            return true
+        } catch (e: MscTransportException) {
+            throw e
+        } catch (e: MscCommandException) {
+            report.debuggerError = if (e.sense.illegalCommand) {
+                "The debugger is not running (feature 0x23 not registered). Check Airplane Mode is OFF, then restart the camera."
+            } else {
+                e.message
+            }
+        } catch (e: Exception) {
+            report.debuggerError = e.message
+        }
+        report.log("Debugger: ${report.debuggerError}")
+        return false
+    }
+
+    private fun readImElf(client: DebuggerClient, report: ScanReport) {
+        val uptime = client.read(ReadablePaths.UPTIME, 0, 64).toString(Charsets.UTF_8).trim()
+        report.uptimeSeconds = uptime.split(Regex("\\s+")).firstOrNull()
+        val ps = client.processes()
+        val text = ps.text()
+        report.log("PS: ${text.lines().count { it.isNotBlank() }} processes" + if (ps.truncated) " (truncated)" else "")
+        when (val found = DebuggerText.findImElf(text)) {
+            is DebuggerText.ImElf.Found -> {
+                val comm = client.read(ReadablePaths.comm(found.pid), 0, 64).toString(Charsets.UTF_8).trim()
+                if (comm != "im.elf") {
+                    report.imElfNote = "Process ${found.pid} is now \"$comm\", not im.elf."
+                    return
+                }
+                report.imElfPid = found.pid
+                val (maps, longer) = client.readAll(ReadablePaths.maps(found.pid), MAPS_LIMIT)
+                val layout = DebuggerText.parseLayout(maps.toString(Charsets.UTF_8))
+                report.viewBias = layout.viewBias
+                report.testcmdBias = layout.testcmdBias
+                report.log(
+                    "im.elf maps: ${maps.size} bytes" + (if (longer) " (limit reached)" else "") +
+                        ", view bias ${layout.viewBias?.let(DebuggerText::signedHex)}" +
+                        ", testcmd bias ${layout.testcmdBias?.let(DebuggerText::signedHex)}",
+                )
+            }
+            DebuggerText.ImElf.Missing -> report.imElfNote = "im.elf is not running."
+            is DebuggerText.ImElf.Several -> report.imElfNote = "Several im.elf processes: ${found.pids}."
+        }
+    }
+
+    private fun readMounts(client: DebuggerClient, report: ScanReport) {
+        val (mounts, _) = client.readAll(ReadablePaths.MOUNTS, MOUNTS_LIMIT)
+        val line = DebuggerText.tmpBtMount(mounts.toString(Charsets.UTF_8))
+        report.tmpBtMount = line
+        report.tmpBtIsRam = DebuggerText.isRamDisk(line)
+        report.log("/tmp_bt mount: ${line ?: "none"}")
+    }
+
+    private fun readModLoader(client: DebuggerClient, report: ScanReport) {
+        report.modLoaderStaged = presence(client, ReadablePaths.MOD_LOADER_CORE)
+        val modPath = ReadablePaths.stagedMod(POC_MOD_NAME)
+        report.pocModStaged = presence(client, modPath)
+        if (report.pocModStaged == true) {
+            val (bytes, longer) = client.readAll(modPath, POC_MOD_LIMIT)
+            val sha = MessageDigest.getInstance("SHA-256").digest(bytes).hex()
+            report.pocModMatchesRelease = !longer && sha == POC_MOD_SHA256
+            report.log("$POC_MOD_NAME: ${bytes.size} bytes, sha256 $sha")
+        }
+        if (presence(client, ReadablePaths.MOD_LOADER_LOG)) {
+            val (log, longer) = client.readAll(ReadablePaths.MOD_LOADER_LOG, LOG_LIMIT)
+            report.modLoaderLogTail = DebuggerText.tail(log.toString(Charsets.UTF_8))
+            if (longer) report.log("mod_loader.log is longer than $LOG_LIMIT bytes; only the start was read.")
+        }
+    }
+
+    /** One byte read: true if the file exists, false on -ENOENT. */
+    private fun presence(client: DebuggerClient, path: String): Boolean = try {
+        client.read(path, 0, 1)
+        true
+    } catch (e: DebuggerStatusException) {
+        if (e.status != ENOENT) throw e
+        false
+    }
+
+    private fun transportFailure(report: ScanReport, e: MscTransportException): ScanReport =
+        if (unplugged) {
+            report.finish(Stage.UNPLUGGED, "The camera was unplugged during the scan.")
+        } else {
+            report.finish(Stage.TRANSPORT_ERROR, "USB exchange failed: ${e.message}. Unplug and replug the camera.")
+        }
+
+    companion object {
+        private const val ENOENT = -2
+        const val LOG_LIMIT = 64 * 1024
+
+        /** Same limit as CameraService._read_im_layout(). */
+        const val MAPS_LIMIT = 512 * 1024
+        const val MOUNTS_LIMIT = 16 * 1024
+
+        /** The POC mod of release mlv2-layout-build-5, for FW 2.00 (8.2.5.7). */
+        const val POC_MOD_NAME = "MenuTouchFull.mod"
+        const val POC_MOD_SHA256 = "6abfd294cbd72f36cfda4e6ad4e02ece3754886b145128f823e6593c0b796ad5"
+        const val POC_MOD_LIMIT = 1024 * 1024
+    }
+}
+
+enum class Stage(val wire: String) {
+    NO_CAMERA("no_camera"),
+    UNSUPPORTED_MODE("unsupported_mode"),
+    PERMISSION_DENIED("permission_denied"),
+    UNPLUGGED("unplugged"),
+    OPEN_FAILED("open_failed"),
+    NOT_A_CAMERA("not_a_camera"),
+    TRANSPORT_ERROR("transport_error"),
+    DONE("done"),
+}
+
+/** Everything scanCamera() returns, plus the raw log. */
+class ScanReport(private val clock: Clock) {
+    private val started = clock.nowMs()
+    private val lines = mutableListOf<String>()
+
+    var stage: Stage = Stage.NO_CAMERA
+    var message: String? = null
+    var usbVendorId: Int? = null
+    var usbProductId: Int? = null
+    var inquiry: String? = null
+    var model: String? = null
+    var productCode: String? = null
+    var modelError: String? = null
+    var debuggerReachable = false
+    var debuggerVersion: String? = null
+    var debuggerPid: Int? = null
+    var debuggerError: String? = null
+    var imElfPid: Int? = null
+    var imElfNote: String? = null
+    var uptimeSeconds: String? = null
+    var modLoaderStaged: Boolean? = null
+    var modLoaderLogTail: String? = null
+    var usbDevices: List<String> = emptyList()
+    var debuggerOps: List<String> = emptyList()
+    var debuggerProblems: List<String> = emptyList()
+    var viewBias: Long? = null
+    var testcmdBias: Long? = null
+    var tmpBtMount: String? = null
+    var tmpBtIsRam: Boolean? = null
+    var pocModStaged: Boolean? = null
+    var pocModMatchesRelease: Boolean? = null
+
+    private val commands = linkedMapOf<String, Int>()
+
+    val log: List<String> get() = lines.toList()
+
+    /** USB commands sent, by allowlist kind (see [CommandGate]). */
+    val commandsSent: Map<String, Int> get() = commands.toMap()
+
+    fun count(kind: String) {
+        commands[kind] = (commands[kind] ?: 0) + 1
+    }
+
+    fun log(line: String) {
+        lines += "+%5d ms  %s".format(clock.nowMs() - started, line)
+    }
+
+    fun finish(stage: Stage, message: String?): ScanReport {
+        this.stage = stage
+        this.message = message
+        log("Result: ${stage.wire}" + (message?.let { ", $it" } ?: ""))
+        return this
+    }
+
+    fun toMap(): Map<String, Any?> = mapOf(
+        "stage" to stage.wire,
+        "message" to message,
+        "usbVendorId" to usbVendorId,
+        "usbProductId" to usbProductId,
+        "inquiry" to inquiry,
+        "model" to model,
+        "productCode" to productCode,
+        "modelError" to modelError,
+        "firmware" to null,
+        "firmwareNote" to FIRMWARE_NOTE,
+        "debuggerReachable" to debuggerReachable,
+        "debuggerVersion" to debuggerVersion,
+        "debuggerPid" to debuggerPid,
+        "debuggerError" to debuggerError,
+        "imElfPid" to imElfPid,
+        "imElfNote" to imElfNote,
+        "uptimeSeconds" to uptimeSeconds,
+        "modLoaderStaged" to modLoaderStaged,
+        "modLoaderLogTail" to modLoaderLogTail,
+        "usbDevices" to usbDevices,
+        "debuggerOps" to debuggerOps,
+        "debuggerProblems" to debuggerProblems,
+        "usbStateNote" to usbStateNote(),
+        "viewBias" to viewBias?.let(DebuggerText::signedHex),
+        "testcmdBias" to testcmdBias?.let(DebuggerText::signedHex),
+        "hookState" to null,
+        "hookStateNote" to HOOK_NOTE,
+        "tmpBtMount" to tmpBtMount,
+        "tmpBtIsRam" to tmpBtIsRam,
+        "pocModName" to CameraScanner.POC_MOD_NAME,
+        "pocModStaged" to pocModStaged,
+        "pocModMatchesRelease" to pocModMatchesRelease,
+        "commandsSent" to commandsSent,
+        "log" to log,
+    )
+
+    private fun usbStateNote(): String = when {
+        !debuggerReachable -> "Not requested."
+        "usb_state" !in debuggerOps ->
+            "Not available: this daemon does not list usb_state (the installed v1 daemon answers -38)."
+        else -> "Not requested: on a protocol-2 daemon it reads the 128 KiB klog ring through /dev/mem."
+    }
+
+    companion object {
+        const val HOOK_NOTE =
+            "Not checked. Reading the hook bytes needs OP_MEM (a ptrace attach on im.elf), which this step does not use."
+        const val FIRMWARE_NOTE =
+            "Not read. The Mac reads it with the updater command set (SonyUpdaterCamera.init), " +
+                "which is not read-only and is not used here."
+    }
+}

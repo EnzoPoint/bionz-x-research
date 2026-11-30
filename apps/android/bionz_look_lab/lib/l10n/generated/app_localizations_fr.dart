@@ -1767,4 +1767,121 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get guideUndoBody =>
       'Dans le Mod Manager, la partie What changed & undo liste chaque changement enregistré sur votre appareil.\nUndo last install annule la dernière installation.\nRestore camera to stock annule tout : les ajustements reprennent leur valeur d\'avant et le débogueur USB est retiré.\nLes mods en mémoire n\'ont besoin de rien : éteindre l\'appareil les efface.\nUne couleur enregistrée par Arrivederci (appareil éteint avec le mod actif) ne peut pas encore être annulée automatiquement.';
+
+  @override
+  String get groupLab => 'Labo';
+
+  @override
+  String get modsLabEntry => 'Mods (lab)';
+
+  @override
+  String get modsLabEntryDetail =>
+      'Essai : lire l\'appareil par câble USB. N\'écrit rien.';
+
+  @override
+  String get modsLabTitle => 'Mods (lab)';
+
+  @override
+  String get modsLabIntro =>
+      'Branchez le téléphone sur le port USB de l\'appareil, appareil allumé, Connexion USB réglée sur Stockage de masse. Cet écran ne fait que lire ; il n\'écrit jamais sur l\'appareil.';
+
+  @override
+  String get modsDetect => 'Détecter l\'appareil';
+
+  @override
+  String get modsDetecting => 'Lecture de l\'appareil…';
+
+  @override
+  String get modsNothingWritten => 'Rien n\'a été écrit sur l\'appareil.';
+
+  @override
+  String modsStage(String stage) {
+    String _temp0 = intl.Intl.selectLogic(stage, {
+      'done': 'Appareil lu.',
+      'no_camera': 'Aucun appareil trouvé. Vérifiez le câble et que l\'appareil est allumé.',
+      'unsupported_mode': 'L\'appareil n\'est pas en mode Stockage de masse.',
+      'permission_denied': 'L\'accès USB a été refusé.',
+      'unplugged': 'L\'appareil a été débranché.',
+      'open_failed':
+          'Le téléphone n\'a pas pu ouvrir le port USB de l\'appareil.',
+      'not_a_camera': 'Cet appareil USB n\'est pas un appareil photo Sony.',
+      'transport_error':
+          'L\'échange USB a échoué. Débranchez puis rebranchez l\'appareil.',
+      'other': 'La détection n\'est pas disponible ici.',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get modsCamera => 'Appareil';
+
+  @override
+  String get modsDebugger => 'Débogueur de mods';
+
+  @override
+  String modsReachable(String version) {
+    return 'Joignable : $version';
+  }
+
+  @override
+  String get modsNotReachable => 'Injoignable';
+
+  @override
+  String get modsCameraProgram => 'Programme de l\'appareil (im.elf)';
+
+  @override
+  String modsRunning(int pid) {
+    return 'En marche, processus $pid';
+  }
+
+  @override
+  String get modsOffsets => 'Décalages des bibliothèques';
+
+  @override
+  String get modsRamFolder => 'Dossier /tmp_bt';
+
+  @override
+  String get modsRamYes => 'En mémoire vive, effacé à l\'extinction';
+
+  @override
+  String get modsRamNo => 'Pas en mémoire vive : ne rien installer';
+
+  @override
+  String get modsLoader => 'Chargeur de mods';
+
+  @override
+  String get modsPresent => 'Présent dans la mémoire de l\'appareil';
+
+  @override
+  String get modsAbsent => 'Absent';
+
+  @override
+  String get modsPocMatches => 'Présent, même fichier que la version publiée';
+
+  @override
+  String get modsPocDiffers => 'Présent, fichier différent';
+
+  @override
+  String get modsHooks => 'Accroches du menu';
+
+  @override
+  String get modsFirmware => 'Micrologiciel';
+
+  @override
+  String get modsNotRead => 'Non lu à cette étape';
+
+  @override
+  String get modsUnknown => 'Inconnu';
+
+  @override
+  String get modsUsb => 'USB';
+
+  @override
+  String get modsRawLog => 'Journal brut';
+
+  @override
+  String get modsCopyLog => 'Copier le journal';
+
+  @override
+  String get modsLogCopied => 'Journal copié';
 }

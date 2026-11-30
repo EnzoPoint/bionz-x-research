@@ -6,6 +6,7 @@ import '../onboarding/onboarding_widgets.dart' show ReplaySetupRow;
 import '../services/camera_wifi.dart';
 import '../services/connection_test.dart';
 import '../services/storage_bridge.dart';
+import '../services/usb_scan_bridge.dart';
 import '../services/sync_bridge.dart';
 import '../ui/camera_status.dart';
 import '../ui/camera_wifi_join.dart';
@@ -13,6 +14,7 @@ import '../ui/lab_icons.dart';
 import '../ui/lab_widgets.dart';
 import '../ui/motion.dart';
 import '../ui/tokens.dart';
+import 'mods_lab_screen.dart';
 import 'storage_section.dart';
 
 /// Settings, written for a photographer rather than a network engineer.
@@ -31,6 +33,7 @@ class SettingsTab extends StatefulWidget {
     required this.onForgetCamera,
     required this.onClearHistory,
     this.storage = const PlatformStorageBridge(),
+    this.usbScan,
   });
 
   final SyncBridge bridge;
@@ -46,6 +49,9 @@ class SettingsTab extends StatefulWidget {
 
   /// Where photos are saved (Settings › Storage).
   final StorageBridge storage;
+
+  /// Mods (lab) USB scan; the platform channel when null.
+  final UsbScanBridge? usbScan;
 
   @override
   State<SettingsTab> createState() => _SettingsTabState();
@@ -355,6 +361,18 @@ class _SettingsTabState extends State<SettingsTab> {
               const SizedBox(height: Space.lg),
               _GroupLabel(l.groupSetup),
               const ReplaySetupRow(),
+              const SizedBox(height: Space.lg),
+              _GroupLabel(l.groupLab),
+              RowGroup(
+                children: [
+                  SettingRow(
+                    title: l.modsLabEntry,
+                    subtitle: l.modsLabEntryDetail,
+                    trailing: const LabIcon(LabGlyph.arrowUpRight, size: 18),
+                    onTap: _openModsLab,
+                  ),
+                ],
+              ),
             ],
           ),
         ),
@@ -363,6 +381,16 @@ class _SettingsTabState extends State<SettingsTab> {
   }
 
   Widget _language() => const _LanguagePicker();
+
+  void _openModsLab() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ModsLabScreen(
+          bridge: widget.usbScan ?? const PlatformUsbScanBridge(),
+        ),
+      ),
+    );
+  }
 
   /// "12 photos · last on 29 Nov 2026", in the current language.
   String _historyDetail(CameraHistory h) {
