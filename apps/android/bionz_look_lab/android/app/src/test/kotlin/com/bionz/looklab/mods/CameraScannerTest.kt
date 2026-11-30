@@ -29,6 +29,7 @@ class CameraScannerTest {
         /** Answer to the dialog; null = the user never answers. */
         var answer: Boolean? = true,
         var openError: String? = null,
+        var volumes: List<String> = listOf("Clé USB Sony: unmountable"),
     ) : UsbHost {
         var requests = 0
         var stoppedListening = 0
@@ -51,8 +52,11 @@ class CameraScannerTest {
         override fun open(device: DeviceInfo, selection: Selection.Msc): UsbLink {
             openError?.let { throw IllegalStateException(it) }
             opened++
+            camera.closed = false
             return camera
         }
+
+        override fun storageVolumes() = volumes
     }
 
     private fun scan(host: FakeHost, timeoutMs: Long = 5_000) =
@@ -97,7 +101,10 @@ class CameraScannerTest {
             ),
             report.commandsSent.keys,
         )
-        assertTrue(host.camera.closed)
+        // The claim is kept while the camera stays plugged in.
+        assertFalse(host.camera.closed)
+        assertEquals(true, map["interfaceHeld"])
+        assertEquals(listOf("Clé USB Sony: unmountable"), map["storageVolumes"])
         assertEquals(1, host.opened)
         assertFalse("serial must not leak", report.log.any { it.contains(FakeSonyCamera.SERIAL_HEX) })
     }
@@ -134,7 +141,7 @@ class CameraScannerTest {
         assertEquals(false, map["debuggerReachable"])
         assertTrue((map["debuggerError"] as String).contains("not running"))
         assertNull(map["imElfPid"])
-        assertTrue(host.camera.closed)
+        assertFalse(host.camera.closed)
     }
 
     @Test
@@ -222,5 +229,64 @@ class CameraScannerTest {
         val host = FakeHost(listOf(a6400), granted = true)
         assertEquals(PermissionOutcome.ALREADY_GRANTED, PermissionGate(host).await(a6400))
         assertEquals(0, host.requests)
+    }
+
+    @Test
+    fun peekClaimsAtOnceWhenAllowedAndSendsNothing() {
+        val host = FakeHost(listOf(a6400))
+        val scanner = CameraScanner(host, FakeClock())
+        val map = scanner.peek().toMap()
+        assertEquals("not_read", map["stage"])
+        assertEquals(true, map["interfaceHeld"])
+        assertEquals(1, host.opened)
+        assertTrue("peek sends no command", host.camera.cdbs.isEmpty())
+        assertTrue(scanner.isHeld(a6400.name))
+
+        // The scan reuses the claim, and so does the next one.
+        assertEquals("done", scanner.scan().toMap()["stage"])
+        assertEquals("done", scanner.scan().toMap()["stage"])
+        assertEquals(1, host.opened)
+
+        scanner.onDetached(a6400.name)
+        assertTrue(host.camera.closed)
+        assertFalse(scanner.isHeld(a6400.name))
+    }
+
+    @Test
+    fun peekNeverAsksForPermission() {
+        val host = FakeHost(listOf(a6400), granted = false)
+        val map = CameraScanner(host, FakeClock()).peek().toMap()
+        assertEquals("not_read", map["stage"])
+        assertEquals(false, map["interfaceHeld"])
+        assertEquals(0, host.requests + host.opened)
+        assertEquals("no_camera", CameraScanner(FakeHost(emptyList()), FakeClock()).peek().toMap()["stage"])
+    }
+
+    @Test
+    fun aBrokenExchangeReleasesTheClaimAndTheNextScanStartsClean() {
+        val host = FakeHost(listOf(a6400))
+        val scanner = CameraScanner(host, FakeClock())
+        host.camera.phaseError = true
+        assertEquals("transport_error", scanner.scan().toMap()["stage"])
+        assertTrue(host.camera.closed)
+        assertFalse(scanner.isHeld(a6400.name))
+        host.camera.phaseError = false
+        assertEquals("done", scanner.scan().toMap()["stage"])
+        assertEquals(2, host.opened)
+    }
+
+    @Test
+    fun releaseAndCameraGoneDropTheClaim() {
+        val host = FakeHost(listOf(a6400))
+        val scanner = CameraScanner(host, FakeClock())
+        scanner.peek()
+        scanner.release()
+        assertTrue(host.camera.closed)
+
+        scanner.peek()
+        assertFalse(host.camera.closed)
+        host.devices = emptyList()
+        assertEquals("no_camera", scanner.peek().toMap()["stage"])
+        assertTrue(host.camera.closed)
     }
 }

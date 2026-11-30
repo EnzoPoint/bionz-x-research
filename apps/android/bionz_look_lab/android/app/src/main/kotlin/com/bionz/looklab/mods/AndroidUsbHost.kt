@@ -12,6 +12,7 @@ import android.hardware.usb.UsbEndpoint
 import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
 import android.os.Build
+import android.os.storage.StorageManager
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** [UsbHost] on Android's UsbManager. */
@@ -63,6 +64,11 @@ class AndroidUsbHost(context: Context) : UsbHost {
             throw IllegalStateException("claimInterface was refused")
         }
         return AndroidUsbLink(connection, intf, bulkIn, bulkOut)
+    }
+
+    override fun storageVolumes(): List<String> {
+        val storage = context.getSystemService(StorageManager::class.java) ?: return emptyList()
+        return storage.storageVolumes.filter { it.isRemovable }.map { "${it.getDescription(context)}: ${it.state}" }
     }
 
     private fun find(device: DeviceInfo): UsbDevice? = manager.deviceList[device.name]
