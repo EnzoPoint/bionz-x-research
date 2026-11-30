@@ -610,6 +610,7 @@ class TestLibraries(unittest.TestCase):
         self.assertEqual(rep["profile_match"], "ilce6400-fw200-8257")
         self.assertEqual(rep["layout"]["ConPutWriteStill"], "0x079bd1a4")
         self.assertEqual(rep["layout"]["trampoline resume"], "0x079bd1b1")
+        self.assertEqual(rep["layout"]["trampoline literal"], "0x079bd2b0")
         con = rep["libraries"]["libmpr.so"]["sites"][hp.CON_PUT_SITE]
         self.assertEqual((con["found_by"], con["literal_word"]), (["name"], "0x00b2d17c"))
         fsys = rep["libraries"]["libInfraFsys.so"]["sites"]
@@ -708,6 +709,8 @@ class TestHeaderGenerator(unittest.TestCase):
         self.assertIn("replays", self._bad(cap(lambda c: c["patch"].update(fnv1a32="0x12345678"))))
         self.assertIn("replays", self._bad(cap(lambda c: c.update(value="0x008791a6"))))
         self.assertIn("past the end", self._bad(lambda p: p["sites"]["WiFiSync.FSYS_OPEN"].update(value="0x00100000")))
+        # The 12 bytes fit, the word their "ldr r1" reads (+0x10C) does not: 12740352 is 0xC26700.
+        self.assertIn("the literal word", self._bad(cap(lambda c: c.update(value="0x00c26600"))))
         self.assertIn("outside libmpr.so", self._bad(lambda p: p["sites"]["WiFiSync.CON_PUT"].update(value="0x00f00000")
                                                      or p["files"]["libmpr.so"].update(size=0x01000000)))
         self.assertIn("printable", self._bad(lambda p: p["identity"].update(body="ILCE-6400-WITH-A-LONG-NAME")))
@@ -730,15 +733,19 @@ class TestHeaderGenerator(unittest.TestCase):
         for v in hh.load_profiles():
             raw, words = hh.table_words(v)
             self.assertEqual(len(raw) + 4 * len(words), hh.PROFILE_BYTES)
-            every = list(struct.unpack(f"<{len(raw) // 4}I", raw)) + words + [v["literal"]]
+            every = list(struct.unpack(f"<{len(raw) // 4}I", raw)) + words
             self.assertFalse([w for w in every if any(lo <= w < hi for lo, hi in ranges.values())], v["id"])
+            # The two words of its trampoline are the ones meant to be relocated, by libmpr.so.
+            lo, hi = ranges["libmpr.so"]
+            self.assertEqual(hh.trampoline_words(v, lo), [lo + v["capture"][0] + 0x10C, lo + v["capture"][0] + 0x0D])
+            self.assertTrue(all(lo <= w < hi for w in hh.trampoline_words(v, lo)), v["id"])
 
     def test_table_order_and_trampolines(self):
         vals = hh.load_profiles()
         self.assertEqual([v["id"] for v in vals], sorted(v["id"] for v in vals))
         text = hh.render(vals)
         for i, v in enumerate(vals):
-            self.assertIn(f"WS_CAPTURE_TRAMPOLINE {i}, 0x{v['literal']:08x}, "
+            self.assertIn(f"WS_CAPTURE_TRAMPOLINE {i}, 0x{0x07144000 + v['capture'][0] + 0x10C:08x}, "
                           f"0x{0x07144000 + v['capture'][0] + 0x0D:08x}", text)
             self.assertIn(f".word ws_capture_hook_{i} - ws_capture_hooks", text)
 
