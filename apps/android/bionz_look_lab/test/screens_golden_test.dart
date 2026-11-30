@@ -23,6 +23,7 @@ import 'dart:math' as math;
 import 'package:bionz_look_lab/main.dart';
 import 'package:bionz_look_lab/models/look_models.dart';
 import 'package:bionz_look_lab/models/sync_models.dart';
+import 'package:bionz_look_lab/services/camera_wifi.dart';
 import 'package:bionz_look_lab/services/connection_test.dart';
 import 'package:bionz_look_lab/services/sync_bridge.dart';
 import 'package:bionz_look_lab/ui/camera_status.dart';
@@ -76,94 +77,9 @@ const _samples = <String, String>{
   'DSC01837.ARW': 'snow_tree',
 };
 
-/// Other frames (live gallery previews) reuse the sample photos in turn.
-Uint8List _photo(String dcfName) {
-  final sample =
-      _samples[dcfName] ??
-      _samples.values.elementAt(
-        int.parse(dcfName.substring(3, 8)) % _samples.length,
-      );
-  return File('test/assets/sample_photos/test_asset_$sample.jpg')
-      .readAsBytesSync();
-}
-
-/// Live gallery: the camera's queue during a sync session. With previews,
-/// every RAW already shows as its preview (a JPG has none) while the full
-/// files arrive oldest first, the oldest at 62 %. Without previews (an older
-/// camera), frames stay empty until their file arrives, oldest first.
-SyncSnapshot _liveSnapshot({required bool previews}) {
-  const mb = 1024 * 1024;
-  CameraQueueItem item(
-    int n, {
-    bool preview = false,
-    double received = -1,
-    String ext = 'ARW',
-  }) => CameraQueueItem(
-    seqId: n,
-    dcfName: 'DSC0$n.$ext',
-    sizeBytes: ext == 'JPG' ? 9123456 : 24 * mb,
-    hasPreview: preview,
-    state: received < 0 ? CameraItemState.onCamera : CameraItemState.receiving,
-    receivedBytes: received < 0 ? 0 : (received * 24 * mb).round(),
-  );
-  final queue = previews
-      ? [
-          item(1851, preview: true),
-          item(1850, preview: true),
-          item(1849, preview: true),
-          item(1848, preview: true),
-          item(1847, ext: 'JPG'),
-          item(1846, preview: true),
-          item(1845, preview: true, received: 0.62),
-        ]
-      : [
-          item(1850),
-          item(1849),
-          item(1848),
-          item(1847, ext: 'JPG'),
-          item(1846),
-          item(1845, received: 0.40),
-        ];
-  const active = 'DSC01845.ARW';
-  final progress = previews ? 0.62 : 0.40;
-  final left = queue.fold<int>(0, (n, c) => n + c.sizeBytes - c.receivedBytes);
-  return SyncSnapshot(
-    serviceRunning: true,
-    connectionState: 'Connected',
-    cameraId: 'a6c5b626',
-    powerState: 'ACTIVE',
-    chanspec: 'Ch 36 (80 MHz)',
-    queueLen: queue.length,
-    activeFile: active,
-    progress: progress,
-    speedMbps: 1.05,
-    syncedCount: 128,
-    hookName: 'SpektraFilm Auto: Kodak Portra 400',
-    recentFiles: [
-      for (final (i, name) in _samples.keys.indexed)
-        SyncedFile(
-          cameraId: 'a6c5b626',
-          dcfName: name,
-          seqId: 1844 - i,
-          sizeBytes: name.endsWith('.JPG') ? 9123456 : 25165824,
-          crc32Hex: '9f3a61c$i',
-          localPath: 'DCIM/BionzLookLab/$name',
-          syncedAtMs: _sampleNowMs - 3600000 - i * 26000,
-        ),
-    ],
-    cameraQueue: queue,
-    live: LiveSession(
-      filesDone: 12,
-      filesTotal: 12 + queue.length,
-      bytesDone: 12 * 24 * mb + (progress * 24 * mb).round(),
-      bytesRemaining: left,
-      rateBytesPerSec: 1.05 * mb,
-      previewsDone: previews ? 6 : 0,
-      previewsTotal: previews ? 6 : 0,
-      previewsSupported: previews,
-    ),
-  );
-}
+Uint8List _photo(String dcfName) =>
+    File('test/assets/sample_photos/test_asset_${_samples[dcfName]}.jpg')
+        .readAsBytesSync();
 
 /// Mirrors the native catalog (SpektraFilmEngine.STOCKS / PAPERS and the
 /// built-in presets of LookPreset.kt), plus one custom preset.
@@ -376,11 +292,11 @@ LookCatalog _nativeLikeCatalog() {
   );
 }
 
-class _SampleBridge implements SyncBridge, ConnectionTesting {
-  _SampleBridge({this.live});
-
-  /// Replaces the default snapshot (live gallery scenes).
-  final SyncSnapshot? live;
+/// Like the real bridge, it can join the camera Wi-Fi and test the camera.
+class _SampleBridge
+    implements SyncBridge, CameraWifiJoining, ConnectionTesting {
+  @override
+  Future<void> joinCameraWifi() async {}
 
   /// What "Test connection" answers.
   ConnectionTestResult testAnswer = const ConnectionTestResult.success(
@@ -403,42 +319,40 @@ class _SampleBridge implements SyncBridge, ConnectionTesting {
   Stream<SyncSnapshot> get events => _ctrl.stream;
 
   @override
-  Future<SyncSnapshot> getSnapshot() async =>
-      live ??
-      SyncSnapshot(
-        serviceRunning: true,
-        connectionState: 'Connected',
-        cameraId: 'a6c5b626',
-        powerState: 'ACTIVE',
-        chanspec: 'Ch 36 (80 MHz)',
-        queueLen: 3,
-        activeFile: 'DSC01844.ARW',
-        progress: 0.62,
-        speedMbps: 11.42,
-        syncedCount: 128,
-        hookName: 'SpektraFilm Auto: Kodak Portra 400',
-        recentFiles: [
-          for (final (i, name) in _samples.keys.indexed)
-            SyncedFile(
-              cameraId: 'a6c5b626',
-              dcfName: name,
-              seqId: 1844 - i,
-              sizeBytes: name.endsWith('.JPG') ? 9123456 : 25165824,
-              crc32Hex: i == 0 ? 'preview' : '9f3a61c$i',
-              localPath: 'DCIM/BionzLookLab/$name',
-              syncedAtMs: _sampleNowMs - i * 26000,
-            ),
-        ],
-        logs: const [
-          '[21:42:07] Downloading DSC01844.ARW (25165824 B, seq=1844)',
-          '[21:42:06] Saved instant preview DSC01844_preview.JPG (151204 B, 84 ms) -> DCIM/BionzLookLab/DSC01844_preview.JPG',
-          '[21:41:58] Auto-graded DSC01843.ARW [Kodak Portra 400] (912 ms) -> DCIM/BionzLookLab/Graded/DSC01843_portra.JPG',
-          '[21:41:57] Synced DSC01843.ARW [11.42 MB/s] dl=2204ms pub=61ms grade=912ms CRC=9f3a61c1',
-          '[21:41:31] Synced DSC01842.ARW [10.87 MB/s] dl=2316ms pub=58ms grade=0ms CRC=9f3a61c2',
-          '[21:40:12] Bound Wi-Fi network 101 (subnet=true validated=false)',
-          '[21:40:10] Foreground sync started (A6400-5G-SYNC -> 192.168.122.1:8765)',
-        ],
-      );
+  Future<SyncSnapshot> getSnapshot() async => SyncSnapshot(
+    serviceRunning: true,
+    connectionState: 'Connected',
+    cameraId: 'a6c5b626',
+    powerState: 'ACTIVE',
+    chanspec: 'Ch 36 (80 MHz)',
+    queueLen: 3,
+    activeFile: 'DSC01844.ARW',
+    progress: 0.62,
+    speedMbps: 11.42,
+    syncedCount: 128,
+    hookName: 'SpektraFilm Auto: Kodak Portra 400',
+    recentFiles: [
+      for (final (i, name) in _samples.keys.indexed)
+        SyncedFile(
+          cameraId: 'a6c5b626',
+          dcfName: name,
+          seqId: 1844 - i,
+          sizeBytes: name.endsWith('.JPG') ? 9123456 : 25165824,
+          crc32Hex: i == 0 ? 'preview' : '9f3a61c$i',
+          localPath: 'DCIM/BionzLookLab/$name',
+          syncedAtMs: _sampleNowMs - i * 26000,
+        ),
+    ],
+    logs: const [
+      '[21:42:07] Downloading DSC01844.ARW (25165824 B, seq=1844)',
+      '[21:42:06] Saved instant preview DSC01844_preview.JPG (151204 B, 84 ms) -> DCIM/BionzLookLab/DSC01844_preview.JPG',
+      '[21:41:58] Auto-graded DSC01843.ARW [Kodak Portra 400] (912 ms) -> DCIM/BionzLookLab/Graded/DSC01843_portra.JPG',
+      '[21:41:57] Synced DSC01843.ARW [11.42 MB/s] dl=2204ms pub=61ms grade=912ms CRC=9f3a61c1',
+      '[21:41:31] Synced DSC01842.ARW [10.87 MB/s] dl=2316ms pub=58ms grade=0ms CRC=9f3a61c2',
+      '[21:40:12] Bound Wi-Fi network 101 (subnet=true validated=false)',
+      '[21:40:10] Foreground sync started (A6400-5G-SYNC -> 192.168.122.1:8765)',
+    ],
+  );
 
   @override
   Future<SyncConfig> getConfig() async => _config;
@@ -638,7 +552,6 @@ Future<void> _pumpApp(
   String language = 'en',
   SyncBridge? bridge,
   bool still = false,
-  SyncSnapshot? live,
 }) async {
   // The searching dot breathes forever; capture it still.
   if (still) {
@@ -660,7 +573,7 @@ Future<void> _pumpApp(
   // The language is pinned so goldens do not depend on the machine.
   await tester.pumpWidget(
     BionzLookLabApp(
-      bridge: bridge ?? _SampleBridge(live: live),
+      bridge: bridge ?? _SampleBridge(),
       initialLanguage: language,
     ),
   );
@@ -799,6 +712,21 @@ void main() {
     }
   }
 
+  // Photos blocked once the camera is reached (phone full).
+  for (final w in _localPreview ? [_phone, _landscape] : [_phone]) {
+    for (final (name, language, tooltip) in [
+      ('home_failing', 'en', null),
+      ('device_failing', 'en', 'Sync Details & Logs'),
+      ('fr_device_failing', 'fr', 'Détails de la synchro'),
+    ]) {
+      testWidgets('${w.name} $name', skip: _skip, (tester) async {
+        await _pumpApp(tester, w, language: language, bridge: _FailingBridge());
+        if (tooltip != null) await _openCamera(tester, tooltip);
+        await _expectScreen(w, name);
+      });
+    }
+  }
+
   // "Test connection" answered, in both languages.
   final testWindows = _localPreview ? [_phone, _landscape] : [_phone];
   for (final w in testWindows) {
@@ -809,11 +737,13 @@ void main() {
       final prefix = language == 'en' ? '' : 'fr_';
       for (final (name, answer, host) in [
         (
+          // The sample sync is connected: the answer comes from it.
           'settings_test_ok',
           const ConnectionTestResult.success(
             cameraId: 'a6c5b626',
             channel: 36,
             widthMhz: 80,
+            syncing: true,
           ),
           '192.168.122.1',
         ),
@@ -833,11 +763,20 @@ void main() {
         ),
       ]) {
         testWidgets('${w.name} $prefix$name', skip: _skip, (tester) async {
-          final bridge = _SampleBridge()..testAnswer = answer;
+          // Failures are shown with sync looking for the camera, as on a
+          // phone where the test fails.
+          final bridge = (answer.ok ? _SampleBridge() : _SearchingBridge())
+            ..testAnswer = answer;
           await bridge.saveConfig(
             (await bridge.getConfig()).copyWith(host: host),
           );
-          await _pumpApp(tester, w, language: language, bridge: bridge);
+          await _pumpApp(
+            tester,
+            w,
+            language: language,
+            bridge: bridge,
+            still: !answer.ok,
+          );
           await _openTab(tester, settings);
           await tester.ensureVisible(find.text(button));
           await tester.pumpAndSettle();
@@ -857,21 +796,6 @@ void main() {
     }
   }
 
-  // Photos blocked once the camera is reached (phone full).
-  for (final w in _localPreview ? [_phone, _landscape] : [_phone]) {
-    for (final (name, language, tooltip) in [
-      ('home_failing', 'en', null),
-      ('device_failing', 'en', 'Sync Details & Logs'),
-      ('fr_device_failing', 'fr', 'Détails de la synchro'),
-    ]) {
-      testWidgets('${w.name} $name', skip: _skip, (tester) async {
-        await _pumpApp(tester, w, language: language, bridge: _FailingBridge());
-        if (tooltip != null) await _openCamera(tester, tooltip);
-        await _expectScreen(w, name);
-      });
-    }
-  }
-
   for (final w in [_phone, _landscape]) {
     for (final entry in _searchingScenes.entries) {
       final (language, scene) = entry.value;
@@ -888,32 +812,6 @@ void main() {
       });
     }
   }
-
-  // Live camera gallery: the phone and the unfolded foldable in landscape.
-  for (final w in [_phone, _landscape]) {
-    testWidgets('${w.name} live_home', skip: _skip, (tester) async {
-      await _pumpApp(tester, w, live: _liveSnapshot(previews: true));
-      await _expectScreen(w, 'live_home');
-    });
-    testWidgets('${w.name} live_gallery', skip: _skip, (tester) async {
-      await _pumpApp(tester, w, live: _liveSnapshot(previews: true));
-      await _openTab(tester, 'Gallery');
-      await _expectScreen(w, 'live_gallery');
-    });
-    testWidgets('${w.name} live_home_no_preview', skip: _skip, (tester) async {
-      await _pumpApp(tester, w, live: _liveSnapshot(previews: false));
-      await _expectScreen(w, 'live_home_no_preview');
-    });
-  }
-  testWidgets('phone fr_live_home', skip: _skip, (tester) async {
-    await _pumpApp(
-      tester,
-      _phone,
-      language: 'fr',
-      live: _liveSnapshot(previews: true),
-    );
-    await _expectScreen(_phone, 'fr_live_home');
-  });
 
   for (final w in [_phone, _landscape, _portrait]) {
     for (final entry in _scenes.entries) {

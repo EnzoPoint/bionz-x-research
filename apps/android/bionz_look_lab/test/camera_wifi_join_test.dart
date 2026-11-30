@@ -9,17 +9,15 @@ import 'support/join_fakes.dart';
 
 const _action = "Connect to the camera's Wi-Fi";
 
-Finder _inPanel(Finder f) =>
-    find.descendant(of: find.byType(CameraWifiJoinPanel), matching: f);
-
 Future<void> _openSettings(WidgetTester tester, PlainBridge bridge) async {
-  // The round-4 searching dot breathes forever: capture the app still.
-  tester.platformDispatcher.accessibilityFeaturesTestValue =
-      const FakeAccessibilityFeatures(disableAnimations: true);
-  addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
   tester.view.physicalSize = const Size(393, 852) * 2;
   tester.view.devicePixelRatio = 2;
   addTearDown(tester.view.reset);
+  // The fakes look for the camera, whose status dot breathes forever:
+  // keep it still so pumpAndSettle can settle.
+  tester.platformDispatcher.accessibilityFeaturesTestValue =
+      const FakeAccessibilityFeatures(disableAnimations: true);
+  addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
   await tester.pumpWidget(
     BionzLookLabApp(bridge: bridge, initialLanguage: 'en'),
   );
@@ -33,6 +31,7 @@ void main() {
       'bridge', (tester) async {
     final bridge = JoinBridge();
     await _openSettings(tester, bridge);
+    expect(find.text('Join the camera Wi-Fi automatically'), findsOneWidget);
     expect(find.textContaining('uses it for photos only'), findsOneWidget);
 
     await tester.ensureVisible(find.text(_action));
@@ -40,12 +39,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(bridge.joins, 1);
     expect(bridge.calls, ['join']);
-
-    // The automatic-join switch lives in Advanced (connection-test layout).
-    await tester.ensureVisible(find.text('Advanced'));
-    await tester.tap(find.text('Advanced'));
-    await tester.pumpAndSettle();
-    expect(find.text('Join the camera Wi-Fi automatically'), findsOneWidget);
   });
 
   testWidgets('a name typed but not saved is saved before asking', (
@@ -84,15 +77,19 @@ void main() {
     for (final MapEntry(key: state, value: text) in expected.entries) {
       bridge.link(state, detail: state == CameraLinkState.error ? 'boom' : '');
       await tester.pumpAndSettle();
+      // In the panel: the card's header says where sync stands too.
       expect(
-        _inPanel(find.textContaining(text)),
+        find.descendant(
+          of: find.byType(CameraWifiJoinPanel),
+          matching: find.textContaining(text),
+        ),
         findsOneWidget,
         reason: state.name,
       );
       // Where a saved copy of the network may be in the way, say how to
       // clear it.
       expect(
-        _inPanel(find.textContaining('Forget it in Android')),
+        find.textContaining('Forget it in Android'),
         state.mayBeSavedNetwork ? findsOneWidget : findsNothing,
         reason: state.name,
       );

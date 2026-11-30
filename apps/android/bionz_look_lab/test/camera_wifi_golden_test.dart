@@ -60,6 +60,12 @@ void main() {
         tester.view.padding = const FakeViewPadding(top: 56, bottom: 36);
         tester.view.viewPadding = const FakeViewPadding(top: 56, bottom: 36);
         addTearDown(tester.view.reset);
+        // The searching status dot breathes forever; capture it still.
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(disableAnimations: true);
+        addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+        );
         final bridge = JoinBridge();
         await tester.pumpWidget(
           BionzLookLabApp(bridge: bridge, initialLanguage: language),

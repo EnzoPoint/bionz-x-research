@@ -48,7 +48,7 @@ abstract class SyncBridge {
 }
 
 class PlatformSyncBridge
-    implements SyncBridge, ConnectionTesting, CameraWifiJoining {
+    implements SyncBridge, CameraWifiJoining, ConnectionTesting {
   static const MethodChannel _method = MethodChannel('com.bionz.looklab/sync');
   static const EventChannel _event = EventChannel('com.bionz.looklab/events');
 

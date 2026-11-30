@@ -69,6 +69,10 @@ class WifiSyncForegroundService : Service() {
 
     @Volatile
     private var boundCameraNetwork: Network? = null
+        set(value) {
+            field = value
+            currentCameraNetwork = value
+        }
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     // The camera Wi-Fi requested by the app (WifiNetworkSpecifier), held
@@ -1104,6 +1108,15 @@ class WifiSyncForegroundService : Service() {
 
         private val stateLock = ReentrantLock()
         private val listeners = CopyOnWriteArraySet<(Map<String, Any>) -> Unit>()
+
+        /**
+         * The camera network the sync is bound to (the one CameraLink
+         * requested, when there is one), null while sync is off. Read by
+         * "Test connection" so it probes the camera on the same network.
+         */
+        @Volatile
+        var currentCameraNetwork: Network? = null
+            private set
 
         private class MutableLiveState {
             var serviceRunning: Boolean = false
