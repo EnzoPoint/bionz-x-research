@@ -15,7 +15,7 @@ Related: [mod README](../mods/wifisync/README.md),
 
 ```text
 im.elf (ILCE-6400 2.00)
-├── WiFiSync.mod (SMOD v2, 60,172 B, 315,392 B bss, 1 hook)
+├── WiFiSync.mod (SMOD v2, 60,764 B, 315,392 B bss, 1 hook)
 │   ├── ConPutWriteStill hook ──► capture counter + timestamp (O(1))
 │   ├── HTTP :8765 ◄── worker thread (SYS_clone, 64 KiB mmap stack)
 │   │     ├── /status /events /manifest /file /ack /preview
@@ -165,7 +165,7 @@ useful once the Phase 2.5 BLE wake exists; the phone currently has to retry, so
 | Core assertions (x86-64) | 356/356 (348 portable + 8 host-only) | `mods/wifisync/test_checks_host.c` output |
 | Unicorn Cortex-A5 Thumb + packaging | 377/377 (`8.2.5.7`); 370 + 7 skips (live build) | `artifacts/tests/wifisync-unicorn/receipt-ilce_6400_8257.json` |
 | Host protocol matrix (TCP, Range, CRC, SHA-256, ack, events, burst, OFF/ON, `/preview`, progress fields, cfg parsing) | 162/162 | `artifacts/tests/wifisync-host-matrix/receipt.json` |
-| Adapter host shim (`wifisync_mod.c` itself, Linux) | 35/35 | `tests/test_wifisync_adapter_shim.py` |
+| Adapter host shim (`wifisync_mod.c` itself, Linux) | 49/49 | `tests/test_wifisync_adapter_shim.py` |
 | Phase 0 contracts (not re-run for this revision: needs the extracted firmware) | 22/22 | `artifacts/analysis/wifisync-contracts/manifest.json` |
 | Script/config guard and `ap.sh` behaviour tests | 31/31 | `tests/test_wifisync_scripts.py` |
 | Contract unittest | 6/6 | `tests/test_wifisync_contracts.py` |

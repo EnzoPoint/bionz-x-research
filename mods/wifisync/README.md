@@ -2,7 +2,7 @@
 
 | | |
 | :--- | :--- |
-| **Status** | **Proof of concept.** Earlier builds of this branch ran on one ILCE-6400 (`8.2.5.7`) in supervised sessions (AP up on 36/80, `ap_health` 15; a camera suspend with the driver loaded rebooted the camera, which the suspend handling below addresses). This build has run on no camera and no emulator: it is verified offline (356 host checks, 377 Unicorn checks for `8.2.5.7`, 162 end-to-end TCP checks, 35 adapter-shim checks; [E0698](../../docs/evidence/0698-wifisync-camera-side-mod.md) for the first version) |
+| **Status** | **Proof of concept.** Earlier builds of this branch ran on one ILCE-6400 (`8.2.5.7`) in supervised sessions (AP up on 36/80, `ap_health` 15; a camera suspend with the driver loaded rebooted the camera, which the suspend handling below addresses). This build has run on no camera and no emulator: it is verified offline (356 host checks, 377 Unicorn checks for `8.2.5.7`, 162 end-to-end TCP checks, 49 adapter-shim checks; [E0698](../../docs/evidence/0698-wifisync-camera-side-mod.md) for the first version) |
 | **Tested on** | Earlier POC builds only, on one ILCE-6400 `8.2.5.7`; not this build |
 | **Known issues** | None reported; the physical 5 GHz AP gate is open |
 | **Not tested yet** | The 5 GHz access point on a camera, transfer speed, battery drain |
@@ -62,10 +62,10 @@ the bytes at `+0x008791A4` of the `8.2.6.0` `libmpr.so` were not read. The
 mod's library size check is a second barrier for the worker only; it does not
 remove a hook.
 
-The output is `artifacts/tests/wifisync-build/WiFiSync.mod` (60,172 bytes for
+The output is `artifacts/tests/wifisync-build/WiFiSync.mod` (60,764 bytes for
 both targets at this revision; SHA-256
-`39a6031985a190da18b9ba488c5244947576519b4dd0098acc60018e48f072d0` for the
-default target and `91f4a25b38a2ddb202294d2696181ddf3b0212b5a5f7eee2125748938ae1be83`
+`a5f5c9f9f2088d6b3b34c849bd63dc6b98b08dd520e0db5cd25c401ccfcbdc81` for the
+default target and `b211c05457ec4b4796025b64a96572822d2329aa1c664c70c15a0e03fa55f714`
 for `ilce_6400_8257`, both reproduced by two builds) plus `pack.json`, the
 disassembly and the symbol map. The build enforces: no absolute/GOT
 relocations, no libc/`__aeabi_*` helpers, no TBB/TBH jump table, a single RLC1
@@ -202,8 +202,8 @@ still pending.
   more the scan can queue. A client that fetches new photos first should keep
   fetching the oldest pending one too, or new photos wait for room once the
   ring is full.
-* OFF saves the highest seq acknowledged (not only the watermark), so the next
-  ON never reuses a seq the phone acknowledged, and the highest stem
+* OFF saves the highest seq ever assigned (not only the watermark), so the next
+  ON never reuses a seq a client saw, and the highest stem
   acknowledged as the legacy `acked_index` floor, used only when
   `delivered.bin` is unusable.
 
@@ -235,7 +235,7 @@ directories in v1. Instead it probes `DSC0<index>.ARW`/`.JPG` with `Fsys_Stat`:
 
 ### OFF/ON in one camera session
 
-OFF writes `/tmp_bt/wifisync/state.txt` (the highest seq acknowledged, so seq
+OFF writes `/tmp_bt/wifisync/state.txt` (the highest seq ever assigned, so seq
 numbers continue after it) and `delivered.bin` (one bit per DCF stem the phone acknowledged with
 `POST /ack`, with a key of the folder and the filename prefix actually used,
 and a CRC-32). `/tmp_bt` is a tmpfs, so both live until the camera powers off.
@@ -259,6 +259,29 @@ that the phone has not acknowledged stay queued in the current session too.
 Directory enumeration through `Fsys_FindFirst/Next` is the next contract to
 verify; the DTA layout and the third argument are not qualified yet, so v1 does
 not guess them.
+
+### ON after OFF
+
+OFF waits 4 s for the worker, then goes on (`worker_stop_timeout` when it has
+not ended; the worker is never blocked in a socket call, so a single Fsys
+call or folder listing of more than 4 s is the likely cause). ON
+is refused (`on_refused_worker <tid>`) while that worker is still alive: its
+thread id is in `/tmp_bt/wifisync/worker`, and it is taken as alive while
+`/proc/self/task/<tid>/comm` reads `wifisync`. Press ON again a few seconds
+later.
+
+Mod Loader v2 zeroes the mod's whole state before the mod can refuse
+(`load_code()` runs at every ON). The refused ON therefore gives the old
+worker back what it calls through (the Fsys callbacks, the streaming buffer,
+the clock, `should_stop`), and that worker, whose session no longer matches,
+ends at its next check without scanning the card. Not covered: a worker that
+comes back in the few milliseconds between the loader's zeroing and that, and
+one inside a folder listing (`FindFirst`/`FindNext`), whose buffer is zeroed
+too; both can still crash `im.elf`. **Wait about ten seconds between OFF and
+the next ON.**
+
+An ON that cannot start its worker after the AP came up (`stack_mmap_failed`,
+`clone_failed`) takes the AP down again and frees port 8765.
 
 ## Power states
 
@@ -338,6 +361,14 @@ and a reboot). So the mod never issues an ioctl to a chip that may be dead:
   what blocks is the driver's own lock, which a pulse cannot release.
 * OFF first waits up to 3 s for the group of a call it just cut, so its
   `ap.sh down` is not refused (`off_busy` when one is still alive).
+* Once the mod is OFF nothing watches the driver: no suspend hook, no worker.
+  So an OFF whose `ap.sh down` did not unload our modules (refused, cut at
+  its 10 s cap, `rmmod_failed`), and an ON that gave up with them loaded,
+  leave nothing that would touch them: SIGKILL to wpa_supplicant and dhcpd
+  by pidfile, the `chip_dead` marker written, `modules_left_loaded <last
+  ap.sh code>` logged. The next ON waits for the modules to be gone
+  (`on_refused_chip_dead`); before, its `ap.sh up` went on to `ifconfig` and
+  `wl` on a chip that a camera sleep in between had left without power.
 * `ap.sh` removes `/tmp_bt/wifisync/owned` only once our modules are gone;
   after a failed `rmmod` (`rmmod_failed` in `ap.log`) the driver still
   loaded stays ours, so it is never mistaken for Sony's Wi-Fi (`up` would
@@ -384,7 +415,8 @@ it never keeps the camera awake.
   still loaded across the suspend, the chip counts as dead instead (`wake 2`).
   From the teardown until that wake is handled, a running request (a
   `/events` long poll, a download, a scan) ends as at OFF, so the cold start
-  is not held back by a request on a link that is gone.
+  is not held back by a request on a link that is gone, and the worker
+  starts no card scan (Fsys is left alone while the camera goes to sleep).
   Each wake carries the number of the suspend it ends: one the worker has not
   handled when im.elf begins the next suspend is dropped, and one it is
   handling at that moment starts nothing (`wake_superseded`), so a cold start
@@ -403,7 +435,7 @@ wsl.exe --exec bash -lc "cd '/mnt/c/.../a6400 project' && \
   mods/wifisync/test_checks_host.c && \
   ./artifacts/tests/wifisync/host/wifisync_checks"
 
-# end-to-end protocol matrix (162 checks; on Linux also the 35 adapter-shim checks) -> artifacts/tests/wifisync-host-matrix/receipt.json
+# end-to-end protocol matrix (162 checks; on Linux also the 49 adapter-shim checks) -> artifacts/tests/wifisync-host-matrix/receipt.json
 wsl.exe --exec bash -lc "cd '/mnt/c/.../a6400 project' && python3 mods/wifisync/test_wifisync_host.py"
 
 # the adapter itself (wifisync_mod.c) under a host shim, Linux only: its raw
