@@ -110,6 +110,7 @@ class CameraScan {
     this.plan,
     this.installReady = false,
     this.installBlockers = const [],
+    this.installBlockerCodes = const [],
     this.camera,
     this.commandsSent = const {},
     this.log = const [],
@@ -146,6 +147,14 @@ class CameraScan {
   /// Why not: the plan's blocking errors, Senser-only steps, nothing to do.
   final List<String> installBlockers;
 
+  /// The native side's stable code of each of [installBlockers]
+  /// (ModsErrors.kt): the app's plain words hang on it.
+  final List<String> installBlockerCodes;
+
+  /// The code of [installBlockers]' first, "generic" when none was sent.
+  String get firstBlockerCode =>
+      installBlockerCodes.isEmpty ? 'generic' : installBlockerCodes.first;
+
   /// The camera's identity, target and Sony build, after a read.
   final CameraFacts? camera;
 
@@ -168,6 +177,7 @@ class CameraScan {
       plan: _map(m['plan']),
       installReady: m['installReady'] == true,
       installBlockers: _strings(m['installBlockers']),
+      installBlockerCodes: _strings(m['installBlockerCodes']),
       camera: switch (_map(m['camera'])) {
         final c? => CameraFacts.fromMap(c),
         null => null,
@@ -283,7 +293,12 @@ class ModInstallResult {
     this.wrote = false,
     this.step,
     this.reloadPending = const [],
+    this.code = 'generic',
   });
+
+  /// The native side's stable code of a failure (ModsErrors.kt), or the
+  /// app's own ("not_ready", "busy"); "generic" when unknown.
+  final String code;
 
   /// Hot reloads the camera's MENU did not pick up in time: the new file is
   /// in place, opening MENU loads it.
@@ -320,8 +335,14 @@ class ModInstallResult {
     wrote: m['wrote'] == true,
     step: m['step'] as String?,
     reloadPending: _strings(m['reload_pending']),
+    code: m['code'] as String? ?? 'generic',
   );
 
-  factory ModInstallResult.failed(String message) =>
-      ModInstallResult(success: false, message: message, log: [message]);
+  factory ModInstallResult.failed(String message, {String code = 'generic'}) =>
+      ModInstallResult(
+        success: false,
+        message: message,
+        log: [message],
+        code: code,
+      );
 }

@@ -1,35 +1,32 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
 import '../models/mods_models.dart';
+import '../models/phone_mods.dart';
 import '../ui/lab_icons.dart';
 import '../ui/lab_widgets.dart';
 import '../ui/mods_labels.dart';
-import '../ui/motion.dart';
+import '../ui/mods_widgets.dart';
 import '../ui/photo_widgets.dart';
 import '../ui/tokens.dart';
 import 'mods_guides.dart';
-import 'mods_phone_install.dart';
 import 'mods_tab.dart';
 import 'phone_mods_controller.dart';
 
-/// Mods & Tweaks, in three titled parts, each named as on the computer's
-/// Mod Manager and in its own words (catalog.json, from catalog.py and
-/// tools/mod_manager_ui by tool/gen_mods_catalog.py):
-///
-/// 1. Mods that run in memory ("Runtime Camera Mods"): every catalog mod,
-///    with a tick when the phone can install it, else why not, with the
-///    Mod Manager's own reason when it has no file either;
-/// 2. Your own .mod files ("+ Add Custom .mod"), then the install of
-///    everything ticked;
-/// 3. Permanent tweaks ("Permanent Firmware Tweaks"): never from the phone
-///    (its installs are undone by a restart), with the steps on the computer.
-class ModsCatalogSection extends StatefulWidget {
-  const ModsCatalogSection({
+/// The mods, below the camera card: what each one changes for the photos
+/// or the videos first, its test level in human words, the Mod Manager's
+/// exact texts folded in its sheet (catalog.json, from catalog.py and
+/// tools/mod_manager_ui by tool/gen_mods_catalog.py). Then the owner's own
+/// .mod files (folded, advanced) and the permanent changes, which stay on
+/// the computer.
+class ModsMods extends StatelessWidget {
+  const ModsMods({
     super.key,
     required this.target,
+    required this.controller,
     this.ui = const ModManagerUi(),
-    this.controller,
   });
 
   /// The catalog of the connected camera, null while it loads.
@@ -38,188 +35,128 @@ class ModsCatalogSection extends StatefulWidget {
   /// The Mod Manager window's words (status labels, button names).
   final ModManagerUi ui;
 
-  /// For the ticks and the install; without it nothing is installable.
-  final ModsController? controller;
-
-  @override
-  State<ModsCatalogSection> createState() => _ModsCatalogSectionState();
-}
-
-class _ModsCatalogSectionState extends State<ModsCatalogSection> {
-  final Set<String> _open = {};
-
-  void _toggle(String key) => setState(() {
-    if (!_open.remove(key)) _open.add(key);
-  });
+  final ModsController controller;
 
   @override
   Widget build(BuildContext context) {
-    final t = widget.target;
+    final t = target;
     if (t == null) return const SizedBox(height: Space.xxl);
     final l = context.l10n;
-    final ui = widget.ui;
-    final c = widget.controller;
-    final phone = c?.phoneMods;
-    // The phone serves the bodies of its manifest (ILCE-6400, ILCE-6400A).
-    final onPhone = c != null && phone?.manifest?.forModel(t.model) != null;
-    if (onPhone) {
-      phone!.noteTarget(t.model);
-      phone.noteCameraRead(c.status?.usb);
-      phone.applyDefaults(t.mods);
-    }
-    final buildLine = onPhone ? _buildLine(l, phone!) : null;
+    final c = controller;
+    final onPhone = c.onPhone;
+    final phone = onPhone ? c.phoneMods : null;
+    final rows = [
+      for (final m in t.mods) (mod: m, where: modWhere(c.phoneMods, t, m.id)),
+    ];
+    final installable = [
+      for (final r in rows)
+        if (r.where.kind == WhereKind.phone &&
+            !devTestModIds.contains(r.mod.id))
+          r,
+    ];
+    final dev = [
+      for (final r in rows)
+        if (devTestModIds.contains(r.mod.id)) r,
+    ];
+    final other = [
+      for (final r in rows)
+        if (r.where.kind != WhereKind.phone &&
+            !devTestModIds.contains(r.mod.id))
+          r,
+    ];
+    Widget row(({CatalogMod mod, ModWhere where}) r) => _ModRow(
+      key: ValueKey('mod-${r.mod.id}'),
+      mod: r.mod,
+      where: r.where,
+      ui: ui,
+      phone: r.where.kind == WhereKind.phone ? phone : null,
+      onOpen: () =>
+          showModSheet(context, controller: c, target: t, mod: r.mod, ui: ui),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _PartHeader(
-          title: l.modsRuntimeTitle,
-          computer:
-              '${ui.label('runtime_section')} (${ui.label('runtime_pill')})',
-          tag: ModPersistence.ramOnly,
+        Semantics(
+          header: true,
+          child: SectionHeader(
+            l.modsRuntimeTitle,
+            trailing: ModsTag(l.modsBadgeMemory),
+          ),
         ),
         const SizedBox(height: Space.xs),
         Text(l.modsRuntimeNote, style: LabType.caption),
-        const SizedBox(height: 2),
-        Text(
-          l.modsForTarget(t.model, t.firmware, t.maxActiveMods),
-          style: LabType.caption,
-        ),
-        if (buildLine != null) ...[
+        if (installable.isNotEmpty) ...[
           const SizedBox(height: 2),
           Text(
-            buildLine,
-            key: const ValueKey('cameraBuild'),
+            l.modsTickToInstall,
             style: LabType.caption.copyWith(color: LabColors.ink),
           ),
         ],
-        const SizedBox(height: 2),
-        Text(l.modsMacWords, style: LabType.caption),
-        if (onPhone) ...[
-          const SizedBox(height: Space.xs),
-          Text(
-            l.modsTickToInstall,
-            style: LabType.label.copyWith(color: LabColors.ink),
-          ),
-        ],
         const SizedBox(height: Space.sm),
-        RowGroup(
-          children: [
-            for (final m in t.mods)
-              _ModRow(
-                key: ValueKey('mod-${m.id}'),
-                mod: m,
-                ui: ui,
-                where: _where(t, m.id),
-                phone: onPhone ? phone : null,
-                open: _open.contains('mod-${m.id}'),
-                onToggle: () => _toggle('mod-${m.id}'),
-              ),
-          ],
-        ),
-        if (onPhone) ...[
-          const SizedBox(height: Space.xl),
-          _PartHeader(
-            title: l.phoneModsCustomTitle,
-            computer: ui.label('add_custom'),
+        if (installable.isNotEmpty)
+          RowGroup(children: [for (final r in installable) row(r)]),
+        if (other.isNotEmpty)
+          _Group(
+            key: const ValueKey('modsNotAvailable'),
+            title: l.modsNotAvailableGroup(other.length),
+            // Nothing to tick: the reasons are the content, shown open.
+            open: installable.isEmpty,
+            children: [for (final r in other) row(r)],
           ),
-          const SizedBox(height: Space.sm),
-          PhoneOwnMods(phone: phone!, ui: ui),
-          const SizedBox(height: Space.md),
-          PhoneInstallPanel(controller: c),
+        if (dev.isNotEmpty)
+          _Group(
+            key: const ValueKey('modsDevTests'),
+            title: l.modsDevGroup,
+            children: [for (final r in dev) row(r)],
+          ),
+        if (phone != null) ...[
+          const SizedBox(height: Space.lg),
+          Container(
+            color: LabColors.surface,
+            padding: const EdgeInsets.symmetric(horizontal: Space.md),
+            child: ModsFold(
+              key: const ValueKey('ownModsFold'),
+              title: l.phoneModsCustomTitle,
+              children: [PhoneOwnMods(phone: phone, ui: ui)],
+            ),
+          ),
         ],
         const SizedBox(height: Space.xl),
-        _PartHeader(
-          title: l.modsTweaksTitle,
-          computer:
-              '${ui.label('tweaks_section')} (${ui.label('tweaks_pill')})',
-          tag: ModPersistence.permanent,
-        ),
-        const SizedBox(height: Space.sm),
-        _PermanentHowTo(ui: ui, tweaks: t.tweaks),
-        const SizedBox(height: Space.sm),
-        RowGroup(
-          children: [
-            for (final w in t.tweaks)
-              _TweakRow(
-                key: ValueKey('tweak-${w.id}'),
-                tweak: w,
-                ui: ui,
-                open: _open.contains('tweak-${w.id}'),
-                onToggle: () => _toggle('tweak-${w.id}'),
-              ),
-          ],
-        ),
+        _PermanentChanges(target: t, ui: ui),
       ],
-    );
-  }
-
-  /// The camera's build, for a body that has several: read and known, read
-  /// and unknown, or not read yet.
-  String? _buildLine(AppLocalizations l, PhoneModsController phone) {
-    final t = phone.target;
-    if (t == null || !t.buildProbe) return null;
-    if (!phone.buildRead) {
-      return l.modsBuildNotRead(t.firmware, t.builds.join(', '));
-    }
-    final b = phone.build;
-    return b == null ? l.modsBuildUnknown : l.modsBuildRead(b);
-  }
-
-  /// Where [id] installs from, for the camera's target and build.
-  _Where _where(ModsTarget t, String id) {
-    final phone = widget.controller?.phoneMods;
-    final target = phone?.target;
-    if (phone == null || target == null) {
-      return const _Where(_WhereKind.unknown);
-    }
-    final pin = phone.pin(id);
-    if (pin == null) return const _Where(_WhereKind.unknown);
-    if (pin.computerOnly) {
-      return _Where(_WhereKind.computerOnly, phone: phone, note: pin.reason);
-    }
-    if (!phone.loaderPublished) {
-      return _Where(
-        _WhereKind.noLoader,
-        phone: phone,
-        note: target.loaderReason,
-      );
-    }
-    if (!pin.available) {
-      if (phone.buildRead && phone.build == null) {
-        return _Where(_WhereKind.unknownBuild, phone: phone);
-      }
-      final reason =
-          pin.reason ??
-          target
-              .entry(id)
-              ?.files
-              .where((f) => f.reason != null)
-              .firstOrNull
-              ?.reason;
-      return _Where(_WhereKind.noFile, phone: phone, note: reason);
-    }
-    if (!phone.installable(id)) {
-      return _Where(
-        _WhereKind.notInBuild,
-        phone: phone,
-        note: phone.unavailableReason(id),
-      );
-    }
-    return _Where(
-      _WhereKind.phone,
-      phone: phone,
-      file: pin.version,
-      note: pin.note,
-      // Before the build is read: the builds that have this file.
-      builds: target.buildProbe && !phone.buildRead
-          ? target.entry(id)?.builds
-          : null,
     );
   }
 }
 
-enum _WhereKind {
-  /// Ticked here and installed from the phone (or from the computer).
+/// A folded group of rows under the list (mods not available here, the
+/// developer tests).
+class _Group extends StatelessWidget {
+  const _Group({
+    super.key,
+    required this.title,
+    required this.children,
+    this.open = false,
+  });
+
+  final String title;
+  final List<Widget> children;
+  final bool open;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: Space.sm),
+    child: ColoredBox(
+      color: LabColors.surface,
+      child: Padding(
+        padding: const EdgeInsets.only(left: Space.md, right: Space.xs),
+        child: ModsFold(title: title, open: open, children: children),
+      ),
+    ),
+  );
+}
+
+enum WhereKind {
+  /// Ticked here and installed from the phone.
   phone,
 
   /// No file is published for this camera build.
@@ -237,17 +174,28 @@ enum _WhereKind {
   /// No Mod Loader v2 is published for this body (the ILCE-6400A).
   noLoader,
 
-  /// No phone manifest.
+  /// No phone manifest for this body.
   unknown,
 }
 
 /// Where a catalog mod installs from, with the phone's own facts about its
 /// file (English, from phone_mods.json or the native side).
-class _Where {
-  const _Where(this.kind, {this.phone, this.file, this.note, this.builds});
+class ModWhere {
+  const ModWhere(
+    this.kind, {
+    this.phone,
+    this.pin,
+    this.file,
+    this.note,
+    this.builds,
+  });
 
-  final _WhereKind kind;
+  final WhereKind kind;
   final PhoneModsController? phone;
+
+  /// The phone's file for this mod, when it has one (its version and note
+  /// say "emulator only" when that is all it was tried on).
+  final PhoneModPin? pin;
 
   /// Before the camera's build is read: the builds that have a file.
   final List<String>? builds;
@@ -259,101 +207,147 @@ class _Where {
   final String? note;
 }
 
-/// A part's title, with the name of the same part on the computer.
-class _PartHeader extends StatelessWidget {
-  const _PartHeader({required this.title, required this.computer, this.tag});
-
-  final String title;
-  final String computer;
-  final ModPersistence? tag;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Semantics(
-          header: true,
-          child: SectionHeader(
-            title,
-            trailing: tag == null ? null : _PersistenceTag(tag!),
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          context.l10n.modsOnComputer(computer),
-          style: LabType.caption.copyWith(color: LabColors.inkSoft),
-        ),
-      ],
+/// Where [id] installs from, for the camera's target and build.
+ModWhere modWhere(PhoneModsController phone, ModsTarget t, String id) {
+  final target = phone.target;
+  if (target == null || phone.manifest?.forModel(t.model) == null) {
+    return const ModWhere(WhereKind.unknown);
+  }
+  final pin = phone.pin(id);
+  if (pin == null) return const ModWhere(WhereKind.unknown);
+  if (pin.computerOnly) {
+    return ModWhere(
+      WhereKind.computerOnly,
+      phone: phone,
+      pin: pin,
+      note: pin.reason,
     );
+  }
+  if (!phone.loaderPublished) {
+    return ModWhere(
+      WhereKind.noLoader,
+      phone: phone,
+      pin: pin,
+      note: target.loaderReason,
+    );
+  }
+  if (!pin.available) {
+    if (phone.buildRead && phone.build == null) {
+      return ModWhere(WhereKind.unknownBuild, phone: phone, pin: pin);
+    }
+    final reason =
+        pin.reason ??
+        target
+            .entry(id)
+            ?.files
+            .where((f) => f.reason != null)
+            .firstOrNull
+            ?.reason;
+    return ModWhere(WhereKind.noFile, phone: phone, pin: pin, note: reason);
+  }
+  if (!phone.installable(id)) {
+    return ModWhere(
+      WhereKind.notInBuild,
+      phone: phone,
+      pin: pin,
+      note: phone.unavailableReason(id),
+    );
+  }
+  return ModWhere(
+    WhereKind.phone,
+    phone: phone,
+    pin: pin,
+    file: pin.version,
+    note: pin.note,
+    // Before the build is read: the builds that have this file.
+    builds: target.buildProbe && !phone.buildRead
+        ? target.entry(id)?.builds
+        : null,
+  );
+}
+
+extension on AppLocalizations {
+  /// A row's one-line "why not here".
+  String whereShort(WhereKind kind) => switch (kind) {
+    WhereKind.phone => modsDetailOnPhone,
+    WhereKind.computerOnly || WhereKind.unknown => modsComputerOnly,
+    WhereKind.notInBuild => phoneModsNotInBuild,
+    _ => phoneModsNotForCamera,
+  };
+
+  /// The sheet's "Where to install it", in one sentence.
+  String whereLong(ModWhere w) {
+    final phone = w.phone;
+    final target = phone?.target;
+    final build = phone?.build;
+    return switch (w.kind) {
+      WhereKind.phone =>
+        w.builds == null
+            ? modsDetailOnPhone
+            : '$modsDetailOnPhone. ${phoneModsBuildsBeforeRead(w.builds!.join(', '))}',
+      WhereKind.noFile =>
+        target == null
+            ? phoneModsNotForCamera
+            : (build == null || build.isEmpty
+                  ? phoneModsNoFileModel(target.model, target.firmware)
+                  : phoneModsNoFileYet(target.firmware, build)),
+      WhereKind.unknownBuild => phoneModsUnknownBuild,
+      WhereKind.noLoader => phoneModsNoLoader(target?.model ?? ''),
+      WhereKind.computerOnly => phoneModsComputerOnlyWhy,
+      WhereKind.notInBuild => phoneModsNotInBuildWhy,
+      WhereKind.unknown => switch (phone?.manifest?.targets.firstOrNull) {
+        final t? => phoneModsOtherBody(
+          t.model,
+          t.firmware,
+          t.builds.join(', '),
+        ),
+        null => modsComputerOnly,
+      },
+    };
   }
 }
 
-/// `Computer Mod Manager says: <its text>`.
-class _MacSays extends StatelessWidget {
-  const _MacSays(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final style = LabType.caption.copyWith(color: LabColors.inkSoft);
-    return Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(
-            text: '${context.l10n.modsMacSays} ',
-            style: style.copyWith(fontWeight: FontWeight.w700),
-          ),
-          TextSpan(text: text),
-        ],
-      ),
-      style: style,
-    );
-  }
-}
-
-/// A catalog mod: the tick (when the phone can install it), its Mod
-/// Manager title, summary, warning, status and compatibility, then where
-/// it installs from and, if not from the phone, why. Tap for the details.
+/// A catalog mod: its tick when the phone can install it, the plain title
+/// in bold, the Mod Manager's name small and grey (the one on the camera's
+/// MENU → Mods), what it does in one line, its test level, its short
+/// warning; or, when the phone cannot install it, why in one line. Tap for
+/// its sheet.
 class _ModRow extends StatelessWidget {
   const _ModRow({
     super.key,
     required this.mod,
-    required this.ui,
     required this.where,
-    required this.open,
-    required this.onToggle,
+    required this.ui,
+    required this.onOpen,
     this.phone,
   });
 
   final CatalogMod mod;
+  final ModWhere where;
   final ModManagerUi ui;
-  final _Where where;
-  final bool open;
-  final VoidCallback onToggle;
+  final VoidCallback onOpen;
 
-  /// Set when the phone can install on this body: the row has a tick.
+  /// Set when the phone can install it: the row has a tick.
   final PhoneModsController? phone;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final lang = l.localeName;
     final p = phone;
-    final installable = where.kind == _WhereKind.phone;
-    final warning = mod.warningIn(lang);
+    final plainTitle = l.modTitle(mod.id);
+    final title = plainTitle ?? mod.title;
+    final installable = where.kind == WhereKind.phone;
+    final warning = installable ? l.modShortWarning(mod) : null;
     return Semantics(
       button: true,
-      expanded: open,
       child: InkWell(
-        onTap: onToggle,
+        onTap: onOpen,
         child: Padding(
           padding: EdgeInsets.fromLTRB(
             p == null ? Space.md : Space.xxs,
-            Space.sm + 2,
             Space.sm,
-            Space.sm + 2,
+            Space.sm,
+            Space.sm,
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -361,11 +355,9 @@ class _ModRow extends StatelessWidget {
               if (p != null)
                 Checkbox(
                   key: ValueKey('phoneMod-${mod.id}'),
-                  value: installable && p.selected.contains(mod.id),
-                  onChanged: installable
-                      ? (v) => p.toggle(mod.id, v ?? false)
-                      : null,
-                  semanticLabel: mod.title,
+                  value: p.selected.contains(mod.id),
+                  onChanged: (v) => p.toggle(mod.id, v ?? false),
+                  semanticLabel: title,
                 ),
               Expanded(
                 child: Padding(
@@ -373,62 +365,72 @@ class _ModRow extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(mod.title, style: LabType.label),
-                      const SizedBox(height: 2),
-                      Text(mod.summaryIn(lang), style: LabType.caption),
-                      if (warning != null) ...[
-                        const SizedBox(height: Space.xxs),
-                        Text(
-                          warning,
-                          style: LabType.caption.copyWith(
-                            color: LabColors.warning,
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: Space.xs),
                       Wrap(
-                        spacing: Space.xxs,
-                        runSpacing: Space.xxs,
+                        spacing: Space.xs,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
+                          Text(title, style: LabType.label),
                           if (mod.recommended)
                             LabBadge(
                               l.modsBadgeRecommended,
                               background: LabColors.ink,
                               color: LabColors.surface,
                             ),
-                          _Tag(
-                            ui.status(mod.statusKey, lang),
-                            color: modStatusColor(mod.status),
-                          ),
                         ],
                       ),
-                      const SizedBox(height: Space.xxs),
-                      Text(
-                        '${l.modsWorksWith} ${mod.targetNoteIn(lang)}',
-                        style: LabType.caption,
-                      ),
-                      const SizedBox(height: Space.xs),
-                      _WhereLine(mod: mod, where: where),
-                      EasedSize(
-                        child: open
-                            ? Padding(
-                                padding: const EdgeInsets.only(top: Space.sm),
-                                child: _ModDetails(
-                                  mod: mod,
-                                  ui: ui,
-                                  where: where,
-                                ),
-                              )
-                            : const SizedBox(width: double.infinity),
-                      ),
+                      if (plainTitle != null)
+                        Text(
+                          mod.title,
+                          locale: const Locale('en'),
+                          style: LabType.caption.copyWith(
+                            color: LabColors.muted,
+                            fontSize: 11.5,
+                          ),
+                        ),
+                      if (installable) ...[
+                        const SizedBox(height: Space.xxs),
+                        Text(
+                          l.modPlain(mod.id) ?? mod.summaryIn(l.localeName),
+                          style: LabType.caption.copyWith(
+                            color: LabColors.inkSoft,
+                          ),
+                        ),
+                        const SizedBox(height: Space.xxs),
+                        Text(
+                          l.modTestLevels(mod, ui, pin: where.pin).join(' · '),
+                          key: ValueKey('modTest-${mod.id}'),
+                          style: LabType.caption.copyWith(
+                            color: modTestColor(mod, pin: where.pin),
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        if (warning != null) ...[
+                          const SizedBox(height: Space.xxs),
+                          Text(
+                            warning,
+                            style: LabType.caption.copyWith(
+                              color: LabColors.warning,
+                            ),
+                          ),
+                        ],
+                      ] else ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          l.whereShort(where.kind),
+                          style: LabType.caption.copyWith(
+                            color: LabColors.warning,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
               ),
               const SizedBox(width: Space.xs),
               Padding(
-                padding: EdgeInsets.only(top: p == null ? 0 : Space.sm),
-                child: _Chevron(open: open),
+                padding: EdgeInsets.only(top: p == null ? 2 : Space.sm + 2),
+                child: const ModsChevron(),
               ),
             ],
           ),
@@ -438,126 +440,581 @@ class _ModRow extends StatelessWidget {
   }
 }
 
-/// Where a mod installs from, in green or amber, and why not from the
-/// phone: the phone's reason in plain words, then the Mod Manager's own
-/// when it has no file either.
-class _WhereLine extends StatelessWidget {
-  const _WhereLine({required this.mod, required this.where});
+/// A mod's sheet: what it does, what to know, how well it is tested, where
+/// to install it and how it goes away; the Mod Manager's exact texts
+/// folded; a button to tick it.
+Future<void> showModSheet(
+  BuildContext context, {
+  required ModsController controller,
+  required ModsTarget target,
+  required CatalogMod mod,
+  required ModManagerUi ui,
+}) => showModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  showDragHandle: true,
+  builder: (ctx) => ListenableBuilder(
+    listenable: controller,
+    builder: (ctx, _) =>
+        _ModSheet(controller: controller, target: target, mod: mod, ui: ui),
+  ),
+);
 
+class _ModSheet extends StatelessWidget {
+  const _ModSheet({
+    required this.controller,
+    required this.target,
+    required this.mod,
+    required this.ui,
+  });
+
+  final ModsController controller;
+  final ModsTarget target;
   final CatalogMod mod;
-  final _Where where;
+  final ModManagerUi ui;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final phone = where.phone;
-    final target = phone?.target;
-    final build = phone?.build;
-    final (status, why) = switch (where.kind) {
-      _WhereKind.phone => (
-        l.phoneModsOnPhone,
-        where.builds == null
-            ? null
-            : l.phoneModsBuildsBeforeRead(where.builds!.join(', ')),
-      ),
-      _WhereKind.noFile => (
-        l.phoneModsNotForCamera,
-        target == null
-            ? null
-            : (build == null || build.isEmpty
-                  ? l.phoneModsNoFileModel(target.model, target.firmware)
-                  : l.phoneModsNoFileYet(target.firmware, build)),
-      ),
-      _WhereKind.unknownBuild => (
-        l.phoneModsNotForCamera,
-        l.phoneModsUnknownBuild,
-      ),
-      _WhereKind.noLoader => (
-        l.phoneModsNotForCamera,
-        l.phoneModsNoLoader(target?.model ?? ''),
-      ),
-      _WhereKind.computerOnly => (
-        l.modsComputerOnly,
-        l.phoneModsComputerOnlyWhy,
-      ),
-      _WhereKind.notInBuild => (
-        l.phoneModsNotInBuild,
-        l.phoneModsNotInBuildWhy,
-      ),
-      _WhereKind.unknown => (l.modsComputerOnly, null),
-    };
-    final color = where.kind == _WhereKind.phone
-        ? LabColors.live
-        : LabColors.warning;
-    final reason = where.kind == _WhereKind.noFile
-        ? mod.unavailableReasonIn(l.localeName)
-        : null;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final lang = l.localeName;
+    final where = modWhere(controller.phoneMods, target, mod.id);
+    final phone = controller.phoneMods;
+    final installable = where.kind == WhereKind.phone && controller.onPhone;
+    final ticked = phone.selected.contains(mod.id);
+    final plainTitle = l.modTitle(mod.id);
+    final know = <String>[
+      ?l.modWarning(mod.id),
+      ?l.modKnow(mod.id),
+      if (l.modWarning(mod.id) == null && l.modKnow(mod.id) == null)
+        ?mod.warningIn(lang),
+      if (mod.requiresAck) l.modsAsksFirst,
+    ];
+    final body = LabType.body.copyWith(color: LabColors.ink);
+    return _SheetFrame(
+      key: ValueKey('modSheet-${mod.id}'),
       children: [
-        Row(
-          children: [
-            StatusDot(color: color, size: 6),
-            const SizedBox(width: Space.xs),
-            Expanded(
+        Text(
+          plainTitle ?? mod.title,
+          style: LabType.heading.copyWith(fontSize: 22),
+        ),
+        if (plainTitle != null)
+          Text(
+            mod.title,
+            locale: const Locale('en'),
+            style: LabType.caption.copyWith(color: LabColors.muted),
+          ),
+        ModsHeading(l.modsDetailWhat),
+        Text(l.modPlain(mod.id) ?? mod.summaryIn(lang), style: body),
+        if (know.isNotEmpty) ...[
+          ModsHeading(l.modsDetailKnow),
+          for (final k in know)
+            Padding(
+              padding: const EdgeInsets.only(bottom: Space.xxs),
               child: Text(
-                status,
-                style: LabType.caption.copyWith(
-                  color: color,
-                  fontWeight: FontWeight.w700,
+                k,
+                style: body.copyWith(
+                  color: k == l.modsAsksFirst
+                      ? LabColors.inkSoft
+                      : LabColors.warning,
                 ),
               ),
             ),
+        ],
+        ModsHeading(l.modsDetailTested),
+        Text(
+          l.modTestLevels(mod, ui, pin: where.pin).join(' · '),
+          style: body.copyWith(
+            color: modTestColor(mod, pin: where.pin),
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        ModsHeading(l.modsDetailWhere),
+        Text(l.whereLong(where), style: body),
+        if (mod.persistence == ModPersistence.ramOnly) ...[
+          const SizedBox(height: Space.sm),
+          Text(
+            l.modsDetailPowerOff,
+            style: LabType.caption.copyWith(color: LabColors.inkSoft),
+          ),
+          if (installable)
+            Text(
+              l.modsDetailRemove,
+              style: LabType.caption.copyWith(color: LabColors.inkSoft),
+            ),
+        ],
+        const SizedBox(height: Space.xs),
+        ModsFold(
+          key: const ValueKey('modMacFold'),
+          title: l.modsCatalogText,
+          children: [
+            Text(l.modsMacWords, style: LabType.caption),
+            Text(
+              l.modsOnComputer(
+                '${ui.label('runtime_section')} (${ui.label('runtime_pill')})',
+              ),
+              style: LabType.caption,
+            ),
+            _MacText(l.modsMacTitle, mod.title),
+            _MacText(l.modsMacSummary, mod.summaryIn(lang)),
+            _MacText(l.modsMoreDetails, mod.detailsIn(lang)),
+            if (mod.warningIn(lang) case final w?)
+              _MacText(l.modsMacWarning, w),
+            _MacText(l.modsWorksWith, mod.targetNoteIn(lang)),
+            _MacText(l.modsMacStatus, ui.status(mod.statusKey, lang)),
+            _MacText(l.modsPersistence, ui.persistenceRamIn(lang)),
+            _MacText(l.modsFile, mod.filename, mono: true),
+            if (where.kind == WhereKind.noFile &&
+                mod.unavailableReasonIn(lang) != null)
+              _MacText(l.modsMacSays, mod.unavailableReasonIn(lang)!),
+            if (where.file case final f?)
+              _MacText(l.modsPhoneFile, f, english: true),
+            if (where.note case final n?)
+              _MacText(l.modsPhoneNote, n, english: true),
+            const SizedBox(height: Space.xxs),
+            Text(
+              l.modsForTarget(
+                target.model,
+                target.firmware,
+                target.maxActiveMods,
+              ),
+              style: LabType.caption,
+            ),
+            if (mod.exclusiveGroup case final g?)
+              Text(
+                l.modsExclusive(exclusiveGroupName(g)),
+                style: LabType.caption,
+              ),
+            if (lang != 'en' && mod.translatedTo(lang))
+              ModsFold(
+                key: const ValueKey('modEnglishFold'),
+                title: l.modsInEnglish,
+                dense: true,
+                children: [
+                  for (final text in [
+                    mod.summary,
+                    mod.details,
+                    ?mod.warning,
+                    mod.targetNote,
+                    if (where.kind == WhereKind.noFile) ?mod.unavailableReason,
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: Space.xxs),
+                      child: Text(
+                        text,
+                        locale: const Locale('en'),
+                        style: LabType.caption,
+                      ),
+                    ),
+                ],
+              ),
           ],
         ),
-        if (why != null)
-          Padding(
-            padding: const EdgeInsets.only(left: 14, top: 2),
-            child: Text(
-              why,
-              style: LabType.caption.copyWith(color: LabColors.ink),
-            ),
+        if (installable) ...[
+          const SizedBox(height: Space.sm),
+          OutlinedButton(
+            key: const ValueKey('modSheetTick'),
+            onPressed: () {
+              phone.toggle(mod.id, !ticked);
+              Navigator.of(context).pop();
+            },
+            child: Text(ticked ? l.modsDetailUntick : l.modsDetailTick),
           ),
-        if (reason != null)
-          Padding(
-            padding: const EdgeInsets.only(left: 14, top: 2),
-            child: _MacSays(reason),
-          ),
+        ],
       ],
     );
   }
 }
 
-/// The Mod Manager's permanent tweak: its title and summary, never ticked
-/// here; tap for its details.
-class _TweakRow extends StatelessWidget {
-  const _TweakRow({
-    super.key,
-    required this.tweak,
-    required this.ui,
-    required this.open,
-    required this.onToggle,
+/// A label over its text: the Mod Manager's own words in a fold.
+class _MacText extends StatelessWidget {
+  const _MacText(
+    this.label,
+    this.text, {
+    this.mono = false,
+    this.english = false,
   });
 
-  final CatalogTweak tweak;
+  final String label;
+  final String text;
+  final bool mono;
+
+  /// The phone tools' own words, always English.
+  final bool english;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: Space.xs),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          label,
+          style: LabType.caption.copyWith(fontWeight: FontWeight.w700),
+        ),
+        Text(
+          text,
+          locale: english ? const Locale('en') : null,
+          style: mono
+              ? LabType.code.copyWith(fontSize: 11.5)
+              : LabType.caption.copyWith(color: LabColors.inkSoft),
+        ),
+      ],
+    ),
+  );
+}
+
+/// A sheet's scrolling body, inside the screen's width and safe area.
+class _SheetFrame extends StatelessWidget {
+  const _SheetFrame({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final height = MediaQuery.sizeOf(context).height;
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: math.max(320, height * 0.88)),
+      child: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            Space.gutter,
+            0,
+            Space.gutter,
+            Space.lg,
+          ),
+          child: MaxWidth(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "Your own .mod files (advanced)": for a mod someone sent, or built at
+/// home. What a file cannot say (its camera), the button that adds one
+/// (Android's file picker, then the Mac's "+ Add Custom .mod" checks), and
+/// the files added, each ticked or not for the next install.
+class PhoneOwnMods extends StatelessWidget {
+  const PhoneOwnMods({super.key, required this.phone, required this.ui});
+
+  final PhoneModsController phone;
   final ModManagerUi ui;
-  final bool open;
-  final VoidCallback onToggle;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    final busy = phone.importing;
+    final t = phone.target;
+    final b = phone.build;
+    final error = phone.importError;
+    return Column(
+      key: const ValueKey('ownMods'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          l.phoneModsCustomIntro,
+          style: LabType.caption.copyWith(color: LabColors.ink),
+        ),
+        Text(l.modsOnComputer(ui.label('add_custom')), style: LabType.caption),
+        if (t != null) ...[
+          const SizedBox(height: Space.xs),
+          ModsRuleBlock(
+            color: LabColors.warning,
+            background: LabColors.background,
+            child: Text(
+              b == null || b.isEmpty
+                  ? l.phoneModsCustomNoteModel(t.model, t.firmware)
+                  : l.phoneModsCustomNote(t.model, t.firmware, b),
+              style: LabType.caption.copyWith(color: LabColors.warning),
+            ),
+          ),
+        ],
+        const SizedBox(height: Space.sm),
+        OutlinedButton.icon(
+          key: const ValueKey('addCustomMod'),
+          onPressed: busy ? null : phone.importCustom,
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size.fromHeight(52),
+            side: BorderSide(
+              color: busy ? LabColors.line : LabColors.ink,
+              width: 1.5,
+            ),
+          ),
+          icon: LabIcon(
+            LabGlyph.filePlus,
+            size: 20,
+            color: busy ? LabColors.muted : LabColors.ink,
+          ),
+          label: Text(l.phoneModsAddCustom),
+        ),
+        const SizedBox(height: Space.xs),
+        Text(
+          l.phoneModsAddCustomHelp,
+          style: LabType.caption.copyWith(color: LabColors.inkSoft),
+        ),
+        if (error != null) ...[
+          const SizedBox(height: Space.xs),
+          Text(
+            l.phoneModsRefused(l.modsImportRefusal(phone.importErrorCode)),
+            key: const ValueKey('customRefused'),
+            style: LabType.caption.copyWith(color: LabColors.danger),
+          ),
+          ModsFold(
+            key: const ValueKey('customRefusedDetails'),
+            title: l.techDetails,
+            dense: true,
+            children: [
+              SelectableText(error, style: LabType.code.copyWith(fontSize: 11)),
+            ],
+          ),
+        ] else if (phone.importedName != null) ...[
+          const SizedBox(height: Space.xs),
+          Text(
+            l.phoneModsAdded(phone.importedName!),
+            style: LabType.caption.copyWith(color: LabColors.live),
+          ),
+        ],
+        for (final c in phone.state.custom) ...[
+          const SizedBox(height: Space.xs),
+          const Divider(height: 1),
+          _CustomChoice(entry: c, phone: phone),
+        ],
+      ],
+    );
+  }
+}
+
+/// One of the owner's own .mod files: its tick, name, size, what sets it
+/// apart (not from the official release, switches on by itself, old
+/// format), its parser facts folded, and a button to remove it.
+class _CustomChoice extends StatelessWidget {
+  const _CustomChoice({required this.entry, required this.phone});
+
+  final CustomModEntry entry;
+  final PhoneModsController phone;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final size = LabFormat.bytes(context, math.max(entry.fileSize, 1024));
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Checkbox(
+          key: ValueKey('phoneMod-${entry.id}'),
+          value: phone.selected.contains(entry.id),
+          onChanged: (v) => phone.toggle(entry.id, v ?? false),
+          semanticLabel: entry.filename,
+        ),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(top: Space.sm),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  entry.filename,
+                  style: LabType.code.copyWith(
+                    fontSize: 13,
+                    color: LabColors.ink,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(l.phoneModsCustomSummary(size), style: LabType.caption),
+                const SizedBox(height: Space.xxs),
+                Wrap(
+                  spacing: Space.xxs,
+                  runSpacing: Space.xxs,
+                  children: [
+                    LabBadge(
+                      l.phoneModsNotOfficial,
+                      background: LabColors.surface,
+                      color: LabColors.warning,
+                      outlined: true,
+                    ),
+                    if (entry.autoOn)
+                      LabBadge(
+                        l.phoneModsAutoOn,
+                        background: LabColors.warning,
+                        color: LabColors.surface,
+                      ),
+                    if (entry.version == 1)
+                      LabBadge(
+                        l.phoneModsOldFormat,
+                        background: LabColors.warning,
+                        color: LabColors.surface,
+                      ),
+                  ],
+                ),
+                ModsFold(
+                  title: l.modsMoreDetails,
+                  dense: true,
+                  children: [
+                    for (final text in [
+                      '${entry.title} · ${entry.summary}',
+                      entry.targetNote,
+                      if (entry.sha256.isNotEmpty) 'SHA-256 ${entry.sha256}',
+                    ])
+                      Text(
+                        text,
+                        locale: const Locale('en'),
+                        style: LabType.caption,
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        IconButton(
+          key: ValueKey('removeCustom-${entry.id}'),
+          tooltip: l.phoneModsRemoveCustom(entry.filename),
+          onPressed: () => phone.removeCustom(entry.id),
+          icon: const LabIcon(LabGlyph.close, size: 18, color: LabColors.muted),
+        ),
+      ],
+    );
+  }
+}
+
+/// "Permanent changes": they stay in the camera after it is turned off,
+/// and are made and undone from a computer only. The rows first, then how
+/// to do it on the computer (folded, the shortcut first), then how to undo
+/// it, always in sight.
+class _PermanentChanges extends StatelessWidget {
+  const _PermanentChanges({required this.target, required this.ui});
+
+  final ModsTarget target;
+  final ModManagerUi ui;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    String q(String key) => ui.label(key);
+    final small = LabType.caption.copyWith(color: LabColors.inkSoft);
+    final tweaks = target.tweaks;
+    // Guided Setup's preset covers these tweaks only (PRESETS.ram_rec).
+    final preset = [
+      for (final id in ui.presetRecordingTweaks)
+        ?tweaks.where((w) => w.id == id).firstOrNull?.title,
+    ];
+    return Column(
+      key: const ValueKey('modsPermanent'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          header: true,
+          child: SectionHeader(
+            l.modsTweaksTitle,
+            trailing: ModsTag(l.modsBadgePermanent, color: LabColors.warning),
+          ),
+        ),
+        const SizedBox(height: Space.xs),
+        Text(l.modsTweaksIntro, style: LabType.caption),
+        const SizedBox(height: Space.sm),
+        RowGroup(
+          children: [
+            for (final w in tweaks)
+              _TweakRow(
+                key: ValueKey('tweak-${w.id}'),
+                tweak: w,
+                onOpen: () => _showTweakSheet(context, w, ui),
+              ),
+          ],
+        ),
+        const SizedBox(height: Space.xs),
+        Container(
+          color: LabColors.surface,
+          padding: const EdgeInsets.symmetric(horizontal: Space.md),
+          child: ModsFold(
+            key: const ValueKey('tweaksHowTo'),
+            title: l.modsPermHowTitle,
+            children: [
+              if (preset.isNotEmpty) ...[
+                Text(
+                  l.modsPermShortcut(
+                    preset.join(', '),
+                    q('guided_setup'),
+                    q('preset_recording'),
+                    q('wizard_install'),
+                    q('preset_recommended'),
+                  ),
+                  style: LabType.body.copyWith(color: LabColors.ink),
+                ),
+                const SizedBox(height: Space.sm),
+              ],
+              ModsSteps(
+                numbered: true,
+                lines: [
+                  l.modsPermStepConnect(q('guided_setup'), q('connect_step')),
+                  l.modsPermStepAdvanced(
+                    q('safe_title'),
+                    q('advanced_toggle'),
+                    q('mods_tab'),
+                  ),
+                  l.modsPermStepSwitch(q('tweaks_section'), q('install_bar')),
+                  l.modsPermStepConfirm(
+                    q('confirm_title'),
+                    q('confirm_check'),
+                    q('confirm_button'),
+                  ),
+                ],
+              ),
+              Text(l.modsPermFirstTime(q('first_time_setup')), style: small),
+              ModsFold(
+                key: const ValueKey('tweaksWhy'),
+                title: l.modsPermWhyTitle,
+                dense: true,
+                children: [Text(l.modsPermWhy, style: small)],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: Space.sm),
+        Text(
+          l.modsPermUndo(
+            q('guided_setup'),
+            q('undo_section'),
+            q('undo_last'),
+            q('restore_stock'),
+          ),
+          key: const ValueKey('tweaksUndo'),
+          style: LabType.caption.copyWith(
+            color: LabColors.ink,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A permanent change: its plain title, the Mod Manager's name, what it
+/// does, "On a computer"; tap for its sheet.
+class _TweakRow extends StatelessWidget {
+  const _TweakRow({super.key, required this.tweak, required this.onOpen});
+
+  final CatalogTweak tweak;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final plainTitle = l.tweakTitle(tweak.id);
     return Semantics(
       button: true,
-      expanded: open,
       child: InkWell(
-        onTap: onToggle,
+        onTap: onOpen,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(
             Space.md,
-            Space.sm + 2,
             Space.sm,
-            Space.sm + 2,
+            Space.sm,
+            Space.sm,
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -566,38 +1023,37 @@ class _TweakRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(tweak.title, style: LabType.label),
-                    const SizedBox(height: 2),
-                    Text(tweak.summaryIn(l.localeName), style: LabType.caption),
-                    const SizedBox(height: Space.xs),
-                    Wrap(
-                      spacing: Space.xs,
-                      runSpacing: Space.xxs,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        _PersistenceTag(tweak.persistence),
-                        Text(
-                          l.modsTweaksComputerOnly,
-                          style: LabType.caption.copyWith(
-                            color: LabColors.inkSoft,
-                            fontWeight: FontWeight.w700,
-                          ),
+                    Text(plainTitle ?? tweak.title, style: LabType.label),
+                    if (plainTitle != null)
+                      Text(
+                        tweak.title,
+                        locale: const Locale('en'),
+                        style: LabType.caption.copyWith(
+                          color: LabColors.muted,
+                          fontSize: 11.5,
                         ),
-                      ],
+                      ),
+                    const SizedBox(height: Space.xxs),
+                    Text(
+                      l.tweakPlain(tweak.id) ?? tweak.summaryIn(l.localeName),
+                      style: LabType.caption.copyWith(color: LabColors.inkSoft),
                     ),
-                    EasedSize(
-                      child: open
-                          ? Padding(
-                              padding: const EdgeInsets.only(top: Space.sm),
-                              child: _TweakDetails(tweak: tweak, ui: ui),
-                            )
-                          : const SizedBox(width: double.infinity),
+                    const SizedBox(height: Space.xxs),
+                    Text(
+                      l.modsTweaksComputerOnly,
+                      style: LabType.caption.copyWith(
+                        color: LabColors.warning,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ],
                 ),
               ),
               const SizedBox(width: Space.xs),
-              _Chevron(open: open),
+              const Padding(
+                padding: EdgeInsets.only(top: 2),
+                child: ModsChevron(),
+              ),
             ],
           ),
         ),
@@ -606,297 +1062,86 @@ class _TweakRow extends StatelessWidget {
   }
 }
 
-/// Why permanent tweaks are not installed from the phone, and how to
-/// install or undo them on the computer, with the names its window shows
-/// (index.html and app.js, copied into catalog.json).
-class _PermanentHowTo extends StatelessWidget {
-  const _PermanentHowTo({required this.ui, required this.tweaks});
-
-  final ModManagerUi ui;
-  final List<CatalogTweak> tweaks;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l10n;
-    String q(String key) => ui.label(key);
+Future<void> _showTweakSheet(
+  BuildContext context,
+  CatalogTweak tweak,
+  ModManagerUi ui,
+) => showModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  showDragHandle: true,
+  builder: (ctx) {
+    final l = ctx.l10n;
+    final lang = l.localeName;
+    final plainTitle = l.tweakTitle(tweak.id);
     final body = LabType.body.copyWith(color: LabColors.ink);
-    final small = LabType.caption.copyWith(color: LabColors.inkSoft);
-    // Guided Setup's preset covers these tweaks only (PRESETS.ram_rec).
-    final preset = [
-      for (final id in ui.presetRecordingTweaks)
-        ?tweaks.where((w) => w.id == id).firstOrNull?.title,
-    ];
-    return Container(
-      key: const ValueKey('tweaksHowTo'),
-      padding: const EdgeInsets.all(Space.md),
-      decoration: const BoxDecoration(
-        color: LabColors.sunken,
-        border: Border(left: BorderSide(color: LabColors.warning, width: 3)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(l.modsPermMeaningTitle, style: LabType.label),
-          const SizedBox(height: Space.xxs),
-          Text(l.modsPermMeaning, style: body),
-          const SizedBox(height: Space.xxs),
-          _MacSays(ui.permanentMessageIn(l.localeName)),
-          const SizedBox(height: Space.md),
-          Text(l.modsPermWhyTitle, style: LabType.label),
-          const SizedBox(height: Space.xxs),
-          Text(l.modsPermWhy, style: body),
-          const SizedBox(height: Space.md),
-          Text(l.modsPermHowTitle, style: LabType.label),
-          const SizedBox(height: Space.xs),
-          ModsSteps(
-            numbered: true,
-            lines: [
-              l.modsPermStepConnect(q('guided_setup'), q('connect_step')),
-              l.modsPermStepAdvanced(
-                q('safe_title'),
-                q('advanced_toggle'),
-                q('mods_tab'),
-              ),
-              l.modsPermStepSwitch(q('tweaks_section'), q('install_bar')),
-              l.modsPermStepConfirm(
-                q('confirm_title'),
-                q('confirm_check'),
-                q('confirm_button'),
-              ),
-            ],
-          ),
-          Text(l.modsPermFirstTime(q('first_time_setup')), style: small),
-          if (preset.isNotEmpty) ...[
-            const SizedBox(height: Space.xs),
-            Text(
-              l.modsPermShortcut(
-                preset.join(', '),
-                q('guided_setup'),
-                q('preset_recording'),
-                q('wizard_install'),
-                q('preset_recommended'),
-              ),
-              style: small,
-            ),
-          ],
-          const SizedBox(height: Space.sm),
-          Text(
-            l.modsPermUndo(
-              q('guided_setup'),
-              q('undo_section'),
-              q('undo_last'),
-              q('restore_stock'),
-            ),
-            style: small.copyWith(
-              color: LabColors.ink,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ModDetails extends StatelessWidget {
-  const _ModDetails({required this.mod, required this.ui, required this.where});
-
-  final CatalogMod mod;
-  final ModManagerUi ui;
-  final _Where where;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l10n;
-    final lang = l.localeName;
-    final group = mod.exclusiveGroup;
-    final file = where.file;
-    final note = where.note;
-    return _Details(
-      macText: mod.detailsIn(lang),
-      facts: [
-        (l.modsFile, mod.filename, true),
-        (l.modsPersistence, ui.persistenceRamIn(lang), false),
-      ],
-      phoneFacts: [
-        if (file != null) (l.modsPhoneFile, file),
-        if (note != null) (l.modsPhoneNote, note),
-      ],
-      plain: [?l.modPlain(mod.id), ?l.modWarning(mod.id)],
-      notes: [
-        if (mod.requiresAck) l.modsAsksFirst,
-        if (group != null) l.modsExclusive(exclusiveGroupName(group)),
-      ],
-      english: lang != 'en' && mod.translations.containsKey(lang)
-          ? [
-              mod.summary,
-              mod.details,
-              ?mod.warning,
-              mod.targetNote,
-              if (where.kind == _WhereKind.noFile) ?mod.unavailableReason,
-            ]
-          : const [],
-    );
-  }
-}
-
-class _TweakDetails extends StatelessWidget {
-  const _TweakDetails({required this.tweak, required this.ui});
-
-  final CatalogTweak tweak;
-  final ModManagerUi ui;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l10n;
-    final lang = l.localeName;
-    return _Details(
-      macText: tweak.detailsIn(lang),
-      facts: const [],
-      phoneFacts: const [],
-      plain: [?l.tweakPlain(tweak.id)],
-      notes: [
-        if (tweak.requiresAck) l.modsAsksFirst,
-        if (tweak.persistence == ModPersistence.permanent)
-          l.modsUndoable(ui.label('restore_stock')),
-      ],
-      english: lang != 'en' && tweak.translations.containsKey(lang)
-          ? [tweak.summary, tweak.details]
-          : const [],
-    );
-  }
-}
-
-/// Folded part of a row: the Mod Manager's details, a few facts, the
-/// phone's own facts (English, technical), plain words, notes, and in a
-/// translated app the Mod Manager's English as the computer shows it.
-class _Details extends StatelessWidget {
-  const _Details({
-    required this.macText,
-    required this.facts,
-    required this.phoneFacts,
-    required this.plain,
-    required this.notes,
-    required this.english,
-  });
-
-  final String macText;
-  final List<(String, String, bool)> facts;
-  final List<(String, String)> phoneFacts;
-  final List<String> plain;
-  final List<String> notes;
-  final List<String> english;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l10n;
-    final soft = LabType.caption.copyWith(color: LabColors.inkSoft);
-    final heading = LabType.caption.copyWith(fontWeight: FontWeight.w700);
-    Widget fact(String label, String value, {bool mono = false, Locale? as}) =>
-        Padding(
-          padding: const EdgeInsets.only(bottom: Space.xxs),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(width: 110, child: Text(label, style: LabType.caption)),
-              Expanded(
-                child: Text(
-                  value,
-                  locale: as,
-                  style: mono
-                      ? LabType.code.copyWith(fontSize: 11.5)
-                      : LabType.caption.copyWith(color: LabColors.ink),
-                ),
-              ),
-            ],
-          ),
-        );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return _SheetFrame(
+      key: ValueKey('tweakSheet-${tweak.id}'),
       children: [
-        Text(l.modsCatalogText, style: heading),
-        const SizedBox(height: 2),
-        Text(macText, style: soft),
-        const SizedBox(height: Space.sm),
-        for (final (label, value, mono) in facts)
-          fact(label, value, mono: mono),
-        // The phone tools' own words, in English.
-        for (final (label, value) in phoneFacts)
-          fact(label, value, as: const Locale('en')),
-        if (plain.isNotEmpty) ...[
-          const SizedBox(height: Space.xs),
-          Text(l.modsPlainWords, style: heading),
-          const SizedBox(height: 2),
-          for (final p in plain) Text(p, style: soft),
-        ],
-        for (final note in notes)
-          Padding(
-            padding: const EdgeInsets.only(top: Space.xxs),
-            child: Text(note, style: soft),
+        Text(
+          plainTitle ?? tweak.title,
+          style: LabType.heading.copyWith(fontSize: 22),
+        ),
+        if (plainTitle != null)
+          Text(
+            tweak.title,
+            locale: const Locale('en'),
+            style: LabType.caption.copyWith(color: LabColors.muted),
           ),
-        if (english.isNotEmpty) ...[
-          const SizedBox(height: Space.sm),
-          Text(l.modsInEnglish, style: heading),
-          const SizedBox(height: 2),
-          for (final text in english)
-            Padding(
-              padding: const EdgeInsets.only(bottom: Space.xxs),
-              child: Text(text, locale: const Locale('en'), style: soft),
+        ModsHeading(l.modsDetailWhat),
+        Text(l.tweakPlain(tweak.id) ?? tweak.summaryIn(lang), style: body),
+        ModsHeading(l.modsDetailKnow),
+        for (final k in [
+          ?l.tweakKnow(tweak.id),
+          if (tweak.requiresAck) l.modsAsksFirst,
+          if (tweak.persistence == ModPersistence.permanent)
+            l.modsUndoable(ui.label('restore_stock')),
+        ])
+          Padding(
+            padding: const EdgeInsets.only(bottom: Space.xxs),
+            child: Text(k, style: body.copyWith(color: LabColors.inkSoft)),
+          ),
+        ModsHeading(l.modsDetailWhere),
+        Text('${l.modsTweaksComputerOnly}. ${l.modsTweaksIntro}', style: body),
+        const SizedBox(height: Space.xs),
+        ModsFold(
+          key: const ValueKey('tweakMacFold'),
+          title: l.modsCatalogText,
+          children: [
+            Text(l.modsMacWords, style: LabType.caption),
+            Text(
+              l.modsOnComputer(
+                '${ui.label('tweaks_section')} (${ui.label('tweaks_pill')})',
+              ),
+              style: LabType.caption,
             ),
-        ],
+            _MacText(l.modsMacTitle, tweak.title),
+            _MacText(l.modsMacSummary, tweak.summaryIn(lang)),
+            _MacText(l.modsMoreDetails, tweak.detailsIn(lang)),
+            _MacText(l.modsPersistence, ui.permanentMessageIn(lang)),
+            if (lang != 'en' && tweak.translatedTo(lang))
+              ModsFold(
+                title: l.modsInEnglish,
+                dense: true,
+                children: [
+                  for (final text in [
+                    tweak.summary,
+                    tweak.details,
+                    ui.permanentMessage,
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: Space.xxs),
+                      child: Text(
+                        text,
+                        locale: const Locale('en'),
+                        style: LabType.caption,
+                      ),
+                    ),
+                ],
+              ),
+          ],
+        ),
       ],
     );
-  }
-}
-
-/// The open / closed arrow of a row.
-class _Chevron extends StatelessWidget {
-  const _Chevron({required this.open});
-
-  final bool open;
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: context.l10n.modsMoreDetails,
-      excludeFromSemantics: true,
-      child: AnimatedRotation(
-        turns: open ? 0.25 : -0.25,
-        duration: Motion.of(context, Motion.fast),
-        curve: Motion.curve,
-        child: const LabIcon(LabGlyph.back, size: 16, color: LabColors.muted),
-      ),
-    );
-  }
-}
-
-/// Small outlined mono tag (Verified, Memory only, Permanent).
-class _Tag extends StatelessWidget {
-  const _Tag(this.text, {required this.color});
-
-  final String text;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => LabBadge(
-    text,
-    background: LabColors.surface,
-    color: color,
-    outlined: true,
-  );
-}
-
-/// Memory only in ink, Permanent in amber.
-class _PersistenceTag extends StatelessWidget {
-  const _PersistenceTag(this.persistence);
-
-  final ModPersistence persistence;
-
-  @override
-  Widget build(BuildContext context) => _Tag(
-    context.l10n.persistenceBadge(persistence),
-    color: persistence == ModPersistence.permanent
-        ? LabColors.warning
-        : LabColors.ink,
-  );
-}
+  },
+);

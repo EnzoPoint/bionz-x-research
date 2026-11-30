@@ -1,10 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:bionz_look_lab/l10n/l10n.dart';
 import 'package:bionz_look_lab/models/mods_models.dart';
+import 'package:bionz_look_lab/models/phone_mods.dart';
 import 'package:bionz_look_lab/screens/mods_tab.dart';
 import 'package:bionz_look_lab/services/mods_bridge.dart';
-import 'package:bionz_look_lab/ui/lab_icons.dart';
 import 'package:bionz_look_lab/ui/mods_labels.dart';
 import 'package:bionz_look_lab/ui/theme.dart';
 import 'package:flutter/material.dart';
@@ -19,17 +20,12 @@ Future<ModsController> _pumpMods(
   ModsBridge? bridge,
   String language = 'en',
   Size size = _phone,
-  bool still = false,
 }) async {
-  if (still) {
-    tester.platformDispatcher.accessibilityFeaturesTestValue =
-        const FakeAccessibilityFeatures(disableAnimations: true);
-    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
-  }
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final controller = ModsController(bridge ?? FakeModsBridge.noCamera());
+  addTearDown(controller.dispose);
   await tester.pumpWidget(
     MaterialApp(
       theme: buildLabTheme(),
@@ -43,639 +39,778 @@ Future<ModsController> _pumpMods(
   return controller;
 }
 
-Future<void> _openSection(WidgetTester tester, String label) async {
-  // The test font is wide: the section row may have scrolled.
-  await tester.ensureVisible(find.text(label));
+Future<void> _tap(WidgetTester tester, Finder f) async {
+  await tester.ensureVisible(f);
   await tester.pumpAndSettle();
-  await tester.tap(find.text(label));
+  await tester.tap(f);
   await tester.pumpAndSettle();
 }
 
-Finder _inRow(String key, Finder matching) =>
-    find.descendant(of: find.byKey(ValueKey(key)), matching: matching);
+Finder _key(String k) => find.byKey(ValueKey(k));
+
+Finder _in(String key, Finder matching) =>
+    find.descendant(of: _key(key), matching: matching);
+
+String _barNote(WidgetTester tester) =>
+    tester.widget<Text>(_key('modsBarNote')).data!;
+
+bool _enabled(WidgetTester tester, String key) =>
+    tester.widget<FilledButton>(_key(key)).onPressed != null;
 
 /// The committed catalog, as tool/gen_mods_catalog.py wrote it.
 ModsCatalog _catalog() =>
     ModsCatalog.fromJson(File(ModsCatalog.assetPath).readAsStringSync());
 
-const _tweakIds = ['recLimit', 'recLimit4k', 'language', 'palNtscSelector'];
+/// A check that never answers: the card stays on "Checking the camera…".
+class _SlowCamera extends ModsBridge {
+  final answer = Completer<ModsCameraStatus>();
+
+  @override
+  Future<ModsCameraStatus> peek() async =>
+      (await FakeModsBridge.plugged().peek());
+
+  @override
+  Future<ModsCameraStatus> scanCamera() => answer.future;
+}
 
 void main() {
-  testWidgets('Opens on Setup, with Guides and Mods & Tweaks beside it', (
-    tester,
-  ) async {
-    await _pumpMods(tester);
-    expect(find.text('Guides'), findsOneWidget);
-    expect(find.text('Setup'), findsOneWidget);
-    expect(find.text('Mods & Tweaks'), findsOneWidget);
-    expect(
-      tester.getSemantics(find.text('Setup')),
-      matchesSemantics(
-        isButton: true,
-        isSelected: true,
-        hasSelectedState: true,
-        label: 'Setup',
-        hasTapAction: true,
-        isFocusable: true,
-        hasFocusAction: true,
-      ),
-    );
-    expect(find.text('No camera connected'), findsOneWidget);
-    for (final fact in [
-      'Camera',
-      'Model',
-      'Firmware',
-      'USB debugger',
-      'Mod Loader',
-    ]) {
-      expect(find.text(fact), findsOneWidget);
-    }
-    // The one-time debugger install is said to be done from a computer.
-    expect(find.text('Done once, from a computer'), findsOneWidget);
-    expect(find.textContaining('done from a computer'), findsOneWidget);
-  });
-
-  testWidgets('Guides list the help pages and open them read-only', (
-    tester,
-  ) async {
-    await _pumpMods(tester);
-    await _openSection(tester, 'Guides');
-    for (final title in [
-      'How mods work',
-      'Connect your camera',
-      'Camera not found?',
-      'Switch mods on and off',
-      'Undo and restore',
-    ]) {
-      expect(find.text(title), findsOneWidget);
-    }
-    expect(find.text('Safe by default'), findsOneWidget);
-
-    await tester.tap(find.text('Connect your camera'));
-    await tester.pumpAndSettle();
-    expect(find.text('Guide'), findsOneWidget);
-    expect(
-      find.text('On the camera: MENU → Setup → USB Connection → Auto.'),
-      findsOneWidget,
-    );
-    // Steps to follow are numbered.
-    expect(find.text('4'), findsOneWidget);
-    expect(find.byType(TextField), findsNothing);
-    expect(find.byType(Switch), findsNothing);
-
-    await tester.tap(find.byTooltip('Close'));
-    await tester.pumpAndSettle();
-    expect(find.text('Undo and restore'), findsOneWidget);
-  });
-
-  testWidgets('Mods & Tweaks: three titled parts, named as on the computer', (
-    tester,
-  ) async {
-    await _pumpMods(tester, bridge: FakeModsBridge.ready());
-    await _openSection(tester, 'Mods & Tweaks');
-    final parts = [
-      'Mods that run in memory',
-      'Your own .mod files',
-      'Permanent tweaks',
-    ];
-    for (final p in parts) {
-      expect(find.text(p), findsOneWidget);
-    }
-    // In that order, down the page.
-    final ys = [for (final p in parts) tester.getTopLeft(find.text(p)).dy];
-    expect(ys, orderedEquals([...ys]..sort()));
-    // Each part says what the computer's Mod Manager calls it.
-    final ui = _catalog().ui;
-    for (final name in [
-      '${ui.label('runtime_section')} (${ui.label('runtime_pill')})',
-      ui.label('add_custom'),
-      '${ui.label('tweaks_section')} (${ui.label('tweaks_pill')})',
-    ]) {
-      expect(find.text("In the computer's Mod Manager: $name"), findsOneWidget);
-    }
-    expect(
-      find.text(
-        "In the computer's Mod Manager: Runtime Camera Mods (RAM-Only)",
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.text('For ILCE-6400 · firmware 2.00 · up to 12 on at once'),
-      findsOneWidget,
-    );
-
-    // The recommended touch mod comes first, with the Mac's status label.
-    expect(
-      _inRow('mod-menu_touch_full', find.text('Recommended')),
-      findsOneWidget,
-    );
-    expect(
-      _inRow('mod-menu_touch_full', find.text('Verified')),
-      findsOneWidget,
-    );
-    expect(
-      _inRow('mod-open_gate_sensor', find.text('Experimental')),
-      findsOneWidget,
-    );
-
-    // One install for every ticked mod, off until a USB read.
-    final install = find.byKey(const ValueKey('installMods'));
-    await tester.ensureVisible(install);
-    expect(tester.widget<FilledButton>(install).onPressed, isNull);
-    expect(
-      find.text('Needs a camera read first: Setup, then Detect camera.'),
-      findsOneWidget,
-    );
-    expect(
-      tester.getSemantics(install),
-      matchesSemantics(
-        isButton: true,
-        hasEnabledState: true,
-        isEnabled: false,
-        label: 'Install (1)',
-        isFocusable: false,
-      ),
-    );
-  });
-
-  testWidgets('every mod shows the Mod Manager own words', (tester) async {
-    await _pumpMods(tester, bridge: FakeModsBridge.ready());
-    await _openSection(tester, 'Mods & Tweaks');
-    final target = _catalog().forModel('ILCE-6400')!;
-    for (final m in target.mods) {
-      final row = find.byKey(ValueKey('mod-${m.id}'));
-      await tester.ensureVisible(row);
-      expect(_inRow('mod-${m.id}', find.text(m.title)), findsOneWidget);
-      expect(_inRow('mod-${m.id}', find.text(m.summary)), findsOneWidget);
-      expect(
-        _inRow('mod-${m.id}', find.text('Works with ${m.targetNote}')),
-        findsOneWidget,
-      );
-      if (m.warning != null) {
-        expect(_inRow('mod-${m.id}', find.text(m.warning!)), findsOneWidget);
+  group('One screen: the camera card, the mods, a bar at the bottom', () {
+    testWidgets('no sub-tabs; Help opens the guides', (tester) async {
+      await _pumpMods(tester);
+      for (final gone in ['Guides', 'Setup', 'Mods & Tweaks']) {
+        expect(find.text(gone), findsNothing);
       }
-    }
-    for (final w in target.tweaks) {
-      await tester.ensureVisible(find.byKey(ValueKey('tweak-${w.id}')));
-      expect(_inRow('tweak-${w.id}', find.text(w.title)), findsOneWidget);
-      expect(_inRow('tweak-${w.id}', find.text(w.summary)), findsOneWidget);
-    }
-  });
-
-  testWidgets('own .mod files: a real button with an icon and what it does', (
-    tester,
-  ) async {
-    await _pumpMods(tester, bridge: FakeModsBridge.ready());
-    await _openSection(tester, 'Mods & Tweaks');
-    final add = find.byKey(const ValueKey('addCustomMod'));
-    await tester.ensureVisible(add);
-    expect(
-      find.descendant(of: add, matching: find.text('Add your own .mod file')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: add,
-        matching: find.byWidgetPredicate(
-          (w) => w is LabIcon && w.glyph == LabGlyph.filePlus,
-        ),
-      ),
-      findsOneWidget,
-    );
-    expect(tester.widget<ButtonStyleButton>(add).onPressed, isNotNull);
-    expect(
-      find.text(
-        'Pick a .mod file from your phone; it is checked like on the '
-        'computer before anything is sent.',
-      ),
-      findsOneWidget,
-    );
-    expect(
-      tester.getSemantics(add),
-      matchesSemantics(
-        isButton: true,
-        hasEnabledState: true,
-        isEnabled: true,
-        label: 'Add your own .mod file',
-        hasTapAction: true,
-        isFocusable: true,
-        hasFocusAction: true,
-      ),
-    );
-  });
-
-  testWidgets('before a read: the builds with a file, and why not', (
-    tester,
-  ) async {
-    await _pumpMods(tester);
-    await _openSection(tester, 'Mods & Tweaks');
-    // Firmware 2.00 has two Sony builds: the phone reads the camera's.
-    expect(
-      find.text(
-        'Firmware 2.00 comes as builds 8.2.5.7, 8.2.6.0: the phone reads '
-        'which one your camera has when it detects it.',
-      ),
-      findsOneWidget,
-    );
-    for (final id in ['open_gate_sensor', 'open_gate_32']) {
       expect(
-        _inRow('mod-$id', find.text('Install from the phone or the computer')),
+        find.text('Add features to your camera, from your phone'),
         findsOneWidget,
       );
+      expect(_key('modsCameraCard'), findsOneWidget);
+      expect(find.text('Choose your mods'), findsOneWidget);
+      expect(_key('installMods'), findsOneWidget);
+      await _tap(tester, _key('modsHelp'));
+      expect(find.text('Safe by default'), findsOneWidget);
+      for (final g in [
+        'How mods work',
+        'Connect your camera',
+        'Camera not found?',
+        'Switch mods on and off',
+        'Undo and restore',
+      ]) {
+        expect(find.text(g), findsOneWidget, reason: g);
+      }
+      await _tap(tester, find.text('Undo and restore'));
+      expect(find.text('Help'), findsOneWidget, reason: 'the eyebrow');
       expect(
-        _inRow(
-          'mod-$id',
-          find.text(
-            "File for build 8.2.5.7, 8.2.6.0: the phone reads your camera's "
-            'build before it sends one.',
-          ),
-        ),
+        find.textContaining('“Restore camera to stock” undoes all'),
         findsOneWidget,
       );
-    }
-    // RearLcd60fps exists for 8.2.6.0 only.
-    expect(
-      _inRow(
-        'mod-rear_lcd_60fps',
-        find.textContaining('File for build 8.2.6.0:'),
-      ),
-      findsOneWidget,
-    );
-    final target = _catalog().forModel('ILCE-6400')!;
-    await tester.ensureVisible(find.byKey(const ValueKey('mod-mods_tab_look')));
-    expect(
-      _inRow(
-        'mod-mods_tab_look',
-        find.text('Not installable from the phone yet'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      _inRow(
-        'mod-mods_tab_look',
-        find.text(
-          'There is no file built for the ILCE-6400, firmware 2.00, yet.',
-        ),
-      ),
-      findsOneWidget,
-    );
-    // The computer's own words when it has no file: build_catalog()'s reason.
-    final reason = target.mods
-        .firstWhere((m) => m.id == 'mods_tab_look')
-        .unavailableReason!;
-    expect(
-      _inRow(
-        'mod-mods_tab_look',
-        find.text('Computer Mod Manager says: $reason', findRichText: true),
-      ),
-      findsOneWidget,
-    );
-    // Arrivederci: computer only, said in plain words.
-    expect(
-      _inRow('mod-arrivederci', find.text('Computer only for now')),
-      findsOneWidget,
-    );
-    expect(
-      _inRow(
-        'mod-arrivederci',
-        find.textContaining('a phone install must be undone by a restart'),
-      ),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('Permanent tweaks: never from the phone, the computer steps', (
-    tester,
-  ) async {
-    await _pumpMods(tester);
-    await _openSection(tester, 'Mods & Tweaks');
-    expect(find.text('Permanent tweaks'), findsOneWidget);
-    for (final id in _tweakIds) {
-      final row = find.byKey(ValueKey('tweak-$id'));
-      await tester.ensureVisible(row);
-      expect(_inRow('tweak-$id', find.text('Permanent')), findsOneWidget);
-      expect(
-        _inRow('tweak-$id', find.text('Computer only: see the steps above')),
-        findsOneWidget,
-      );
-      expect(_inRow('tweak-$id', find.byType(ButtonStyleButton)), findsNothing);
-      expect(_inRow('tweak-$id', find.byType(Switch)), findsNothing);
-      expect(_inRow('tweak-$id', find.byType(Checkbox)), findsNothing);
-    }
-    final card = find.byKey(const ValueKey('tweaksHowTo'));
-    await tester.ensureVisible(card);
-    Finder inCard(Finder f) => find.descendant(of: card, matching: f);
-    expect(inCard(find.text('What “permanent” means')), findsOneWidget);
-    expect(inCard(find.text('Why not from the phone')), findsOneWidget);
-    expect(inCard(find.text('How to do it on the computer')), findsOneWidget);
-    final ui = _catalog().ui;
-    expect(
-      inCard(
-        find.text(
-          'Computer Mod Manager says: ${ui.permanentMessage}',
-          findRichText: true,
-        ),
-      ),
-      findsOneWidget,
-    );
-    // Every page, section and button named as the Mod Manager's window shows it.
-    final steps = tester
-        .widgetList<Text>(inCard(find.byType(Text)))
-        .map((t) => t.data ?? '')
-        .join('\n');
-    for (final key in [
-      'guided_setup',
-      'connect_step',
-      'safe_title',
-      'advanced_toggle',
-      'mods_tab',
-      'tweaks_section',
-      'install_bar',
-      'confirm_title',
-      'confirm_check',
-      'confirm_button',
-      'first_time_setup',
-      'preset_recording',
-      'wizard_install',
-      'preset_recommended',
-      'undo_section',
-      'undo_last',
-      'restore_stock',
-    ]) {
-      expect(steps, contains('“${ui.label(key)}”'), reason: key);
-    }
-    expect(steps, contains('Show advanced options'));
-    expect(steps, contains('1-Click Install to Camera'));
-    expect(steps, contains('Restore camera to stock'));
-    // The shortcut names the one tweak Guided Setup's preset sets.
-    expect(steps, contains('Shorter, for “Unlimited Video Recording” only'));
-    // Four numbered steps.
-    for (final n in ['1', '2', '3', '4']) {
-      expect(inCard(find.text(n)), findsOneWidget);
-    }
-  });
-
-  testWidgets('A row opens on the catalog details', (tester) async {
-    await _pumpMods(tester);
-    await _openSection(tester, 'Mods & Tweaks');
-    final row = find.text('Unlimited Video Recording');
-    await tester.ensureVisible(row);
-    await tester.pumpAndSettle();
-    expect(find.text('Details from the Mod Manager'), findsNothing);
-    await tester.tap(row);
-    await tester.pumpAndSettle();
-    expect(find.text('Details from the Mod Manager'), findsOneWidget);
-    expect(
-      find.text('Can be undone from the computer: Restore camera to stock.'),
-      findsOneWidget,
-    );
-    expect(
-      find.text(
-        'Updates Sony backup property 0x003c0373..75 via per-property PMCA '
-        'Senser access and saves to flash.',
-      ),
-      findsOneWidget,
-    );
-    expect(find.text('In plain words'), findsOneWidget);
-    expect(
-      find.text('Removes the 29 min 50 s limit on video recording.'),
-      findsOneWidget,
-    );
-  });
-
-  group('The fake bridge statuses read plainly', () {
-    testWidgets('the phone today: cannot read the camera yet', (tester) async {
-      await _pumpMods(tester, bridge: FakeModsBridge());
-      expect(find.text('The phone cannot read the camera yet'), findsOneWidget);
-      expect(find.text('Not read yet'), findsOneWidget);
-      expect(find.text('Not connected'), findsNothing);
+      // Read-only: nothing to tick or press on a guide.
+      expect(find.byType(Checkbox), findsNothing);
+      expect(find.byType(FilledButton), findsNothing);
     });
 
-    testWidgets('no camera', (tester) async {
-      await _pumpMods(tester, bridge: FakeModsBridge.noCamera());
-      expect(find.text('No camera connected'), findsOneWidget);
-      expect(find.text('Not connected'), findsOneWidget);
-      expect(find.text('Charge the battery to at least half.'), findsOneWidget);
-      // Help for a camera that does not show up.
-      await tester.ensureVisible(find.text('Camera not found?'));
+    testWidgets('unfolded: the card and the help on the left, the mods right', (
+      tester,
+    ) async {
+      await _pumpMods(tester, bridge: FakeModsBridge.ready(), size: _unfolded);
+      final card = tester.getCenter(_key('modsCameraCard'));
+      final list = tester.getCenter(find.text('Choose your mods'));
+      expect(card.dx, lessThan(list.dx));
+      await tester.dragUntilVisible(
+        find.text('Safe by default'),
+        _key('modsCameraCard'),
+        const Offset(0, -200),
+      );
+      expect(find.text('Safe by default'), findsOneWidget);
+      expect(find.text('How mods work'), findsOneWidget);
+      expect(_key('modsHelp'), findsNothing, reason: 'the help is in sight');
+      expect(_key('installMods'), findsOneWidget);
+    });
+  });
+
+  group('The camera card, state by state', () {
+    testWidgets('3.1 nothing plugged in: the card warning in full, the steps', (
+      tester,
+    ) async {
+      await _pumpMods(tester);
+      expect(find.text('Plug in your camera'), findsOneWidget);
+      expect(
+        find.text('The phone finds it by itself as soon as it is plugged in.'),
+        findsOneWidget,
+      );
+      expect(_key('usbSafetyNotice'), findsOneWidget);
+      expect(find.text('Before you plug in the camera'), findsOneWidget);
+      expect(
+        find.textContaining('Never accept: it would erase your photos.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'On the camera: MENU → Setup → USB Connection → Mass Storage.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('→ Auto'), findsNothing);
+      // The other cable notes moved to "Camera not found?".
+      expect(find.textContaining('USB controlled by'), findsNothing);
+      await _tap(tester, find.text('Camera not found? ›'));
+      expect(
+        find.textContaining('“USB controlled by” must be “This device”'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining("Don't unplug while the phone checks"),
+        findsOneWidget,
+      );
+      await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Camera not found?'));
-      await tester.pumpAndSettle();
-      expect(
-        find.text('Plug it straight in, not through a USB hub.'),
-        findsOneWidget,
-      );
+      // The touch mod is ticked already: the install waits for a check.
+      expect(find.text('Install 1 mod'), findsOneWidget);
+      expect(_enabled(tester, 'installMods'), isFalse);
+      expect(_barNote(tester), 'Check the camera first.');
     });
 
-    testWidgets('a camera without the debugger', (tester) async {
-      await _pumpMods(tester, bridge: FakeModsBridge.withoutDebugger());
-      expect(find.text('ILCE-6400 connected'), findsOneWidget);
-      expect(find.text('Connected'), findsOneWidget);
-      expect(find.text('2.00'), findsOneWidget);
-      expect(find.text('Not installed'), findsOneWidget);
+    testWidgets('3.2 plugged in: a one-line reminder, Check the camera', (
+      tester,
+    ) async {
+      final bridge = FakeModsBridge.plugged();
+      await _pumpMods(tester, bridge: bridge);
+      expect(find.text('Camera plugged in'), findsOneWidget);
       expect(
         find.text(
-          'On a computer, open the Mod Manager: Guided Setup, then Install '
-          'on my camera.',
+          'Tap Check the camera. The phone only reads it: nothing is written.',
         ),
         findsOneWidget,
       );
-      expect(find.text('Already done on this camera.'), findsNothing);
+      expect(_key('usbSafetyReminder'), findsOneWidget);
+      expect(_key('usbSafetyNotice'), findsNothing);
+      expect(
+        find.text('If Android asks for USB access, choose OK.'),
+        findsOneWidget,
+      );
+      expect(find.text('Check the camera'), findsOneWidget);
+      expect(_barNote(tester), 'Read only: nothing is written.');
+      final before = bridge.scans;
+      await _tap(tester, _key('modsCheckCamera'));
+      expect(bridge.scans, before + 1);
     });
 
-    testWidgets('ready', (tester) async {
-      await _pumpMods(tester, bridge: FakeModsBridge.ready());
-      expect(find.text('ILCE-6400 is ready for mods'), findsOneWidget);
-      expect(find.text('Installed'), findsOneWidget);
-      expect(find.text('Running'), findsOneWidget);
-      expect(find.text('Already done on this camera.'), findsOneWidget);
+    testWidgets('3.3 checking: do not unplug, the button waits', (
+      tester,
+    ) async {
+      final camera = _SlowCamera();
+      final c = await _pumpMods(tester, bridge: camera);
+      unawaited(c.scan());
+      await tester.pump();
+      expect(find.text('Checking the camera…'), findsOneWidget);
+      expect(
+        find.text("Checking the camera. Don't unplug it."),
+        findsOneWidget,
+      );
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(_enabled(tester, 'modsCheckCamera'), isFalse);
+      camera.answer.complete(await FakeModsBridge.ready().scanCamera());
+      await tester.pumpAndSettle();
+      expect(find.text('ILCE-6400 is ready'), findsOneWidget);
     });
 
-    testWidgets('debugger in place, Mod Loader not running', (tester) async {
+    testWidgets('3.4 the card opened by Android: refused, said in full', (
+      tester,
+    ) async {
+      await _pumpMods(tester, bridge: FakeModsBridge.cardMounted());
+      expect(find.text("Eject the camera's card first"), findsOneWidget);
+      expect(
+        find.textContaining(
+          "Android has opened the camera's card, so the phone left the "
+          'camera alone.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('it would format the card'), findsOneWidget);
+      expect(_key('usbSafetyReminder'), findsNothing);
+      expect(_key('modsCheckCamera'), findsOneWidget);
+    });
+
+    testWidgets('3.4 other stops: a short title and what to do', (
+      tester,
+    ) async {
       await _pumpMods(
         tester,
         bridge: FakeModsBridge(
           const ModsCameraStatus(
+            state: ModsCameraState.attached,
+            usb: CameraScan(
+              stage: 'permission_denied',
+              usbVendorId: 0x054C,
+              usbProductId: 0x0CA8,
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Camera plugged in'), findsOneWidget);
+      expect(
+        find.text(
+          'USB access was refused. Unplug the camera, plug it back in, and '
+          'choose OK when Android asks.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('3.5 the one-time setup first, from a computer', (
+      tester,
+    ) async {
+      await _pumpMods(tester, bridge: FakeModsBridge.withoutDebugger());
+      expect(find.text('ILCE-6400 needs a one-time setup'), findsOneWidget);
+      expect(
+        find.textContaining('follow “Guided Setup” up to'),
+        findsOneWidget,
+      );
+      expect(_key('modsComputerStep'), findsOneWidget);
+      expect(
+        find.textContaining(
+          '“Restore camera to stock” on the computer '
+          'removes it again.',
+        ),
+        findsOneWidget,
+      );
+      expect(_key('usbSafetyReminder'), findsOneWidget);
+      expect(_enabled(tester, 'installMods'), isFalse);
+      expect(
+        _barNote(tester),
+        "Can't install now: this camera first needs the one-time setup, done "
+        'from a computer with the Mod Manager.',
+      );
+    });
+
+    testWidgets('3.6 ready: what is on the camera, check again', (
+      tester,
+    ) async {
+      final bridge = FakeModsBridge.ready();
+      await _pumpMods(tester, bridge: bridge);
+      expect(find.text('ILCE-6400 is ready'), findsOneWidget);
+      expect(
+        find.text('Switch mods on or off on the camera: MENU → Mods.'),
+        findsOneWidget,
+      );
+      expect(find.text('On the camera now: Touch menus'), findsOneWidget);
+      expect(_key('usbSafetyReminder'), findsOneWidget);
+      expect(find.text('Install 1 mod'), findsOneWidget);
+      expect(_enabled(tester, 'installMods'), isTrue);
+      expect(_barNote(tester), 'Ready. Nothing is written before you confirm.');
+      final before = bridge.scans;
+      await _tap(tester, _key('modsCheckAgain'));
+      expect(bridge.scans, before + 1);
+      // Nothing ticked: nothing to install.
+      await _tap(tester, _key('phoneMod-menu_touch_full'));
+      expect(find.text('Install'), findsOneWidget);
+      expect(_enabled(tester, 'installMods'), isFalse);
+      expect(
+        _barNote(tester),
+        'Tick at least one mod. To remove them all, just turn the camera off.',
+      );
+    });
+
+    testWidgets('3.6 the loader not running yet: choose your mods', (
+      tester,
+    ) async {
+      final ready = await FakeModsBridge.ready().scanCamera();
+      await _pumpMods(
+        tester,
+        bridge: FakeModsBridge(
+          ModsCameraStatus(
             state: ModsCameraState.ready,
             model: 'ILCE-6400',
             firmware: '2.00',
             loader: ModLoaderState.staged,
+            usb: ready.usb,
           ),
         ),
       );
-      expect(find.text('ILCE-6400 is set up'), findsOneWidget);
-      expect(find.text('Copied, not started'), findsOneWidget);
+      expect(find.text('ILCE-6400 is ready: choose your mods'), findsOneWidget);
+      expect(find.text('No mods on the camera yet.'), findsOneWidget);
     });
-  });
 
-  testWidgets('Detect camera scans the camera again', (tester) async {
-    final bridge = FakeModsBridge.noCamera();
-    await _pumpMods(tester, bridge: bridge);
-    expect(bridge.scans, 1);
-    bridge.status = FakeModsBridge.ready().status;
-    await tester.ensureVisible(find.text('Detect camera'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Detect camera'));
-    await tester.pumpAndSettle();
-    expect(bridge.scans, 2);
-    expect(find.text('ILCE-6400 is ready for mods'), findsOneWidget);
-  });
-
-  testWidgets('A 6400A gets its own catalog', (tester) async {
-    await _pumpMods(
+    testWidgets('blocked, unsupported, and a USB port the phone cannot use', (
       tester,
-      bridge: FakeModsBridge(
+    ) async {
+      final bridge = FakeModsBridge(
         const ModsCameraStatus(
-          state: ModsCameraState.found,
-          model: 'ILCE-6400A',
-          firmware: '1.01',
+          state: ModsCameraState.blocked,
+          model: 'ILCE-6400',
+          firmware: '1.00',
         ),
-      ),
-    );
-    await _openSection(tester, 'Mods & Tweaks');
-    expect(
-      find.text('For ILCE-6400A · firmware 1.01 · up to 12 on at once'),
-      findsOneWidget,
-    );
-    // Usable, not verified, on the 6400A: not in the Recommended set.
-    expect(find.text('RECOMMENDED'), findsNothing);
-    expect(
-      find.text('PhotonBin 6MP (Low-Light RAW Convergence)'),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('French, with « vous », the Mod Manager translated', (
-    tester,
-  ) async {
-    await _pumpMods(tester, language: 'fr', bridge: FakeModsBridge.ready());
-    expect(find.text('Mise en route'), findsOneWidget);
-    await _openSection(tester, 'Mods et ajustements');
-    expect(find.text('Installer (1)'), findsOneWidget);
-    expect(
-      find.text(
-        "Lisez d'abord l'appareil : Mise en route, puis Détecter l'appareil.",
-      ),
-      findsOneWidget,
-    );
-    for (final p in [
-      'Mods qui tournent en mémoire',
-      'Vos propres fichiers .mod',
-      'Ajustements permanents',
-    ]) {
-      expect(find.text(p), findsOneWidget);
-    }
-    expect(find.text('Ajouter votre propre fichier .mod'), findsOneWidget);
-    // Arrivederci only: the tweaks point to the computer steps.
-    expect(find.text("Sur ordinateur pour l'instant"), findsOneWidget);
-    // The Mac's words, translated from tool/mods_catalog_fr.json.
-    final mtf = _catalog()
-        .forModel('ILCE-6400')!
-        .mods
-        .firstWhere((m) => m.id == 'menu_touch_full');
-    expect(mtf.summaryIn('fr'), isNot(mtf.summary));
-    expect(
-      _inRow('mod-menu_touch_full', find.text(mtf.summaryIn('fr'))),
-      findsOneWidget,
-    );
-    expect(_inRow('mod-menu_touch_full', find.text('Vérifié')), findsOneWidget);
-    // Opened, a row keeps the English the computer shows.
-    final row = find.text(mtf.title);
-    await tester.tap(row);
-    await tester.pumpAndSettle();
-    expect(
-      find.text(
-        "Tel qu'écrit dans le Mod Manager de l'ordinateur (en anglais)",
-      ),
-      findsOneWidget,
-    );
-    expect(
-      _inRow('mod-menu_touch_full', find.text(mtf.summary)),
-      findsOneWidget,
-    );
-    // The Mac's button names stay in English, in French quotes.
-    final card = find.byKey(const ValueKey('tweaksHowTo'));
-    await tester.ensureVisible(card);
-    expect(
-      find.descendant(
-        of: card,
-        matching: find.textContaining('« Show advanced options »'),
-      ),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('Unfolded: the sections as a list beside the open one', (
-    tester,
-  ) async {
-    await _pumpMods(tester, size: _unfolded);
-    expect(find.text('What you can add to the camera'), findsOneWidget);
-    expect(find.text('Safe by default'), findsOneWidget);
-    expect(find.text('No camera connected'), findsOneWidget);
-    await _openSection(tester, 'Guides');
-    expect(find.text('How mods work'), findsOneWidget);
-    // The note sits beside the sections, not again in Guides.
-    expect(find.text('Safe by default'), findsOneWidget);
-  });
-
-  group('Motion', () {
-    testWidgets('sections cross-fade when animations are allowed', (
-      tester,
-    ) async {
-      await _pumpMods(tester);
-      await tester.tap(find.text('Guides'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 80));
-      // Both sections on screen mid-fade.
-      expect(find.text('No camera connected'), findsOneWidget);
-      expect(find.text('How mods work'), findsOneWidget);
+      );
+      final c = await _pumpMods(tester, bridge: bridge);
+      expect(
+        find.text("Mods can't be installed on this ILCE-6400"),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          "This camera and firmware can't take the one-time setup. Nothing "
+          'was changed.',
+        ),
+        findsOneWidget,
+      );
+      bridge.status = const ModsCameraStatus(
+        state: ModsCameraState.unsupported,
+        model: 'ILCE-7M3',
+      );
+      await c.scan();
       await tester.pumpAndSettle();
-      expect(find.text('No camera connected'), findsNothing);
+      expect(find.text('ILCE-7M3 is not supported yet'), findsOneWidget);
+      expect(find.textContaining('“Export Onboarding Bundle”'), findsOneWidget);
+      bridge.status = ModsCameraStatus.unavailable;
+      await c.scan();
+      await tester.pumpAndSettle();
+      expect(find.text('The phone could not use its USB port'), findsOneWidget);
+      expect(find.textContaining('coming next'), findsNothing);
     });
 
-    testWidgets('with animations off, a section changes at once', (
+    testWidgets('Technical details: what the phone read, folded', (
       tester,
     ) async {
-      await _pumpMods(tester, still: true);
-      await tester.tap(find.text('Guides'));
-      await tester.pump();
-      expect(find.text('How mods work'), findsOneWidget);
-      expect(find.text('No camera connected'), findsNothing);
-    });
-
-    testWidgets('with animations off, a row opens at once', (tester) async {
-      await _pumpMods(tester, still: true);
-      await tester.tap(find.text('Mods & Tweaks'));
-      await tester.pump();
-      final row = find.text('Rear LCD 60fps (High Quality)');
-      await tester.ensureVisible(row);
-      await tester.pump();
-      await tester.tap(row);
-      await tester.pump();
-      expect(find.text('Details from the Mod Manager'), findsOneWidget);
-      // Only the touch ripple may still run; the row itself does not ease.
-      expect(find.byType(AnimatedSize), findsNothing);
+      await _pumpMods(tester, bridge: FakeModsBridge.ready());
+      expect(find.text('Internal build'), findsNothing, reason: 'folded');
+      await _tap(tester, _key('modsTechDetails'));
+      expect(
+        find.text(
+          'To ask for help or report a bug: what the phone read, and its log.',
+        ),
+        findsOneWidget,
+      );
+      for (final (label, value) in [
+        ('Camera', 'Connected'),
+        ('Model', 'ILCE-6400'),
+        ('Firmware', '2.00'),
+        ('Internal build', '8.2.5.7'),
+        ('USB helper (debugger)', 'Installed\nAnswers: usbcmd 2'),
+        ('Mod loader', 'Running'),
+        ('Camera program (im.elf)', 'Running, process 152'),
+        ('Menu hooks', 'v2'),
+        ('Mods on the camera', 'MenuTouchFull.mod'),
+        ('On for', '312 s'),
+        ('USB', '054c:0ca8'),
+        (
+          "Phone's mod files",
+          'ILCE-6400 · firmware 2.00 · internal build 8.2.5.7',
+        ),
+      ]) {
+        expect(find.text(label), findsOneWidget, reason: label);
+        expect(find.text(value), findsWidgets, reason: label);
+      }
+      expect(
+        find.text('Read only: nothing was written to the camera.'),
+        findsOneWidget,
+      );
+      expect(find.text('One-time setup, on a computer'), findsOneWidget);
+      expect(find.text('Already done on this camera.'), findsOneWidget);
+      expect(find.text('Full log'), findsOneWidget);
+      // Settings has no "Mods (lab)" any more: its log is here.
+      expect(find.text('Raw log'), findsNothing);
     });
   });
 
-  test('every ILCE-6400 mod and tweak has plain words, EN and FR', () {
-    final cat = ModsCatalog.fromJson(
-      File(ModsCatalog.assetPath).readAsStringSync(),
+  group('The mods', () {
+    testWidgets('plain title first, the Mod Manager name small, test level', (
+      tester,
+    ) async {
+      await _pumpMods(tester, bridge: FakeModsBridge.ready());
+      expect(
+        _in('mod-menu_touch_full', find.text('Touch menus')),
+        findsOneWidget,
+      );
+      expect(
+        _in('mod-menu_touch_full', find.text('Menu Touch Full (MTF2)')),
+        findsOneWidget,
+      );
+      expect(
+        _in('mod-menu_touch_full', find.text('Recommended')),
+        findsOneWidget,
+      );
+      expect(
+        _in('mod-menu_touch_full', find.text('Tested on a camera')),
+        findsOneWidget,
+      );
+      expect(
+        _in(
+          'mod-open_gate_sensor',
+          find.text('Experimental · Only tested in simulation'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        _in(
+          'mod-open_gate_sensor',
+          find.text(
+            'Only tested in simulation so far. Try this step before the full '
+            'version. Only one Open Gate mod at a time.',
+          ),
+        ),
+        findsOneWidget,
+      );
+      // No more preamble, compatibility line, or green "phone or computer".
+      for (final gone in [
+        'Works with',
+        'Install from the phone or the computer',
+        'Mods that run in memory',
+        'Memory only',
+      ]) {
+        expect(find.textContaining(gone), findsNothing, reason: gone);
+      }
+      expect(find.text('Until power-off'), findsOneWidget);
+      // The rest, folded under one line.
+      expect(
+        find.text('3 more mods, not available from this phone'),
+        findsOneWidget,
+      );
+      expect(_key('mod-arrivederci'), findsNothing);
+      await _tap(
+        tester,
+        find.text('3 more mods, not available from this phone'),
+      );
+      expect(
+        _in('mod-arrivederci', find.text('Computer only, for now')),
+        findsOneWidget,
+      );
+      expect(
+        _in(
+          'mod-rear_lcd_60fps',
+          find.text('Not available for your camera yet'),
+        ),
+        findsOneWidget,
+      );
+      expect(_key('phoneMod-arrivederci'), findsNothing);
+    });
+
+    testWidgets("a mod's sheet: what it does, what to know, where, how long", (
+      tester,
+    ) async {
+      await _pumpMods(tester, bridge: FakeModsBridge.ready());
+      await _tap(tester, find.text('Open Gate video, step 1'));
+      final sheet = _key('modSheet-open_gate_sensor');
+      Finder inSheet(Finder f) => find.descendant(of: sheet, matching: f);
+      for (final heading in [
+        'What it does',
+        'Good to know',
+        'How well it is tested',
+        'Where to install it',
+      ]) {
+        expect(inSheet(find.text(heading)), findsOneWidget, reason: heading);
+      }
+      expect(
+        inSheet(find.text('Asks you to confirm before it is installed.')),
+        findsOneWidget,
+      );
+      expect(
+        inSheet(find.text('Can be installed from this phone')),
+        findsOneWidget,
+      );
+      expect(
+        inSheet(
+          find.textContaining(
+            'When you turn the camera off, the mod is '
+            'erased',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        inSheet(find.textContaining('To remove it sooner')),
+        findsOneWidget,
+      );
+      // The computer's exact texts, folded.
+      expect(inSheet(find.textContaining('Emulator-verified')), findsNothing);
+      await _tap(tester, inSheet(_key('modMacFold')));
+      expect(inSheet(find.textContaining('Emulator-verified')), findsWidgets);
+      expect(inSheet(find.text('OpenGateSensor.mod')), findsOneWidget);
+      expect(
+        inSheet(
+          find.text(
+            'For ILCE-6400, firmware 2.00. Up to 12 mods on at '
+            'once.',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        inSheet(
+          find.text(
+            '8.2.5.7 port, emulator only, repository '
+            'f958fd4e',
+          ),
+        ),
+        findsOneWidget,
+      );
+      // Tick it from the sheet.
+      await _tap(tester, _key('modSheetTick'));
+      expect(find.text('Install 2 mods'), findsOneWidget);
+    });
+
+    testWidgets('your own .mod files: folded, advanced, for your camera', (
+      tester,
+    ) async {
+      await _pumpMods(tester, bridge: FakeModsBridge.ready());
+      expect(find.text('Your own .mod files (advanced)'), findsOneWidget);
+      expect(_key('addCustomMod'), findsNothing, reason: 'folded');
+      await _tap(tester, _key('ownModsFold'));
+      expect(
+        find.text(
+          "A .mod file doesn't say which camera it was made for: only add "
+          'files made for your ILCE-6400, firmware 2.00 (internal build '
+          '8.2.5.7).',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Add a .mod file'), findsOneWidget);
+      expect(find.textContaining('8.2.6.0'), findsNothing);
+    });
+
+    testWidgets('permanent changes: on a computer, undo always in sight', (
+      tester,
+    ) async {
+      await _pumpMods(tester, bridge: FakeModsBridge.ready());
+      expect(find.text('Permanent changes'), findsOneWidget);
+      expect(find.text('Stays after power-off'), findsOneWidget);
+      expect(find.text('No 30-minute video limit'), findsOneWidget);
+      expect(find.text('Unlimited Video Recording'), findsOneWidget);
+      expect(find.text('On a computer'), findsNWidgets(4));
+      expect(_key('tweaksUndo'), findsOneWidget);
+      expect(find.textContaining('“Undo last install”'), findsOneWidget);
+      // The steps are folded, the shortcut first.
+      expect(find.textContaining('The easiest way'), findsNothing);
+      await _tap(tester, _key('tweaksHowTo'));
+      final shortcut = tester.getTopLeft(
+        find.textContaining('The easiest way'),
+      );
+      final step1 = tester.getTopLeft(
+        find.textContaining(
+          'Plug the camera into '
+          'the computer',
+        ),
+      );
+      expect(shortcut.dy, lessThan(step1.dy));
+      expect(find.text('Why not from the phone'), findsOneWidget);
+      // A change's sheet.
+      await _tap(tester, find.text('Longer 4K recording'));
+      expect(
+        find.text('Only changes something on bodies that have this limit.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Can be undone from the computer: Restore camera to '
+          'stock.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('the ILCE-6400A: its catalog, developer tests folded apart', (
+      tester,
+    ) async {
+      await _pumpMods(
+        tester,
+        bridge: FakeModsBridge(
+          const ModsCameraStatus(
+            state: ModsCameraState.found,
+            model: 'ILCE-6400A',
+          ),
+        ),
+      );
+      expect(find.text('Developer tests'), findsOneWidget);
+      // Nothing installable here: the others are open, with why.
+      expect(
+        find.text('6 more mods, not available from this phone'),
+        findsOneWidget,
+      );
+      expect(
+        _in('mod-menu_touch_full', find.text('Touch menus')),
+        findsOneWidget,
+      );
+      await _tap(tester, find.text('Developer tests'));
+      expect(find.text('RAW over 8 bits test (diagnostic)'), findsOneWidget);
+      expect(find.text('USB streaming test (simulation only)'), findsOneWidget);
+      await _tap(tester, find.text('Touch menus'));
+      expect(
+        find.text(
+          "Install it from a computer for now: the phone can't install mods "
+          'on the ILCE-6400A yet.',
+        ),
+        findsOneWidget,
+      );
+      // QEMU/Unicorn in the catalog's compatibility: simulation only.
+      expect(find.text('Only tested in simulation'), findsWidgets);
+    });
+
+    testWidgets('French, with « vous », the computer texts translated', (
+      tester,
+    ) async {
+      await _pumpMods(tester, bridge: FakeModsBridge.ready(), language: 'fr');
+      expect(find.text('ILCE-6400 est prêt'), findsOneWidget);
+      expect(find.text('Choisissez vos mods'), findsOneWidget);
+      expect(find.text("Jusqu'à l'extinction"), findsOneWidget);
+      expect(find.text('Menus tactiles'), findsOneWidget);
+      expect(find.text('Testé sur un appareil'), findsOneWidget);
+      expect(find.text('Installer 1 mod'), findsOneWidget);
+      expect(
+        find.text("Prêt. Rien n'est écrit avant votre confirmation."),
+        findsOneWidget,
+      );
+      expect(find.text('Changements permanents'), findsOneWidget);
+      expect(find.textContaining('mémoire seule'), findsNothing);
+      expect(find.textContaining('Mémoire seule'), findsNothing);
+      await _tap(tester, find.text('Vidéo Open Gate, étape 1'));
+      await _tap(tester, _key('modMacFold'));
+      expect(find.text('Texte original (anglais)'), findsOneWidget);
+      await _tap(tester, _key('modEnglishFold'));
+      expect(find.textContaining('Emulator-verified (Unicorn'), findsWidgets);
+    });
+  });
+
+  group('Words', () {
+    final en = lookupAppLocalizations(const Locale('en'));
+    final fr = lookupAppLocalizations(const Locale('fr'));
+
+    test(
+      'every mod and change of both bodies has its plain words, EN and FR',
+      () {
+        for (final t in _catalog().targets) {
+          for (final l in [en, fr]) {
+            for (final m in t.mods) {
+              expect(l.modTitle(m.id), isNotNull, reason: '${t.model} ${m.id}');
+              expect(l.modPlain(m.id), isNotNull, reason: '${t.model} ${m.id}');
+              if (m.warning != null) {
+                expect(
+                  l.modShortWarning(m),
+                  isNot(m.warning),
+                  reason: '${t.model} ${m.id}: plain, not the computer text',
+                );
+              }
+            }
+            for (final w in t.tweaks) {
+              expect(l.tweakTitle(w.id), isNotNull, reason: w.id);
+              expect(l.tweakPlain(w.id), isNotNull, reason: w.id);
+            }
+          }
+        }
+      },
     );
-    final target = cat.forModel('ILCE-6400')!;
-    for (final l in [
-      lookupAppLocalizations(const Locale('en')),
-      lookupAppLocalizations(const Locale('fr')),
-    ]) {
-      for (final m in target.mods) {
-        expect(l.modPlain(m.id), isNotNull, reason: m.id);
-        if (m.warning != null) {
-          expect(l.modWarning(m.id), isNotNull, reason: m.id);
+
+    test(
+      '"Only tested in simulation" only when the catalog or the file says',
+      () {
+        final t = _catalog().forModel('ILCE-6400')!;
+        CatalogMod mod(String id) => t.mods.firstWhere((m) => m.id == id);
+        const ui = ModManagerUi();
+        expect(en.modTestLevels(mod('menu_touch_full'), ui), [
+          'Tested on a camera',
+        ]);
+        // Rear LCD 60fps: "Unicorn Verified" is its only proof.
+        expect(en.modTestLevels(mod('rear_lcd_60fps'), ui), [
+          'Only tested in simulation',
+        ]);
+        expect(en.modTestLevels(mod('open_gate_32'), ui), [
+          'Experimental',
+          'Only tested in simulation',
+        ]);
+        // Arrivederci: usable, no emulator word anywhere.
+        expect(en.modTestLevels(mod('arrivederci'), ui), [
+          'Works, less tested',
+        ]);
+        // The phone's own file says "emulator only".
+        const pin = PhoneModPin(
+          id: 'x',
+          filename: 'x.mod',
+          available: true,
+          version: '8.2.5.7 port, emulator only, repository f958fd4e',
+        );
+        expect(testedInSimulationOnly(mod('arrivederci'), pin: pin), isTrue);
+        expect(testedInSimulationOnly(mod('menu_touch_full')), isFalse);
+      },
+    );
+
+    test('every native code has its own plain sentence, EN and FR', () {
+      // The codes ModsErrors.kt sends, read from the source itself.
+      final kotlin = File(
+        'android/app/src/main/kotlin/com/bionz/looklab/mods/ModsErrors.kt',
+      ).readAsStringSync();
+      final codes = {
+        for (final m in RegExp(
+          r'^\s+"([a-z_]+)" to \{',
+          multiLine: true,
+        ).allMatches(kotlin))
+          m[1]!,
+        // The app's own.
+        'not_ready', 'busy', 'nothing_to_do',
+      };
+      expect(codes, containsAll(['card_mounted', 'identity', 'not_ram']));
+      const facts = ModsErrorFacts(model: 'ILCE-6400', firmware: '2.00');
+      for (final l in [en, fr]) {
+        for (final code in codes) {
+          expect(
+            l.modsErrorText(code, facts),
+            isNot(l.modsErrGeneric),
+            reason: code,
+          );
+        }
+        expect(l.modsErrorText('something new', facts), l.modsErrGeneric);
+      }
+      expect(
+        en.modsErrorText('usb_lost', const ModsErrorFacts(wrote: true)),
+        en.modsErrUsbWrote,
+      );
+      expect(
+        en.modsErrorText('usb_lost', const ModsErrorFacts()),
+        en.modsErrUsbNothing,
+      );
+      expect(
+        fr.modsErrorText('unplugged', const ModsErrorFacts(wrote: true)),
+        contains('ce qui a été copié s\'efface'),
+      );
+      for (final code in [
+        'not_mod',
+        'name',
+        'reserved',
+        'computer_only',
+        'read',
+        'no_picker',
+        'invalid',
+      ]) {
+        expect(en.modsImportRefusal(code), isNotEmpty, reason: code);
+      }
+    });
+
+    test('a sentence after a colon starts in lower case, a model stays', () {
+      expect(afterColon('Cet appareil a besoin'), 'cet appareil a besoin');
+      expect(afterColon('ILCE-6400 is ready'), 'ILCE-6400 is ready');
+    });
+
+    test('no "memory" left in the Mods words, and the USB guide says Mass '
+        'Storage', () {
+      for (final l in [en, fr]) {
+        for (final text in [
+          l.modsBadgeMemory,
+          l.modsRuntimeTitle,
+          l.modsRuntimeNote,
+          l.modsSafeBody,
+          l.guideHowBody,
+          l.guideSwitchBody,
+          l.modsNextReady,
+          l.phoneModsRemoveTitle(1),
+        ]) {
+          expect(text.toLowerCase(), isNot(contains('memory only')));
+          expect(text.toLowerCase(), isNot(contains('mémoire seule')));
+          expect(text, isNot(contains("de l'appareil en mémoire")));
         }
       }
-      for (final w in target.tweaks) {
-        expect(l.tweakPlain(w.id), isNotNull, reason: w.id);
-      }
-    }
+      expect(en.modsNextOffline, contains('Mass Storage'));
+      expect(fr.modsNextOffline, contains('Stockage de masse'));
+      expect(fr.modsNextOffline, contains('MENU → Réglage →'));
+      expect(en.modsNextOffline, isNot(contains('Auto')));
+      expect(en.modsNextHelper, isNot(contains('coming next')));
+      expect(fr.modsStateUnavailableHint, isNot(contains('bientôt')));
+    });
   });
 }

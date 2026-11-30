@@ -8,11 +8,14 @@ import 'usb_scan_bridge.dart';
 /// The answer to a custom .mod import: added, refused with the Mac's own
 /// reason, or cancelled; with the state after it.
 class CustomImport {
-  const CustomImport(this.state, {this.added, this.error});
+  const CustomImport(this.state, {this.added, this.error, this.errorCode});
 
   final PhoneModsState state;
   final CustomModEntry? added;
   final String? error;
+
+  /// The native side's code of [error] (ModsErrors.importCode).
+  final String? errorCode;
 
   bool get cancelled => added == null && error == null;
 }
@@ -93,6 +96,7 @@ class PlatformPhoneModsBridge extends PhoneModsBridge {
           ? CustomModEntry.fromMap(m['added'] as Map)
           : null,
       error: m['error'] as String?,
+      errorCode: m['error_code'] as String?,
     );
   }
 

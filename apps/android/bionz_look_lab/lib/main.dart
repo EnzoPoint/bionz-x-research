@@ -6,6 +6,7 @@ import 'onboarding/permission_bridge.dart';
 import 'onboarding/setup_store.dart';
 import 'screens/home_screen.dart';
 import 'services/mods_bridge.dart';
+import 'services/phone_mods_bridge.dart';
 import 'services/sync_bridge.dart';
 import 'ui/theme.dart';
 
@@ -31,6 +32,7 @@ class BionzLookLabApp extends StatefulWidget {
     super.key,
     required this.bridge,
     this.modsBridge,
+    this.phoneModsBridge,
     this.languageStore,
     this.initialLanguage,
     this.setupStore,
@@ -42,6 +44,9 @@ class BionzLookLabApp extends StatefulWidget {
 
   /// The camera for the Mods tab (a fake until the USB transport exists).
   final ModsBridge? modsBridge;
+
+  /// The phone's mod files and install (the native channels when null).
+  final PhoneModsBridge? phoneModsBridge;
 
   /// Where the language choice is saved (memory only when null).
   final LanguageStore? languageStore;
@@ -104,7 +109,11 @@ class _BionzLookLabAppState extends State<BionzLookLabApp> {
       home: SetupGate(
         bridge: widget.bridge,
         permissions: widget.permissions ?? const ChannelPermissionBridge(),
-        child: HomeScreen(bridge: widget.bridge, modsBridge: widget.modsBridge),
+        child: HomeScreen(
+          bridge: widget.bridge,
+          modsBridge: widget.modsBridge,
+          phoneModsBridge: widget.phoneModsBridge,
+        ),
       ),
     );
   }

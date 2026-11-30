@@ -288,6 +288,7 @@ class CustomModEntry {
     this.version = 2,
     this.sha256 = '',
     this.autoOn = false,
+    this.fileSize = 0,
   });
 
   final String id;
@@ -301,6 +302,9 @@ class CustomModEntry {
   /// The mod switches itself on when Mod Loader loads it (SMOD AUTO_ON).
   final bool autoOn;
 
+  /// The file's size in bytes, as the native parser read it.
+  final int fileSize;
+
   factory CustomModEntry.fromMap(Map<dynamic, dynamic> m) {
     final smod = (m['smod'] as Map?) ?? const {};
     return CustomModEntry(
@@ -312,6 +316,7 @@ class CustomModEntry {
       version: (smod['version'] as num?)?.toInt() ?? 2,
       sha256: '${smod['sha256'] ?? ''}',
       autoOn: smod['auto_on'] == true,
+      fileSize: (smod['file_size'] as num?)?.toInt() ?? 0,
     );
   }
 }
@@ -325,6 +330,7 @@ class PhoneModsState {
     this.custom = const [],
     this.importedLate,
     this.importErrorLate,
+    this.importErrorCodeLate,
   });
 
   /// Target -> build -> catalog id -> why its file cannot be used from this
@@ -343,6 +349,9 @@ class PhoneModsState {
   /// added, or the Mac's reason for refusing it.
   final String? importedLate;
   final String? importErrorLate;
+
+  /// The native side's code of [importErrorLate] (ModsErrors.importCode).
+  final String? importErrorCodeLate;
 
   factory PhoneModsState.fromMap(Map<dynamic, dynamic> m) => PhoneModsState(
     missingFiles: {
@@ -371,6 +380,10 @@ class PhoneModsState {
     },
     importErrorLate: switch (m['lastImport']) {
       {'error': final String error} => error,
+      _ => null,
+    },
+    importErrorCodeLate: switch (m['lastImport']) {
+      {'error_code': final String code} => code,
       _ => null,
     },
   );
@@ -405,6 +418,8 @@ class ModPlanPreview {
     this.remove = const [],
     this.phoneBlockers = const [],
     this.keptFromComputer = const [],
+    this.blockingErrorCodes = const [],
+    this.phoneBlockerCodes = const [],
   });
 
   /// Staged from the computer, mods the phone cannot install: kept, not removed.
@@ -422,8 +437,23 @@ class ModPlanPreview {
   final List<String> remove;
   final List<String> phoneBlockers;
 
+  /// The native side's stable codes of [blockingErrors] and [phoneBlockers]
+  /// (ModsErrors.kt), in the same order; missing ones read as "generic".
+  final List<String> blockingErrorCodes;
+  final List<String> phoneBlockerCodes;
+
   /// Why this cannot be installed now, first the Mac's own reasons.
   List<String> get blockers => [...blockingErrors, ...phoneBlockers];
+
+  /// The code of each of [blockers].
+  List<String> get blockerCodes {
+    String at(List<String> codes, int i) =>
+        i < codes.length ? codes[i] : 'generic';
+    return [
+      for (var i = 0; i < blockingErrors.length; i++) at(blockingErrorCodes, i),
+      for (var i = 0; i < phoneBlockers.length; i++) at(phoneBlockerCodes, i),
+    ];
+  }
 
   /// File names the session may copy (added or updated).
   List<String> get push => [
@@ -451,11 +481,13 @@ class ModPlanPreview {
       ],
       phoneBlockers: texts('phone_blockers'),
       keptFromComputer: texts('phone_kept'),
+      blockingErrorCodes: texts('blocking_error_codes'),
+      phoneBlockerCodes: texts('phone_blocker_codes'),
     );
   }
 
-  factory ModPlanPreview.failed(String message) =>
-      ModPlanPreview(blockingErrors: [message]);
+  factory ModPlanPreview.failed(String message, {String code = 'generic'}) =>
+      ModPlanPreview(blockingErrors: [message], blockingErrorCodes: [code]);
 }
 
 /// What happened to one mod in the last install.

@@ -80,6 +80,7 @@ class PlatformUsbScanBridge extends UsbScanBridge {
     } on PlatformException catch (e) {
       return {
         'blocking_errors': ['${e.code}: ${e.message ?? ''}'],
+        'blocking_error_codes': [e.code == 'BUSY' ? 'busy' : 'generic'],
       };
     }
   }
@@ -104,7 +105,10 @@ class PlatformUsbScanBridge extends UsbScanBridge {
         'USB is only available in the Android app.',
       );
     } on PlatformException catch (e) {
-      return ModInstallResult.failed('${e.code}: ${e.message ?? ''}');
+      return ModInstallResult.failed(
+        '${e.code}: ${e.message ?? ''}',
+        code: e.code == 'BUSY' ? 'busy' : 'generic',
+      );
     } finally {
       await sub.cancel();
     }

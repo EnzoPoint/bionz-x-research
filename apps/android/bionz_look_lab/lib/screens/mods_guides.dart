@@ -6,10 +6,11 @@ import '../ui/lab_widgets.dart';
 import '../ui/tokens.dart';
 import 'mods_tab.dart';
 
-/// Read-only help pages, short and in plain words. Their content comes
-/// from the Mod Manager's Guided Setup (tools/mod_manager_ui/index.html:
-/// the connect checklist, "Camera not found?", "All done!", "What changed
-/// & undo") and from docs/MOD_MANAGER_GUI.md (Reversibility).
+/// Read-only help pages, short and in plain words, behind the Mods tab's
+/// "Help" link. Their content comes from the Mod Manager's Guided Setup
+/// (tools/mod_manager_ui/index.html: the connect checklist, "Camera not
+/// found?", "All done!", "What changed & undo") and from
+/// docs/MOD_MANAGER_GUI.md (Reversibility).
 enum ModsGuide {
   how,
   connect,
@@ -38,14 +39,22 @@ extension ModsGuideText on AppLocalizations {
     ModsGuide.undo => guideUndoSummary,
   };
 
-  List<String> guideLines(ModsGuide g) => switch (g) {
-    ModsGuide.how => guideHowBody,
-    // The same checklist as Setup's next step when no camera is found.
-    ModsGuide.connect => modsNextOffline,
-    ModsGuide.notFound => guideNotFoundBody,
-    ModsGuide.switching => guideSwitchBody,
-    ModsGuide.undo => guideUndoBody,
-  }.split('\n');
+  List<String> guideLines(ModsGuide g) => [
+    ...switch (g) {
+      ModsGuide.how => guideHowBody,
+      // The same checklist as the camera card's when no camera is plugged in.
+      ModsGuide.connect => modsNextOffline,
+      ModsGuide.notFound => guideNotFoundBody,
+      ModsGuide.switching => guideSwitchBody,
+      ModsGuide.undo => guideUndoBody,
+    }.split('\n'),
+    // The cable notes the card's warning no longer carries.
+    if (g == ModsGuide.notFound) ...[
+      usbSafetyAdapter,
+      usbSafetyThisDevice,
+      usbSafetyUnplug,
+    ],
+  ];
 }
 
 Future<void> openModsGuide(BuildContext context, ModsGuide guide) =>
@@ -53,12 +62,15 @@ Future<void> openModsGuide(BuildContext context, ModsGuide guide) =>
       MaterialPageRoute(builder: (_) => ModsGuideScreen(guide: guide)),
     );
 
-/// The guides as a list of titles; each opens its own page.
-class ModsGuidesSection extends StatelessWidget {
-  const ModsGuidesSection({super.key, this.showSafeNote = true});
+/// "Help": the guides, the "Safe by default" note first.
+Future<void> openModsHelp(BuildContext context) =>
+    Navigator.of(context)
+        .push<void>(MaterialPageRoute(builder: (_) => const ModsHelpScreen()));
 
-  /// The wide layout shows the note beside the sections instead.
-  final bool showSafeNote;
+/// The guides as a list of titles under the "Safe by default" note; each
+/// opens its own page.
+class ModsGuidesSection extends StatelessWidget {
+  const ModsGuidesSection({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -66,10 +78,8 @@ class ModsGuidesSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (showSafeNote) ...[
-          const ModsSafeNote(),
-          const SizedBox(height: Space.lg),
-        ],
+        const ModsSafeNote(),
+        const SizedBox(height: Space.md),
         RowGroup(
           children: [
             for (final g in ModsGuide.values)
@@ -94,11 +104,57 @@ class ModsGuidesSection extends StatelessWidget {
   }
 }
 
+/// "Help" on its own page: the note and the guides.
+class ModsHelpScreen extends StatelessWidget {
+  const ModsHelpScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return _Page(
+      children: [
+        const SizedBox(height: Space.sm),
+        Text(l.modsSectionGuides, style: LabType.headline),
+        const SizedBox(height: Space.lg),
+        const ModsGuidesSection(),
+      ],
+    );
+  }
+}
+
 /// One guide on its own page: title, what it is about, the points.
 class ModsGuideScreen extends StatelessWidget {
   const ModsGuideScreen({super.key, required this.guide});
 
   final ModsGuide guide;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return _Page(
+      children: [
+        const SizedBox(height: Space.sm),
+        Eyebrow(l.modsGuideEyebrow),
+        const SizedBox(height: Space.xxs),
+        Text(l.guideTitle(guide), style: LabType.headline),
+        const SizedBox(height: Space.xs),
+        Text(l.guideSummary(guide), style: LabType.body),
+        const SizedBox(height: Space.lg),
+        const Divider(height: 1),
+        const SizedBox(height: Space.md),
+        ModsSteps(lines: l.guideLines(guide), numbered: guide.numbered),
+        const SizedBox(height: Space.xl),
+        Text(l.modsGuideSource, style: LabType.caption),
+      ],
+    );
+  }
+}
+
+/// A help page: a back button, then [children] in the reading column.
+class _Page extends StatelessWidget {
+  const _Page({required this.children});
+
+  final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
@@ -140,23 +196,7 @@ class ModsGuideScreen extends StatelessWidget {
                   Gutter(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const SizedBox(height: Space.sm),
-                        Eyebrow(l.modsGuideEyebrow),
-                        const SizedBox(height: Space.xxs),
-                        Text(l.guideTitle(guide), style: LabType.headline),
-                        const SizedBox(height: Space.xs),
-                        Text(l.guideSummary(guide), style: LabType.body),
-                        const SizedBox(height: Space.lg),
-                        const Divider(height: 1),
-                        const SizedBox(height: Space.md),
-                        ModsSteps(
-                          lines: l.guideLines(guide),
-                          numbered: guide.numbered,
-                        ),
-                        const SizedBox(height: Space.xl),
-                        Text(l.modsGuideSource, style: LabType.caption),
-                      ],
+                      children: children,
                     ),
                   ),
                 ],

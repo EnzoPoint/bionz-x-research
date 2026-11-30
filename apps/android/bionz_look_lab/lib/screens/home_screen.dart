@@ -8,6 +8,7 @@ import '../l10n/l10n.dart';
 import '../models/look_models.dart';
 import '../models/sync_models.dart';
 import '../services/mods_bridge.dart';
+import '../services/phone_mods_bridge.dart';
 import '../services/usb_mods_bridge.dart';
 import '../services/sync_bridge.dart';
 import '../ui/camera_status.dart';
@@ -21,6 +22,7 @@ import 'gallery_tab.dart';
 import 'home_tab.dart';
 import 'looks_tab.dart';
 import 'mods_tab.dart';
+import 'phone_mods_controller.dart';
 import 'settings_tab.dart';
 import 'snapseed_editor_screen.dart';
 
@@ -28,13 +30,21 @@ import 'snapseed_editor_screen.dart';
 /// (Home, Looks, Gallery, Mods, Settings). The data flow is the one the
 /// single screen had before; the tabs only re-arrange it.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.bridge, this.modsBridge});
+  const HomeScreen({
+    super.key,
+    required this.bridge,
+    this.modsBridge,
+    this.phoneModsBridge,
+  });
 
   final SyncBridge bridge;
 
   /// The camera for the Mods tab. When null: the read-only USB scan on
   /// Android, a [FakeModsBridge] ("cannot read the camera") elsewhere.
   final ModsBridge? modsBridge;
+
+  /// The phone's mod files and install (the native channels when null).
+  final PhoneModsBridge? phoneModsBridge;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -53,6 +63,10 @@ class _HomeScreenState extends State<HomeScreen> {
   late final ModsController _mods = ModsController(
     widget.modsBridge ??
         (Platform.isAndroid ? UsbModsBridge() : FakeModsBridge()),
+    phoneMods: switch (widget.phoneModsBridge) {
+      final b? => PhoneModsController(b),
+      null => null,
+    },
   );
 
   SyncSnapshot _snapshot = const SyncSnapshot();

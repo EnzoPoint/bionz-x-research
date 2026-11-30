@@ -193,12 +193,6 @@ Future<(ModsController, _Phone, _Camera)> _open(
     await controller.scan();
     await tester.pumpAndSettle();
   }
-  final tab = find.text(
-    language == 'fr' ? 'Mods et ajustements' : 'Mods & Tweaks',
-  );
-  await tester.ensureVisible(tab);
-  await tester.tap(tab);
-  await tester.pumpAndSettle();
   return (controller, phone, camera);
 }
 
@@ -216,22 +210,45 @@ bool? _ticked(WidgetTester tester, String id) =>
 Finder _inRow(String id, Finder matching) =>
     find.descendant(of: find.byKey(ValueKey('mod-$id')), matching: matching);
 
-/// Opens a catalog row by its title, scrolled to the middle of the screen.
-Future<void> _tapText(WidgetTester tester, String text) async {
-  final f = find.text(text);
-  await tester.scrollUntilVisible(
-    f,
-    50,
-    scrollable: find.byType(Scrollable).first,
-  );
-  await tester.drag(find.byType(Scrollable).first, const Offset(0, 200));
-  await tester.pumpAndSettle();
-  await tester.tap(f);
+Finder _inSheet(String id, Finder matching) => find.descendant(
+  of: find.byKey(ValueKey('modSheet-$id')),
+  matching: matching,
+);
+
+/// Opens a mod's sheet by tapping its row, and its Mod Manager fold.
+Future<void> _openSheet(WidgetTester tester, String id) async {
+  await _tapKey(tester, 'mod-$id');
+  await _tapKey(tester, 'modMacFold');
+}
+
+/// Closes a sheet or a dialog.
+Future<void> _dismiss(WidgetTester tester) async {
+  await tester.tapAt(const Offset(10, 10));
   await tester.pumpAndSettle();
 }
 
 bool _enabled(WidgetTester tester, String key) =>
     tester.widget<FilledButton>(find.byKey(ValueKey(key))).onPressed != null;
+
+String _barNote(WidgetTester tester) =>
+    tester.widget<Text>(find.byKey(const ValueKey('modsBarNote'))).data!;
+
+/// Through "Before you install" and the confirm: [ack] the warnings too.
+Future<void> _installThrough(WidgetTester tester, {bool ack = false}) async {
+  await _tapKey(tester, 'installMods');
+  await _tapKey(tester, 'phoneModsBattery');
+  if (ack) await _tapKey(tester, 'phoneModsAcknowledge');
+  await _tapKey(tester, 'phoneModsContinue');
+  await tester.tap(find.byKey(const ValueKey('phoneModsConfirm')));
+  await tester.pumpAndSettle();
+}
+
+const _touchOnly = {
+  'has_changes': true,
+  'mods_to_add': [
+    {'id': 'menu_touch_full', 'filename': 'MenuTouchFull.mod'},
+  ],
+};
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -381,13 +398,37 @@ void main() {
       expect(modOutcomes(failed, plan)['OpenGate32.mod'], ModOutcome.notDone);
     });
 
+    test('a plan carries a code for each blocker, generic when missing', () {
+      final plan = ModPlanPreview.fromMap({
+        'blocking_errors': ['Too many runtime mods enabled (13 > 12).', 'x'],
+        'blocking_error_codes': ['too_many'],
+        'phone_blockers': ['Detect the camera first.'],
+        'phone_blocker_codes': ['not_read'],
+      });
+      expect(plan.blockerCodes, ['too_many', 'generic', 'not_read']);
+      expect(ModPlanPreview.failed('y', code: 'not_read').blockerCodes, [
+        'not_read',
+      ]);
+      expect(
+        PhoneModsState.fromMap({
+          'lastImport': {'error': 'Ignored x.txt', 'error_code': 'not_mod'},
+        }).importErrorCodeLate,
+        'not_mod',
+      );
+    });
+
     test('a custom entry shows its SMOD version and AUTO_ON', () {
       final e = CustomModEntry.fromMap({
         'id': 'custom:Old.mod',
         'filename': 'Old.mod',
-        'smod': {'version': 1, 'auto_on': true, 'sha256': 'ab'},
+        'smod': {
+          'version': 1,
+          'auto_on': true,
+          'sha256': 'ab',
+          'file_size': 2048,
+        },
       });
-      expect((e.version, e.autoOn), (1, true));
+      expect((e.version, e.autoOn, e.fileSize), (1, true, 2048));
     });
 
     test('an import that ended while the app was recreated', () {
@@ -497,55 +538,75 @@ void main() {
       'lists what this build can install, says why not for the rest',
       (tester) async {
         await _open(tester);
-        expect(find.byKey(const ValueKey('phoneMods')), findsOneWidget);
+        // The phone's files, in the card's technical details.
+        await _tapKey(tester, 'modsTechDetails');
         expect(
-          find.text('For ILCE-6400 · firmware 2.00 · build 8.2.5.7'),
+          find.text('ILCE-6400 · firmware 2.00 · internal build 8.2.5.7'),
           findsOneWidget,
         );
         // The Mac's default: the recommended touch mod on.
         expect(_ticked(tester, 'menu_touch_full'), isTrue);
-        // Arrivederci: on the computer for now (it can leave a colour matrix in Backup.bin).
-        final arri = find.byKey(const ValueKey('phoneMod-arrivederci'));
-        await tester.ensureVisible(arri);
-        expect(tester.widget<Checkbox>(arri).onChanged, isNull);
+        // What the phone cannot install is folded, each with why.
+        expect(find.byKey(const ValueKey('mod-arrivederci')), findsNothing);
+        await _tapKey(tester, 'modsNotAvailable');
+        // Arrivederci: on the computer for now (it can leave a colour matrix
+        // in Backup.bin).
         expect(
-          _inRow('arrivederci', find.text('Computer only for now')),
+          find.byKey(const ValueKey('phoneMod-arrivederci')),
+          findsNothing,
+        );
+        expect(
+          _inRow('arrivederci', find.text('Computer only, for now')),
           findsOneWidget,
         );
-        final rear = find.byKey(const ValueKey('phoneMod-rear_lcd_60fps'));
-        await tester.ensureVisible(rear);
-        expect(tester.widget<Checkbox>(rear).onChanged, isNull);
         expect(
           _inRow(
             'rear_lcd_60fps',
-            find.text('Not installable from the phone yet'),
+            find.text('Not available for your camera yet'),
           ),
           findsOneWidget,
         );
-        // The phone tools' own reason, in the row's details.
-        await _tapText(tester, 'Rear LCD 60fps (High Quality)');
+        // Its sheet says why in one sentence; the tools' own words folded.
+        await _openSheet(tester, 'rear_lcd_60fps');
         expect(
-          _inRow(
+          _inSheet(
+            'rear_lcd_60fps',
+            find.text(
+              "No file exists yet for your camera's version (firmware 2.00, "
+              'internal build 8.2.5.7).',
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          _inSheet(
             'rear_lcd_60fps',
             find.textContaining('No RearLcd60fps.mod is published'),
           ),
           findsOneWidget,
         );
         expect(
-          _inRow('rear_lcd_60fps', find.text('Phone app note')),
+          _inSheet('rear_lcd_60fps', find.text('Phone app note')),
           findsOneWidget,
         );
-        // An installable mod names the phone's file in its details.
-        await _tapText(tester, 'Open Gate 3:2 (Sensor Stage)');
         expect(
-          _inRow(
+          find.byKey(const ValueKey('modSheetTick')),
+          findsNothing,
+          reason: 'nothing to tick',
+        );
+        await _dismiss(tester);
+        // An installable mod names the phone's file in its sheet.
+        await _openSheet(tester, 'open_gate_sensor');
+        expect(
+          _inSheet(
             'open_gate_sensor',
             find.text('8.2.5.7 port, emulator only, repository f958fd4e'),
           ),
           findsOneWidget,
         );
+        await _dismiss(tester);
         expect(_enabled(tester, 'installMods'), isTrue);
-        expect(find.text('Install (1)'), findsOneWidget);
+        expect(find.text('Install 1 mod'), findsOneWidget);
       },
     );
 
@@ -553,49 +614,59 @@ void main() {
       tester,
     ) async {
       await _open(tester, model: 'ILCE-6400A');
-      expect(
-        find.text('For ILCE-6400A · firmware 1.01 · up to 12 on at once'),
-        findsOneWidget,
-      );
       // Nothing can be ticked: no Mod Loader v2 is published for this body.
-      for (final c in tester.widgetList<Checkbox>(find.byType(Checkbox))) {
-        expect(c.onChanged, isNull);
-      }
+      expect(
+        find.byKey(const ValueKey('phoneMod-menu_touch_full')),
+        findsNothing,
+      );
       expect(
         _inRow(
           'menu_touch_full',
-          find.text(
-            'Install from the computer for now: the phone cannot install '
-            'mods on the ILCE-6400A yet.',
-          ),
+          find.text('Not available for your camera yet'),
         ),
         findsOneWidget,
       );
+      await _openSheet(tester, 'menu_touch_full');
+      expect(
+        find.text(
+          "Install it from a computer for now: the phone can't install mods "
+          'on the ILCE-6400A yet.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text('For ILCE-6400A, firmware 1.01. Up to 12 mods on at once.'),
+        findsOneWidget,
+      );
+      await _dismiss(tester);
       expect(_enabled(tester, 'installMods'), isFalse);
-      expect(find.text('Install (0)'), findsOneWidget);
+      expect(find.text('Install'), findsOneWidget);
     });
 
     testWidgets('build 8.2.6.0 read: its own files, RearLcd60fps too', (
       tester,
     ) async {
       await _open(tester, scan: _read(build: '8.2.6.0'));
+      await _tapKey(tester, 'modsTechDetails');
+      expect(find.text('8.2.6.0'), findsOneWidget);
       expect(
-        find.text("Your camera's build: 8.2.6.0, read from the camera."),
-        findsOneWidget,
-      );
-      expect(
-        find.text('For ILCE-6400 · firmware 2.00 · build 8.2.6.0'),
+        find.text('ILCE-6400 · firmware 2.00 · internal build 8.2.6.0'),
         findsOneWidget,
       );
       final rear = find.byKey(const ValueKey('phoneMod-rear_lcd_60fps'));
       await tester.ensureVisible(rear);
       expect(tester.widget<Checkbox>(rear).onChanged, isNotNull);
-      await _tapKey(tester, 'phoneMod-rear_lcd_60fps');
-      expect(find.text('Install (2)'), findsOneWidget);
-      // The Mac's SMOD v1 touch mod, with the phone's own note.
-      await _tapText(tester, 'Menu Touch Full (MTF2)');
+      // Its only proof is "Unicorn Verified": tested in simulation only.
       expect(
-        _inRow(
+        _inRow('rear_lcd_60fps', find.text('Only tested in simulation')),
+        findsOneWidget,
+      );
+      await _tapKey(tester, 'phoneMod-rear_lcd_60fps');
+      expect(find.text('Install 2 mods'), findsOneWidget);
+      // The Mac's SMOD v1 touch mod, with the phone's own note.
+      await _openSheet(tester, 'menu_touch_full');
+      expect(
+        _inSheet(
           'menu_touch_full',
           find.textContaining(
             'Not run from the phone on an 8.2.6.0 camera yet',
@@ -608,32 +679,22 @@ void main() {
     testWidgets('an unknown build: no file made for one build', (tester) async {
       await _open(tester, scan: _read(build: null));
       expect(
+        find.byKey(const ValueKey('phoneMod-menu_touch_full')),
+        findsNothing,
+      );
+      // Nothing installable: the others are shown open.
+      await _openSheet(tester, 'menu_touch_full');
+      expect(
         find.text(
-          "Your camera's build could not be told apart: no file made for one "
-          'build is sent.',
+          "The phone could not tell your camera's internal build, so it "
+          'sends no file made for one version.',
         ),
         findsOneWidget,
       );
-      expect(_ticked(tester, 'menu_touch_full'), isFalse);
-      expect(
-        tester
-            .widget<Checkbox>(
-              find.byKey(const ValueKey('phoneMod-menu_touch_full')),
-            )
-            .onChanged,
-        isNull,
-      );
-      expect(
-        _inRow(
-          'menu_touch_full',
-          find.text(
-            "The phone could not tell your camera's build, so it sends no "
-            'file made for one build.',
-          ),
-        ),
-        findsOneWidget,
-      );
+      await _dismiss(tester);
       expect(_enabled(tester, 'installMods'), isFalse);
+      await _tapKey(tester, 'modsTechDetails');
+      expect(find.text('Unknown (61e41f02)'), findsOneWidget);
     });
 
     testWidgets('mods already in the camera start ticked', (tester) async {
@@ -642,7 +703,7 @@ void main() {
     });
 
     testWidgets(
-      'preview, removals in red, warnings ticked, confirm, progress, status',
+      'before you install, removals in red, warnings ticked, confirm, progress',
       (tester) async {
         final (controller, phone, camera) = await _open(
           tester,
@@ -652,7 +713,8 @@ void main() {
           'has_changes': true,
           'requires_confirmation': true,
           'warnings': [
-            'Open Gate 3:2: Emulator-verified (Unicorn + live sony-a6400 QEMU), not tried on a camera.',
+            'Open Gate 3:2 (5.1K / 6K / Full-FOV -> 3240x2160 + Submenu): '
+                'Emulator-verified (Unicorn + live sony-a6400 QEMU).',
           ],
           'mods_to_add': [
             {'id': 'open_gate_32', 'title': 'OG', 'filename': 'OpenGate32.mod'},
@@ -689,61 +751,97 @@ void main() {
         // The staged mod starts ticked; the owner unticks it and ticks another.
         await _tapKey(tester, 'phoneMod-open_gate_sensor');
         await _tapKey(tester, 'phoneMod-open_gate_32');
-        expect(find.text('Install (2)'), findsOneWidget);
+        expect(find.text('Install 2 mods'), findsOneWidget);
         final scansBefore = camera.scans;
 
         await _tapKey(tester, 'installMods');
         expect(phone.planned, ['menu_touch_full', 'open_gate_32']);
-        // What is removed comes first, in its own red block.
+        expect(find.text('Before you install'), findsOneWidget);
+        // What is removed, in its own red block, by its plain title.
         final removed = find.byKey(const ValueKey('phoneModsRemoveList'));
         expect(removed, findsOneWidget);
+        Finder inRemoved(Finder f) => find.descendant(of: removed, matching: f);
+        expect(inRemoved(find.text('Removed from the camera')), findsOneWidget);
         expect(
-          find.descendant(
-            of: removed,
-            matching: find.text("Deleted from the camera's memory"),
-          ),
+          inRemoved(find.text('· Open Gate video, step 1')),
           findsOneWidget,
         );
         expect(
-          find.descendant(
-            of: removed,
-            matching: find.text('· OpenGateSensor.mod'),
-          ),
+          inRemoved(find.text('Your photos and the card are not touched.')),
           findsOneWidget,
         );
-        expect(find.text('· OpenGate32.mod'), findsOneWidget);
+        expect(find.text('· Open Gate video, 3:2'), findsOneWidget);
+        expect(find.text('· Touch menus'), findsOneWidget);
+        // The three things to know; the checks and /tmp_bt folded.
+        expect(find.textContaining('What happens:'), findsOneWidget);
+        expect(
+          find.textContaining('Where: only in the camera'),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('To undo: turn the camera off.'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('SHA-256'), findsNothing);
+        expect(find.textContaining('/tmp_bt'), findsNothing);
+        await _tapKey(tester, 'phoneModsCheckedFold');
+        expect(find.textContaining('SHA-256'), findsOneWidget);
+        await _tapKey(tester, 'phoneModsTechFold');
+        expect(find.textContaining('/tmp_bt'), findsOneWidget);
+        // The warning in plain words; the computer's English folded.
         expect(find.text('Read before you continue'), findsOneWidget);
+        expect(
+          find.text(
+            'Open Gate video, 3:2: Only tested in simulation so far. Check '
+            'step 1 first. Only one Open Gate mod at a time.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Emulator-verified'), findsNothing);
         // The battery and the warnings each need their own tick.
         expect(_enabled(tester, 'phoneModsContinue'), isFalse);
         await _tapKey(tester, 'phoneModsBattery');
         expect(_enabled(tester, 'phoneModsContinue'), isFalse);
         await _tapKey(tester, 'phoneModsAcknowledge');
         await _tapKey(tester, 'phoneModsContinue');
-        // The confirm repeats the removals and the warnings.
+        // The confirm repeats the removals and names the warnings read.
         expect(find.text('Write to the camera now?'), findsOneWidget);
+        expect(
+          find.text(
+            "The mod loader and 1 mod go into the camera's working memory, 1 "
+            'is removed. Turning the camera off erases them.',
+          ),
+          findsOneWidget,
+        );
         expect(
           find.byKey(const ValueKey('phoneModsRemoveList')),
           findsOneWidget,
         );
-        expect(find.byKey(const ValueKey('phoneModsWarnings')), findsOneWidget);
+        expect(
+          find.text('Warnings you read: Open Gate video, 3:2'),
+          findsOneWidget,
+        );
+        expect(find.text('Install on the camera'), findsOneWidget);
         expect(phone.installs, 0, reason: 'nothing written before the confirm');
 
         await tester.tap(find.byKey(const ValueKey('phoneModsConfirm')));
         await tester.pump();
         expect(find.text('Installing mods'), findsOneWidget);
-        expect(find.text("Writing to the camera's RAM"), findsOneWidget);
+        expect(find.text('Copying to the camera'), findsOneWidget);
+        expect(find.text('Touch menus: 25 %'), findsOneWidget);
         expect(
-          find.text('Pushing MenuTouchFull.mod with read-back verification...'),
+          find.text('Do not unplug the camera. Keep this screen open.'),
           findsOneWidget,
         );
+        // The Mac's own step message, folded.
         expect(
-          find.text('/tmp_bt/mods/.MenuTouchFull.mod.part: block 1 of 4'),
-          findsOneWidget,
+          find.text('Pushing MenuTouchFull.mod with read-back verification...'),
+          findsNothing,
         );
         await tester.pumpAndSettle();
         expect(phone.installed, ['menu_touch_full', 'open_gate_32']);
         expect(phone.acknowledged, isTrue);
-        expect(find.text('Installed'), findsWidgets);
+        expect(find.text('Mods installed'), findsOneWidget);
         expect(
           find.descendant(
             of: find.byKey(const ValueKey('outcome-OpenGateSensor.mod')),
@@ -754,16 +852,19 @@ void main() {
         expect(
           find.descendant(
             of: find.byKey(const ValueKey('outcome-MenuTouchFull.mod')),
-            matching: find.text('Already there'),
+            matching: find.text('Already on the camera'),
           ),
           findsOneWidget,
         );
-        expect(find.textContaining('Export receipts sends it'), findsOneWidget);
+        expect(
+          find.textContaining('Technical details, Share install reports'),
+          findsOneWidget,
+        );
         await _tapKey(tester, 'phoneModsClose');
         expect(
           camera.scans,
           greaterThan(scansBefore),
-          reason: 'read again after',
+          reason: 'checked again after',
         );
         expect(controller.phoneMods.installing, isFalse);
       },
@@ -771,12 +872,7 @@ void main() {
 
     testWidgets('without warnings there is no tick to give', (tester) async {
       final (_, phone, _) = await _open(tester);
-      phone.plan = ModPlanPreview.fromMap({
-        'has_changes': true,
-        'mods_to_add': [
-          {'id': 'menu_touch_full', 'filename': 'MenuTouchFull.mod'},
-        ],
-      });
+      phone.plan = ModPlanPreview.fromMap(_touchOnly);
       await _tapKey(tester, 'installMods');
       expect(find.byKey(const ValueKey('phoneModsAcknowledge')), findsNothing);
       expect(find.byKey(const ValueKey('phoneModsRemoveList')), findsNothing);
@@ -787,32 +883,18 @@ void main() {
       expect(phone.acknowledged, isFalse);
     });
 
-    testWidgets('the last install log stays in Setup, folded', (tester) async {
+    testWidgets('the last install log is in the card, folded', (tester) async {
       final (_, phone, _) = await _open(tester);
-      phone.plan = ModPlanPreview.fromMap({
-        'has_changes': true,
-        'mods_to_add': [
-          {'id': 'menu_touch_full', 'filename': 'MenuTouchFull.mod'},
-        ],
-      });
+      phone.plan = ModPlanPreview.fromMap(_touchOnly);
       phone.result = const ModInstallResult(
         success: true,
         message: 'Installed',
         wrote: true,
         log: ['+    1 ms  debugger EXEC id=4 `mkdir -p /tmp_bt/mlv2`'],
       );
-      await _tapKey(tester, 'installMods');
-      await _tapKey(tester, 'phoneModsBattery');
-      await _tapKey(tester, 'phoneModsContinue');
-      await tester.tap(find.byKey(const ValueKey('phoneModsConfirm')));
-      await tester.pumpAndSettle();
+      await _installThrough(tester);
       await _tapKey(tester, 'phoneModsClose');
-      await tester.drag(find.byType(Scrollable).first, const Offset(0, 20000));
-      await tester.pumpAndSettle();
-      final setup = find.text('Setup');
-      await tester.ensureVisible(setup);
-      await tester.tap(setup);
-      await tester.pumpAndSettle();
+      await _tapKey(tester, 'modsTechDetails');
       await _tapKey(tester, 'modsRawLog');
       expect(
         find.byWidgetPredicate(
@@ -825,16 +907,11 @@ void main() {
       );
     });
 
-    testWidgets('a camera that left before the confirm ends on a result', (
+    testWidgets('B: a camera that left before the confirm, nothing written', (
       tester,
     ) async {
       final (_, phone, camera) = await _open(tester);
-      phone.plan = ModPlanPreview.fromMap({
-        'has_changes': true,
-        'mods_to_add': [
-          {'id': 'menu_touch_full', 'filename': 'MenuTouchFull.mod'},
-        ],
-      });
+      phone.plan = ModPlanPreview.fromMap(_touchOnly);
       await _tapKey(tester, 'installMods');
       await _tapKey(tester, 'phoneModsBattery');
       await _tapKey(tester, 'phoneModsContinue');
@@ -848,54 +925,135 @@ void main() {
       expect(phone.installs, 0, reason: 'nothing is sent to a camera not read');
       expect(find.text('Installing mods'), findsNothing);
       expect(find.text('Install stopped'), findsOneWidget);
+      expect(
+        find.text(
+          'The camera is no longer ready (unplugged or changed). Check it '
+          'again. Nothing was written.',
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Nothing was written to the camera.'), findsOneWidget);
       await _tapKey(tester, 'phoneModsClose');
       expect(find.text('Install stopped'), findsNothing);
     });
 
-    testWidgets('a failed install says where it stopped, in French', (
+    testWidgets('C: stopped after a write, in French: restart to erase', (
       tester,
     ) async {
       final (_, phone, _) = await _open(tester, language: 'fr');
-      phone.plan = ModPlanPreview.fromMap({
-        'has_changes': true,
-        'mods_to_add': [
-          {'id': 'menu_touch_full', 'filename': 'MenuTouchFull.mod'},
-        ],
-      });
+      phone.plan = ModPlanPreview.fromMap(_touchOnly);
       phone.result = const ModInstallResult(
         success: false,
         message: 'mlv2_guard install failed: GUARD_EXIT=1',
+        code: 'unknown_state',
         wrote: true,
         step: '[mlv2_sync] Applying Mod Loader v2 hooks (install)...',
       );
-      await _tapKey(tester, 'installMods');
-      await _tapKey(tester, 'phoneModsBattery');
-      await _tapKey(tester, 'phoneModsContinue');
-      await tester.tap(find.byKey(const ValueKey('phoneModsConfirm')));
-      await tester.pumpAndSettle();
+      await _installThrough(tester);
       expect(find.text('Installation arrêtée'), findsOneWidget);
+      expect(
+        find.text(
+          "L'appareil est dans un état que l'installateur ne reconnaît pas, "
+          "il s'est donc arrêté. Éteignez puis rallumez l'appareil, puis "
+          'réessayez.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining(
+          'Des fichiers ont été copiés dans la mémoire de '
+          "travail de l'appareil",
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining("Rien n'a été écrit"), findsNothing);
+      // The raw text and where it stopped, folded.
+      expect(
+        find.text('mlv2_guard install failed: GUARD_EXIT=1'),
+        findsNothing,
+      );
+      await _tapKey(tester, 'installFailureDetails');
       expect(
         find.text('mlv2_guard install failed: GUARD_EXIT=1'),
         findsOneWidget,
       );
       expect(
         find.text(
-          'Arrêté à\u00a0: [mlv2_sync] Applying Mod Loader v2 hooks (install)...',
+          "Arrêté à : Copie vers l'appareil ([mlv2_sync] Applying Mod "
+          'Loader v2 hooks (install)...)',
         ),
         findsOneWidget,
       );
-      expect(find.textContaining('en mémoire vive'), findsOneWidget);
-      expect(find.textContaining('Rien n\'a été écrit'), findsNothing);
     });
 
-    testWidgets('an identity not read positively says so (A)', (tester) async {
+    testWidgets('B and C follow what was written, never the other way', (
+      tester,
+    ) async {
+      final (_, phone, _) = await _open(tester);
+      phone.plan = ModPlanPreview.fromMap(_touchOnly);
+      phone.result = const ModInstallResult(
+        success: false,
+        message: 'USB exchange failed: timeout. Nothing was written.',
+        code: 'usb_lost',
+      );
+      await _installThrough(tester);
+      expect(
+        find.text(
+          'The USB connection dropped. Unplug the camera, plug it back in, '
+          'then try again. Nothing was written.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Nothing was written to the camera.'), findsOneWidget);
+      expect(
+        find.textContaining('Nothing permanent was changed'),
+        findsNothing,
+      );
+    });
+
+    testWidgets('an identity not read positively: the bar says so (A)', (
+      tester,
+    ) async {
       await _open(tester, scan: _read(modelCode: '', ready: false));
       expect(_enabled(tester, 'installMods'), isFalse);
       expect(
-        find.textContaining('Could not confirm the camera model and firmware'),
+        _barNote(tester),
+        'The phone could not confirm this is a ILCE-6400 with firmware 2.00, '
+        "so it won't write anything. Unplug the camera, plug it back in, and "
+        'check it again.',
+      );
+    });
+
+    testWidgets('A: an identity refused at the plan, values read folded', (
+      tester,
+    ) async {
+      final (_, phone, _) = await _open(tester);
+      phone.plan = const ModPlanPreview(
+        hasChanges: true,
+        phoneBlockers: [
+          'Could not confirm the camera model and firmware (read: model '
+              'ILCE-6400, product code none, firmware 2.00; the catalog is for '
+              'ILCE-6400 firmware 2.00). Nothing was written.',
+        ],
+        phoneBlockerCodes: ['identity'],
+      );
+      await _tapKey(tester, 'installMods');
+      expect(find.text("Can't install right now"), findsOneWidget);
+      expect(
+        find.textContaining('could not confirm this is a ILCE-6400'),
         findsOneWidget,
       );
+      expect(find.text('Nothing was written to the camera.'), findsOneWidget);
+      await _tapKey(tester, 'refusalDetails');
+      expect(
+        find.text(
+          'Read: model ILCE-6400, product code 0032858730, firmware '
+          '2.00.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('the catalog is for'), findsOneWidget);
+      expect(phone.installs, 0);
     });
 
     testWidgets('mods staged from the computer are listed as kept (E)', (
@@ -903,20 +1061,17 @@ void main() {
     ) async {
       final (_, phone, _) = await _open(tester);
       phone.plan = ModPlanPreview.fromMap({
-        'has_changes': true,
-        'mods_to_add': [
-          {'id': 'menu_touch_full', 'filename': 'MenuTouchFull.mod'},
-        ],
+        ..._touchOnly,
         'phone_kept': ['Arrivederci.mod'],
       });
       await _tapKey(tester, 'installMods');
       expect(
         find.text(
-          'Installed from the computer, kept (the phone cannot install them)',
+          "Installed from the computer, kept (the phone can't install them)",
         ),
         findsOneWidget,
       );
-      expect(find.text('· Arrivederci.mod'), findsOneWidget);
+      expect(find.text('· ARRI look for S-Log3 video'), findsOneWidget);
       expect(find.byKey(const ValueKey('phoneModsRemoveList')), findsNothing);
     });
 
@@ -936,52 +1091,89 @@ void main() {
         wrote: true,
         reloadPending: ['MenuTouchFull.mod'],
       );
-      await _tapKey(tester, 'installMods');
-      await _tapKey(tester, 'phoneModsBattery');
-      await _tapKey(tester, 'phoneModsContinue');
-      await tester.tap(find.byKey(const ValueKey('phoneModsConfirm')));
-      await tester.pumpAndSettle();
+      await _installThrough(tester);
       expect(
         find.text(
-          "MenuTouchFull.mod: file updated in the camera's memory. Open MENU on the camera to load it.",
+          'Touch menus: updated. Open MENU on the camera to load the new '
+          'version.',
         ),
         findsOneWidget,
       );
       expect(
         find.descendant(
           of: find.byKey(const ValueKey('outcome-MenuTouchFull.mod')),
-          matching: find.text('Updated: open MENU'),
+          matching: find.text('Updated: open MENU on the camera'),
         ),
         findsOneWidget,
       );
     });
 
-    testWidgets('a blocked plan says why and writes nothing', (tester) async {
+    testWidgets('A: a blocked plan says why in plain words, writes nothing', (
+      tester,
+    ) async {
       final (_, phone, _) = await _open(tester);
       phone.plan = const ModPlanPreview(
         hasChanges: true,
         blockingErrors: [
-          'Mutually exclusive mods cannot both be ON: Open Gate 3:2 (Sensor Stage) and Open Gate 3:2',
+          'Mutually exclusive mods cannot both be ON: Open Gate 3:2 (Sensor '
+              'Stage) and Open Gate 3:2',
         ],
+        blockingErrorCodes: ['exclusive'],
       );
+      await _tapKey(tester, 'phoneMod-open_gate_sensor');
+      await _tapKey(tester, 'phoneMod-open_gate_32');
       await _tapKey(tester, 'installMods');
       expect(find.byKey(const ValueKey('phoneModsBlocked')), findsOneWidget);
+      expect(
+        find.text(
+          "Open Gate video, step 1 and Open Gate video, 3:2 can't both be on: "
+          'untick one.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Mutually exclusive'), findsNothing);
+      await _tapKey(tester, 'refusalDetails');
       expect(find.textContaining('Mutually exclusive'), findsOneWidget);
       expect(phone.installed, isNull);
     });
 
+    testWidgets('A: nothing to change', (tester) async {
+      final (_, phone, _) = await _open(tester);
+      phone.plan = const ModPlanPreview();
+      await _tapKey(tester, 'installMods');
+      expect(find.text("Can't install right now"), findsOneWidget);
+      expect(
+        find.text(
+          'Nothing to change: the camera already has these mods and the mod '
+          'loader is running.',
+        ),
+        findsOneWidget,
+      );
+      expect(phone.installs, 0);
+    });
+
     testWidgets(
-      'a custom .mod: refused with the Mac reason, then added, then removed',
+      'a custom .mod: refused in plain words, then added, then removed',
       (tester) async {
         final (_, phone, _) = await _open(tester);
         phone.nextImport = () => const CustomImport(
           PhoneModsState(),
           error: "Mod filename 'Foo.MOD' must be ASCII alphanumeric/._- and end with .mod",
+          errorCode: 'name',
         );
+        await _tapKey(tester, 'ownModsFold');
         await _tapKey(tester, 'addCustomMod');
         expect(
           find.text(
-            "Not added: Mod filename 'Foo.MOD' must be ASCII alphanumeric/._- and end with .mod",
+            'Not added: The file name must end in .mod and use only letters, '
+            'numbers, dots, dashes and underscores.',
+          ),
+          findsOneWidget,
+        );
+        await _tapKey(tester, 'customRefusedDetails');
+        expect(
+          find.text(
+            "Mod filename 'Foo.MOD' must be ASCII alphanumeric/._- and end with .mod",
           ),
           findsOneWidget,
         );
@@ -989,21 +1181,23 @@ void main() {
             const CustomImport(PhoneModsState(custom: [_wifi]), added: _wifi);
         await _tapKey(tester, 'addCustomMod');
         expect(find.text('Added: WiFiSyncTest.mod'), findsOneWidget);
-        // The Mod Manager's own label for a custom mod.
-        expect(find.text('Custom'), findsOneWidget);
+        expect(find.text('Not from the official release'), findsOneWidget);
+        expect(find.text('Your file · 1 KB'), findsOneWidget);
         expect(_ticked(tester, 'custom:WiFiSyncTest.mod'), isTrue);
-        expect(find.text('Install (2)'), findsOneWidget);
+        expect(find.text('Install 2 mods'), findsOneWidget);
         await _tapKey(tester, 'removeCustom-custom:WiFiSyncTest.mod');
         expect(
           find.byKey(const ValueKey('phoneMod-custom:WiFiSyncTest.mod')),
           findsNothing,
         );
-        expect(find.text('Install (1)'), findsOneWidget);
+        expect(find.text('Install 1 mod'), findsOneWidget);
       },
     );
 
-    testWidgets('off until the camera was read', (tester) async {
-      final (_, _, _) = await _open(
+    testWidgets('a camera on the cable, not checked: the bar checks it', (
+      tester,
+    ) async {
+      await _open(
         tester,
         scan: const CameraScan(
           stage: 'not_read',
@@ -1011,11 +1205,9 @@ void main() {
           usbProductId: 0x0CA8,
         ),
       );
-      expect(_enabled(tester, 'installMods'), isFalse);
-      expect(
-        find.text('Needs a camera read first: Setup, then Detect camera.'),
-        findsOneWidget,
-      );
+      expect(find.byKey(const ValueKey('installMods')), findsNothing);
+      expect(find.byKey(const ValueKey('modsCheckCamera')), findsOneWidget);
+      expect(_barNote(tester), 'Read only: nothing is written.');
     });
   });
 }
