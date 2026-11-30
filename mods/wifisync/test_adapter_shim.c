@@ -79,14 +79,47 @@ static int ff_read(int h, void *buf, int32_t len) {
 static int ff_close(int h) { (void)h; return 0; }
 static uint32_t g_ff_stats;   /* Fsys_Stat calls: the card scan at work */
 static int ff_stat(const char *path, void *st) { (void)path; (void)st; g_ff_stats++; return -1; }
-static int ff_first(const char *pat, uint32_t attr, void *fi) { (void)pat; (void)attr; (void)fi; return -1; }
-static int ff_next(void *fi) { (void)fi; return -1; }
+/* A fake card listing: g_ff_entries entries named DSC0nnnn.JPG (from stem 1),
+ * each FindNext costing g_ff_next_ms of clock; g_ff_on_next runs once at the
+ * g_ff_next_hook-th FindNext. The find buffer used is recorded. */
+static uint32_t g_ff_entries, g_ff_pos, g_ff_nexts, g_ff_next_ms, g_ff_next_hook;
+static void (*g_ff_on_next)(void);
+static void *g_ff_buf;
+static char g_ff_name[16];
+static void ff_set(void *fi) {
+    snprintf(g_ff_name, sizeof(g_ff_name), "DSC%05u.JPG", (unsigned)(g_ff_pos % 10000u));
+    *(const char **)fi = g_ff_name;
+}
+static int ff_first(const char *pat, uint32_t attr, void *fi) {
+    (void)pat; (void)attr;
+    if (!g_ff_entries) return -1;
+    g_ff_buf = fi;
+    g_ff_pos = 1;
+    memset(fi, 0, 2088);                         /* as Sony's Fsys_FindFirst */
+    ff_set(fi);
+    return 0;
+}
+static int ff_next(void *fi) {
+    g_ff_nexts++;
+    g_sh.now_ms += g_ff_next_ms;
+    if (g_ff_on_next && g_ff_nexts == g_ff_next_hook) {
+        void (*f)(void) = g_ff_on_next;
+        g_ff_on_next = 0;
+        f();
+    }
+    if (fi != g_ff_buf || ++g_ff_pos > g_ff_entries) return -1;
+    ff_set(fi);
+    return 0;
+}
 
 /* A loaded mod: zeroed state, the magic, Fsys resolved, im.elf as on the camera. */
 static void fresh(void) {
     shim_reset();
     g_ff_file = 0;
     g_ff_on_read = 0;
+    g_ff_entries = g_ff_pos = g_ff_nexts = g_ff_next_ms = g_ff_next_hook = 0;
+    g_ff_on_next = 0;
+    g_ff_buf = 0;
     memset(__smod_bss, 0, sizeof(struct ws_mod_state));
     WS_STATE->magic = WS_BSS_MAGIC;
     WS_STATE->fsys.open = ff_open;
@@ -583,6 +616,61 @@ static void t_cfg_keeps_folder_mode(void) {
     chk("cfg_reread_keeps_folder_mode", WS_STATE->custom_folder == 1u && shim_log_has("cfg_changed"));
 }
 
+/* ---- the loader zeroes the state under a worker, and no ON restores it:
+ * the worker's calls fail or stop, it never jumps to address 0 ---------- */
+static void loader_zeroes_only(void) {
+    memset(__smod_bss, 0, sizeof(struct ws_mod_state));     /* load_code(), before any ON code */
+}
+static void t_zeroed_without_restore(void) {
+    fresh();
+    server_up();
+    WS_STATE->listen_fd = 50;
+    (void)ws_queue_push(&WS_STATE->srv, 1, WS_EXT_JPG, "DSC00001.JPG", 600000u, 0);
+    g_ff_file = 1;
+    g_ff_on_read = loader_zeroes_only;
+    g_sh.accept_rc = 60;
+    g_sh.recv_len = (uint32_t)snprintf(g_sh.recv_data, sizeof(g_sh.recv_data), "GET /file/1 HTTP/1.1\r\n\r\n");
+    g_sh.poll_script[0] = SHIM_POLL_READY;       /* the listener */
+    g_sh.poll_script[1] = SHIM_POLL_READY;       /* the request head */
+    g_sh.poll_script[2] = SHIM_POLL_READY;       /* room for the answer's head */
+    g_sh.poll_script_n = 3;
+    g_sh.poll_default = SHIM_POLL_TIMEOUT;
+    ws_worker();
+    chk("zeroed_under_worker_no_restore_survives", g_sh.accepts == 1u && shim_called_with(6, 60) &&
+                                                   shim_called_with(6, 50) && g_sh.polls <= 4u);
+}
+
+/* ---- card listings: on the thread's stack, stoppable, bounded ---------- */
+static void stop_now(void) { WS_STATE->stop_flag = 1; }
+static void t_listings(void) {
+    ws_config cfg;
+    uint32_t max_idx = 77u;
+    uint8_t *lo = (uint8_t *)__smod_bss, *hi = lo + sizeof(struct ws_mod_state);
+    fresh();
+    cfg_defaults(&cfg);
+    g_ff_entries = 40;
+    chk("listing_done", discover_dcim_dir(&cfg, &max_idx, g_sh.now_ms + 3000u) == 0 && max_idx == 40u);
+    chk("listing_buffer_not_in_state", g_ff_buf != 0 && ((uint8_t *)g_ff_buf + 2088 <= lo || (uint8_t *)g_ff_buf >= hi));
+    /* OFF (or a suspend) during a listing on the worker: abandoned, nothing applied. */
+    fresh();
+    cfg_defaults(&cfg);
+    memcpy(cfg.prefix, "XXXX", 5);
+    max_idx = 77u;
+    g_ff_entries = 9000;
+    g_ff_next_hook = 100;
+    g_ff_on_next = stop_now;
+    chk("listing_stops_at_off_without_partial_result",
+        discover_dcim_dir(&cfg, &max_idx, g_sh.now_ms + 3000u) == 1 && g_ff_nexts <= 101u &&
+        max_idx == 0u && !strcmp(cfg.prefix, "XXXX"));
+    /* A huge folder on the menu thread at ON: bounded by the clock. */
+    fresh();
+    cfg_defaults(&cfg);
+    g_ff_entries = 12000;
+    g_ff_next_ms = 1;
+    chk("listing_bounded_by_its_deadline",
+        discover_dcim_dir(&cfg, &max_idx, g_sh.now_ms + 3000u) == 1 && g_ff_nexts <= 3001u);
+}
+
 int shim_run_all(void) {
     t_run_ap();
     t_sock_send();
@@ -605,6 +693,8 @@ int shim_run_all(void) {
     t_state_atomic();
     t_stack_prot();
     t_cfg_keeps_folder_mode();
+    t_zeroed_without_restore();
+    t_listings();
     printf("checks=%d failures=%d\n", g_checks, g_fail);
     return g_fail;
 }

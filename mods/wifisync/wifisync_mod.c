@@ -350,7 +350,6 @@ struct ws_mod_state {
     uint8_t    cfg[8];              /* SMNU values: [0] standby, [1] width, [2] channel */
     ws_server  srv;
     uint8_t    io[WS_CHUNK_DEFAULT];
-    uint8_t    find_buf[2112] __attribute__((aligned(4)));
     struct {
         fsys_open_t      open;
         fsys_read_t      read;
@@ -550,10 +549,16 @@ static int fsys_resolve(void) {
     return 0;
 }
 
+/* Each Fsys entry point is read once: Mod Loader v2 zeroes this state at
+ * every ON, also under a worker that outlived OFF; a zeroed entry point then
+ * fails the call instead of being read again and called at address 0. */
+#define WS_ONCE(x) (*(__typeof__(x) volatile *)&(x))
+
 static int wfs_stat(void *ctx, const char *path, uint32_t *size, uint32_t *mtime) {
     uint8_t st[32];
+    fsys_stat_t f = WS_ONCE(WS_STATE->fsys.stat);
     (void)ctx;
-    if (!WS_STATE->fsys.ready || WS_STATE->fsys.stat(path, st) != 0) return -1;
+    if (!f || f(path, st) != 0) return -1;
     *size = (uint32_t)st[0] | ((uint32_t)st[1] << 8) | ((uint32_t)st[2] << 16) |
             ((uint32_t)st[3] << 24);
     *mtime = (uint32_t)st[0x18] | ((uint32_t)st[0x19] << 8) |
@@ -563,23 +568,24 @@ static int wfs_stat(void *ctx, const char *path, uint32_t *size, uint32_t *mtime
 
 static int wfs_open(void *ctx, const char *path, void **handle) {
     uint32_t h = 0;
+    fsys_open_t f = WS_ONCE(WS_STATE->fsys.open);
     (void)ctx;
-    if (!WS_STATE->fsys.ready) return -1;
-    if (WS_STATE->fsys.open(path, &h, 1 /* read-only: bit0 */) != 0) return -2;
+    if (!f) return -1;
+    if (f(path, &h, 1 /* read-only: bit0 */) != 0) return -2;
     *handle = (void *)h;
     return 0;
 }
 
 static int wfs_read(void *ctx, void *handle, void *buf, uint32_t len) {
+    fsys_read_t f = WS_ONCE(WS_STATE->fsys.read);
     (void)ctx;
-    if (!WS_STATE->fsys.ready) return -1;
-    return WS_STATE->fsys.read((int)(uint32_t)handle, buf, (int32_t)len);
+    return f ? f((int)(uint32_t)handle, buf, (int32_t)len) : -1;
 }
 
 static int wfs_close(void *ctx, void *handle) {
+    fsys_close_t f = WS_ONCE(WS_STATE->fsys.close);
     (void)ctx;
-    if (!WS_STATE->fsys.ready) return -1;
-    return WS_STATE->fsys.close((int)(uint32_t)handle);
+    return f ? f((int)(uint32_t)handle) : -1;
 }
 
 /* ---- GPIO (WL_REG_ON) --------------------------------------------------- */
@@ -1080,116 +1086,126 @@ static int parse_dcf_media(const char *name, uint32_t *idx_out) {
     return 1;
 }
 
-/* Discover the newest A:/DCIM/<folder>, 4-char filename prefix, and highest DCF index. */
-static void discover_dcim_dir(ws_config *c, uint32_t *max_idx_out) {
-    char best[24];
-    uint32_t max_idx = 0;
-    char best_pfx[5];
-    best[0] = 0;
-    best_pfx[0] = 0;
-    if (max_idx_out) *max_idx_out = 0;
-    if (!WS_STATE->fsys.ready || !WS_STATE->fsys.find_first || !WS_STATE->fsys.find_next) return;
+/* ---- card listings (Fsys_FindFirst/FindNext) -------------------------------
+ * One walk at a time per thread, on that thread's stack: Fsys_FindFirst
+ * clears 2,088 bytes of its find buffer and FindNext keeps its cursor there,
+ * so the buffer must not be in this state, which Mod Loader v2 zeroes at
+ * every ON (also under a worker inside a listing). A walk stops at its
+ * deadline (absolute platform ms) and when a stop is asked; a walk that
+ * stopped part way is abandoned, never used in part. */
+#define WS_LIST_STEPS     12000u     /* entries looked at, at most (a DCF folder holds 9,999) */
+#define WS_LIST_BUDGET_MS 3000u      /* all the listing work of one ON, or of one rediscovery */
+#define WS_WALK_DONE      0
+#define WS_WALK_FAILED    (-1)       /* FindFirst refused: no such folder, no entry point */
+#define WS_WALK_ABANDONED 1          /* stopped part way: OFF, a suspend, the deadline */
 
-    {
-        int rc = WS_STATE->fsys.find_first("A:/DCIM/*", 0x80u, WS_STATE->find_buf);
-        platform_log("dcim_find_rc", (uint32_t)rc);
-        if (rc == 0) {
-            for (uint32_t step = 0; step < 256u; step++) {
-                const char *entry = *(const char * const *)WS_STATE->find_buf;
-                if (entry && valid_dcim_subdir(entry)) {
-                    if (!best[0] || cmp_str(entry, best) > 0) {
-                        uint32_t k = 0;
-                        while (entry[k] && k + 1u < sizeof(best)) { best[k] = entry[k]; k++; }
-                        best[k] = 0;
-                    }
-                }
-                if (WS_STATE->fsys.find_next(WS_STATE->find_buf) != 0) break;
-            }
-        }
+static int fsys_walk(const char *pat, uint32_t max_steps, uint32_t deadline,
+                     void (*each)(void *arg, const char *name), void *arg) {
+    uint8_t fb[2112] __attribute__((aligned(8)));
+    fsys_findfirst_t first = WS_ONCE(WS_STATE->fsys.find_first);
+    fsys_findnext_t next = WS_ONCE(WS_STATE->fsys.find_next);
+    uint32_t step;
+    if (!first || !next) return WS_WALK_FAILED;
+    if (first(pat, 0x80u, fb) != 0) return WS_WALK_FAILED;
+    for (step = 0; step < max_steps; step++) {
+        const char *entry = *(const char * const *)fb;
+        if (entry) each(arg, entry);
+        if (platform_should_stop(0) || (int32_t)(platform_now() - deadline) >= 0)
+            return WS_WALK_ABANDONED;
+        if (next(fb) != 0) break;
     }
-
-    if (best[0]) {
-        const char *pre = "A:/DCIM/";
-        uint32_t i = 0, j = 0;
-        while (pre[i] && i + 1u < sizeof(c->dcim_dir)) { c->dcim_dir[i] = pre[i]; i++; }
-        while (best[j] && i + 1u < sizeof(c->dcim_dir)) { c->dcim_dir[i++] = best[j++]; }
-        c->dcim_dir[i] = 0;
-        platform_log("dcim_dir_len", ws_strlen(c->dcim_dir));
-        platform_log("dcim_tag", pack4(best));
-    }
-
-    {
-        char pat[WS_PATH_MAX + 4];
-        uint32_t i = 0;
-        while (c->dcim_dir[i] && i + 3u < sizeof(pat)) { pat[i] = c->dcim_dir[i]; i++; }
-        pat[i++] = '/';
-        pat[i++] = '*';
-        pat[i] = 0;
-
-        int rc = WS_STATE->fsys.find_first(pat, 0x80u, WS_STATE->find_buf);
-        platform_log("file_find_rc", (uint32_t)rc);
-        if (rc == 0) {
-            for (uint32_t step = 0; step < 12000u; step++) {
-                const char *entry = *(const char * const *)WS_STATE->find_buf;
-                uint32_t idx = 0;
-                if (entry && parse_dcf_media(entry, &idx) && idx >= max_idx) {
-                    max_idx = idx;
-                    for (uint32_t k = 0; k < 4u; k++) best_pfx[k] = entry[k];
-                    best_pfx[4] = 0;
-                }
-                if (WS_STATE->fsys.find_next(WS_STATE->find_buf) != 0) break;
-            }
-        }
-    }
-
-    if (best_pfx[0]) {
-        for (uint32_t k = 0; k < 5u; k++) c->prefix[k] = best_pfx[k];
-        platform_log("dcim_pfx", pack4(best_pfx));
-    }
-    platform_log("dcim_max_idx", max_idx);
-    if (max_idx_out) *max_idx_out = max_idx;
+    return WS_WALK_DONE;
 }
 
-/* ---- folder mode: Fsys listing for ws_folder_plan() ---------------------- */
-
-static int fsys_list_dir(void *ctx, const char *dir, void (*each)(void *arg, const char *name), void *arg) {
-    char pat[WS_PATH_MAX + 4];
+static void dir_pattern(char *pat, uint32_t cap, const char *dir) {
     uint32_t i = 0;
-    int rc;
-    (void)ctx;
-    if (!WS_STATE->fsys.ready || !WS_STATE->fsys.find_first || !WS_STATE->fsys.find_next) return -1;
-    while (dir[i] && i + 3u < sizeof(pat)) { pat[i] = dir[i]; i++; }
+    while (dir[i] && i + 3u < cap) { pat[i] = dir[i]; i++; }
     pat[i++] = '/';
     pat[i++] = '*';
     pat[i] = 0;
-    rc = WS_STATE->fsys.find_first(pat, 0x80u, WS_STATE->find_buf);
-    platform_log("folder_find_rc", (uint32_t)rc);
-    if (rc != 0) return -1;
-    for (uint32_t step = 0; step < 12000u; step++) {
-        const char *entry = *(const char * const *)WS_STATE->find_buf;
-        if (entry) each(arg, entry);
-        if (WS_STATE->fsys.find_next(WS_STATE->find_buf) != 0) break;
+}
+
+/* The highest-named DCF folder seen by a walk of A:/DCIM. */
+static void newest_each(void *arg, const char *entry) {
+    char *best = (char *)arg;
+    if (valid_dcim_subdir(entry) && (!best[0] || cmp_str(entry, best) > 0)) {
+        uint32_t k = 0;
+        while (entry[k] && k + 1u < 24u) { best[k] = entry[k]; k++; }
+        best[k] = 0;
     }
-    return 0;
+}
+
+/* The highest DCF stem of a folder and the prefix of that photo. */
+typedef struct { uint32_t max_idx; char pfx[5]; } max_acc;
+static void max_each(void *arg, const char *entry) {
+    max_acc *a = (max_acc *)arg;
+    uint32_t idx = 0;
+    if (parse_dcf_media(entry, &idx) && idx >= a->max_idx) {
+        a->max_idx = idx;
+        for (uint32_t k = 0; k < 4u; k++) a->pfx[k] = entry[k];
+        a->pfx[4] = 0;
+    }
+}
+
+/* Discover the newest A:/DCIM/<folder>, its 4-char filename prefix and its
+ * highest DCF index into c and *max_idx_out. Returns WS_WALK_ABANDONED, with
+ * c and *max_idx_out untouched, when a walk was cut part way: a partial
+ * answer would switch folder or prefix (and clear the delivered record). */
+static int discover_dcim_dir(ws_config *c, uint32_t *max_idx_out, uint32_t deadline) {
+    char best[24], dir[WS_PATH_MAX], pat[WS_PATH_MAX + 4];
+    max_acc acc;
+    int rc;
+    best[0] = 0;
+    acc.max_idx = 0;
+    acc.pfx[0] = 0;
+    if (max_idx_out) *max_idx_out = 0;
+    rc = fsys_walk("A:/DCIM/*", 256u, deadline, newest_each, best);
+    platform_log("dcim_find_rc", (uint32_t)rc);
+    if (rc == WS_WALK_ABANDONED) return rc;
+    ws_memcpy(dir, c->dcim_dir, sizeof(dir));
+    if (best[0]) {
+        const char *pre = "A:/DCIM/";
+        uint32_t i = 0, j = 0;
+        while (pre[i] && i + 1u < sizeof(dir)) { dir[i] = pre[i]; i++; }
+        while (best[j] && i + 1u < sizeof(dir)) dir[i++] = best[j++];
+        dir[i] = 0;
+    }
+    dir_pattern(pat, sizeof(pat), dir);
+    rc = fsys_walk(pat, WS_LIST_STEPS, deadline, max_each, &acc);
+    platform_log("file_find_rc", (uint32_t)rc);
+    if (rc == WS_WALK_ABANDONED) return rc;
+    if (best[0]) {
+        ws_memcpy(c->dcim_dir, dir, sizeof(c->dcim_dir));
+        platform_log("dcim_dir_len", ws_strlen(c->dcim_dir));
+        platform_log("dcim_tag", pack4(best));
+    }
+    if (acc.pfx[0]) {
+        for (uint32_t k = 0; k < 5u; k++) c->prefix[k] = acc.pfx[k];
+        platform_log("dcim_pfx", pack4(acc.pfx));
+    }
+    platform_log("dcim_max_idx", acc.max_idx);
+    if (max_idx_out) *max_idx_out = acc.max_idx;
+    return WS_WALK_DONE;
+}
+
+/* ---- folder mode: Fsys listing for ws_folder_plan() ----------------------
+ * ctx: the deadline (uint32_t, absolute platform ms) of this ON's listing. */
+
+static int fsys_list_dir(void *ctx, const char *dir, void (*each)(void *arg, const char *name), void *arg) {
+    char pat[WS_PATH_MAX + 4];
+    int rc;
+    dir_pattern(pat, sizeof(pat), dir);
+    rc = fsys_walk(pat, WS_LIST_STEPS, *(const uint32_t *)ctx, each, arg);
+    platform_log("folder_find_rc", (uint32_t)rc);
+    return rc;                  /* 0 listed, -1 not readable, 1 abandoned (nothing used) */
 }
 
 static int fsys_newest_folder(void *ctx, char *out, uint32_t cap) {
     char best[24];
     const char *pre = "A:/DCIM/";
     uint32_t i = 0, j = 0;
-    (void)ctx;
     best[0] = 0;
-    if (!WS_STATE->fsys.ready || !WS_STATE->fsys.find_first || !WS_STATE->fsys.find_next) return -1;
-    if (WS_STATE->fsys.find_first("A:/DCIM/*", 0x80u, WS_STATE->find_buf) != 0) return -1;
-    for (uint32_t step = 0; step < 256u; step++) {
-        const char *entry = *(const char * const *)WS_STATE->find_buf;
-        if (entry && valid_dcim_subdir(entry) && (!best[0] || cmp_str(entry, best) > 0)) {
-            uint32_t k = 0;
-            while (entry[k] && k + 1u < sizeof(best)) { best[k] = entry[k]; k++; }
-            best[k] = 0;
-        }
-        if (WS_STATE->fsys.find_next(WS_STATE->find_buf) != 0) break;
-    }
+    if (fsys_walk("A:/DCIM/*", 256u, *(const uint32_t *)ctx, newest_each, best) != WS_WALK_DONE) return -1;
     if (!best[0]) return -1;
     while (pre[i] && i + 1u < cap) { out[i] = pre[i]; i++; }
     while (best[j] && i + 1u < cap) out[i++] = best[j++];
@@ -1214,8 +1230,9 @@ static void plan_folder(void) {
     uint32_t files = 0;
     char configured[WS_PATH_MAX], msg[48];
     int plan;
+    uint32_t deadline = platform_now() + WS_LIST_BUDGET_MS;
     ws_memcpy(configured, WS_STATE->srv.cfg.dcim_dir, sizeof(configured));
-    dops.ctx = 0;
+    dops.ctx = &deadline;
     dops.list = fsys_list_dir;
     dops.newest_folder = fsys_newest_folder;
     plan = ws_folder_plan(&WS_STATE->srv, &dops, &files);
@@ -1257,8 +1274,9 @@ static void maintenance(void) {
             uint32_t new_max = 0;
             WS_STATE->rediscover_pending = 0;
             ws_memcpy(&tmp, &WS_STATE->srv.cfg, sizeof(tmp));
-            discover_dcim_dir(&tmp, &new_max);
-            if (!ws_streq(tmp.dcim_dir, WS_STATE->srv.cfg.dcim_dir) ||
+            if (discover_dcim_dir(&tmp, &new_max, platform_now() + WS_LIST_BUDGET_MS) != WS_WALK_DONE) {
+                platform_log("dcim_listing_abandoned", 1);   /* nothing switched; the next capture retries */
+            } else if (!ws_streq(tmp.dcim_dir, WS_STATE->srv.cfg.dcim_dir) ||
                 !ws_streq(tmp.prefix, WS_STATE->srv.cfg.prefix)) {
                 int folder_changed = !ws_streq(tmp.dcim_dir, WS_STATE->srv.cfg.dcim_dir);
                 ws_memcpy(WS_STATE->srv.cfg.dcim_dir, tmp.dcim_dir, sizeof(WS_STATE->srv.cfg.dcim_dir));
@@ -2119,7 +2137,10 @@ __attribute__((used)) void ws_on(int on) {
     apply_submenu(&cfg);                      /* the submenu value overrides it */
     if (!WS_STATE->custom_folder) {
         uint32_t max_idx = 0;
-        discover_dcim_dir(&cfg, &max_idx);
+        /* On the menu thread: bounded, and nothing of a listing cut part way
+         * is used (the defaults stay, as when the card cannot be listed). */
+        if (discover_dcim_dir(&cfg, &max_idx, platform_now() + WS_LIST_BUDGET_MS) != WS_WALK_DONE)
+            platform_log("dcim_listing_abandoned", 0);
         cfg.first_index = (max_idx > 0u && max_idx < 9999u) ? (max_idx + 1u) : 1u;
         cfg.discover_span = 32u;
         WS_STATE->disc_max_idx = max_idx;
