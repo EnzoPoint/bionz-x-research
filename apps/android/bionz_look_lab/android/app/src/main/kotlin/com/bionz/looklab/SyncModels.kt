@@ -69,7 +69,12 @@ data class CameraStatus(
     /** Files still to fetch (a JPG superseded by its ARW not counted); -1 when absent. */
     val queueReady: Int = -1,
     /** Total size of those files; -1 when absent. */
-    val bytesPending: Long = -1L
+    val bytesPending: Long = -1L,
+    /**
+     * "ack_mode":"per_file": the camera acks each file on its own, in any order;
+     * otherwise an ack also passes every lower seq.
+     */
+    val perFileAcks: Boolean = false
 ) {
     /** What the app shows as waiting on the camera. */
     val waitingCount: Int get() = if (queueReady >= 0) queueReady else queueLen
