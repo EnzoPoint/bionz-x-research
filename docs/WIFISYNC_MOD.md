@@ -174,10 +174,10 @@ hook".
 
 | Suite | Result | Artifact |
 | --- | --- | --- |
-| Core assertions (x86-64) | 366/366 (358 portable + 8 host-only) | `mods/wifisync/test_checks_host.c` output |
-| Unicorn Cortex-A5 Thumb + packaging + suspend-hook profiles | 396/396 (`8.2.5.7`); 394 + 2 skips (live build); with the ILCE-6400A 1.01 `im.elf` (`--im-elf`): not re-run on this revision | `artifacts/tests/wifisync-unicorn/receipt-ilce_6400_8257.json` |
+| Core assertions (x86-64) | 380/380 (372 portable + 8 host-only) | `mods/wifisync/test_checks_host.c` output |
+| Unicorn Cortex-A5 Thumb + packaging + suspend-hook profiles | 410/410 (`8.2.5.7`); 408 + 2 skips (live build); with the ILCE-6400A 1.01 `im.elf` (`--im-elf`): not re-run on this revision | `artifacts/tests/wifisync-unicorn/receipt-ilce_6400_8257.json` |
 | Host protocol matrix (TCP, Range, CRC, SHA-256, ack, events, burst, OFF/ON, `/preview`, progress fields, cfg parsing) | 168/168 | `artifacts/tests/wifisync-host-matrix/receipt.json` |
-| Adapter host shim (`wifisync_mod.c` itself, Linux) | 93/93 | `tests/test_wifisync_adapter_shim.py` |
+| Adapter host shim (`wifisync_mod.c` itself, Linux) | 110/110 | `tests/test_wifisync_adapter_shim.py` |
 | Phase 0 contracts (not re-run for this revision: needs the extracted firmware) | 22/22 | `artifacts/analysis/wifisync-contracts/manifest.json` |
 | Script/config guard and `ap.sh` behaviour tests | 35/35 | `tests/test_wifisync_scripts.py` |
 | Contract unittest | 6/6 | `tests/test_wifisync_contracts.py` |
