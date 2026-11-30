@@ -130,6 +130,16 @@ fun folderTaggedName(name: String, folder: String): String {
     return if (dot <= 0) "$name ($tag)" else "${name.substring(0, dot)} ($tag)${name.substring(dot)}"
 }
 
+/**
+ * The date to record for a saved photo of [savedBytes] bytes: the manifest's,
+ * unless the file's size changed between its listing and its download. The
+ * camera lists a file that may still be written and corrects its size and date
+ * later (ws_queue_push), so a date listed with another size is not the file's.
+ * 0 means unknown.
+ */
+fun recordedMtime(entry: ManifestEntry, savedBytes: Long): Long =
+    if (entry.sizeBytes == savedBytes) entry.mtime else 0L
+
 data class SyncedFileRecord(
     val cameraId: String,
     val dcfName: String,
@@ -145,7 +155,9 @@ data class SyncedFileRecord(
      * "DSC00001 (102).JPG" when another folder's photo has that name. The app
      * lists, opens, grades and exports the photo by this name.
      */
-    val shownName: String = dcfName
+    val shownName: String = dcfName,
+    /** The file's date on the card as the manifest gives it; 0 when unknown. */
+    val mtime: Long = 0L
 ) {
     /** For the app: its name there is the saved one. */
     fun toMap(): Map<String, Any> = mapOf(

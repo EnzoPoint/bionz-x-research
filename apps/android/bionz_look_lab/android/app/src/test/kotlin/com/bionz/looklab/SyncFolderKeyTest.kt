@@ -43,20 +43,31 @@ class SyncFolderKeyTest {
         name: String,
         folder: String,
         size: Long = SIZE,
-        crc: String = CRC
-    ) = ManifestEntry(seq, name, "JPG", size, 0L, crc, folder)
+        crc: String = CRC,
+        mtime: Long = 0L
+    ) = ManifestEntry(seq, name, "JPG", size, mtime, crc, folder)
 
-    private fun record(name: String, folder: String, size: Long = SIZE, crc: String = CRC) =
-        SyncedFileRecord(
-            cameraId = CAM,
-            dcfName = name,
-            seqId = 1,
-            sizeBytes = size,
-            crc32Hex = crc,
-            localPath = "DCIM/BionzLookLab/$name",
-            syncedAtMs = 1_000L,
-            folder = folder
-        )
+    /** What the camera lists before it has read the file: no CRC-32 yet. */
+    private fun unread(seq: Int, name: String, folder: String, size: Long = SIZE, mtime: Long = 0L) =
+        entry(seq, name, folder, size, crc = "", mtime = mtime)
+
+    private fun record(
+        name: String,
+        folder: String,
+        size: Long = SIZE,
+        crc: String = CRC,
+        mtime: Long = 0L
+    ) = SyncedFileRecord(
+        cameraId = CAM,
+        dcfName = name,
+        seqId = 1,
+        sizeBytes = size,
+        crc32Hex = crc,
+        localPath = "DCIM/BionzLookLab/$name",
+        syncedAtMs = 1_000L,
+        folder = folder,
+        mtime = mtime
+    )
 
     @Test
     fun theSameNameInAnotherFolderIsAnotherPhoto() {
@@ -69,6 +80,120 @@ class SyncFolderKeyTest {
 
         store.recordSynced(record("DSC00001.JPG", "102MSDCF", crc = "0a0b0c0d"))
         assertEquals(2, store.totalCount())
+    }
+
+    /**
+     * camera_id is the same for every body on one firmware, and a formatted or
+     * swapped card starts again at 100MSDCF/DSC00001 (File Number: Reset). The
+     * folder and the name together are still not the photo.
+     */
+    @Test
+    fun theSameFolderAndNameWithAnotherSizeIsAnotherPhoto() {
+        store.recordSynced(record("DSC00001.JPG", "100MSDCF"))
+
+        assertFalse(store.isSynced(CAM, entry(1, "DSC00001.JPG", "100MSDCF", size = SIZE + 1)))
+        assertFalse(store.isSynced(CAM, unread(1, "DSC00001.JPG", "100MSDCF", size = SIZE + 1)))
+        // No size in the manifest: nothing to compare, so it is downloaded.
+        assertFalse(store.isSynced(CAM, unread(1, "DSC00001.JPG", "100MSDCF", size = 0L)))
+    }
+
+    @Test
+    fun theSameFolderAndNameWithAnotherCrcIsAnotherPhoto() {
+        store.recordSynced(record("DSC00001.JPG", "100MSDCF"))
+
+        // Raw files of one camera often have the very same size.
+        assertFalse(store.isSynced(CAM, entry(1, "DSC00001.JPG", "100MSDCF", crc = "0a0b0c0d")))
+    }
+
+    @Test
+    fun theSameFolderNameAndSizeWithAnotherDateIsAnotherPhoto() {
+        // Raw files of one camera often have the very same size, and the
+        // camera has not read the new one yet: only its date tells them apart.
+        store.recordSynced(record("DSC00001.ARW", "100MSDCF", mtime = 1_000L))
+
+        assertFalse(store.isSynced(CAM, unread(1, "DSC00001.ARW", "100MSDCF", mtime = 2_000L)))
+        assertTrue(store.isSynced(CAM, unread(1, "DSC00001.ARW", "100MSDCF", mtime = 1_000L)))
+        // A manifest without a date: the size decides.
+        assertTrue(store.isSynced(CAM, unread(1, "DSC00001.ARW", "100MSDCF")))
+    }
+
+    /**
+     * The camera lists a photo while it may still be written, then corrects its
+     * size and date. Recorded with the first date, the photo would look like
+     * another one at the next listing and be downloaded a second time.
+     */
+    @Test
+    fun aPhotoListedWhileStillWrittenIsNotDownloadedTwice() {
+        val listedEarly = unread(1, "DSC00001.ARW", "100MSDCF", size = SIZE / 2, mtime = 1_000L)
+        store.recordSynced(
+            record("DSC00001.ARW", "100MSDCF", size = SIZE, mtime = recordedMtime(listedEarly, savedBytes = SIZE))
+        )
+
+        // After an OFF/ON: its final size and date.
+        assertTrue(store.isSynced(CAM, unread(7, "DSC00001.ARW", "100MSDCF", size = SIZE, mtime = 1_002L)))
+        // Listed complete, the date is kept and still tells two photos apart.
+        val listedWhole = unread(2, "DSC00002.ARW", "100MSDCF", mtime = 1_000L)
+        assertEquals(1_000L, recordedMtime(listedWhole, savedBytes = SIZE))
+    }
+
+    @Test
+    fun aVersion4DatabaseKeepsItsRowsWithoutADate() {
+        store.close()
+        context.deleteDatabase(DB_NAME)
+        val file = context.getDatabasePath(DB_NAME)
+        file.parentFile?.mkdirs()
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            db.execSQL(
+                "CREATE TABLE synced_files (camera_id TEXT NOT NULL, folder TEXT NOT NULL DEFAULT '', " +
+                    "dcf_name TEXT NOT NULL, seq_id INTEGER NOT NULL, size_bytes INTEGER NOT NULL, " +
+                    "crc32 TEXT NOT NULL, local_path TEXT NOT NULL, synced_at_ms INTEGER NOT NULL, " +
+                    "hidden INTEGER NOT NULL DEFAULT 0, shown_name TEXT NOT NULL DEFAULT '', " +
+                    "PRIMARY KEY (camera_id, dcf_name, folder))"
+            )
+            db.execSQL("CREATE TABLE watermarks (camera_id TEXT PRIMARY KEY, ack_seq INTEGER NOT NULL)")
+            db.execSQL(
+                "INSERT INTO synced_files VALUES ('$CAM', '100MSDCF', 'DSC00001.JPG', 7, $SIZE, '$CRC', " +
+                    "'DCIM/BionzLookLab/DSC00001.JPG', 5000, 0, 'DSC00001.JPG')"
+            )
+            db.version = 4
+        }
+
+        store = SyncStore(context)
+
+        assertEquals(listOf("DSC00001.JPG"), store.recentFiles().map { it.dcfName })
+        // No date on the old row: the size decides, whatever date the camera gives.
+        assertTrue(store.isSynced(CAM, unread(1, "DSC00001.JPG", "100MSDCF", mtime = 2_000L)))
+        assertFalse(store.isSynced(CAM, unread(1, "DSC00001.JPG", "100MSDCF", size = SIZE + 1, mtime = 2_000L)))
+        // New rows keep their date.
+        store.recordSynced(record("DSC00002.JPG", "100MSDCF", mtime = 3_000L))
+        assertFalse(store.isSynced(CAM, unread(2, "DSC00002.JPG", "100MSDCF", mtime = 4_000L)))
+    }
+
+    @Test
+    fun theSamePhotoOfferedAgainIsAckedWithoutADownload() {
+        store.recordSynced(record("DSC00001.JPG", "100MSDCF"))
+
+        // After an OFF/ON the camera lists the card again, CRC-32 not read yet.
+        assertTrue(store.isSynced(CAM, unread(1, "DSC00001.JPG", "100MSDCF")))
+        assertTrue(store.isSynced(CAM, entry(1, "DSC00001.JPG", "100MSDCF", crc = "null")))
+        assertTrue(store.isSynced(CAM, entry(1, "DSC00001.JPG", "100MSDCF")))
+        assertTrue(store.isSynced(CAM, entry(1, "DSC00001.JPG", "100MSDCF", crc = CRC.uppercase())))
+    }
+
+    /** The data loss itself: a new photo acked because an old one had its folder and name. */
+    @Test
+    fun aPassDownloadsANewPhotoThatReusesAFolderAndName() {
+        store.recordSynced(record("DSC00001.JPG", "100MSDCF"))
+        val io = StoreIo(store)
+        val outcome = LiveSyncPass(
+            io,
+            listOf(unread(1, "DSC00001.JPG", "100MSDCF", size = SIZE + 4096)),
+            LiveSyncSession(),
+            PreviewPolicy()
+        ).run()
+
+        assertEquals(LiveSyncPass.Outcome.DONE, outcome)
+        assertEquals(listOf("full 1", "ack 1"), io.calls)
     }
 
     @Test

@@ -641,7 +641,7 @@ class WifiSyncForegroundService : Service() {
     }
 
     private fun drainVerifiedStaging() {
-        for ((camId, folder, vf) in incoming.staged()) {
+        for ((camId, folder, vf, mtime) in incoming.staged()) {
             postProcessExecutor.execute {
                 // Still owned by a post-process or grade task: leave it.
                 if (!stagedInUse.add(vf.path)) return@execute
@@ -668,7 +668,8 @@ class WifiSyncForegroundService : Service() {
                             localPath = savedPath,
                             syncedAtMs = System.currentTimeMillis(),
                             folder = folder,
-                            shownName = shownName
+                            shownName = shownName,
+                            mtime = mtime
                         )
                         store.recordSynced(record)
                         postTransferHook.onFileVerified(record, vf)
@@ -930,7 +931,8 @@ class WifiSyncForegroundService : Service() {
                     localPath = savedPath,
                     syncedAtMs = System.currentTimeMillis(),
                     folder = entry.folder,
-                    shownName = shownName
+                    shownName = shownName,
+                    mtime = recordedMtime(entry, dl.sizeBytes)
                 )
                 LookLabImageIO.invalidateCache(shownName)
                 store.recordSynced(record)

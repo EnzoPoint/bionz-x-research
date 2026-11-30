@@ -928,8 +928,12 @@ class LivePreviewCache(private val dir: File) {
     }
 }
 
-/** A verified copy left in staging, of [cameraId]; [folder] "" when unknown. */
-data class StagedFile(val cameraId: String, val folder: String, val file: File)
+/**
+ * A verified copy left in staging, of [cameraId]; [folder] "" when unknown.
+ * [mtime] is 0 when unknown: the older flat layout, or a copy that grew since
+ * the camera listed it (see recordedMtime).
+ */
+data class StagedFile(val cameraId: String, val folder: String, val file: File, val mtime: Long = 0L)
 
 /**
  * Where a camera file lives on its way to the phone, under [root] (the app's
@@ -971,10 +975,18 @@ class IncomingFiles(private val root: File) {
                 val parts = f.relativeTo(camDir).path.split(File.separatorChar)
                 // <folder>/<size>-<date>/<name>, or <name> before folders.
                 val folder = if (parts.size == 3 && parts[0] != NO_FOLDER) parts[0] else ""
-                out.add(StagedFile(camDir.name, folder, f))
+                val mtime = if (parts.size == 3) listedMtime(parts[1], f) else 0L
+                out.add(StagedFile(camDir.name, folder, f, mtime))
             }
         }
         return out
+    }
+
+    /** The date in "<size>-<date>", when [file] still has the size it was listed with. */
+    private fun listedMtime(sizeAndDate: String, file: File): Long {
+        val listedSize = sizeAndDate.substringBefore('-').toLongOrNull()
+        val mtime = sizeAndDate.substringAfter('-', "").toLongOrNull() ?: 0L
+        return if (listedSize == file.length()) mtime else 0L
     }
 
     /** Deletes [file]'s folders when empty, never the camera's own. */

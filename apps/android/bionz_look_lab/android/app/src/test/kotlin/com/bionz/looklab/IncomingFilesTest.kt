@@ -78,18 +78,33 @@ class IncomingFilesTest {
 
     @Test
     fun stagedCopiesReadBackWithTheirFolder() {
-        val inFolder = files.stagedOf("cam", jpg(2, "101MSDCF")).apply { parentFile.mkdirs(); writeText("x") }
-        val noFolder = files.stagedOf("cam", jpg(3, "")).apply { parentFile.mkdirs(); writeText("y") }
+        // Listed with the size they ended up with (one byte here).
+        val inFolder = files.stagedOf("cam", jpg(2, "101MSDCF", size = 1L)).apply { parentFile.mkdirs(); writeText("x") }
+        val noFolder = files.stagedOf("cam", jpg(3, "", size = 1L)).apply { parentFile.mkdirs(); writeText("y") }
         val flat = File(root, "verified/cam/DSC00009.ARW").apply { writeText("z") }
 
         val staged = files.staged().associateBy { it.file }
-        assertEquals(StagedFile("cam", "101MSDCF", inFolder), staged[inFolder])
+        // With its date, so a recovered photo is recorded like a downloaded one.
+        assertEquals(StagedFile("cam", "101MSDCF", inFolder, mtime = 1_700_000_000L), staged[inFolder])
         assertEquals("", staged.getValue(noFolder).folder)
+        assertEquals(1_700_000_000L, staged.getValue(noFolder).mtime)
         assertEquals("", staged.getValue(flat).folder)
+        assertEquals(0L, staged.getValue(flat).mtime)
 
         files.pruneAfter(inFolder.also { it.delete() })
         assertFalse(File(root, "verified/cam/101MSDCF").exists())
         assertTrue("the camera's folder stays", File(root, "verified/cam").isDirectory)
+    }
+
+    /**
+     * The camera lists a file that may still be written and corrects its size
+     * and date later: a date listed with another size is not the file's.
+     */
+    @Test
+    fun aCopyThatGrewSinceItWasListedHasNoDate() {
+        val grown = files.stagedOf("cam", jpg(4, "101MSDCF", size = 3L)).apply { parentFile.mkdirs(); writeText("whole") }
+
+        assertEquals(0L, files.staged().single { it.file == grown }.mtime)
     }
 
     @Test
