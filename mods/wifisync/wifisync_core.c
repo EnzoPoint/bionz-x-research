@@ -2245,6 +2245,15 @@ uint32_t ws_dead_restart_step(ws_server *s, uint32_t now_ms, const ws_wlan_ops *
     return out;
 }
 
+int ws_comm_is(const char *comm, uint32_t len, const char *name) {
+    uint32_t n = ws_strlen(name), i;
+    if (!n) return 0;
+    if (len == n + 1u && comm[n] == '\n') len = n;
+    if (len != n) return 0;
+    for (i = 0; i < n; i++) if (comm[i] != name[i]) return 0;
+    return 1;
+}
+
 static int has_at(const char *p, const char *end, const char *lit) {
     while (*lit) {
         if (p >= end || *p != *lit) return 0;

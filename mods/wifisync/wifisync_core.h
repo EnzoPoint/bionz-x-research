@@ -538,6 +538,10 @@ uint32_t ws_dead_restart_step(ws_server *s, uint32_t now_ms, const ws_wlan_ops *
 #define WS_WAKE_DEAD        2u       /* our driver stayed loaded: the chip lost power */
 /* The camera woke from a suspend; ours_loaded = our modules are loaded. */
 uint32_t ws_on_wake(ws_server *s, int ours_loaded);
+/* Is `comm` (what /proc/<pid>/comm holds, len bytes, a trailing newline or
+ * none) exactly the process name `name`? A pidfile left by a daemon that died
+ * names a pid the kernel may have given to another task since. */
+int ws_comm_is(const char *comm, uint32_t len, const char *name);
 /* The newest kernel-log line that reports an SDIO register access failure
  * ("mmcio_" ... "failed", as after Sony power-save), as kernel ms from its
  * "[ sss.uuuuuu]" stamp; 0 when none. buf is a syslog(2) READ_ALL copy. */
