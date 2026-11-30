@@ -36,6 +36,12 @@ class SyncActivity extends StatelessWidget {
       );
     } else if (receiving) {
       body = _Receiving(snapshot: s);
+    } else if (s.trouble case final trouble?) {
+      // Reached, but photos are blocked: say what and what to do.
+      body = _Line(
+        dot: LabColors.danger,
+        text: '${l.troubleTitle(trouble)}. ${l.troubleHint(trouble)}',
+      );
     } else if (s.queueLen > 0) {
       body = _Line(
         dot: LabColors.warning,
@@ -67,7 +73,8 @@ class SyncActivity extends StatelessWidget {
               duration: Motion.of(context, Motion.base),
               child: KeyedSubtree(
                 key: ValueKey(
-                  '${s.serviceRunning}-$receiving-${s.queueLen > 0}-$connected',
+                  '${s.serviceRunning}-$receiving-${s.trouble}-'
+                  '${s.queueLen > 0}-$connected',
                 ),
                 child: body,
               ),

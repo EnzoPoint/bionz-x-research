@@ -508,6 +508,24 @@ class _SearchingBridge extends _SampleBridge {
   }
 }
 
+/// The camera was reached, then saving failed: the phone is full.
+class _FailingBridge extends _SampleBridge {
+  @override
+  Future<SyncSnapshot> getSnapshot() async {
+    final s = await super.getSnapshot();
+    return SyncSnapshot(
+      serviceRunning: true,
+      connectionState: 'Waiting (4000 ms)',
+      ssid: s.ssid,
+      syncedCount: s.syncedCount,
+      lastError: 'write failed: ENOSPC (No space left on device)',
+      hookName: s.hookName,
+      recentFiles: s.recentFiles,
+      logs: s.logs,
+    );
+  }
+}
+
 Future<void> _pumpApp(
   WidgetTester tester,
   _Window w, {
@@ -670,6 +688,21 @@ void main() {
         await _pumpApp(tester, w, language: 'fr');
         await entry.value(tester);
         await _expectScreen(w, entry.key);
+      });
+    }
+  }
+
+  // Photos blocked once the camera is reached (phone full).
+  for (final w in _localPreview ? [_phone, _landscape] : [_phone]) {
+    for (final (name, language, tooltip) in [
+      ('home_failing', 'en', null),
+      ('device_failing', 'en', 'Sync Details & Logs'),
+      ('fr_device_failing', 'fr', 'Détails de la synchro'),
+    ]) {
+      testWidgets('${w.name} $name', skip: _skip, (tester) async {
+        await _pumpApp(tester, w, language: language, bridge: _FailingBridge());
+        if (tooltip != null) await _openCamera(tester, tooltip);
+        await _expectScreen(w, name);
       });
     }
   }

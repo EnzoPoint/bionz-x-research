@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -40,6 +41,24 @@ class DeviceScreen extends StatefulWidget {
 class _DeviceScreenState extends State<DeviceScreen> {
   bool _technicalOpen = false;
 
+  // Keeps "2 min ago" current between snapshots (none while sync is off).
+  Timer? _clockTick;
+
+  @override
+  void initState() {
+    super.initState();
+    _clockTick = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => setState(() {}),
+    );
+  }
+
+  @override
+  void dispose() {
+    _clockTick?.cancel();
+    super.dispose();
+  }
+
   SyncSnapshot get _s => widget.snapshot;
 
   @override
@@ -78,12 +97,12 @@ class _DeviceScreenState extends State<DeviceScreen> {
   List<Widget> _story() => [
     _NameBlock(),
     const SizedBox(height: Space.lg),
-    _StateLine(snapshot: _s),
+    _StateLine(snapshot: _s, onWifiSettings: widget.bridge.openWifiSettings),
     const SizedBox(height: Space.lg),
     _Facts(snapshot: _s, thumbFor: widget.thumbFor),
     const SizedBox(height: Space.lg),
     _PrimaryAction(
-      phase: _s.phase,
+      snapshot: _s,
       onStart: widget.bridge.startService,
       onStop: widget.bridge.stopService,
       onSyncNow: widget.bridge.syncNow,
@@ -111,6 +130,11 @@ class _DeviceScreenState extends State<DeviceScreen> {
   /// Phone, and a centered column on portrait tablets.
   Widget _single(BoxConstraints c) {
     final width = math.min(c.maxWidth, 560.0);
+    // On short phones the art gives way, so the action stays in view.
+    final art = math.min(
+      width * 0.86,
+      MediaQuery.sizeOf(context).height * 0.34 * CameraArt.aspect,
+    );
     return MaxWidth(
       maxWidth: 560,
       child: ListView(
@@ -119,7 +143,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
           _backButton(),
           Padding(
             padding: const EdgeInsets.fromLTRB(0, Space.xs, 0, Space.lg),
-            child: Center(child: CameraArt(width: width * 0.86)),
+            child: Center(child: CameraArt(width: art)),
           ),
           Gutter(
             child: Column(
@@ -207,9 +231,10 @@ class _NameBlock extends StatelessWidget {
 
 /// Where the camera stands, in one line; a hint while it is not found yet.
 class _StateLine extends StatelessWidget {
-  const _StateLine({required this.snapshot});
+  const _StateLine({required this.snapshot, required this.onWifiSettings});
 
   final SyncSnapshot snapshot;
+  final VoidCallback onWifiSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -230,13 +255,25 @@ class _StateLine extends StatelessWidget {
             ),
           ],
         ),
-        if (phase == CameraPhase.searching) ...[
-          const SizedBox(height: Space.xxs),
+        if (phase == CameraPhase.searching)
           Padding(
-            padding: const EdgeInsets.only(left: 9 + Space.xs),
-            child: Text(l.searchingHint, style: LabType.caption),
+            padding: const EdgeInsets.only(left: 9 + Space.xs, top: Space.xxs),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(l.searchingHint, style: LabType.caption),
+                TextLink(l.wifiSettings, onTap: onWifiSettings),
+              ],
+            ),
           ),
-        ],
+        if (snapshot.trouble case final trouble?)
+          Padding(
+            padding: const EdgeInsets.only(left: 9 + Space.xs, top: Space.xxs),
+            child: Text(
+              l.troubleHint(trouble),
+              style: LabType.caption.copyWith(color: LabColors.inkSoft),
+            ),
+          ),
       ],
     );
   }
@@ -313,16 +350,21 @@ class _Facts extends StatelessWidget {
   }
 }
 
-/// One clear action: start syncing, or sync now with a quiet way to stop.
+/// One clear action, depending on where the camera stands:
+/// - off: "Start syncing";
+/// - looking for the camera, or blocked: "Try again now" (cuts the wait
+///   before the next try), with a quiet "Stop syncing";
+/// - connected or receiving: a calm "Up to date" or nothing, and the quiet
+///   "Stop syncing" (a sync request would only wait for the camera).
 class _PrimaryAction extends StatelessWidget {
   const _PrimaryAction({
-    required this.phase,
+    required this.snapshot,
     required this.onStart,
     required this.onStop,
     required this.onSyncNow,
   });
 
-  final CameraPhase phase;
+  final SyncSnapshot snapshot;
   final VoidCallback onStart;
   final VoidCallback onStop;
   final VoidCallback onSyncNow;
@@ -330,29 +372,48 @@ class _PrimaryAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final running = phase != CameraPhase.off;
+    final phase = snapshot.phase;
+    const big = Size(0, 54);
+    final stop = Center(
+      child: TextButton(
+        onPressed: onStop,
+        child: Text(
+          l.stopSyncing,
+          style: LabType.label.copyWith(color: LabColors.inkSoft),
+        ),
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        FilledButton(
-          onPressed: running ? onSyncNow : onStart,
-          style: FilledButton.styleFrom(minimumSize: const Size(0, 54)),
-          child: Text(running ? l.syncNowButton : l.startSyncing),
-        ),
-        if (running)
+      children: switch (phase) {
+        CameraPhase.off => [
+          FilledButton(
+            onPressed: onStart,
+            style: FilledButton.styleFrom(minimumSize: big),
+            child: Text(l.startSyncing),
+          ),
+        ],
+        CameraPhase.searching || CameraPhase.failing => [
+          FilledButton(
+            onPressed: onSyncNow,
+            style: FilledButton.styleFrom(minimumSize: big),
+            child: Text(l.tryAgainNow),
+          ),
           Padding(
             padding: const EdgeInsets.only(top: Space.xxs),
-            child: Center(
-              child: TextButton(
-                onPressed: onStop,
-                child: Text(
-                  l.stopSyncing,
-                  style: LabType.label.copyWith(color: LabColors.inkSoft),
-                ),
-              ),
-            ),
+            child: stop,
           ),
-      ],
+        ],
+        CameraPhase.connected || CameraPhase.receiving => [
+          if (phase == CameraPhase.connected && snapshot.queueLen == 0)
+            Text(
+              l.syncUpToDate,
+              textAlign: TextAlign.center,
+              style: LabType.body,
+            ),
+          stop,
+        ],
+      },
     );
   }
 }
