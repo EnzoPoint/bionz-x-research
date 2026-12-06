@@ -96,6 +96,33 @@ class RlfHeaderTest {
     }
 
     @Test
+    fun readsTheV66Block() {
+        val page = fixtureFile().readBytes().copyOf(RlfHeader.PAGE)
+        assertNull(RlfHeader.parse(page).id4Clock)
+        assertFalse(RlfHeader.parse(page).timeFromId4)
+        // rl_v63.c v66_block: "RL66" at 2568, layout 1, flags, pause why, aborts, src[6], err[6], note ms, views before
+        put32(page, 2568, RlfHeader.RL66_MAGIC); put32(page, 2572, 1); put32(page, 2576, 1 or 2); put32(page, 2580, 0x200)
+        put32(page, 2588, 1); put32(page, 2612, 12_500)
+        put32(page, 2636, 50); put32(page, 2640, 17)
+        // RL64 w7 bit 6 = t_us on the id4 clock
+        put32(page, 2368, RlfHeader.RL64_MAGIC); put32(page, 2372, 1); put32(page, 2376, 1); put32(page, 2396, 2 or 64)
+        recrc(page)
+        val h = RlfHeader.parse(page)
+        assertTrue(h.timeFromId4)
+        assertEquals(listOf(true), h.id4Clock)        // one entry in this file
+        assertEquals(listOf<Long?>(12_500L), h.timeErrorUs)
+        assertEquals(RlfHeader.RL66_CARD_FULL, h.rl66Flags!! and RlfHeader.RL66_CARD_FULL)
+        // worker-time entry: source 0, error unknown
+        put32(page, 2588, 0); put32(page, 2612, -1); recrc(page)
+        val w = RlfHeader.parse(page)
+        assertEquals(listOf(false), w.id4Clock)
+        assertEquals(listOf<Long?>(null), w.timeErrorUs)
+        // another layout is not read
+        put32(page, 2572, 2); recrc(page)
+        assertNull(RlfHeader.parse(page).id4Clock)
+    }
+
+    @Test
     fun headerWithoutTheExtensionStillReads() {
         val page = fixtureFile().readBytes().copyOf(RlfHeader.PAGE)
         for (i in 3072 until 3200) page[i] = 0

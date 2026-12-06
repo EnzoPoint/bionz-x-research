@@ -65,6 +65,17 @@ data class RlfHeader(
     /** V64 "RL64" block: capture step when this file was written (1, 2, 0 = written while paused), step changes so far. */
     val captureStep: Int? = null,
     val stepChanges: Int? = null,
+    /** V64 "RL64" w7 bit 6 (V66 on): the frames' timeUs is the time the id4 counter reached their sequence. */
+    val timeFromId4: Boolean = false,
+    /**
+     * V66 "RL66" block, one value per table entry: true = timeUs interpolated on the id4 clock (heartbeat notes),
+     * false = time the worker collected the view (older rule, the notes did not reach back). Null before V66.
+     */
+    val id4Clock: List<Boolean>? = null,
+    /** RL66: the mod's error bound of each entry's timeUs in microseconds, null when unknown. */
+    val timeErrorUs: List<Long?>? = null,
+    /** RL66 w2: bit 0 card full (the clip ends here), bit 1 no capture in the viewfinder, bit 2 a pause came from a silent watch thread. */
+    val rl66Flags: Int? = null,
 ) {
     val isCraw2: Boolean get() = compression == COMPRESSION_CRAW2
     val lastFile: Boolean get() = flags and FLAG_LAST != 0
@@ -89,6 +100,10 @@ data class RlfHeader(
         const val RL56_MAGIC = 0x36354C52 // "RL56", bytes 2352..2367
         const val RL64_MAGIC = 0x34364C52 // "RL64", bytes 2368..2399
         const val RL63_MAGIC = 0x33364C52 // "RL63", bytes 2448..2567
+        const val RL66_MAGIC = 0x36364C52 // "RL66", bytes 2568..2643
+        const val RL66_CARD_FULL = 0x1
+        private const val RL66_AT = 2568
+        private const val RL64_TIME_ID4 = 0x40
         private const val RL56_AT = 2352
         private const val RL64_AT = 2368
         private const val RL63_AT = 2448
@@ -116,6 +131,9 @@ data class RlfHeader(
             val rl56 = b.getInt(RL56_AT) == RL56_MAGIC
             val rl63 = b.getInt(RL63_AT) == RL63_MAGIC && b.getInt(RL63_AT + 4) == 1
             val rl64 = b.getInt(RL64_AT) == RL64_MAGIC && b.getInt(RL64_AT + 4) == 1
+            val rl66 = b.getInt(RL66_AT) == RL66_MAGIC && b.getInt(RL66_AT + 4) == 1
+            // RL66 has 6 entry slots (RL_MAX_FPF): entries past them, if a later mod writes more, stay unknown.
+            val rl66n = minOf(frames.size, 6)
             return RlfHeader(
                 dataOffset = dataOffset, clipId = i32(12), fileIndex = i32(16), flags = i32(24),
                 widthPx = i32(28), lineBytes = i32(32), lines = i32(36), frameBytes = u32(40),
@@ -131,6 +149,12 @@ data class RlfHeader(
                 pausedMs = if (rl63) u32(RL63_AT + 12) else null,
                 captureStep = if (rl64) i32(RL64_AT + 8) else null,
                 stepChanges = if (rl64) i32(RL64_AT + 12) else null,
+                timeFromId4 = rl64 && b.getInt(RL64_AT + 28) and RL64_TIME_ID4 != 0,
+                id4Clock = if (rl66) List(frames.size) { i -> i < rl66n && b.getInt(RL66_AT + 20 + 4 * i) == 1 } else null,
+                timeErrorUs = if (rl66) List(frames.size) { i ->
+                    if (i < rl66n) u32(RL66_AT + 44 + 4 * i).takeIf { it != 0xFFFFFFFFL } else null
+                } else null,
+                rl66Flags = if (rl66) i32(RL66_AT + 8) else null,
             )
         }
 
