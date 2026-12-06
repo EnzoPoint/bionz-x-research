@@ -151,11 +151,18 @@ class ClipAudio private constructor(
     /** Stream bytes to play: the table's count once the clip closed, else what the files hold (see [RlaSidecar.closed]). */
     val storedBytes: Long get() = if (sidecar.closed) minOf(fileStarts.last(), sidecar.pcmBytes) else fileStarts.last()
 
+    /**
+     * Byte rate for a table too short to fit: the camera's measure, or the stream format's own rate when the
+     * module stopped before measuring it (rate 0, C0021 of V67). A zero slope would read the same bytes at every
+     * time, so each video frame would repeat the clip's first 42 ms.
+     */
+    private val nominalBps: Double = (sidecar.rateBps.takeIf { it > 0 } ?: (sidecar.sampleRate * sidecar.frameBytes)).toDouble()
+
     /** Sony bytes per microsecond and the line's offset, least squares over the sync table. */
     private val line: Pair<Double, Double> = run {
         val s = sidecar.sync.filter { !it.isGap }   // a GAP entry's time is not its position's time
         if (s.size < 2) {
-            Pair(sidecar.rateBps / 1e6, s.firstOrNull()?.let { it.sonyAbs - it.timeUs * sidecar.rateBps / 1e6 } ?: 0.0)
+            Pair(nominalBps / 1e6, s.firstOrNull()?.let { it.sonyAbs - it.timeUs * nominalBps / 1e6 } ?: 0.0)
         } else {
             val n = s.size.toDouble()
             val t0 = s[0].timeUs
@@ -168,7 +175,7 @@ class ClipAudio private constructor(
                 sxx += x * x
                 sxy += x * (e.sonyAbs - my)
             }
-            val slope = if (sxx > 0) sxy / sxx else sidecar.rateBps / 1e6
+            val slope = if (sxx > 0) sxy / sxx else nominalBps / 1e6
             Pair(slope, my - slope * (mx + t0))
         }
     }

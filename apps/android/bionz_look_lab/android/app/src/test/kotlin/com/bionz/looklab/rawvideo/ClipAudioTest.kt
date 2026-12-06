@@ -271,6 +271,19 @@ class ClipAudioTest {
     }
 
     @Test
+    fun stoppedBeforeMeasuringTheRatePlaysTheStreamOnceThenSilence() {
+        // V67 C0021: the module stopped early (flags 0x10), rate 0, one START entry, 0.29 s of stream
+        val dir = tmp.newFolder("C0041")
+        val total = 55_680L
+        File(dir, "AUDIO.PCM").writeBytes(pcm(0, total))
+        File(dir, "AUDIO.RLA").writeBytes(rla(listOf(AudioSync(t0, 0, 0, AudioSync.FLAG_START)), total, 0, rateBps = 0, flags = 0x10))
+        val a = ClipAudio.load(dir)!!
+        val mid = a.render(t0 + 100_000.0, 1)
+        assertEquals(sampleOf(100_000L * rate / 1_000_000L).first, mid[0])
+        assertTrue(a.render(t0 + 1e6, 4800).all { it == 0.toShort() })
+    }
+
+    @Test
     fun tornSidecarFallsBackToTheClipStart() {
         val dir = clip()
         val side = File(dir, "AUDIO.RLA")
