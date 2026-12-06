@@ -23,8 +23,11 @@ enum class ClipRoot(val dir: String) {
     }
 }
 
-/** One file of a clip, relative to the clip folder (8.3, upper case). */
-data class ClipFile(val name: String, val size: Long)
+/**
+ * One file of a clip, relative to the clip folder (8.3, upper case). [modified] is
+ * the file's last change in ms since 1970 when the source gives one, else 0.
+ */
+data class ClipFile(val name: String, val size: Long, val modified: Long = 0)
 
 /** A clip found on a card, the camera or the phone. */
 data class RawClip(
@@ -36,6 +39,9 @@ data class RawClip(
     val id: String get() = "${root.dir}/$folder"
 
     val bytes: Long get() = files.sumOf { it.size }
+
+    /** Latest change of any of its files (ms since 1970), 0 when unknown. */
+    val modified: Long get() = files.maxOfOrNull { it.modified } ?: 0L
 
     /** Frame files (BIN or RLF lots); RAWLIVE lots hold many frames each, unknown before the header is read. */
     val frameFiles: Int get() = files.count { it.name.endsWith(".BIN") || it.name.endsWith(".RLF") }
@@ -73,9 +79,10 @@ object ClipLayout {
      * Clips from a flat list of (path, size). Paths are relative to the card's top
      * ("RAWLOOP/C001/V001.BIN"); a leading "A:/" or "/" is accepted. Folders with no
      * valid file are left out; files of 4 GiB or more are refused (FAT32 cannot hold them,
-     * so such a size means a broken listing).
+     * so such a size means a broken listing). [times] gives a file's last change by
+     * its path as in [entries] (missing: unknown).
      */
-    fun clipsOf(entries: List<Pair<String, Long>>): List<RawClip> {
+    fun clipsOf(entries: List<Pair<String, Long>>, times: Map<String, Long> = emptyMap()): List<RawClip> {
         val byClip = LinkedHashMap<Pair<ClipRoot, String>, MutableList<ClipFile>>()
         for ((rawPath, size) in entries) {
             val parts = rawPath.removePrefix("A:").trimStart('/').split('/')
@@ -85,7 +92,7 @@ object ClipLayout {
             val name = parts[2].uppercase()
             if (!dirOk(root, folder) || !nameOk(root, name)) continue
             if (size < 0 || size >= MAX_FILE_BYTES) continue
-            byClip.getOrPut(root to folder) { mutableListOf() } += ClipFile(name, size)
+            byClip.getOrPut(root to folder) { mutableListOf() } += ClipFile(name, size, times[rawPath] ?: 0L)
         }
         return byClip.map { (k, files) -> RawClip(k.first, k.second, files.sortedBy { it.name }) }
             .sortedWith(compareBy({ it.root.ordinal }, { it.folder }))

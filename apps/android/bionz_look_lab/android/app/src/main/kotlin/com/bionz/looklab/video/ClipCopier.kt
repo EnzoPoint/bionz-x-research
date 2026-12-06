@@ -98,6 +98,8 @@ class ClipCopier(
                     }
                 }
                 if (!part.renameTo(target)) throw IOException("cannot finish ${f.name}")
+                // The card's date, so the phone lists the clip by when it was filmed.
+                if (f.modified > 0) target.setLastModified(f.modified)
             } catch (e: IOException) {
                 return Outcome.Failed(f.name, e.message ?: e.javaClass.simpleName)
             }

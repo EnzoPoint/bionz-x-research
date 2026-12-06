@@ -141,14 +141,22 @@ class _VideoRawGalleryState extends State<VideoRawGallery> {
                               },
                             ),
                             const SizedBox(height: Space.sm),
-                            Text(
-                              c.loading
-                                  ? l.vrLooking
-                                  : l.vrClipCount(clips.length),
-                              key: const ValueKey('vrCount'),
-                              style: LabType.code.copyWith(
-                                color: BenchColors.muted,
-                              ),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    c.loading
+                                        ? l.vrLooking
+                                        : l.vrClipCount(clips.length),
+                                    key: const ValueKey('vrCount'),
+                                    style: LabType.code.copyWith(
+                                      color: BenchColors.muted,
+                                    ),
+                                  ),
+                                ),
+                                if (clips.length > 1)
+                                  _SortToggle(controller: c),
+                              ],
                             ),
                             const SizedBox(height: Space.sm),
                             _Sources(controller: c),
@@ -214,7 +222,35 @@ void openClip(BuildContext context, VideoRawController c, RawClip clip) {
   );
 }
 
-/// The sources not set up yet: one line each, to pick the card or the camera.
+/// Newest first (the default) or oldest first, one tap to flip.
+class _SortToggle extends StatelessWidget {
+  const _SortToggle({required this.controller});
+
+  final VideoRawController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final newest = controller.newestFirst;
+    return TextButton.icon(
+      key: const ValueKey('vrSort'),
+      style: TextButton.styleFrom(
+        foregroundColor: BenchColors.inkSoft,
+        visualDensity: VisualDensity.compact,
+      ),
+      onPressed: () => controller.setNewestFirst(!newest),
+      icon: Icon(newest ? Icons.arrow_downward : Icons.arrow_upward, size: 14),
+      label: Text(
+        newest ? l.vrSortNewest : l.vrSortOldest,
+        style: LabType.caption.copyWith(color: BenchColors.inkSoft),
+      ),
+    );
+  }
+}
+
+/// The card not set up yet, or not readable: one line to pick it. A card in
+/// a reader and the camera plugged in by USB are the same SD card to
+/// Android, so there is one choice, explained before the picker opens.
 class _Sources extends StatelessWidget {
   const _Sources({required this.controller});
 
@@ -223,31 +259,70 @@ class _Sources extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final missing = [
-      for (final r in [TransferRoute.cardReader, TransferRoute.usbCable])
-        if (controller.unavailable.contains(r)) r,
-    ];
-    if (missing.isEmpty) return const SizedBox.shrink();
+    if (!controller.unavailable.contains(TransferRoute.cardReader)) {
+      return const SizedBox.shrink();
+    }
+    final problem = switch (controller.cardError) {
+      'source_missing' => l.vrCardMissing,
+      'mtp_no_clips' => l.vrCardMtp,
+      'no_clip_folder' => l.vrCardNoClipFolder,
+      null => null,
+      final other => videoErrorText(l, other),
+    };
     return BenchCard(
       padding: Space.xs,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           BenchLabel(l.vrSourcesTitle),
-          for (final r in missing)
-            TextButton(
-              key: ValueKey('pick:${r.kind}'),
-              style: TextButton.styleFrom(alignment: Alignment.centerLeft),
-              onPressed: () => controller.pickSource(r),
-              child: Text(
-                r == TransferRoute.cardReader ? l.vrPickCard : l.vrPickUsb,
-                style: LabType.label.copyWith(color: BenchColors.ink),
+          if (problem != null)
+            Padding(
+              padding: const EdgeInsets.only(top: Space.xs),
+              child: BenchStatus(
+                problem,
+                key: const ValueKey('vrCardProblem'),
+                color: BenchColors.warning,
               ),
             ),
+          TextButton(
+            key: const ValueKey('pick:card'),
+            style: TextButton.styleFrom(alignment: Alignment.centerLeft),
+            onPressed: () => pickCard(context, controller),
+            child: Text(
+              problem == null ? l.vrPickCard : l.vrPickCardAgain,
+              style: LabType.label.copyWith(color: BenchColors.ink),
+            ),
+          ),
         ],
       ),
     );
   }
+}
+
+/// What to select in Android's folder picker, then the picker itself.
+Future<void> pickCard(BuildContext context, VideoRawController c) async {
+  final l = context.l10n;
+  final go = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(l.vrPickCardTitle),
+      content: SingleChildScrollView(
+        child: Text(l.vrPickCardHelp, key: const ValueKey('vrPickHelp')),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: Text(l.vrCancel),
+        ),
+        FilledButton(
+          key: const ValueKey('vrPickOpen'),
+          onPressed: () => Navigator.of(context).pop(true),
+          child: Text(l.vrPickCardOpen),
+        ),
+      ],
+    ),
+  );
+  if (go == true) await c.pickSource(TransferRoute.cardReader);
 }
 
 /// A square tile: the thumbnail (or a stand-in), the badge, the length, the

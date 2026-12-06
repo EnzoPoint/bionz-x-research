@@ -3289,10 +3289,38 @@ class AppLocalizationsEn extends AppLocalizations {
   String get vrSourcesTitle => 'Sources';
 
   @override
-  String get vrPickCard => 'Choose the card in the card reader';
+  String get vrPickCard => 'Choose the SD card (card reader or camera by USB)';
 
   @override
-  String get vrPickUsb => 'Choose the camera plugged in by USB';
+  String get vrPickCardAgain => 'Choose the SD card again';
+
+  @override
+  String get vrPickCardTitle => 'Choose the SD card';
+
+  @override
+  String get vrPickCardHelp =>
+      'Android opens its folder picker. Select the top of the SD card (the drive that shows DCIM and RAWLIVE), or the RAWLIVE folder itself, then tap \"Use this folder\" and \"Allow\". You do it once: the app remembers it.\n\nCamera plugged in by USB: on the camera, set Menu > Setup > USB Connection to Mass Storage first. In MTP or PC Remote mode Android does not show the RAWLIVE folder.\n\nRead only: the app never writes to the card. A USB-C card reader is faster than the camera\'s cable.';
+
+  @override
+  String get vrPickCardOpen => 'Open the picker';
+
+  @override
+  String get vrCardMissing =>
+      'The SD card cannot be read: plug the card reader or the camera back in, then pull down. If it still fails, choose the card again.';
+
+  @override
+  String get vrCardMtp =>
+      'The camera is in MTP mode: Android does not show the RAWLIVE folder that way. On the camera set USB Connection to Mass Storage, plug it in again and choose the card again.';
+
+  @override
+  String get vrCardNoClipFolder =>
+      'No RAWLIVE folder in the folder chosen. Choose the top of the SD card (where DCIM is) or RAWLIVE itself. No RAW video filmed yet? Then this is normal.';
+
+  @override
+  String get vrSortNewest => 'Newest first';
+
+  @override
+  String get vrSortOldest => 'Oldest first';
 
   @override
   String vrTileLabel(String name, String length, String where) {
@@ -3303,7 +3331,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get vrOnCamera => 'on the camera';
 
   @override
-  String get vrOnCard => 'on the card (reader)';
+  String get vrOnCard => 'on the SD card';
 
   @override
   String get vrOnUsb => 'on the camera (USB)';

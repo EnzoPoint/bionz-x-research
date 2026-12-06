@@ -7,9 +7,11 @@ import '../models/raw_video.dart';
 /// Getting clips: list them on a source and copy them to the phone. Read only
 /// on every source (a card in a reader, the camera over USB, WiFiSync).
 abstract class ClipTransferBridge {
-  /// Opens Android's folder picker for a card ([TransferRoute.cardReader]) or
-  /// the camera mounted over USB ([TransferRoute.usbCable]); READ permission
-  /// only. False when closed without a choice.
+  /// Opens Android's folder picker for the SD card: one folder serves both
+  /// [TransferRoute.cardReader] and [TransferRoute.usbCable] (a card in a
+  /// reader and the camera in Mass Storage are the same card to Android).
+  /// READ permission only, kept across restarts. False when closed without a
+  /// choice.
   Future<bool> pickSource(TransferRoute route);
 
   /// Clips on the phone (null) or on a route's source.

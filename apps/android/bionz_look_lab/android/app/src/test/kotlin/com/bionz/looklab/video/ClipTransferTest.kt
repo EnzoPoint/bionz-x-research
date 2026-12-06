@@ -73,6 +73,30 @@ class ClipTransferTest {
     private fun bytes(n: Int, seed: Int) = ByteArray(n) { (it * 31 + seed).toByte() }
 
     @Test
+    fun keepsTheCardDateOnTheListingAndTheCopy() {
+        val filmed = 1_765_000_000_000L
+        val clips = ClipLayout.clipsOf(
+            listOf("RAWLIVE/C0003/R0000000.RLF" to 10L, "RAWLIVE/C0003/AUDIO.RLA" to 4L),
+            mapOf("RAWLIVE/C0003/R0000000.RLF" to filmed),
+        )
+        val clip = clips.single()
+        assertEquals(filmed, clip.files.single { it.name == "R0000000.RLF" }.modified)
+        assertEquals(0L, clip.files.single { it.name == "AUDIO.RLA" }.modified)
+        assertEquals(filmed, clip.modified)
+
+        val data = mapOf("RAWLIVE/C0003/R0000000.RLF" to bytes(10, 4), "RAWLIVE/C0003/AUDIO.RLA" to bytes(4, 5))
+        val card = object : ClipSource {
+            override val kind = "card"
+            override fun listClips() = clips
+            override fun open(clip: RawClip, name: String, offset: Long): InputStream =
+                ByteArrayInputStream(data.getValue("${clip.id}/$name"), offset.toInt(), Int.MAX_VALUE)
+        }
+        val dest = File(tmp, "C0003")
+        assertTrue(ClipCopier(card).copy(clip, dest) is ClipCopier.Outcome.Done)
+        assertEquals(filmed, File(dest, "R0000000.RLF").lastModified())
+    }
+
+    @Test
     fun copiesHeaderFirstAndResumesFromThePartialFile() {
         val card = mapOf(
             "RAWLOOP/C002/CLIP.HDR" to bytes(100, 1),

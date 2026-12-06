@@ -36,9 +36,12 @@ RawClip _clip(
 );
 
 class FakeTransfer implements ClipTransferBridge {
-  FakeTransfer(this.bySource);
+  FakeTransfer(this.bySource, {this.errors = const {}});
 
   final Map<TransferRoute?, List<RawClip>> bySource;
+
+  /// The code a route fails with instead of 'no_source'.
+  final Map<TransferRoute, String> errors;
   final _events = StreamController<TransferProgress>.broadcast();
   final List<String> calls = [];
 
@@ -53,7 +56,7 @@ class FakeTransfer implements ClipTransferBridge {
   @override
   Future<List<RawClip>> listClips(TransferRoute? route) async {
     final l = bySource[route];
-    if (l == null) throw const VideoRawError('no_source');
+    if (l == null) throw VideoRawError(errors[route] ?? 'no_source');
     return l;
   }
 
@@ -250,13 +253,134 @@ void main() {
     expect(find.text('660 MB'), findsOneWidget);
     // The phone's copy wins over the camera's.
     expect(c.clipById('RAWLIVE/C0002')!.location, ClipLocation.phone);
-    // Card and USB not picked yet: one line each.
+    // Card not picked yet: one line for the reader and the camera by USB
+    // (the same SD card to Android), never two pickers.
     expect(find.byKey(const ValueKey('pick:card')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('pick:usb')));
-    await tester.pump();
-    expect(transfer.calls, contains('pick:usb'));
+    expect(find.byKey(const ValueKey('pick:usb')), findsNothing);
+    expect(transfer.calls.where((x) => x.startsWith('pick')), isEmpty);
+    // The explanation comes first; the picker opens only on its button.
+    await tester.tap(find.byKey(const ValueKey('pick:card')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('vrPickHelp')), findsOneWidget);
+    expect(find.textContaining('Mass Storage'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('vrPickOpen')));
+    await tester.pumpAndSettle();
+    expect(transfer.calls.where((x) => x.startsWith('pick')), ['pick:card']);
     await tester.tap(find.byKey(const ValueKey('mediaPhotos')));
     expect(photos, isTrue);
+  });
+
+  testWidgets('gallery: newest clip first, toggle to oldest', (tester) async {
+    final c = VideoRawController(
+      transfer: FakeTransfer({
+        null: [_clip('RAWLIVE', 'C0003', ClipLocation.phone)],
+        TransferRoute.cardReader: [
+          _clip('RAWLIVE', 'C0001', ClipLocation.card),
+          _clip('RAWLIVE', 'C0012', ClipLocation.card),
+          _clip('RAWLIVE', 'C0004', ClipLocation.card),
+        ],
+      }),
+      engine: FakeEngine(),
+    );
+    await _pump(
+      tester,
+      Scaffold(
+        body: VideoRawGallery(controller: c, onShowPhotos: () {}),
+      ),
+    );
+    List<String> order() => [for (final x in c.clips) x.folder];
+    expect(order(), ['C0012', 'C0004', 'C0003', 'C0001']);
+    double x(String f) =>
+        tester.getTopLeft(find.byKey(ValueKey('clip:RAWLIVE/$f'))).dx;
+    expect(x('C0012'), lessThan(x('C0004')));
+    expect(find.text('Newest first'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('vrSort')));
+    await tester.pump();
+    expect(order(), ['C0001', 'C0003', 'C0004', 'C0012']);
+    expect(find.text('Oldest first'), findsOneWidget);
+    // A refresh keeps the order chosen.
+    await c.refresh();
+    expect(order().first, 'C0001');
+  });
+
+  testWidgets('gallery: card picked but unreadable says why', (tester) async {
+    for (final (code, needle) in [
+      ('mtp_no_clips', 'MTP mode'),
+      ('no_clip_folder', 'No RAWLIVE folder'),
+      ('source_missing', 'cannot be read'),
+    ]) {
+      final c = VideoRawController(
+        transfer: FakeTransfer(
+          {null: const []},
+          errors: {TransferRoute.cardReader: code},
+        ),
+        engine: FakeEngine(),
+      );
+      await _pump(
+        tester,
+        Scaffold(
+          body: VideoRawGallery(
+            key: ValueKey(code),
+            controller: c,
+            onShowPhotos: () {},
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(c.cardError, code);
+      expect(find.byKey(const ValueKey('vrCardProblem')), findsOneWidget);
+      expect(find.textContaining(needle), findsOneWidget);
+      expect(find.text('Choose the SD card again'), findsOneWidget);
+    }
+  });
+
+  test('sortClips: number within a folder, date between folders', () {
+    RawClip at(String root, String folder, int ms) => RawClip(
+      root: root,
+      folder: folder,
+      bytes: 1,
+      files: 1,
+      frameFiles: 1,
+      location: ClipLocation.card,
+      modified: ms,
+    );
+    final day = DateTime.utc(2026, 12, 6).millisecondsSinceEpoch;
+    final clips = [
+      // RAWLIVE dates from a camera clock never set: the number decides.
+      at('RAWLIVE', 'C0001', 1000),
+      at('RAWLIVE', 'C0002', 500),
+      at('RAWLOOP', 'C001', day - 3600000),
+      at('RAWLOOP', 'C002', day),
+      at('RAW1', 'S001', day + 3600000),
+    ];
+    final sorted = sortClips(clips);
+    expect(
+      [for (final c in sorted) c.id],
+      [
+        'RAW1/S001',
+        'RAWLOOP/C002',
+        'RAWLOOP/C001',
+        'RAWLIVE/C0002',
+        'RAWLIVE/C0001',
+      ],
+    );
+    expect(
+      [for (final c in sortClips(clips, newestFirst: false)) c.id],
+      [for (final c in sorted.reversed) c.id],
+    );
+    expect(sortClips(const []), isEmpty);
+  });
+
+  test('clip date comes from the channel map', () {
+    final c = RawClip.fromMap({
+      'root': 'RAWLIVE',
+      'folder': 'C0016',
+      'location': 'card',
+      'modified': 1765000000000,
+    });
+    expect(c.modified, 1765000000000);
+    expect(c.number, 16);
+    expect(c.copyWith(location: ClipLocation.phone).modified, 1765000000000);
   });
 
   testWidgets('gallery in French, empty', (tester) async {

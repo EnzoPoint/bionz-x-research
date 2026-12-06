@@ -70,6 +70,7 @@ class RawClip {
     this.bits = 11,
     this.droppedFrames = 0,
     this.thumb,
+    this.modified = 0,
   });
 
   factory RawClip.fromMap(Map<dynamic, dynamic> m) {
@@ -94,6 +95,7 @@ class RawClip {
       height: (m['height'] as num?)?.toInt() ?? 1134,
       bits: (m['bits'] as num?)?.toInt() ?? 11,
       droppedFrames: (m['droppedFrames'] as num?)?.toInt() ?? 0,
+      modified: (m['modified'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -113,6 +115,14 @@ class RawClip {
   final int bits;
   final int droppedFrames;
   final Uint8List? thumb;
+
+  /// Latest change of its files on the source, ms since 1970 (0: unknown, as
+  /// over Wi-Fi). Kept when the clip is copied to the phone.
+  final int modified;
+
+  /// The clip folder's number (C0012: 12; S003: 3), -1 when it has none.
+  int get number =>
+      int.tryParse(folder.replaceAll(RegExp(r'[^0-9]'), '')) ?? -1;
 
   String get id => '$root/$folder';
   ClipKind get kind => ClipKind.of(root);
@@ -152,6 +162,7 @@ class RawClip {
         bits: bits,
         droppedFrames: droppedFrames,
         thumb: thumb ?? this.thumb,
+        modified: modified,
       );
 }
 
@@ -419,4 +430,43 @@ String roughDuration(Duration d) {
     return r == 0 ? '~ $m min' : '~ $m min ${r.toString().padLeft(2, '0')}';
   }
   return '~ ${m ~/ 60} h ${(m % 60).toString().padLeft(2, '0')}';
+}
+
+/// A file date before 2015 means a camera clock never set: no date.
+const _firstTrustedMs = 1420070400000;
+
+/// [clips] newest first, or oldest first. Within one clip folder (RAWLIVE,
+/// RAWLOOP, RAW1) the folder number decides, since the camera numbers clips
+/// in the order it films them, whatever its clock says. Between folders the
+/// file date decides; a clip without a date (Wi-Fi) comes after the dated
+/// ones of the other folders.
+List<RawClip> sortClips(Iterable<RawClip> clips, {bool newestFirst = true}) {
+  final byRoot = <String, List<RawClip>>{};
+  for (final c in clips) {
+    byRoot.putIfAbsent(c.root, () => []).add(c);
+  }
+  for (final list in byRoot.values) {
+    list.sort((a, b) {
+      final n = b.number.compareTo(a.number);
+      return n != 0 ? n : b.folder.compareTo(a.folder);
+    });
+  }
+  int date(RawClip c) => c.modified >= _firstTrustedMs ? c.modified : -1;
+  // Merge the folders' queues, newest first: each step takes the queue head
+  // with the latest date (ties: the folder name, RAWLOOP before RAWLIVE).
+  final queues = [
+    for (final root in byRoot.keys.toList()..sort((a, b) => b.compareTo(a)))
+      byRoot[root]!,
+  ];
+  final out = <RawClip>[];
+  while (true) {
+    List<RawClip>? next;
+    for (final q in queues) {
+      if (q.isEmpty) continue;
+      if (next == null || date(q.first) > date(next.first)) next = q;
+    }
+    if (next == null) break;
+    out.add(next.removeAt(0));
+  }
+  return newestFirst ? out : out.reversed.toList();
 }

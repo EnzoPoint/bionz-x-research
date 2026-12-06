@@ -7,6 +7,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.StatFs
+import android.os.storage.StorageManager
 import com.bionz.looklab.SyncConfig
 import com.bionz.looklab.rawvideo.RawVideoExport
 import com.bionz.looklab.rawvideo.RlfClipSummary
@@ -99,10 +100,23 @@ class VideoRawChannel(private val activity: Activity, messenger: BinaryMessenger
             return
         }
         pendingPick = kind to result
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+        val intent = (removableVolumeIntent() ?: Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)).apply {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         }
         activity.startActivityForResult(intent, REQUEST_PICK_CARD)
+    }
+
+    /**
+     * The picker opened at the top of the plugged card (reader or camera in Mass
+     * Storage), so "Use this folder" is the only tap left; null when no removable
+     * volume is mounted (the picker then opens where Android likes).
+     */
+    private fun removableVolumeIntent(): Intent? = try {
+        activity.getSystemService(StorageManager::class.java)?.storageVolumes
+            ?.firstOrNull { it.isRemovable && it.state == Environment.MEDIA_MOUNTED }
+            ?.createOpenDocumentTreeIntent()
+    } catch (e: Exception) {
+        null
     }
 
     fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
@@ -114,10 +128,20 @@ class VideoRawChannel(private val activity: Activity, messenger: BinaryMessenger
             result.success(false)
             return true
         }
-        // READ only: the app never asks to write to a card.
+        // READ only: the app never asks to write to a card. The permission is kept
+        // across restarts; the folder it replaces is let go.
         activity.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        prefs.edit().putString("tree_$kind", uri.toString()).apply()
-        sources.remove(kind)
+        val old = treeUri()
+        if (old != null && old != uri) {
+            try {
+                activity.contentResolver.releasePersistableUriPermission(old, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (e: SecurityException) {
+                // Already gone.
+            }
+        }
+        prefs.edit().putString(KEY_TREE, uri.toString()).remove("tree_usb").apply()
+        sources.remove("card")
+        sources.remove("usb")
         result.success(true)
         return true
     }
@@ -128,21 +152,30 @@ class VideoRawChannel(private val activity: Activity, messenger: BinaryMessenger
             val base = "http://" + (host ?: "${cfg.host}:${cfg.port}")
             sources.getOrPut("wifi:$base") { ClipHttpClient(base) }
         }
-        "card", "usb" -> sources[kind] ?: prefs.getString("tree_$kind", null)?.let {
-            SafCardSource(activity.contentResolver, Uri.parse(it), kind).also { s -> sources[kind] = s }
+        // One folder for both: a card in a reader and the camera in Mass Storage
+        // are the same SD card to Android, so the user picks it once.
+        "card", "usb" -> sources[kind] ?: treeUri()?.let {
+            SafCardSource(activity.contentResolver, it, kind).also { s -> sources[kind] = s }
         }
         else -> null
     }
 
+    /** The card folder picked (older builds kept one per kind: the card's first). */
+    private fun treeUri(): Uri? =
+        (prefs.getString(KEY_TREE, null) ?: prefs.getString("tree_usb", null))?.let(Uri::parse)
+
     private fun localClips(): List<RawClip> {
         val entries = mutableListOf<Pair<String, Long>>()
+        val times = HashMap<String, Long>()
         clipsDir.listFiles()?.forEach { d ->
             val (root, folder) = d.name.split('_', limit = 2).takeIf { it.size == 2 } ?: return@forEach
             d.listFiles()?.filter { it.isFile && !it.name.endsWith(".part") }?.forEach { f ->
-                entries += "$root/$folder/${f.name}" to f.length()
+                val path = "$root/$folder/${f.name}"
+                entries += path to f.length()
+                times[path] = f.lastModified()
             }
         }
-        return ClipLayout.clipsOf(entries)
+        return ClipLayout.clipsOf(entries, times)
     }
 
     private fun localDir(clip: RawClip) = File(clipsDir, "${clip.root.dir}_${clip.folder}")
@@ -305,6 +338,7 @@ class VideoRawChannel(private val activity: Activity, messenger: BinaryMessenger
         const val METHOD = "com.bionz.looklab/rawvideo"
         const val EVENTS = "com.bionz.looklab/rawvideo/events"
         private const val REQUEST_PICK_CARD = 4342
+        private const val KEY_TREE = "tree_card"
 
         /**
          * What a RawLive clip's headers say (size, cadence, whole and lost
@@ -328,6 +362,7 @@ class VideoRawChannel(private val activity: Activity, messenger: BinaryMessenger
             "files" to files.size,
             "frameFiles" to frameFiles,
             "location" to location,
+            "modified" to modified,
         )
 
         fun transferEvent(

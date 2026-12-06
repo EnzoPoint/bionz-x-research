@@ -3353,10 +3353,38 @@ class AppLocalizationsFr extends AppLocalizations {
   String get vrSourcesTitle => 'Sources';
 
   @override
-  String get vrPickCard => 'Choisir la carte dans le lecteur';
+  String get vrPickCard => 'Choisir la carte SD (lecteur ou caméra en USB)';
 
   @override
-  String get vrPickUsb => 'Choisir la caméra branchée en USB';
+  String get vrPickCardAgain => 'Choisir de nouveau la carte SD';
+
+  @override
+  String get vrPickCardTitle => 'Choisir la carte SD';
+
+  @override
+  String get vrPickCardHelp =>
+      'Android ouvre son sélecteur de dossier. Choisis le haut de la carte SD (le disque où l\'on voit DCIM et RAWLIVE), ou directement le dossier RAWLIVE, puis touche « Utiliser ce dossier » et « Autoriser ». Une seule fois : l\'app s\'en souvient.\n\nCaméra branchée en USB : sur la caméra, règle d\'abord Menu > Réglages > Connexion USB sur Stockage de masse. En MTP ou PC à distance, Android ne montre pas le dossier RAWLIVE.\n\nLecture seule : l\'app n\'écrit jamais sur la carte. Un lecteur de carte USB-C va plus vite que le câble de la caméra.';
+
+  @override
+  String get vrPickCardOpen => 'Ouvrir le sélecteur';
+
+  @override
+  String get vrCardMissing =>
+      'La carte SD est illisible : rebranche le lecteur ou la caméra, puis tire vers le bas. Si ça ne marche toujours pas, choisis de nouveau la carte.';
+
+  @override
+  String get vrCardMtp =>
+      'La caméra est en mode MTP : Android n\'y montre pas le dossier RAWLIVE. Sur la caméra, règle Connexion USB sur Stockage de masse, rebranche-la et choisis de nouveau la carte.';
+
+  @override
+  String get vrCardNoClipFolder =>
+      'Pas de dossier RAWLIVE dans le dossier choisi. Choisis le haut de la carte SD (là où est DCIM) ou RAWLIVE lui-même. Aucune vidéo RAW filmée pour l\'instant ? Alors c\'est normal.';
+
+  @override
+  String get vrSortNewest => 'Plus récents d\'abord';
+
+  @override
+  String get vrSortOldest => 'Plus anciens d\'abord';
 
   @override
   String vrTileLabel(String name, String length, String where) {
@@ -3367,7 +3395,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get vrOnCamera => 'sur la caméra';
 
   @override
-  String get vrOnCard => 'sur la carte (lecteur)';
+  String get vrOnCard => 'sur la carte SD';
 
   @override
   String get vrOnUsb => 'sur la caméra (USB)';

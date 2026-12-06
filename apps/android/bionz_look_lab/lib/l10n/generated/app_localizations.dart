@@ -5140,14 +5140,62 @@ abstract class AppLocalizations {
   /// No description provided for @vrPickCard.
   ///
   /// In en, this message translates to:
-  /// **'Choose the card in the card reader'**
+  /// **'Choose the SD card (card reader or camera by USB)'**
   String get vrPickCard;
 
-  /// No description provided for @vrPickUsb.
+  /// No description provided for @vrPickCardAgain.
   ///
   /// In en, this message translates to:
-  /// **'Choose the camera plugged in by USB'**
-  String get vrPickUsb;
+  /// **'Choose the SD card again'**
+  String get vrPickCardAgain;
+
+  /// No description provided for @vrPickCardTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the SD card'**
+  String get vrPickCardTitle;
+
+  /// No description provided for @vrPickCardHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Android opens its folder picker. Select the top of the SD card (the drive that shows DCIM and RAWLIVE), or the RAWLIVE folder itself, then tap \"Use this folder\" and \"Allow\". You do it once: the app remembers it.\n\nCamera plugged in by USB: on the camera, set Menu > Setup > USB Connection to Mass Storage first. In MTP or PC Remote mode Android does not show the RAWLIVE folder.\n\nRead only: the app never writes to the card. A USB-C card reader is faster than the camera\'s cable.'**
+  String get vrPickCardHelp;
+
+  /// No description provided for @vrPickCardOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the picker'**
+  String get vrPickCardOpen;
+
+  /// No description provided for @vrCardMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'The SD card cannot be read: plug the card reader or the camera back in, then pull down. If it still fails, choose the card again.'**
+  String get vrCardMissing;
+
+  /// No description provided for @vrCardMtp.
+  ///
+  /// In en, this message translates to:
+  /// **'The camera is in MTP mode: Android does not show the RAWLIVE folder that way. On the camera set USB Connection to Mass Storage, plug it in again and choose the card again.'**
+  String get vrCardMtp;
+
+  /// No description provided for @vrCardNoClipFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'No RAWLIVE folder in the folder chosen. Choose the top of the SD card (where DCIM is) or RAWLIVE itself. No RAW video filmed yet? Then this is normal.'**
+  String get vrCardNoClipFolder;
+
+  /// No description provided for @vrSortNewest.
+  ///
+  /// In en, this message translates to:
+  /// **'Newest first'**
+  String get vrSortNewest;
+
+  /// No description provided for @vrSortOldest.
+  ///
+  /// In en, this message translates to:
+  /// **'Oldest first'**
+  String get vrSortOldest;
 
   /// No description provided for @vrTileLabel.
   ///
@@ -5164,7 +5212,7 @@ abstract class AppLocalizations {
   /// No description provided for @vrOnCard.
   ///
   /// In en, this message translates to:
-  /// **'on the card (reader)'**
+  /// **'on the SD card'**
   String get vrOnCard;
 
   /// No description provided for @vrOnUsb.
