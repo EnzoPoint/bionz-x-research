@@ -35,6 +35,10 @@ class ClipTransferTest {
                 "RAWLOOP/X001/V001.BIN" to 1L,
                 "RAW1/S007/RAW1_007.BIN" to 5L,
                 "RAWLIVE/C0001/L0000001.RLF" to 64L,
+                "RAWLIVE/C0001/AUDIO.PCM" to 4L,
+                "RAWLIVE/C0001/AUDIO.RLA" to 2L,
+                "RAWLIVE/C0001/A0000001.PCM" to 4L,
+                "RAWLIVE/C0001/AUDIO.WAV" to 4L,
                 "RAWLIVE/C0001/../V001.BIN" to 1L,
                 "DCIM/100MSDCF/DSC00001.ARW" to 9L,
                 "RAWLIVE/C0002/BIG.RLF" to ClipLayout.MAX_FILE_BYTES,
@@ -46,6 +50,11 @@ class ClipTransferTest {
         assertEquals(15L, loop.bytes)
         assertEquals(1, loop.frameFiles)
         assertEquals("CLIP.HDR", loop.transferOrder.first().name)
+        // a RawLive clip's sound goes with it, its sync table first
+        val live = clips[2]
+        assertEquals(listOf("A0000001.PCM", "AUDIO.PCM", "AUDIO.RLA", "L0000001.RLF"), live.files.map { it.name })
+        assertEquals("AUDIO.RLA", live.transferOrder.first().name)
+        assertEquals(1, live.frameFiles)
     }
 
     /** A fake card: counts opens, has no way to write (ClipSource has none). */

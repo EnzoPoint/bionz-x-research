@@ -7,7 +7,9 @@ package com.bionz.looklab.video
  *
  * - RAW1/Snnn/RAW1_nnn.BIN and .HDR: one RAW frame ("RAW still").
  * - RAWLOOP/Cnnn/Vnnn.BIN, CLIP.HDR, INDEX.CSV: a burst, about 4.7 frames a second.
- * - RAWLIVE/Cnnnn/NAME.RLF: a 24p clip in lots (naming not frozen yet).
+ * - RAWLIVE/Cnnnn/NAME.RLF: a 24p clip in lots (naming not frozen yet), with its
+ *   sound when the mod recorded one: AUDIO.PCM (or A0000000.PCM, A0000001.PCM...)
+ *   and the sync table AUDIO.RLA.
  *
  * Anything else is ignored, so a card folder picked by the user can hold other files.
  */
@@ -43,7 +45,7 @@ data class RawClip(
         get() = files.sortedWith(compareBy<ClipFile>({ !isHeader(it.name) }, { it.name }))
 
     companion object {
-        fun isHeader(name: String) = name.endsWith(".HDR") || name.endsWith(".CSV")
+        fun isHeader(name: String) = name.endsWith(".HDR") || name.endsWith(".CSV") || name.endsWith(".RLA")
     }
 }
 
@@ -53,7 +55,7 @@ object ClipLayout {
     private val loopDir = Regex("^C\\d{3}$")
     private val loopFile = Regex("^(V\\d{3}\\.BIN|CLIP\\.HDR|INDEX\\.CSV)$")
     private val liveDir = Regex("^C\\d{4}$")
-    private val liveFile = Regex("^[A-Z0-9_]{1,8}\\.RLF$")
+    private val liveFile = Regex("^([A-Z0-9_]{1,8}\\.RLF|AUDIO\\.PCM|AUDIO\\.RLA|A\\d{7}\\.PCM)$")
 
     fun dirOk(root: ClipRoot, folder: String): Boolean = when (root) {
         ClipRoot.RAW1 -> raw1Dir.matches(folder)

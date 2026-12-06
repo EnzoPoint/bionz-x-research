@@ -3053,7 +3053,10 @@ int ws_clip_name_ok(int root, const char *s) {
     if (root == WS_CLIP_RAWLIVE) {
         /* The exact naming of a RawLive lot is not frozen yet: any 8.3 base
          * name of A-Z, 0-9, '_' with the .RLF extension, to be narrowed to
-         * the pattern the RawLive mod freezes. */
+         * the pattern the RawLive mod freezes. The clip's sound (rl_son):
+         * AUDIO.PCM or A0000000.PCM.., and its sync table AUDIO.RLA. */
+        if (ws_streq(s, "AUDIO.PCM") || ws_streq(s, "AUDIO.RLA")) return 1;
+        if (s[0] == 'A' && clip_digits(s + 1, 7u) && ws_streq(s + 8, ".PCM")) return 1;
         for (i = 0; i < 8u && cat_char_ok(s[i]); i++) {}
         return i > 0u && ws_streq(s + i, ".RLF");
     }

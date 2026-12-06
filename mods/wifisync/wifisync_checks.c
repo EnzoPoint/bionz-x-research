@@ -4310,7 +4310,9 @@ static void run_clip_name_checks(void) {
     chk("clip_name_ok", ws_clip_name_ok(WS_CLIP_RAW1, "RAW1_001.BIN") && ws_clip_name_ok(WS_CLIP_RAW1, "RAW1_999.HDR") &&
                         ws_clip_name_ok(WS_CLIP_RAWLOOP, "V000.BIN") && ws_clip_name_ok(WS_CLIP_RAWLOOP, "CLIP.HDR") &&
                         ws_clip_name_ok(WS_CLIP_RAWLOOP, "INDEX.CSV") && ws_clip_name_ok(WS_CLIP_RAWLIVE, "A.RLF") &&
-                        ws_clip_name_ok(WS_CLIP_RAWLIVE, "ABCDEFGH.RLF") && ws_clip_name_ok(WS_CLIP_RAWLIVE, "L_0001.RLF"));
+                        ws_clip_name_ok(WS_CLIP_RAWLIVE, "ABCDEFGH.RLF") && ws_clip_name_ok(WS_CLIP_RAWLIVE, "L_0001.RLF") &&
+                        ws_clip_name_ok(WS_CLIP_RAWLIVE, "AUDIO.PCM") && ws_clip_name_ok(WS_CLIP_RAWLIVE, "AUDIO.RLA") &&
+                        ws_clip_name_ok(WS_CLIP_RAWLIVE, "A0000001.PCM"));
     chk("clip_name_refused", !ws_clip_name_ok(WS_CLIP_RAW1, "raw1_001.bin") && !ws_clip_name_ok(WS_CLIP_RAW1, "RAW1_01.BIN") &&
                              !ws_clip_name_ok(WS_CLIP_RAW1, "RAW1_001.CSV") && !ws_clip_name_ok(WS_CLIP_RAW1, "RAW2_001.BIN") &&
                              !ws_clip_name_ok(WS_CLIP_RAW1, "RAW1_001.BIN/") && !ws_clip_name_ok(WS_CLIP_RAW1, "V001.BIN") &&
@@ -4321,7 +4323,9 @@ static void run_clip_name_checks(void) {
                              !ws_clip_name_ok(WS_CLIP_RAWLIVE, "A.B.RLF") && !ws_clip_name_ok(WS_CLIP_RAWLIVE, "*.RLF") &&
                              !ws_clip_name_ok(WS_CLIP_RAWLIVE, "a.rlf") && !ws_clip_name_ok(WS_CLIP_RAWLIVE, "A.RLF ") &&
                              !ws_clip_name_ok(WS_CLIP_RAWLIVE, "DSC00001.JPG") && !ws_clip_name_ok(0, "CLIP.HDR") &&
-                             !ws_clip_name_ok(WS_CLIP_RAWLIVE, ""));
+                             !ws_clip_name_ok(WS_CLIP_RAWLIVE, "") && !ws_clip_name_ok(WS_CLIP_RAWLIVE, "AUDIO.WAV") &&
+                             !ws_clip_name_ok(WS_CLIP_RAWLIVE, "A000001.PCM") && !ws_clip_name_ok(WS_CLIP_RAWLIVE, "A00000001.PCM") &&
+                             !ws_clip_name_ok(WS_CLIP_RAWLIVE, "audio.pcm") && !ws_clip_name_ok(WS_CLIP_RAWLOOP, "AUDIO.PCM"));
 }
 
 static void run_clip_page_checks(void) {
