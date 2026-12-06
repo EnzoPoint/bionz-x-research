@@ -39,4 +39,7 @@ internal object RawVideoNative {
 
     @JvmStatic external fun nativeCalibrateFromDark(handle: Long, darkHandle: Long, maxFrames: Int): Int
     @JvmStatic external fun nativeSetVignette(handle: Long, params: ShortArray, part: Float): Boolean
+    @JvmStatic external fun nativeSetLens(
+        handle: Long, vignetting: ShortArray?, chromaticAberration: ShortArray?, distortion: ShortArray?, part: Float
+    ): Int
 }

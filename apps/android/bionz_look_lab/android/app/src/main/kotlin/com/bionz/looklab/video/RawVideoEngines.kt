@@ -13,6 +13,10 @@ data class DevelopParams(
     val kelvin: Int = 5600,
     val tint: Int = 0,
     val curve: List<Pair<Double, Double>> = listOf(0.0 to 0.0, 1.0 to 1.0),
+    /** Lens corrections, on by default; they act only when the clip has lens parameters. */
+    val lensVignetting: Boolean = true,
+    val lensDistortion: Boolean = true,
+    val lensChromaticAberration: Boolean = true,
 ) {
     companion object {
         fun fromMap(m: Map<*, *>?): DevelopParams {
@@ -29,6 +33,9 @@ data class DevelopParams(
                 kelvin = ((m["kelvin"] as? Number)?.toInt() ?: 5600).coerceIn(2000, 12000),
                 tint = ((m["tint"] as? Number)?.toInt() ?: 0).coerceIn(-100, 100),
                 curve = if (pts.isNullOrEmpty()) listOf(0.0 to 0.0, 1.0 to 1.0) else pts.sortedBy { it.first },
+                lensVignetting = m["lensVignetting"] as? Boolean ?: true,
+                lensDistortion = m["lensDistortion"] as? Boolean ?: true,
+                lensChromaticAberration = m["lensCa"] as? Boolean ?: true,
             )
         }
     }

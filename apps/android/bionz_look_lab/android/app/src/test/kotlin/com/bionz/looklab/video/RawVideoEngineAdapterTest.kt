@@ -108,6 +108,27 @@ class RawVideoEngineAdapterTest {
     }
 
     @Test
+    fun lensCorrectionsThroughTheBridge() {
+        needEngine()
+        val adapter = RawVideoEngineAdapter()
+        openFixture(adapter).use { c ->
+            val engine = c.engine!!
+            val plain = adapter.preview(c, 0, DevelopParams(), 1008).rgba
+            // A6400, E PZ 16-50 at 16 mm: Sony's tags as exiftool -n prints them.
+            val vig = shortArrayOf(11, 0, 64, 256, 640, 1280, 2112, 3456, 5504, 8192, 11392, 15168, 0, 0, 0, 0, 0)
+            val dist = shortArrayOf(11, 72, -7, -129, -266, -453, -654, -898, -1143, -1409, -1667, -1948, 0, 0, 0, 0, 0)
+            val ca = ShortArray(33).also { it[0] = 22; for (i in 1..22) it[i] = (if (i <= 11) 512 else -512).toShort() }
+            assertEquals(7, engine.setLens(vig, ca, dist))
+            assertEquals(7, engine.lensMask)
+            val corrected = adapter.preview(c, 0, DevelopParams(), 1008).rgba
+            assertTrue("lens corrections change the frame", !plain.contentEquals(corrected))
+            val off = DevelopParams(lensVignetting = false, lensDistortion = false, lensChromaticAberration = false)
+            assertArrayEquals("all switches off = no lens", plain, adapter.preview(c, 0, off, 1008).rgba)
+            assertEquals(0, engine.setLens(null, null, null))
+        }
+    }
+
+    @Test
     fun hevcRefusedWithoutTrueTenBit() {
         needEngine()
         val adapter = RawVideoEngineAdapter(tenBit = { _, _ -> TenBitSupport.No("8-bit only") })

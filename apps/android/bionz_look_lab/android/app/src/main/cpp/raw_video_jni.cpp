@@ -15,6 +15,7 @@ namespace {
 struct Session {
     rawvideo::Clip clip;
     rawvideo::Calibration cal;
+    rawvideo::LensCorrection lens;  // from a reference ARW of the same lens state, empty = off
 };
 
 thread_local std::string g_last_error;
@@ -31,7 +32,9 @@ std::string jstr(JNIEnv* env, jstring s) {
 
 // Float settings from Kotlin (RawDevelopSettings.toNative): wbR, wbG, wbB,
 // exposureEv, stdAMix, curve, demosaic, useDark, useHot, useVignette, then
-// optionally the user curve: point count n, then n (x, y) pairs.
+// optionally the user curve: point count n, then n (x, y) pairs, then
+// optionally the lens switches: vignetting, distortion, lateral CA (0 / 1)
+// and the vignetting amount (0..1).
 bool read_params(JNIEnv* env, jfloatArray arr, int out_w, int out_h, rawvideo::DevelopParams& p) {
     const jsize len = arr ? env->GetArrayLength(arr) : 0;
     if (len < 10) return false;
@@ -54,14 +57,23 @@ bool read_params(JNIEnv* env, jfloatArray arr, int out_w, int out_h, rawvideo::D
         const int n = static_cast<int>(v[10]);
         if (n < 0 || n > 64 || 11 + 2 * n > len) return false;
         for (int k = 0; k < n; ++k) p.user_curve.emplace_back(v[11 + 2 * k], v[12 + 2 * k]);
+        const int lens_at = 11 + 2 * n;
+        if (len >= lens_at + 4) {
+            p.lens_vignetting = v[lens_at] != 0;
+            p.lens_distortion = v[lens_at + 1] != 0;
+            p.lens_ca = v[lens_at + 2] != 0;
+            p.lens_vignetting_amount = std::clamp(v[lens_at + 3], 0.0f, 1.0f);
+        }
     }
     p.out_width = out_w;
     p.out_height = out_h;
     return true;
 }
 
-bool develop(Session* s, jint index, const rawvideo::DevelopParams& p, std::vector<uint16_t>& rgb16, int& w,
+bool develop(Session* s, jint index, const rawvideo::DevelopParams& p_in, std::vector<uint16_t>& rgb16, int& w,
              int& h) {
+    rawvideo::DevelopParams p = p_in;
+    if (s->lens.any()) p.lens = &s->lens;
     rawvideo::Bayer frame;
     if (!rawvideo::read_frame(s->clip, static_cast<size_t>(index), frame, g_last_error)) return false;
     if (!rawvideo::develop_rgb16(frame, s->clip, p, &s->cal, rgb16, w, h)) {
@@ -294,6 +306,35 @@ JNIEXPORT jboolean JNICALL Java_com_bionz_looklab_rawvideo_RawVideoNative_native
     s->cal.height = s->clip.height;
     s->cal.vignette = std::move(tmp.vignette);
     return JNI_TRUE;
+}
+
+// Sony lens tags of a reference ARW (same lens, focal length, aperture and
+// focus distance), each as exiftool -n prints it, count word first:
+// VignettingCorrParams, ChromaticAberrationCorrParams, DistortionCorrParams;
+// null skips one. part: half-diagonal of the full video frame over the photo
+// sensor's (<= 0 keeps 0.946). Returns a bit mask of what was taken: 1
+// vignetting, 2 distortion, 4 lateral CA; 0 clears the lens.
+JNIEXPORT jint JNICALL Java_com_bionz_looklab_rawvideo_RawVideoNative_nativeSetLens(
+    JNIEnv* env, jclass, jlong h, jshortArray jvig, jshortArray jca, jshortArray jdist, jfloat part) {
+    Session* s = session(h);
+    if (!s) return -1;
+    auto read = [&](jshortArray a) {
+        std::vector<int16_t> v;
+        if (!a) return v;
+        jsize n = env->GetArrayLength(a);
+        if (n <= 0 || n > 64) return v;
+        v.resize(static_cast<size_t>(n));
+        env->GetShortArrayRegion(a, 0, n, reinterpret_cast<jshort*>(v.data()));
+        return v;
+    };
+    const auto vig = read(jvig), ca = read(jca), dist = read(jdist);
+    rawvideo::LensCorrection l;
+    if (part > 0.0f && part <= 2.0f) l.part = part;
+    rawvideo::lens_from_sony_tags(vig.empty() ? nullptr : vig.data(), static_cast<int>(vig.size()),
+                                  ca.empty() ? nullptr : ca.data(), static_cast<int>(ca.size()),
+                                  dist.empty() ? nullptr : dist.data(), static_cast<int>(dist.size()), l);
+    s->lens = l;
+    return (l.has_vignetting ? 1 : 0) | (l.has_distortion ? 2 : 0) | (l.has_ca ? 4 : 0);
 }
 
 }  // extern "C"

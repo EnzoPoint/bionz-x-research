@@ -24,6 +24,8 @@ constexpr uint32_t kRlfMagic = 0x31464c52u;    // "RLF1"
 constexpr size_t kRlfPage = 4096;
 constexpr uint32_t kRlfMaxFrames = 64;
 constexpr uint32_t kRlfFlagEmu = 0x4000u;
+constexpr uint32_t kRl56Magic = 0x36354c52u;   // "RL56": band position, header bytes 2352..2367
+constexpr size_t kRl56Off = 2352;
 constexpr int kMaxLines = 8192;
 constexpr uint32_t kMaxLineBytes = 16384;
 
@@ -342,6 +344,15 @@ bool open_rawlive(const std::string& dir, Clip& clip, std::string& err) {
             clip.fps_num = rd32(page + 80);
             clip.fps_den = std::max<uint32_t>(1, rd32(page + 84));
             clip.emulator = flags & kRlfFlagEmu;
+            if (rd32(page + kRl56Off) == kRl56Magic) {
+                const uint32_t first = rd32(page + kRl56Off + 4), band = rd32(page + kRl56Off + 8),
+                               frame_lines = rd32(page + kRl56Off + 12);
+                if (band == lines && frame_lines >= lines && frame_lines <= 8192 && first <= frame_lines - lines) {
+                    clip.band_first_line = static_cast<int>(first);
+                    clip.full_height = static_cast<int>(frame_lines);
+                    clip.full_width = clip.width;
+                }
+            }
             have_geometry = true;
         } else if (line_bytes != clip.line_bytes || lines != static_cast<uint32_t>(clip.height)) {
             err = "files of the clip disagree on the frame geometry";
@@ -755,6 +766,159 @@ void build_vignette_gain(const int16_t* params, int count, int width, int height
     }
 }
 
+// ---- lens corrections ----
+
+bool lens_from_sony_tags(const int16_t* vig, int vig_len, const int16_t* ca, int ca_len, const int16_t* dist,
+                         int dist_len, LensCorrection& out) {
+    LensCorrection l;
+    l.part = out.part;
+    auto knots_of = [](const int16_t* t, int len, int per) -> int {
+        if (!t || len < 1) return 0;
+        const int n = t[0] / per;
+        return (t[0] % per == 0 && n >= 2 && n <= 16 && len >= 1 + per * n) ? n : 0;
+    };
+    const int nv = knots_of(vig, vig_len, 1), nd = knots_of(dist, dist_len, 1), nc = knots_of(ca, ca_len, 2);
+    // All tags of one shot share the knot count; a tag that disagrees is dropped.
+    l.knots = nd ? nd : (nv ? nv : nc);
+    if (nv && nv == l.knots) {
+        for (int i = 0; i < nv; ++i) {
+            const double t = std::pow(2.0, 0.5 - std::pow(2.0, vig[1 + i] / 8192.0 - 1.0));
+            l.vignetting[i] = static_cast<float>(1.0 / std::max(0.05, t));
+        }
+        l.has_vignetting = true;
+    }
+    if (nd && nd == l.knots) {
+        for (int i = 0; i < nd; ++i) l.distortion[i] = static_cast<float>(1.0 + dist[1 + i] / 16384.0);
+        l.has_distortion = true;
+    }
+    if (nc && nc == l.knots) {
+        bool zero = true;
+        for (int i = 0; i < nc; ++i) {
+            l.ca_red[i] = static_cast<float>(1.0 + ca[1 + i] / 2097152.0);
+            l.ca_blue[i] = static_cast<float>(1.0 + ca[1 + nc + i] / 2097152.0);
+            zero = zero && ca[1 + i] == 0 && ca[1 + nc + i] == 0;
+        }
+        l.has_ca = !zero;
+    }
+    if (!l.any()) l.knots = 0;
+    out = l;
+    return out.any();
+}
+
+namespace {
+
+// Size of the full sensor frame the stored lines come from.
+inline double full_width_of(const Clip& c) { return c.full_width > 0 ? c.full_width : c.width; }
+inline double full_height_of(const Clip& c) { return c.full_height > 0 ? c.full_height : c.height; }
+
+}  // namespace
+
+double lens_radius(const Clip& clip, const LensCorrection& lens, double x, double y) {
+    const double fw = full_width_of(clip), fh = full_height_of(clip);
+    const double dx = x + 0.5 - fw / 2.0, dy = y + clip.band_first_line + 0.5 - fh / 2.0;
+    return std::hypot(dx, dy) / std::hypot(fw / 2.0, fh / 2.0) * lens.part;
+}
+
+double lens_table(const LensCorrection& lens, const float* table, double r) {
+    const int n = lens.knots;
+    if (n < 2) return 1.0;
+    const double k = std::max(0.0, r) * (n - 1);
+    const int i = std::min(static_cast<int>(k), n - 2);
+    const double f = std::min(1.0, k - i);
+    return table[i] + (table[i + 1] - table[i]) * f;
+}
+
+namespace {
+
+// Radius factor per camera channel at radius r (read radius = r * factor).
+inline void lens_factors(const LensCorrection& lens, bool distortion, bool ca, double r, double f[3]) {
+    const double d = distortion ? lens_table(lens, lens.distortion, r) : 1.0;
+    f[0] = f[1] = f[2] = d;
+    if (ca) {
+        f[0] *= lens_table(lens, lens.ca_red, r);
+        f[2] *= lens_table(lens, lens.ca_blue, r);
+    }
+}
+
+}  // namespace
+
+double lens_autoscale(const Clip& clip, const LensCorrection& lens, bool distortion, bool ca) {
+    distortion = distortion && lens.has_distortion;
+    ca = ca && lens.has_ca;
+    if (!distortion && !ca) return 1.0;
+    // The band holds the frame centre's row (or not: then the far edge decides
+    // alone), so a read point stays inside it when it moves no further out
+    // than the band's own edge: scale by the largest factor met on the edge.
+    const int w = clip.width, h = clip.height;
+    double worst = 0.0;
+    auto visit = [&](double x, double y) {
+        double f[3];
+        lens_factors(lens, distortion, ca, lens_radius(clip, lens, x, y), f);
+        worst = std::max({worst, f[0], f[1], f[2]});
+    };
+    const int steps = 256;
+    for (int i = 0; i <= steps; ++i) {
+        const double x = -0.5 + (w * static_cast<double>(i)) / steps, y = -0.5 + (h * static_cast<double>(i)) / steps;
+        visit(x, -0.5);
+        visit(x, h - 0.5);
+        visit(-0.5, y);
+        visit(w - 0.5, y);
+    }
+    return worst > 0.0 ? 1.0 / worst : 1.0;
+}
+
+namespace {
+
+// Gain per photosite of the stored frame from the lens vignetting, on the full frame.
+std::vector<float> lens_vignette_map(const Clip& clip, const LensCorrection& lens, float amount, int w, int h,
+                                     int threads) {
+    std::vector<float> g(static_cast<size_t>(w) * h);
+    const double a = std::clamp(static_cast<double>(amount), 0.0, 1.0);
+    parallel_rows(h, threads, [&](int y0, int y1) {
+        for (int y = y0; y < y1; ++y)
+            for (int x = 0; x < w; ++x)
+                g[static_cast<size_t>(y) * w + x] = static_cast<float>(
+                    std::pow(lens_table(lens, lens.vignetting, lens_radius(clip, lens, x, y)), a));
+    });
+    return g;
+}
+
+// Distortion and lateral CA on interleaved camera RGB (w x h, the stored band):
+// each output channel reads its own radius, bilinear, edges clamped.
+void lens_remap(const Clip& clip, const LensCorrection& lens, bool distortion, bool ca, int w, int h, int threads,
+                std::vector<float>& rgb) {
+    const double fw = full_width_of(clip), fh = full_height_of(clip);
+    const double cx = fw / 2.0 - 0.5, cy = fh / 2.0 - 0.5 - clip.band_first_line;  // centre in band coordinates
+    const double scale = lens_autoscale(clip, lens, distortion, ca);
+    std::vector<float> out(rgb.size());
+    const float* src = rgb.data();
+    parallel_rows(h, threads, [&](int y0, int y1) {
+        for (int y = y0; y < y1; ++y) {
+            for (int x = 0; x < w; ++x) {
+                double f[3];
+                lens_factors(lens, distortion, ca, lens_radius(clip, lens, x, y), f);
+                float* o = &out[(static_cast<size_t>(y) * w + x) * 3];
+                for (int c = 0; c < 3; ++c) {
+                    const double k = f[c] * scale;
+                    double sx = cx + (x - cx) * k, sy = cy + (y - cy) * k;
+                    sx = std::clamp(sx, 0.0, w - 1.0);
+                    sy = std::clamp(sy, 0.0, h - 1.0);
+                    const int ix = std::min(static_cast<int>(sx), w - 2), iy = std::min(static_cast<int>(sy), h - 2);
+                    const float ax = static_cast<float>(sx - ix), ay = static_cast<float>(sy - iy);
+                    const float* p0 = src + (static_cast<size_t>(iy) * w + ix) * 3 + c;
+                    const float* p1 = p0 + static_cast<size_t>(w) * 3;
+                    const float top = p0[0] + (p0[3] - p0[0]) * ax;
+                    const float bot = p1[0] + (p1[3] - p1[0]) * ax;
+                    o[c] = top + (bot - top) * ay;
+                }
+            }
+        }
+    });
+    rgb.swap(out);
+}
+
+}  // namespace
+
 // ---- develop ----
 
 namespace {
@@ -1036,7 +1200,18 @@ bool develop_linear(const Bayer& frame, const Clip& clip, const DevelopParams& p
     const size_t n = static_cast<size_t>(fw) * fh;
     const float* dark = (cal_fits && p.use_dark && cal->dark.size() == n) ? cal->dark.data() : nullptr;
     const uint8_t* hot = (cal_fits && p.use_hot && cal->hot.size() == n) ? cal->hot.data() : nullptr;
-    const float* vig = (cal_fits && p.use_vignette && cal->vignette.size() == n) ? cal->vignette.data() : nullptr;
+    const LensCorrection* lens = (p.lens && p.lens->any()) ? p.lens : nullptr;
+    const bool lens_vig = lens && p.lens_vignetting && lens->has_vignetting;
+    const bool lens_dist = lens && p.lens_distortion && lens->has_distortion;
+    const bool lens_ca = lens && p.lens_ca && lens->has_ca;
+    std::vector<float> lens_gain;
+    if (lens_vig) lens_gain = lens_vignette_map(clip, *lens, p.lens_vignetting_amount, fw, fh, p.threads);
+    const float* vig = nullptr;
+    if (lens_vig) {
+        vig = lens_gain.data();
+    } else if (cal_fits && p.use_vignette && cal->vignette.size() == n) {
+        vig = cal->vignette.data();
+    }
     const float black = clip.black;
     const float inv_span = 1.0f / std::max(1.0f, clip.white - black);
 
@@ -1065,7 +1240,7 @@ bool develop_linear(const Bayer& frame, const Clip& clip, const DevelopParams& p
             for (int x = 0; x < fw; ++x)
                 if (hot[static_cast<size_t>(y) * fw + x]) plane.row(y)[x] = med8_same_colour(flat.data(), fw, fh, x, y);
     }
-    // 3. Vignetting gain.
+    // 3. Vignetting gain (lens tags on the full frame, else the calibration's).
     if (vig) {
         for (int y = 0; y < fh; ++y) {
             float* o = plane.row(y);
@@ -1081,8 +1256,10 @@ bool develop_linear(const Bayer& frame, const Clip& clip, const DevelopParams& p
     float wmin = std::max(1e-3f, std::min({p.wb[0], p.wb[1], p.wb[2]}));
     const float wb[3] = {p.wb[0] / wmin, p.wb[1] / wmin, p.wb[2] / wmin};
     const float gain = std::exp2(p.exposure_ev);
+    parallel_rows(fh, p.threads, [&](int y0, int y1) { demosaic_rows(plane, p.demosaic, y0, y1, full.data()); });
+    // 4b. Lens distortion and lateral CA, per camera channel, before the matrix mixes them.
+    if (lens_dist || lens_ca) lens_remap(clip, *lens, lens_dist, lens_ca, fw, fh, p.threads, full);
     parallel_rows(fh, p.threads, [&](int y0, int y1) {
-        demosaic_rows(plane, p.demosaic, y0, y1, full.data());
         for (size_t i = static_cast<size_t>(y0) * fw; i < static_cast<size_t>(y1) * fw; ++i) {
             float* px = &full[i * 3];
             // A clipped photosite reads 1.0 in every channel once balanced: white, not pink.

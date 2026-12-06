@@ -61,6 +61,12 @@ struct Clip {
     bool emulator = false;     // written by the emulator, not a camera
     std::string build;         // camera build string from the header
     std::string name;          // mod name from the header
+    // Where the stored lines sit in the full sensor frame (RawLive V56 "RL56"
+    // words at header bytes 2352..2367: band first line, band lines, frame
+    // lines). Without them the stored frame is the full frame.
+    int full_width = 0;        // 0 = width
+    int full_height = 0;       // 0 = height
+    int band_first_line = 0;
     std::vector<FrameRef> frames;
     size_t complete_frames() const;
 };
@@ -116,9 +122,49 @@ bool build_dark_calibration(const std::vector<Bayer>& darks, Calibration& cal, f
                             float floor = 60.0f);
 // Radial gain from Sony's VignettingCorrParams (tag 0x7031, the 11 useful
 // values). Reading taken from darktable, not verified on video frames.
-// part: half-diagonal of the video area over the photo sensor's.
+// part: half-diagonal of the video area over the photo sensor's. Centred on
+// the stored frame: for a RawLive band use DevelopParams::lens instead.
 void build_vignette_gain(const int16_t* params, int count, int width, int height, float part,
                          Calibration& cal);
+
+// Lens corrections from Sony's per-shot ARW tags (SR2SubIFD, as exiftool names
+// them): VignettingCorrParams 0x7031, ChromaticAberrationCorrParams 0x7035,
+// DistortionCorrParams 0x7037. Each tag starts with its knot count nc (CA:
+// 2 * nc, red then blue), then nc values on knots i / (nc - 1) of the radius,
+// 1 = half-diagonal of the photo sensor, straight lines between knots and the
+// last value beyond (darktable's reading of the same tags):
+//   vignetting gain at r = 1 / 2^(0.5 - 2^(v / 8192 - 1))
+//   distortion: a pixel at radius r is read at r * (1 + d / 2^14)
+//   lateral CA: red (blue) is read at that radius times (1 + c / 2^21)
+struct LensCorrection {
+    int knots = 0;
+    float vignetting[16] = {};
+    float distortion[16] = {};
+    float ca_red[16] = {};
+    float ca_blue[16] = {};
+    bool has_vignetting = false;
+    bool has_distortion = false;
+    bool has_ca = false;
+    // Half-diagonal of the full video frame over the photo sensor's: the video
+    // readout covers about 5988 x 3366 photosites centred on 6048 x 4024
+    // (V42, not measured on a frame yet), so 0.946.
+    float part = 0.946f;
+    bool any() const { return has_vignetting || has_distortion || has_ca; }
+};
+
+// Fills `out` from the raw tag values as exiftool -n prints them (count word
+// first). A null or malformed tag is left off; returns out.any().
+bool lens_from_sony_tags(const int16_t* vig, int vig_len, const int16_t* ca, int ca_len, const int16_t* dist,
+                         int dist_len, LensCorrection& out);
+// Radius of photosite (x, y) of the stored frame, in knot units (0 centre, 1 =
+// photo sensor half-diagonal), on the full frame: y is moved by the band's
+// first line.
+double lens_radius(const Clip& clip, const LensCorrection& lens, double x, double y);
+// Value of a knot table at radius r.
+double lens_table(const LensCorrection& lens, const float* table, double r);
+// Scale applied to every read radius so that the corrected picture fills the
+// stored band with no empty edge (largest field of view that fits).
+double lens_autoscale(const Clip& clip, const LensCorrection& lens, bool distortion, bool ca);
 
 enum class ToneCurve : int { kLinear = 0, kRec709 = 1, kLog = 2, kHlg = 3 };
 enum class Demosaic : int { kBilinear = 0, kMalvar = 1 };
@@ -132,6 +178,15 @@ struct DevelopParams {
     bool use_dark = true;     // each correction applies only if the calibration has it
     bool use_hot = true;
     bool use_vignette = true;
+    // Lens corrections, applied when `lens` holds them (defaults on). The lens
+    // vignetting replaces the calibration's vignette gain when both exist.
+    const LensCorrection* lens = nullptr;
+    bool lens_vignetting = true;
+    bool lens_distortion = true;
+    bool lens_ca = true;
+    // Share of the lens vignetting removed, 0..1 (gain^amount). 1 = flat field
+    // as the tags say; Sony's own JPEGs keep part of it (measured on A6400 ARW).
+    float lens_vignetting_amount = 1.0f;
     // User tone curve on the encoded 0..1 values, after the curve above: (x, y)
     // points sorted by x, straight lines between them. Empty or the identity = off.
     std::vector<std::pair<float, float>> user_curve;

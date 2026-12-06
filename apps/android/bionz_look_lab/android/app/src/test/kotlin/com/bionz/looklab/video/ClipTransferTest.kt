@@ -193,5 +193,10 @@ class ClipTransferTest {
         assertEquals(4.0, p.exposureEv, 0.0)
         assertEquals(2000, p.kelvin)
         assertEquals(listOf(0.0 to 0.0, 1.0 to 0.8), p.curve)
+        assertTrue(p.lensVignetting && p.lensDistortion && p.lensChromaticAberration) // on unless said
+        val off = DevelopParams.fromMap(mapOf("lensDistortion" to false, "lensCa" to false))
+        assertTrue(off.lensVignetting)
+        assertFalse(off.lensDistortion)
+        assertFalse(off.lensChromaticAberration)
     }
 }

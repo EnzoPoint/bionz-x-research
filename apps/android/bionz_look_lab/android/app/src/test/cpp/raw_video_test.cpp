@@ -782,6 +782,249 @@ void test_real_files(const std::string& root, const std::string& refs) {
     }
 }
 
+
+// ---- lens corrections ----
+
+// Sony tags of an A6400 ARW, E PZ 16-50 at 16 mm f/3.5 focused at 14 m, as
+// exiftool -n prints them (count word first).
+const int16_t kVig16[] = {11, 0, 64, 256, 640, 1280, 2112, 3456, 5504, 8192, 11392, 15168, 0, 0, 0, 0, 0};
+const int16_t kDist16[] = {11, 72, -7, -129, -266, -453, -654, -898, -1143, -1409, -1667, -1948, 0, 0, 0, 0, 0};
+const int16_t kCa16[] = {22, 128, 0, 0, 0, 128, 256, 512, 896, 1152, 1536, 1920, 1280, 1408, 1408, 1280, 1152,
+                         768, 512, 256, 0, -384, -1024, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+
+Clip band_clip(int w, int h, int full_h, int first) {
+    Clip c;
+    c.kind = ClipKind::kRawLive;
+    c.width = w;
+    c.height = h;
+    c.full_width = w;
+    c.full_height = full_h;
+    c.band_first_line = first;
+    return c;
+}
+
+void test_lens_tags() {
+    LensCorrection l;
+    check(lens_from_sony_tags(kVig16, 17, kCa16, 33, kDist16, 17, l) && l.knots == 11 && l.has_vignetting &&
+              l.has_distortion && l.has_ca,
+          "lens: A6400 16 mm tags read (11 knots, all three corrections)");
+    check(std::fabs(l.distortion[10] - (1.0 - 1948.0 / 16384.0)) < 1e-6 && std::fabs(l.vignetting[0] - 1.0f) < 1e-6 &&
+              std::fabs(l.vignetting[10] - 2.4692f) < 1e-3 && std::fabs(l.ca_red[10] - (1.0 + 1920.0 / 2097152.0)) < 1e-7 &&
+              std::fabs(l.ca_blue[10] - (1.0 - 1024.0 / 2097152.0)) < 1e-7,
+          "lens: knot values follow darktable's reading (2^-14, 2^-21, 2^(0.5 - 2^(v/8192 - 1)))",
+          fmt("dist %.5f vig %.4f", l.distortion[10], l.vignetting[10]));
+    check(std::fabs(lens_table(l, l.distortion, 0.95) - 0.5 * (l.distortion[9] + l.distortion[10])) < 1e-6 &&
+              lens_table(l, l.distortion, 1.4) == l.distortion[10],
+          "lens: straight lines between knots, last value beyond");
+    const int16_t bad_count[] = {40, 1, 2};
+    const int16_t short_tag[] = {11, 1, 2, 3};
+    LensCorrection m;
+    check(!lens_from_sony_tags(bad_count, 3, short_tag, 4, nullptr, 0, m) && !m.any() && m.knots == 0,
+          "lens: malformed tags are left off");
+    const int16_t zero_ca[33] = {22};
+    LensCorrection z;
+    check(lens_from_sony_tags(kVig16, 17, zero_ca, 33, nullptr, 0, z) && z.has_vignetting && !z.has_ca && !z.has_distortion,
+          "lens: an all-zero CA tag is no correction");
+}
+
+// RL56 words (V56 band) read from the header page; a band that does not fit is ignored.
+void test_lens_band_header() {
+    const int w = 64, h = 32;
+    std::string dir = make_tmp_dir("rawlive-rl56");
+    std::vector<std::vector<uint16_t>> scenes;
+    std::vector<uint8_t> f = rlf_file(0, {0}, w, h, scenes);
+    put32(f, 2352, 0x36354c52u);
+    put32(f, 2356, 16);
+    put32(f, 2360, h);
+    put32(f, 2364, 54);
+    put32(f, 4092, crc32_ieee(f.data(), 4092));
+    write_file(dir + "/F0000.RLF", f);
+    Clip c;
+    std::string err;
+    check(open_clip(dir, c, err) && c.band_first_line == 16 && c.full_height == 54 && c.full_width == w,
+          "lens: RL56 band position read (first line 16 of 54)", err);
+    put32(f, 2356, 40);  // 40 + 32 > 54
+    put32(f, 4092, crc32_ieee(f.data(), 4092));
+    write_file(dir + "/F0000.RLF", f);
+    Clip c2;
+    check(open_clip(dir, c2, err) && c2.band_first_line == 0 && c2.full_height == 0,
+          "lens: RL56 band outside the frame ignored");
+}
+
+// Distortion and CA move each channel along the radius from the FULL frame's
+// centre, by the tag factor times the autoscale; checked on a coordinate image.
+void test_lens_geometry() {
+    const int w = 2016, h = 844, full_h = 1134, first = 128;
+    Clip c = band_clip(w, h, full_h, first);
+    LensCorrection l;
+    lens_from_sony_tags(nullptr, 0, kCa16, 33, kDist16, 17, l);
+    // Channel 0 holds x, 1 holds y, 2 holds x again (to see red / blue apart).
+    std::vector<float> img(static_cast<size_t>(w) * h * 3);
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            float* p = &img[(static_cast<size_t>(y) * w + x) * 3];
+            p[0] = static_cast<float>(x);
+            p[1] = static_cast<float>(y);
+            p[2] = static_cast<float>(x);
+        }
+    std::vector<float> out = img;
+    lens_remap(c, l, true, false, w, h, 0, out);
+    const double s = lens_autoscale(c, l, true, false);
+    const double cx = w / 2.0 - 0.5, cy = full_h / 2.0 - 0.5 - first;
+    double worst = 0;
+    const int pts[][2] = {{0, 0}, {w - 1, 0}, {0, h - 1}, {w - 1, h - 1}, {500, 300}, {1700, 700}, {1008, 100}};
+    for (const auto& pt : pts) {
+        const int x = pt[0], y = pt[1];
+        const double k = lens_table(l, l.distortion, lens_radius(c, l, x, y)) * s;
+        const double ex = std::clamp(cx + (x - cx) * k, 0.0, w - 1.0), ey = std::clamp(cy + (y - cy) * k, 0.0, h - 1.0);
+        const float* p = &out[(static_cast<size_t>(y) * w + x) * 3];
+        worst = std::max({worst, std::fabs(p[0] - ex), std::fabs(p[1] - ey)});
+    }
+    check(worst < 0.01, "lens: distortion reads each pixel at r * (1 + d/2^14) * autoscale", fmt("worst %.4f px", worst));
+    // The full frame's centre (row 567 - 128 = 439 of the band) does not move;
+    // a band-centred model would move it by (439 - 421.5) * (1 - k).
+    const float* fc = &out[(static_cast<size_t>(439) * w + 1008) * 3];
+    check(std::fabs(fc[0] - 1008.0f) < 0.05f && std::fabs(fc[1] - 439.0f) < 0.05f,
+          "lens: geometry is centred on the full frame, not on the band", fmt("centre reads (%.3f, %.3f)", fc[0], fc[1]));
+    // Autoscale: no read outside the band (the 16 mm barrel zooms in a little).
+    double min_read = 1e9, max_read = -1e9;
+    for (int y = 0; y < h; y += 7)
+        for (int x = 0; x < w; x += 7) {
+            const double k = lens_table(l, l.distortion, lens_radius(c, l, x, y)) * s;
+            const double ry = cy + (y - cy) * k, rx = cx + (x - cx) * k;
+            min_read = std::min({min_read, ry, rx});
+            max_read = std::max(max_read, ry - (h - 1));
+            max_read = std::max(max_read, rx - (w - 1));
+        }
+    check(min_read >= -0.5 && max_read <= 0.5 && s > 1.0, "lens: autoscale keeps every read inside the band",
+          fmt("scale %.4f min %.2f over %.2f", s, min_read, max_read));
+    // Pincushion (50 mm-like tags): the autoscale shrinks instead.
+    const int16_t dist50[] = {11, 11, 4, -1, -3, -4, -4, 0, 11, 30, 59, 101, 0, 0, 0, 0, 0};
+    LensCorrection p50;
+    lens_from_sony_tags(nullptr, 0, nullptr, 0, dist50, 17, p50);
+    check(lens_autoscale(c, p50, true, false) < 1.0, "lens: pincushion tags give an autoscale under 1");
+
+    // Lateral CA: red and blue read at radius times their own factor, green does not.
+    std::vector<float> ca = img;
+    for (size_t i = 0; i < ca.size(); i += 3) ca[i + 1] = ca[i];  // all channels = x
+    std::vector<float> ca_out = ca;
+    lens_remap(c, l, false, true, w, h, 0, ca_out);
+    const double sca = lens_autoscale(c, l, false, true);
+    const int x = 10, y = 20;
+    const double r = lens_radius(c, l, x, y);
+    const double er = cx + (x - cx) * lens_table(l, l.ca_red, r) * sca;
+    const double eg = cx + (x - cx) * sca;
+    const double eb = cx + (x - cx) * lens_table(l, l.ca_blue, r) * sca;
+    const float* q = &ca_out[(static_cast<size_t>(y) * w + x) * 3];
+    check(std::fabs(q[0] - er) < 0.01 && std::fabs(q[1] - eg) < 0.01 && std::fabs(q[2] - eb) < 0.01 &&
+              std::fabs(q[0] - q[2]) > 0.3,
+          "lens: lateral CA scales red and blue radii apart from green",
+          fmt("R-G %.3f px, B-G %.3f px", q[0] - q[1], q[2] - q[1]));
+}
+
+// Vignetting through develop_linear on a flat field: gain by radius on the
+// full frame (band top closer to the centre than its bottom here), switch off
+// and amount respected.
+void test_lens_vignetting_develop() {
+    const int w = 256, h = 96, full_h = 144, first = 16;
+    Clip c = band_clip(w, h, full_h, first);
+    c.packing = Packing::kRaw16;
+    Bayer b;
+    b.width = w;
+    b.height = h;
+    b.linear14.assign(static_cast<size_t>(w) * h, static_cast<uint16_t>(512 + 2000));
+    LensCorrection l;
+    lens_from_sony_tags(kVig16, 17, nullptr, 0, nullptr, 0, l);
+    DevelopParams p;
+    p.curve = ToneCurve::kLinear;
+    p.demosaic = Demosaic::kBilinear;
+    p.wb[0] = p.wb[1] = p.wb[2] = 1.0f;
+    std::vector<float> plain, corr, half;
+    int ow, oh;
+    develop_linear(b, c, p, nullptr, plain, ow, oh);
+    p.lens = &l;
+    develop_linear(b, c, p, nullptr, corr, ow, oh);
+    p.lens_vignetting_amount = 0.5f;
+    develop_linear(b, c, p, nullptr, half, ow, oh);
+    auto at = [&](const std::vector<float>& v, int x, int y) { return v[(static_cast<size_t>(y) * w + x) * 3 + 1]; };
+    const double g_corner = at(corr, 1, 1) / at(plain, 1, 1);
+    const double want = lens_table(l, l.vignetting, lens_radius(c, l, 1, 1));
+    const double g_bottom = at(corr, 1, h - 2) / at(plain, 1, h - 2);
+    const double want_b = lens_table(l, l.vignetting, lens_radius(c, l, 1, h - 2));
+    check(std::fabs(g_corner - want) < 0.03 * want && std::fabs(g_bottom - want_b) < 0.03 * want_b && g_bottom < g_corner,
+          "lens: vignetting gain follows the full-frame radius (band top farther out than its bottom)",
+          fmt("top %.3f (want %.3f), bottom %.3f", g_corner, want, g_bottom));
+    check(std::fabs(at(half, 1, 1) / at(plain, 1, 1) - std::sqrt(want)) < 0.03 * want,
+          "lens: vignetting amount 0.5 applies the square root of the gain");
+    p.lens_vignetting_amount = 1.0f;
+    p.lens_vignetting = false;
+    std::vector<float> off;
+    develop_linear(b, c, p, nullptr, off, ow, oh);
+    check(off == plain, "lens: switches off = the plain develop");
+}
+
+// A real RawLive band (C0001 of V56, 2016 x 844 from line 128) developed with
+// and without the 16 mm tags; PPM previews written next to each other.
+void test_lens_real_clip(const std::string& dir, const std::string& out) {
+    Clip clip;
+    std::string err;
+    if (!open_clip(dir, clip, err)) {
+        check(false, "lens real clip opens", err);
+        return;
+    }
+    check(clip.band_first_line == 128 && clip.full_height == 1134 && clip.height == 844,
+          "lens real clip: V56 band read at line 128 of 1134", fmt("first %.0f full %.0f lines %.0f", clip.band_first_line, clip.full_height, clip.height));
+    size_t idx = 0;
+    while (idx < clip.frames.size() && !clip.frames[idx].complete) ++idx;
+    Bayer b;
+    if (!read_frame(clip, std::min(idx + 10, clip.frames.size() - 1), b, err)) {
+        check(false, "lens real clip frame reads", err);
+        return;
+    }
+    LensCorrection l;
+    lens_from_sony_tags(kVig16, 17, kCa16, 33, kDist16, 17, l);
+    DevelopParams p;
+    p.exposure_ev = 1.0f;
+    auto dev = [&](const char* name, bool v, bool d, bool ca) {
+        DevelopParams q = p;
+        q.lens = (v || d || ca) ? &l : nullptr;
+        q.lens_vignetting = v;
+        q.lens_distortion = d;
+        q.lens_ca = ca;
+        std::vector<uint16_t> rgb;
+        int w = 0, h = 0;
+        auto t0 = std::chrono::steady_clock::now();
+        bool ok = develop_rgb16(b, clip, q, nullptr, rgb, w, h);
+        double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        if (!ok) return std::vector<uint16_t>();
+        std::string path = out + "/" + name + ".ppm";
+        FILE* fp = std::fopen(path.c_str(), "wb");
+        if (fp) {
+            std::fprintf(fp, "P6 %d %d 255\n", w, h);
+            for (uint16_t v16 : rgb) std::fputc(v16 >> 8, fp);
+            std::fclose(fp);
+        }
+        std::printf("INFO %s: %d x %d in %.0f ms -> %s\n", name, w, h, ms, path.c_str());
+        return rgb;
+    };
+    auto none = dev("lens_off", false, false, false);
+    auto all = dev("lens_on", true, true, true);
+    dev("lens_vignetting_only", true, false, false);
+    dev("lens_distortion_ca_only", false, true, true);
+    check(!none.empty() && none.size() == all.size() && none != all, "lens real clip: corrected frame differs from plain");
+    // Corners get the vignetting gain: mean of the top-left 64 x 64 block brighter, centre about the same.
+    auto mean_block = [&](const std::vector<uint16_t>& v, int x0, int y0) {
+        double s = 0;
+        for (int y = y0; y < y0 + 64; ++y)
+            for (int x = x0; x < x0 + 64; ++x) s += v[(static_cast<size_t>(y) * clip.width + x) * 3 + 1];
+        return s / 4096.0;
+    };
+    const double c_off = mean_block(none, 0, 0), c_on = mean_block(all, 0, 0);
+    const double m_off = mean_block(none, 976, 390), m_on = mean_block(all, 976, 390);
+    std::printf("INFO real clip corner %.0f -> %.0f, centre %.0f -> %.0f (16-bit, Rec.709)\n", c_off, c_on, m_off, m_on);
+    check(c_on > c_off && std::fabs(m_on / std::max(1.0, m_off) - 1.0) < 0.15, "lens real clip: corners lifted, centre kept");
+}
+
 }  // namespace
 
 void test_curves_and_white_balance() {
@@ -830,6 +1073,17 @@ int main() {
     test_p010();
     test_dng();
     test_curves_and_white_balance();
+    test_lens_tags();
+    test_lens_band_header();
+    test_lens_geometry();
+    test_lens_vignetting_develop();
+    std::string lens_clip = env_or_empty("RAW_VIDEO_LENS_CLIP");
+    if (!lens_clip.empty() && is_dir(lens_clip)) {
+        std::string out = env_or_empty("RAW_VIDEO_OUT");
+        test_lens_real_clip(lens_clip, out.empty() ? make_tmp_dir("lens") : out);
+    } else {
+        std::printf("SKIP lens on a real clip: set RAW_VIDEO_LENS_CLIP=<RawLive V56 clip folder>\n");
+    }
     std::string fixtures = env_or_empty("RAW_VIDEO_FIXTURES");
     if (!fixtures.empty() && is_dir(fixtures + "/rawlive-v49-crop/C0016")) {
         test_rawlive_real_fixture(fixtures + "/rawlive-v49-crop/C0016");

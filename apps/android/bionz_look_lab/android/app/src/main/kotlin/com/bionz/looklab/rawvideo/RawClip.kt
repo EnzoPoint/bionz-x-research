@@ -66,6 +66,25 @@ class RawClip private constructor(private var handle: Long, val info: ClipInfo) 
         }
     }
 
+    /** What [setLens] took, bit mask: 1 vignetting, 2 distortion, 4 lateral CA. 0 = no lens parameters. */
+    var lensMask: Int = 0
+        private set
+
+    /**
+     * Lens corrections from a reference ARW of the same lens state (lens,
+     * focal length, aperture, focus distance): Sony's VignettingCorrParams,
+     * ChromaticAberrationCorrParams and DistortionCorrParams, each as exiftool
+     * -n prints it (count first), null to skip one. They are applied on the
+     * full sensor frame, the RawLive band at its own place in it. [part] is the
+     * half-diagonal of the full video frame over the photo sensor's (0 = 0.946).
+     */
+    fun setLens(vignetting: ShortArray?, chromaticAberration: ShortArray?, distortion: ShortArray?, part: Float = 0f): Int {
+        val mask = RawVideoNative.nativeSetLens(checkOpen(), vignetting, chromaticAberration, distortion, part)
+        if (mask < 0) throw RawClipException("lens parameters refused")
+        lensMask = mask
+        return mask
+    }
+
     private fun checkOpen(): Long {
         check(handle != 0L) { "clip closed" }
         return handle

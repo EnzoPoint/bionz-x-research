@@ -136,6 +136,9 @@ class RawVideoEngineAdapter(
             val base = RawDevelopSettings(
                 exposureEv = p.exposureEv.toFloat(), curve = curve,
                 userCurve = p.curve.map { (x, y) -> x.toFloat() to y.toFloat() },
+                lensVignetting = p.lensVignetting,
+                lensDistortion = p.lensDistortion,
+                lensChromaticAberration = p.lensChromaticAberration,
             )
             return if (wb == null || wb.size < 4) base
             else base.copy(wbRed = wb[0], wbGreen = wb[1], wbBlue = wb[2], illuminantAMix = wb[3])

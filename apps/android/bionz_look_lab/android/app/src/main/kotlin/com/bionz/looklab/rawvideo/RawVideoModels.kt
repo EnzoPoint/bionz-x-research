@@ -84,12 +84,21 @@ data class RawDevelopSettings(
     val correctHotPixels: Boolean = true,
     val correctVignetting: Boolean = true,
     /** User curve on the encoded 0..1 values, after [curve]: (x, y) points, at most 64. */
-    val userCurve: List<Pair<Float, Float>> = emptyList()
+    val userCurve: List<Pair<Float, Float>> = emptyList(),
+    /** Lens corrections, used only when the clip has lens parameters ([RawClip.setLens]). */
+    val lensVignetting: Boolean = true,
+    val lensDistortion: Boolean = true,
+    val lensChromaticAberration: Boolean = true,
+    /** Share of the lens vignetting removed, 0..1. */
+    val lensVignettingAmount: Float = 1f
 ) {
-    /** Float layout read by read_params() in raw_video_jni.cpp: 10 values, then the user curve. */
+    /**
+     * Float layout read by read_params() in raw_video_jni.cpp: 10 values, the
+     * user curve (count, then pairs), then the 3 lens switches and the amount.
+     */
     fun toNative(): FloatArray {
         val pts = userCurve.take(MAX_CURVE_POINTS)
-        val out = FloatArray(11 + 2 * pts.size)
+        val out = FloatArray(11 + 2 * pts.size + 4)
         floatArrayOf(
             wbRed, wbGreen, wbBlue, exposureEv, illuminantAMix.coerceIn(0f, 1f),
             curve.code.toFloat(), demosaic.code.toFloat(),
@@ -100,6 +109,11 @@ data class RawDevelopSettings(
             out[11 + 2 * k] = x
             out[12 + 2 * k] = y
         }
+        val lensAt = 11 + 2 * pts.size
+        out[lensAt] = if (lensVignetting) 1f else 0f
+        out[lensAt + 1] = if (lensDistortion) 1f else 0f
+        out[lensAt + 2] = if (lensChromaticAberration) 1f else 0f
+        out[lensAt + 3] = lensVignettingAmount.coerceIn(0f, 1f)
         return out
     }
 

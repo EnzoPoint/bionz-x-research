@@ -130,8 +130,9 @@ class RawVideoExportTest {
         val s = RawDevelopSettings(exposureEv = 0.5f, curve = ToneCurve.LOG, demosaic = DemosaicMethod.BILINEAR,
             correctHotPixels = false)
         val a = s.toNative()
-        assertEquals(11, a.size)
+        assertEquals(15, a.size)
         assertEquals(0f, a[10]) // no user curve
+        assertEquals(listOf(1f, 1f, 1f, 1f), a.slice(11..14)) // lens switches on, full vignetting
         assertEquals(RawDevelopSettings.DAYLIGHT_RED, a[0])
         assertEquals(0.5f, a[3])
         assertEquals(2f, a[5])
@@ -141,11 +142,13 @@ class RawVideoExportTest {
         val n = s.asShotNeutral()
         assertEquals(1f / RawDevelopSettings.DAYLIGHT_RED, n[0], 1e-6f)
         val c = s.copy(curve = ToneCurve.HLG, userCurve = listOf(0f to 0f, 0.5f to 0.4f, 1f to 1f)).toNative()
-        assertEquals(17, c.size)
+        assertEquals(21, c.size)
         assertEquals(3f, c[5])
         assertEquals(3f, c[10])
         assertEquals(0.5f, c[13])
         assertEquals(0.4f, c[14])
+        val d = s.copy(lensDistortion = false, lensVignettingAmount = 0.5f).toNative()
+        assertEquals(listOf(1f, 0f, 1f, 0.5f), d.slice(11..14))
     }
 
     @Test
