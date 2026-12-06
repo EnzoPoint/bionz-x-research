@@ -59,6 +59,7 @@ Measured on 4 clips with V67 (same capture code as V68) on 2026-12-06. Even at 7
 - **On-screen messages are in French** in V1 (see the guide's troubleshooting for what they mean).
 - **The fake REC screen can mislead**: if something goes wrong, check the RAWLIVE folder before assuming the shot is safe.
 - **Untested**: clips longer than about 40 s, heat, low battery, cards of other brands.
+- **Sound after a card error**: after one write error on `AUDIO.PCM`, later clips of the same ON have no sound (the error flag is not reset between clips). Turn RawLive OFF and ON.
 - **One body, one build**: ILCE-6400 firmware 2.00, build 8.2.5.7 (Sony's public updater). Every address is fixed; the mod refuses other builds at ON.
 - File size: about 2.3 MB per view at 844 lines, about 2.4 GB per minute.
 
@@ -67,6 +68,7 @@ Measured on 4 clips with V67 (same capture code as V68) on 2026-12-06. Even at 7
 1. Turn RawLive OFF (or switch the camera off) so the last files are closed.
 2. Read the card in a **USB card reader** on the phone (recommended, 30 to 60 s for a 40 s clip). WiFiSync also lists RAWLIVE clips but is slow (about 4 MB/s, several minutes per clip).
 3. Look Lab -> Gallery -> RAW video -> choose the SD card, pick the clip, Get it, then Develop and Export (HEVC 10-bit, ProRes (FFmpeg) or a DNG sequence, with sound).
+4. The clip screen shows the share of real views and the longest still. Frame fill: **Repeat** (default, real images only, a view is held until the next), **Blend** (smoother, but the cross-faded frames are not real images) or **Variable frame rate** (HEVC MP4 only, each real view at its own time; muxing not yet verified on a real phone). DNG exports list repeated frames in `_frames.csv`.
 
 ## Files on the card
 

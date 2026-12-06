@@ -81,7 +81,15 @@ Tap **Develop** to set exposure, white balance and lens corrections, then **Expo
 | **ProRes 4444** (.mov) | You will do heavy colour grading. Bigger files. |
 | **DNG sequence** | You want the full RAW in DaVinci Resolve. One file per picture. |
 
-Missing pictures are filled by repeating the previous one, so the video keeps the right speed and the sound stays in sync.
+The clip screen shows **Real views** (the share of real pictures) and the **longest still** (the longest time one picture was held). Under **Frame fill**, choose how the missing pictures are filled:
+
+| Frame fill | Pick it when |
+| :--- | :--- |
+| **Repeat** (default) | Most of the time. The last real picture is held until the next one: the speed is right, the sound stays in sync, every picture is real. |
+| **Blend** | You prefer smoother motion. Held pictures become cross-fades between real ones: those frames are made up, not real pictures. |
+| **Variable frame rate** | You want only real pictures, each at its own time (HEVC only). Not checked on a real phone yet: check the file plays in your editor. |
+
+A DNG sequence keeps every 24p frame and lists the repeated ones in its `_frames.csv` file.
 
 ## Files on the card (in short)
 
