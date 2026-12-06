@@ -86,6 +86,28 @@ class CatalogScan(val cameraId: String) {
 }
 
 /**
+ * A whole card read that lists no file while the ledger still has files on
+ * that card is not trusted alone: a card taken out or not mounted yet, or an
+ * older WiFiSync answering "no A:/DCIM" for a moment, would empty the
+ * gallery. Such a read marks nothing gone; the next whole read of the same
+ * camera, empty too, confirms it (a formatted or new, empty card). A read
+ * that lists any file is trusted as before.
+ */
+class EmptyReadGuard {
+    private var unconfirmedCamera: String? = null
+
+    /**
+     * Whether the whole read of [cameraId] that listed [listed] files may mark
+     * files gone; [onCard] counts the files the ledger has on that card.
+     */
+    fun mayMarkGone(cameraId: String, listed: Int, onCard: Int): Boolean {
+        val confirmed = listed > 0 || onCard == 0 || unconfirmedCamera == cameraId
+        unconfirmedCamera = if (confirmed) null else cameraId
+        return confirmed
+    }
+}
+
+/**
  * Reads the catalog page by page from [scan]'s cursor, handing each page's
  * files to [onPage]. After each page but the last, [between] runs (a pause,
  * so the camera's worker serves the queue in between) and may stop the

@@ -70,6 +70,33 @@ TARGET_MLV2_LAYOUTS: dict[str, dict[str, Any]] = {
             "open_item": (0x15B935FC, 12),
         },
     },
+    "ilce_7c": {
+        "ref_view_base": REF_VIEW_BASE,
+        "ref_testcmd_base": REF_TESTCMD_BASE,
+        "hooks": {
+            "set_root": (0x15DE02E0, 16),
+            "refresh": (0x15DE0718, 16),
+            "open_item": (0x15DE0CDC, 12),
+        },
+    },
+    "ilce_7c_203": {
+        "ref_view_base": REF_VIEW_BASE,
+        "ref_testcmd_base": REF_TESTCMD_BASE,
+        "hooks": {
+            "set_root": (0x15DE6BC0, 16),
+            "refresh": (0x15DE6FF8, 16),
+            "open_item": (0x15DE75BC, 12),
+        },
+    },
+    "ilce_7m3": {
+        "ref_view_base": REF_VIEW_BASE,
+        "ref_testcmd_base": REF_TESTCMD_BASE,
+        "hooks": {
+            "set_root": (0x15B688CA, 16),
+            "refresh": (0x15B68A20, 16),
+            "open_item": (0x15B68FD0, 12),
+        },
+    },
 }
 GUARD_REMOTE = "/tmp_bt/mlv2_guard"
 REQ_REMOTE = "/tmp_bt/mlv2.req"
@@ -625,6 +652,9 @@ class CameraService:
             default_model = {
                 "ilce_6400a": "ILCE-6400A",
                 "ilce_6100": "ILCE-6100",
+                "ilce_7c": "ILCE-7C",
+                "ilce_7c_203": "ILCE-7C",
+                "ilce_7m3": "ILCE-7M3",
             }.get(target_id, "ILCE-6400")
             model_name = msc_model or default_model
             model_code = (msc_identity or {}).get("model_code") or ""

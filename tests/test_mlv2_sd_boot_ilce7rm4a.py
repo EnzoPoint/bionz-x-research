@@ -87,6 +87,26 @@ class SdBootIlce7rm4aWiringTests(unittest.TestCase):
             self.assertIn('A7RM4A_SD_INSTALLED', script)
             self.assertTrue(re.search(r'^# ILCE-7RM4A 1\.13 SD worker', script, re.M))
 
+    def test_package_supports_ilce_7c_ilce_7c_203_and_ilce_7m3(self):
+        from tools.research.package_mlv2_sd import build_mlv2_sd_package
+        for target, expect_mod, forbid_mod, marker in (
+            ('a7c', 'FocusBracket.mod', 'Arrivederci.mod', 'MLV2_SD_INSTALLED'),
+            ('a7c_203', 'MenuTouchFull.mod', 'Arrivederci.mod', 'MLV2_SD_INSTALLED'),
+            ('ilce_7m3', 'MenuTouchFull.mod', 'Arrivederci.mod', 'A7M3_SD_INSTALLED'),
+        ):
+            with tempfile.TemporaryDirectory() as tmp:
+                build = Path(tmp)
+                for name, data in (('mlv2_guard_arm', b'G'), ('mlv2.req', b'R'), ('core.bin', b'C')):
+                    (build / name).write_bytes(data)
+                res = build_mlv2_sd_package(build, target=target)
+                self.assertIn(expect_mod, res['members'], target)
+                self.assertNotIn(forbid_mod, res['members'], target)
+                script = (build / 'companion/mlv2_sd_boot.sh').read_text(encoding='ascii')
+                self.assertIn(marker, script, target)
+                res_inc = build_mlv2_sd_package(build, target=target, include_arrivederci=True)
+                if target in ('a7c_203', 'ilce_7m3'):
+                    self.assertIn('Arrivederci.mod', res_inc['members'], target)
+
 
 if __name__ == '__main__':
     unittest.main()

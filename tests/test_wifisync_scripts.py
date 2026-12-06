@@ -129,6 +129,36 @@ class WifiSyncScriptTest(unittest.TestCase):
         self.assertIn(values["width"], ("20", "40", "80"))
         self.assertEqual(values["standby"], "low")
 
+    def test_every_documented_key_is_within_what_the_mod_reads(self) -> None:
+        """The mod reads WS_CFG_MAX - 1 bytes of the card's wifisync.cfg: a key
+        documented past them (set or commented out) could never take effect.
+        Before, ble_prov sat at byte 2,083 of a 2,095-byte file."""
+        import re
+
+        header = (MOD / "wifisync_core.h").read_text(encoding="utf-8")
+        cfg_max = int(re.search(r"#define WS_CFG_MAX\s+(\d+)u", header).group(1))
+        readable = cfg_max - 1
+        data = CFG.read_bytes()
+        core = (MOD / "wifisync_core.c").read_text(encoding="utf-8")
+        pin = (MOD / "wifisync_pin.c").read_text(encoding="utf-8")
+        keys = {}
+        pos = 0
+        for line in data.splitlines(keepends=True):
+            pos += len(line)
+            m = re.match(rb"^#?([a-z_0-9]+)=", line)
+            if m:
+                keys[m.group(1).decode()] = pos
+        for key in ("mode", "sta_ssid", "sta_psk", "ble_prov", "ssid", "psk", "pin_read", "wl_reg_on"):
+            self.assertIn(key, keys)
+        for key, end in keys.items():
+            with self.subTest(key=key):
+                self.assertLessEqual(end, readable, f"{key}= ends at byte {end}, the mod reads {readable}")
+                # And the mod knows the key (wl_reg_on= is read by the pin scan).
+                self.assertTrue(f'"{key}"' in core or f'"{key}"' in pin or f'"{key}="' in pin, key)
+        # BLE provisioning is off unless the owner turns it on. A Windows
+        # checkout may turn the file's line ends into CRLF.
+        self.assertRegex(data, re.compile(rb"^#ble_prov=0\r?$", re.M))
+
 
 class WifiSyncAdapterLifecycleTest(unittest.TestCase):
     """No suite executes wifisync_mod.c (raw ARM syscalls), so the ON gate is
@@ -157,6 +187,22 @@ class WifiSyncAdapterLifecycleTest(unittest.TestCase):
         # new thread has run still sees it.
         self.assertLess(on.index("WS_STATE->worker_running = 1;"), on.index("ml_clone(ws_worker"))
 
+    def test_ble_is_gated_and_torn_down_on_abort(self) -> None:
+        # BLE provisioning starts only through ws_ble_prov_allowed() (ble_prov=1
+        # and a pair validated on a real camera), and every ON that gives up
+        # after starting it (on_abort) unregisters it and gives Sony's GATT
+        # callback back, as OFF does.
+        text = (MOD / "wifisync_mod.c").read_text(encoding="utf-8")
+        start = text[text.index("static void ble_prov_start(const ws_config *cfg)"):]
+        start = start[:start.index("resolve_so_sym(")]
+        self.assertIn("ws_ble_prov_allowed(cfg->ble_prov, WS_STATE->trust.trust)", start)
+        abort = text[text.index("static void on_abort(void)"):]
+        abort = abort[:abort.index("\n}\n")]
+        self.assertIn("ble_prov_stop();", abort)
+        on = text[text.index("void ws_on(int on)"):]
+        off = on[on.index("if (!on) {"):on.index('platform_log("mod_off", 0);')]
+        self.assertIn("ble_prov_stop();", off)
+
     def test_worker_closes_the_listener_it_was_started_with(self) -> None:
         text = (MOD / "wifisync_mod.c").read_text(encoding="utf-8")
         worker = text[text.index("static void ws_worker(void)"):]
@@ -165,6 +211,45 @@ class WifiSyncAdapterLifecycleTest(unittest.TestCase):
         self.assertIn("ml_close(lfd);", worker)
         self.assertNotIn("ml_close(WS_STATE->listen_fd)", worker)
 
+    def test_sender_thread_waits_are_bounded(self) -> None:
+        # The sender (tx_thread_entry) runs on the worker stack mapping, not
+        # in the state Mod Loader v2 zeroes at every ON; every wait on it is
+        # bounded by the clock; a sender still holding the socket keeps it
+        # open; and the worker leaves a sender still running named in its file.
+        text = (MOD / "wifisync_mod.c").read_text(encoding="utf-8")
+        tx = text[text.index("static void tx_thread_entry(void)"):]
+        tx = tx[:tx.index("#else\n#define WS_TX_STUCK")]
+        self.assertNotIn("tx.stack", text)
+        self.assertIn("WS_STATE->worker_stack + WS_TX_STACK_TOP", tx)
+        self.assertIn("WS_STATE->session == session", tx)
+        # No unbounded wait loop on the busy flag is left.
+        self.assertNotIn("while (WS_STATE->tx.busy) {\n        ws_futex_wait", tx)
+        self.assertEqual(tx.count("while (WS_STATE->tx.busy)"), 1)          # tx_wait_idle only
+        self.assertIn("(uint32_t)(now - t0) >= cap_ms", tx)
+        self.assertIn("(uint32_t)(platform_now() - t0) < WS_TX_STOP_MS", tx)
+        # The 15 s is a no-progress cap: bytes moving restart it.
+        self.assertIn("if (WS_STATE->tx.moved != seen) {", tx)
+        self.assertIn("WS_STATE->tx.moved += (uint32_t)n;", text)
+        # STUCK only while the sender is alive: a dead one holds no socket.
+        flush = tx[tx.index("static int tx_flush_fd(int fd)"):]
+        flush = flush[:flush.index("\n}\n")]
+        self.assertIn("return WS_TX_STUCK;", flush)
+        self.assertIn("if (WS_STATE->tx.busy && !WS_STATE->tx.running) {", flush)
+        # Only the socket the stuck sender holds stays open, and no shutdown()
+        # (it would wait on the socket lock a sender blocked in sendto() holds).
+        self.assertIn("if (fd >= 0 && fd != WS_STATE->tx.fd) return -1;", flush)
+        self.assertNotIn("SYS_shutdown", tx)
+        # OFF bounds the wait on a busy sender (tx_wait_idle looks at the stop).
+        idle = tx[tx.index("static int tx_wait_idle(uint32_t cap_ms)"):]
+        idle = idle[:idle.index("\n}\n")]
+        self.assertIn("platform_should_stop(0)", idle)
+        self.assertIn(">= WS_TX_OFF_MS) return -1;", idle)
+        worker = text[text.index("static void ws_worker(void)"):]
+        worker = worker[:worker.index("/* -------------------------------------------------------------- config */")]
+        self.assertIn("if (tx_flush_fd(fd) != WS_TX_STUCK) ml_close(fd);", worker)
+        self.assertIn("worker_mark(tx_left);", worker)
+        self.assertLess(worker.index("tx_stop();"), worker.index("tx_left = "))
+
     def test_state_region_is_word_aligned(self) -> None:
         # Declared as bytes, every WS_STATE field was read and written byte
         # by byte (ldrb/strb), so a word another thread writes could be seen
@@ -172,6 +257,34 @@ class WifiSyncAdapterLifecycleTest(unittest.TestCase):
         text = (MOD / "wifisync_mod.c").read_text(encoding="utf-8")
         self.assertIn('extern uint32_t __smod_bss[] __attribute__((visibility("hidden")));', text)
         self.assertNotIn("extern uint8_t __smod_bss[]", text)
+
+    def test_sta_failure_brings_the_ap_up_and_kills_udhcpc(self) -> None:
+        # A failed STA `up` (ws_sta_fallback) is followed by `up_ap`, which
+        # brings the AP up whatever the effective config says: the worker
+        # never rewrites that file for a fallback. STA settings are saved only
+        # after a successful STA `up` (ws_sta_joined).
+        text = (MOD / "wifisync_mod.c").read_text(encoding="utf-8")
+        cold = text[text.index("static int ap_cold_start(void) {"):]
+        cold = cold[:cold.index("\n}\n")]
+        # The STA attempt gets WS_STA_UP_CAP_MS, the AP after it what is left
+        # of WS_UP_CAP_MS: both together never exceed the one cap of before.
+        fb = cold.index("ws_sta_fallback(&WS_STATE->srv, (uint32_t)rc)")
+        self.assertLess(cold.index('rc = run_ap_cap("up", WS_STA_UP_CAP_MS);'), fb)
+        self.assertLess(fb, cold.index('rc = run_ap_cap("up_ap", left);'))
+        self.assertNotIn("write_effective_cfg", cold)
+        # Later AP `up`s of a session that fell back keep the AP.
+        self.assertIn('rc = run_ap(WS_STATE->srv.sta_fallback ? "up_ap" : "up");', cold)
+        # A submenu change (ws_cfg) does not put the card's mode=sta back.
+        cfg = text[text.index("void ws_cfg(int reason) {"):]
+        cfg = cfg[:cfg.index("\n}\n")]
+        self.assertLess(cfg.index("if (WS_STATE->srv.sta_fallback && WS_STATE->srv.cfg.mode != WS_MODE_STA) cfg.mode = WS_MODE_AP;"),
+                        cfg.index("write_effective_cfg(&cfg);"))
+        self.assertIn("left = used < WS_UP_CAP_MS ? WS_UP_CAP_MS - used : 0u;", cold)
+        self.assertLess(cold.index("if (rc == 0) {"), cold.index("ws_sta_joined(&WS_STATE->srv)"))
+        # The suspend and dead-chip kills (SIGKILL by pidfile) include STA's DHCP client.
+        kill = text[text.index("static void kill_daemons_cb(void *ctx)"):]
+        kill = kill[:kill.index("\n}\n")]
+        self.assertIn('"/tmp_bt/wifisync/udhcpc.pid", "udhcpc", "busybox"', kill)
 
 
 class WifiSyncApBehaviourTest(unittest.TestCase):
@@ -304,14 +417,21 @@ down""", modules="bcmdhd 1 0 - Live 0x0\nmmcioWrapper 1 0 - Live 0x0\n")
     def run_up(self, wpa_starts: bool, wpa_cli: str | None = None, wpa_log: str = "",
                operstate: str | None = None, wpa_pid: int = 400,
                net_dirs: tuple[str, ...] = ("core", "ipv4"), width: int = 80,
-               wl: str | None = None) -> tuple[int, list[str]]:
+               wl: str | None = None, cfg_text: str | None = None,
+               udhcpc_ip: str | None = None, busybox: str | None = None,
+               action: str = "up") -> tuple[int, list[str]]:
         """`up`, its PATH holding only the host tools it needs: no `tee` (as
         on both cameras) and no `wpa_cli` unless `wpa_cli` names the state a
         fake one reports. The fake wpa_supplicant writes `wpa_log` to wpa.log;
         `operstate` is wlan0's; `net_dirs` are the /proc/sys/net folders;
-        `width` goes to the config and `wl` replaces the fake `wl` function."""
+        `width` goes to the config and `wl` replaces the fake `wl` function.
+        `cfg_text` replaces the config; `udhcpc_ip` set adds a fake udhcpc
+        (pid 500) that leases that address, "" one that never gets one.
+        `busybox` set adds a fake BusyBox whose applet list is that text (no
+        BusyBox otherwise). `action` "up_ap" runs `up` as that action does."""
         cfg = self.root / "dir" / "wifisync.cfg"
-        cfg.write_text(f"ssid=T\npsk=testtest1\nchannel=36\nwidth={width}\n", encoding="utf-8", newline="\n")
+        cfg.write_text(cfg_text if cfg_text is not None else
+                       f"ssid=T\npsk=testtest1\nchannel=36\nwidth={width}\n", encoding="utf-8", newline="\n")
         self.proc(400, "wpa_supplicant")
         bindir = self.root / "bin"
         bindir.mkdir()
@@ -320,6 +440,18 @@ down""", modules="bcmdhd 1 0 - Live 0x0\nmmcioWrapper 1 0 - Live 0x0\n")
             wrapper = bindir / tool
             wrapper.write_text(f'#!/bin/sh\nexec "{src}" "$@"\n', encoding="utf-8", newline="\n")
             wrapper.chmod(0o755)
+        if udhcpc_ip is not None:
+            self.proc(500, "udhcpc")
+            lease = f'echo {udhcpc_ip} > "$T/dir/sta.ip"' if udhcpc_ip else ":"
+            fake = bindir / "udhcpc"
+            fake.write_text(f'#!/bin/sh\necho "udhcpc" >> "$T/calls"\necho 500 > "$T/dir/udhcpc.pid"\n{lease}\n',
+                            encoding="utf-8", newline="\n")
+            fake.chmod(0o755)
+        if busybox is not None:
+            fake = bindir / "busybox"
+            fake.write_text(f'#!/bin/sh\nif [ $# -eq 0 ]; then echo "Currently defined functions:"; echo "\t{busybox}"; exit 1; fi\n'
+                            f'echo "busybox $1" >> "$T/calls"\n', encoding="utf-8", newline="\n")
+            fake.chmod(0o755)
         if wpa_cli is not None:
             fake = bindir / "wpa_cli"
             fake.write_text(f'#!/bin/sh\necho "wpa_cli $*" >> "$T/calls"\necho "wpa_state={wpa_cli}"\n',
@@ -340,11 +472,13 @@ down""", modules="bcmdhd 1 0 - Live 0x0\nmmcioWrapper 1 0 - Live 0x0\n")
         calls = self.run_ap(f"""
 PATH="$(cd "$T/bin" && pwd)"
 CFG="$DIR/wifisync.cfg"
+BUSYBOX="$T/bin/busybox"
 insmod() {{ echo "insmod $1" >> "$T/calls"; }}
+route() {{ echo "route $*" >> "$T/calls"; }}
 wlan_present() {{ true; }}
 {wl or self.FAKE_WL}
 wpa_supplicant() {{ echo "wpa_supplicant" >> "$T/calls"; {start}; }}
-up; echo "rc=$?" >> "$T/calls"
+{"force_ap=1; " if action == "up_ap" else ""}up; echo "rc=$?" >> "$T/calls"
 """)
         return int([c for c in calls if c.startswith("rc=")][-1][3:]), calls
 
@@ -459,6 +593,154 @@ up; echo "rc=$?" >> "$T/calls"
     def test_up_succeeds_with_wpa_supplicant(self) -> None:
         rc, _ = self.run_up(wpa_starts=True)
         self.assertEqual(rc, 0)
+
+    STA_CFG = "mode=sta\nsta_ssid=Home\nsta_psk=testtest1\nchannel=36\nwidth=80\n"
+
+    def test_sta_association_that_never_completes_fails_fast(self) -> None:
+        # Before: logged sta_not_completed after 15 s and went on, `up ok sta
+        # ip=none` (rc 0). Now: 8 s, our daemons stopped, code 7 so the mod
+        # brings the normal AP up instead.
+        rc, calls = self.run_up(wpa_starts=True, wpa_cli="SCANNING", cfg_text=self.STA_CFG, udhcpc_ip="")
+        self.assertEqual(rc, 7)
+        self.assertEqual(calls.count("usleep 300000"), 27)          # 8 s in 300 ms steps
+        self.assertIn("kill 400", calls)                             # our wpa_supplicant stopped
+        self.assertNotIn("udhcpc", calls)
+        log = self.ap_log()
+        self.assertIn("sta_failed association", log)
+        self.assertNotIn("up ok", log)
+
+    def test_sta_without_wpa_cli_unconfirmed_fails(self) -> None:
+        rc, calls = self.run_up(wpa_starts=True, operstate="dormant", cfg_text=self.STA_CFG, udhcpc_ip="")
+        self.assertEqual(rc, 7)
+        self.assertEqual(calls.count("usleep 300000"), 27)
+        self.assertIn("sta_failed association (no_wpa_cli, operstate dormant)", self.ap_log())
+
+    def test_sta_without_an_address_fails_and_stops_udhcpc(self) -> None:
+        rc, calls = self.run_up(wpa_starts=True, wpa_cli="COMPLETED", cfg_text=self.STA_CFG, udhcpc_ip="")
+        self.assertEqual(rc, 8)
+        self.assertIn("udhcpc", calls)
+        # Joined at the first check: the 8 s the association did not use go
+        # to the DHCP wait, 2 + 8 s in 200 ms steps.
+        self.assertEqual(calls.count("usleep 300000"), 0)
+        self.assertEqual(calls.count("usleep 200000"), 50)
+        self.assertIn("kill 500", calls)                             # the DHCP client stopped too
+        self.assertIn("kill 400", calls)
+        self.assertIn("sta_failed no_ip", self.ap_log())
+        self.assertFalse((self.root / "dir" / "udhcpc.pid").exists())
+
+    def test_sta_dhcp_wait_gets_only_what_the_association_left(self) -> None:
+        # wpa_cli says COMPLETED at its 20th question (19 pauses of 300 ms,
+        # 5.7 s): the DHCP wait is 2 s + the 2.3 s left, 22 pauses of 200 ms.
+        count = self.root / "wpa_cli.n"
+        rc, calls = self.run_up(wpa_starts=True, wpa_cli="SCANNING", cfg_text=self.STA_CFG, udhcpc_ip="")
+        self.assertEqual(rc, 7)                                       # the plain fake never joins
+        fake = self.root / "bin" / "wpa_cli"
+        fake.write_text('#!/bin/sh\nn=$(cat "$T/wpa_cli.n" 2>/dev/null || echo 0); n=$((n + 1)); echo $n > "$T/wpa_cli.n"\n'
+                        'if [ $n -ge 20 ]; then echo "wpa_state=COMPLETED"; else echo "wpa_state=SCANNING"; fi\n',
+                        encoding="utf-8", newline="\n")
+        (self.root / "calls").write_text("", encoding="utf-8")
+        calls = self.run_ap("""
+PATH="$(cd "$T/bin" && pwd)"
+CFG="$DIR/wifisync.cfg"
+BUSYBOX="$T/bin/busybox"
+insmod() { :; }
+route() { :; }
+wlan_present() { true; }
+""" + self.FAKE_WL + """
+wpa_supplicant() { echo "wpa_supplicant" >> "$T/calls"; echo 400 > "$DIR/wpa.pid"; : > "$DIR/wpa.log"; }
+up; echo "rc=$?" >> "$T/calls"
+""")
+        self.assertEqual(calls[-1], "rc=8")
+        self.assertEqual(int(count.read_text().strip()), 20)
+        self.assertEqual(calls.count("usleep 300000"), 19)
+        self.assertEqual(calls.count("usleep 200000"), 22)
+
+    def test_sta_without_a_dhcp_client_is_refused_before_anything_loads(self) -> None:
+        # The ILCE-6400 2.00 (8.2.5.7): no udhcpc, BusyBox without the applet.
+        # Code 9 at once (the mod brings the AP up), nothing loaded or started.
+        for busybox in (None, "[, ash, cat, dhcpd, udhcpd, pump"):
+            with self.subTest(busybox=busybox):
+                self.tearDown()
+                self.setUp()
+                rc, calls = self.run_up(wpa_starts=True, wpa_cli="COMPLETED", cfg_text=self.STA_CFG,
+                                        busybox=busybox)
+                self.assertEqual(rc, 9)
+                self.assertNotIn("wpa_supplicant", calls)
+                self.assertFalse([c for c in calls if c.startswith(("usleep", "sleep", "kill"))], calls)
+                self.assertIn("sta_failed no_dhcp_client (set static_ip)", self.ap_log())
+                self.assertFalse((self.root / "dir" / "op_mode").exists())
+
+    def test_sta_uses_busyboxs_udhcpc_applet(self) -> None:
+        rc, calls = self.run_up(wpa_starts=True, wpa_cli="COMPLETED", cfg_text=self.STA_CFG,
+                                busybox="[, ash, udhcpc, udhcpd")
+        self.assertEqual(rc, 8)                                      # the fake applet leases nothing
+        self.assertIn("busybox udhcpc", calls)
+
+    def test_sta_with_static_ip_needs_no_dhcp_client(self) -> None:
+        rc, calls = self.run_up(wpa_starts=True, wpa_cli="COMPLETED",
+                                cfg_text=self.STA_CFG + "static_ip=10.0.0.9\n")
+        self.assertEqual(rc, 0)
+        self.assertIn("up ok sta ip=10.0.0.9", self.ap_log())
+
+    def test_sta_without_a_network_name_is_code_9(self) -> None:
+        rc, calls = self.run_up(wpa_starts=True, wpa_cli="COMPLETED",
+                                cfg_text="mode=sta\nchannel=36\nwidth=80\n", udhcpc_ip="10.0.0.5")
+        self.assertEqual(rc, 9)
+        self.assertNotIn("wpa_supplicant", calls)
+        self.assertIn("sta_failed sta_ssid_missing", self.ap_log())
+
+    def test_up_ap_brings_the_ap_up_whatever_the_config_says(self) -> None:
+        rc, calls = self.run_up(wpa_starts=True, wpa_cli="COMPLETED", cfg_text=self.STA_CFG,
+                                udhcpc_ip="10.0.0.5", action="up_ap")
+        self.assertEqual(rc, 0)
+        self.assertNotIn("udhcpc", calls)
+        self.assertIn("mode=ap", (self.root / "dir" / "ap.state").read_text(encoding="utf-8"))
+        self.assertEqual((self.root / "dir" / "op_mode").read_text(encoding="utf-8").strip(), "ap")
+
+    def test_sta_joined_with_an_address_is_up(self) -> None:
+        rc, calls = self.run_up(wpa_starts=True, wpa_cli="COMPLETED", cfg_text=self.STA_CFG,
+                                udhcpc_ip="10.0.0.5")
+        self.assertEqual(rc, 0)
+        self.assertNotIn("kill 400", calls)
+        self.assertIn("up ok sta ip=10.0.0.5", self.ap_log())
+        self.assertIn("mode=sta", (self.root / "dir" / "ap.state").read_text(encoding="utf-8"))
+
+    def test_sta_waits_fit_the_mods_cap(self) -> None:
+        # The worst case of a STA `up` that fails, summed from the values in
+        # the script: wlan0, association, udhcpc in the foreground (-t tries
+        # of -T s before -b sends it to the background), the wait for its
+        # address and the one 1 s stop pause. It must leave room for the
+        # commands themselves (each wl, wpa_cli, insmod) inside the STA cap
+        # the mod uses, and the AP `up` that follows a fallback must fit in
+        # what is left of the 30 s.
+        import re
+
+        text = SCRIPT.read_text(encoding="utf-8")
+        sta = text[text.index('  if [ "$mode" = sta ]; then\n    ifconfig'):text.index('say "up ok sta')]
+        ap = text[text.index('say "up ok sta'):text.index('say "up ok $spec"')]
+        wlan = int(re.search(r"retry_ms (\d+) \d+ wlan_present", text).group(1))
+        assoc = [int(v) for v in re.findall(r"retry_ms (\d+) \d+ ap_(?:completed|seen)", sta)]
+        self.assertEqual(len(set(assoc)), 1, assoc)
+        tries = {(int(t), int(w)) for t, w in re.findall(r"udhcpc .*?-t (\d+) -T (\d+) .*?-b", sta)}
+        self.assertEqual(len(tries), 1, tries)
+        (t, w), = tries
+        # The DHCP wait is its base plus what the association left unused:
+        # in the worst case (association to the end) the base alone.
+        dhcp_wait = int(re.search(r"dhcp_ms=\$\(\((\d+) \+ left\)\)", sta).group(1))
+        self.assertIn('retry_ms "$dhcp_ms" 200 test -s "$DIR/sta.ip"', sta)
+        self.assertIn('[ "$left" -gt 0 ] || left=0', sta)
+        sta_worst = wlan + assoc[0] + t * w * 1000 + dhcp_wait + 1000
+        mod = (MOD / "wifisync_mod.c").read_text(encoding="utf-8")
+        up_cap = int(re.search(r"#define WS_UP_CAP_MS\s+(\d+)u", mod).group(1))
+        sta_cap = int(re.search(r"#define WS_STA_UP_CAP_MS\s+(\d+)u", mod).group(1))
+        min_left = int(re.search(r"#define WS_FALLBACK_MIN_MS\s+(\d+)u", mod).group(1))
+        self.assertEqual(up_cap, 30000)
+        self.assertLessEqual(sta_worst, sta_cap - 4000, f"STA sleeps {sta_worst} ms, cap {sta_cap} ms")
+        # The AP `up` after a fallback: wlan0 again (the driver is reloaded in
+        # AP mode) and the AP wait, in what the STA attempt can leave.
+        ap_wait = max(int(v) for v in re.findall(r"retry_ms (\d+) \d+ ap_(?:completed|seen)", ap))
+        self.assertLessEqual(wlan + ap_wait, up_cap - sta_cap)
+        self.assertLessEqual(min_left, up_cap - sta_cap)
 
     def bw_wl(self, cap: str = "0x7", set_while_up: bool = True, set_while_down: bool = True) -> str:
         """A `wl` like the chip's: every call recorded; `bw_cap 5g` answers

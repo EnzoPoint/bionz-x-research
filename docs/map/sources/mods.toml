@@ -15,12 +15,22 @@ records = [
   "E0802:bm-blockers",
   "E9283:m4",
   "E9316:m4",
+  "E9317:filmsims",
   "E0822:filmsims",
   "E0823:film-sims",
+  "E0831",
+  "E0832",
+  "E0834",
+  "E0835",
+  "E0836",
+  "E0837",
+  "E0838",
+  "E0840",
   "E0575-E0577",
   "E0592",
   "E9101-E9104",
   "E9106",
+  "E9107",
   "E9203",
   "E0807",
   "E0811",
@@ -48,7 +58,8 @@ records = [
   "E0820:qemu-pc-remote",
   "E0825:keypad",
   "E0826:lvq",
-  "E0828",
+  "E0828:ilce-7rm4a",
+  "E0829:ilce-7rm4a",
 ]
 
 [[entity]]
@@ -495,7 +506,8 @@ id = "C37"
 entities = ["mod.film-sims-live-picker", "mod.loader-v2"]
 status = "verified-offline"
 text = "FilmSimulations.mod (universal TGT1+LVT1, a6400/a6400_8257, LIVE_PUBLISH_FILM_POST_CFG 1) packs per-recipe [film_post] settings into film_post_cfg[21][4] via bionz-preset/bionz-cli/bionz-app and publishes /tmp_bt/mods/fuji_recipe_state.bin (FRC1, 32 B) for FilmPost.mod Follow mode; verified with Round-4 safety hardening across Unicorn (62/62 LivePicker, 9/9 FilmPost), Ubuntu Linux ptrace (test_mlv2_guard_host.py), and packaged sony-a6400 QEMU Follow-mode IPC (DSC00002.JPG 6000x4000, frs_follow 00000001 cfg=00000002, fp_jpg #0001, 0 faults). No physical camera or hardware /dev/mem run."
-evidence = ["E9316:m4", "E9283:m4"]
+evidence = ["E9316:m4",
+  "E9317:filmsims", "E9283:m4"]
 
 [[claim]]
 id = "C39"
@@ -523,7 +535,14 @@ id = "C51"
 entities = ["mod.loader-v2"]
 status = "verified-offline"
 text = "Mod Loader v2 has a target ilce_7rm4a for the ILCE-7RM4A 1.13 (39103_07.2026013101). Its viewUnified2.so (d838dd8d...) carries the ILCE-6400 menu code: set_root +0x6e22e4, the PAS_MenuListTab row draw +0x6e2728 (frame 0x6c/0x18, menu in r4), openLevel2Popup +0x6e2cec and the menu refresh +0x6e2db8 are instruction-identical to the ILCE-6400 2.00 functions apart from call targets, so members, trampolines and original bytes are the ILCE-6400 ones. In QEMU (sony-a7rm4a, RECIPE=ilce_7rm4a, console install) the guard froze 190 im.elf threads and installed the shim and core; the menu showed a Mods tab with three demo mods, a toggle went ON and OFF, an action closed the menu and then showed Active, and a submenu opened. The SD boot companion works there too: with the preload hook, reader and worker installed once from the console into /setting and /etc/ld.so.preload of a persistent eMMC overlay, a cold boot with a FAT32 card holding a SHA-256-pinned MLV2.TAR installed the loader without a console step (189 threads frozen), the Mods tab appeared, ejecting the card switched the mod OFF and restored the six stock tabs, and reinserting it reactivated the loader; a second cold boot on the same overlay changed the submenu values (mod_on, mod_cfg) with 0 Oops. These cold boots ran with the loader built before and after the batch-39 rebase (core.bin differs; guard, shim, hook and reader byte-identical). The guard for this target leaves im.elf's psm_dig_level_m thread out of the freeze: it runs only in accel.ko, and after any signal retries an interrupted receive with msleep() indefinitely, so a PTRACE_ATTACH SIGSTOP never stops it and the blocking waitpid() hung. The skipped thread must also show 0 user time and be the only one of that name, else the guard refuses (-96) before any ptrace; the final build with this check repeated install and cold boot (si4, sb4). Unicorn: guard 24/24, shim and core 39/39 on the 1.13 libraries; the seven other targets build byte-identical, SD companions included (shim.elf symbol tables differ only in a temporary object name; loadable bytes identical). Not run on an ILCE-7RM4A; no camera-side install path is qualified."
-evidence = ["E0828"]
+evidence = ["E0828:ilce-7rm4a"]
+
+[[claim]]
+id = "C9119"
+entities = ["mod.loader-v2", "mod.rear-lcd-60fps", "mod.dcv-soft"]
+status = "verified-offline"
+text = "ModsTabLook, RearLcd60fps and MenuTouchFull build for Mod Loader v2 target ilce_7rm4a (ILCE-7RM4A 1.13) at 39 sites read from the 1.13 libraries (tools/native_camera/mlv2/ilce7rm4a_mods.py verifies each by symbol, PLT stub, RTTI vtable, unique bytes or bl target), with a reference layout from QEMU im.elf maps; DcvSoft is the ILCE-6400 8.2.5.7 package unchanged because the 1.13 /usr/sabin dcv_psf tables are byte-identical. The ModsTabLook lookup moved from libObj.so +0x79d526 to +0x85fbde (same 12 bytes); RearLcd60fps hooks libbackup.so Backup_read +0x1204 and calls setCameraDispResolutionEEFrameRateNoAdapter at viewUnified2.so +0x446ab8, instruction-identical to 8.2.5.7 with the same 13 BK4 keys. In QEMU (sony-a7rm4a, RECIPE=ilce_7rm4a) all four ran in one session with 0 Oops: the MODS tab artwork replaced the star icon, DcvSoft bind-mounted three tables on /usr/sabin, and RearLcd60fps applied ON/OFF live with its hook in place, but no Backup_read of 0x01071489 reached it, so the override itself is unconfirmed. The other targets' 17 loader and mod builds are byte-identical. Not run on an ILCE-7RM4A; SilentShutterUnlock, BitrateBoost, MovieNR and SLog3Ext are not ported."
+evidence = ["E0829:ilce-7rm4a"]
 
 [[frontier]]
 id = "F02"
@@ -560,6 +579,13 @@ entities = ["mod.open-gate-32"]
 status = "verified-physical"
 text = "On one ILCE-6100 1.00, RAM-only via the Mod Manager, OpenGate32.mod 11291adf (ILCE-6100 build) passed its body check and applied every write. With the default 5.1K + Native 3:2 4K canvas (3240x2160), the camera stopped a 4K 24p recording within a second and saved no file, without restarting; the Anamorphic canvas (stock 3840x2160 encoder) and OFF recorded 4K 24p, and 1080p 59.94 with the mod ON matched OFF. The 3240x2160 canvas is the likely cause (not traced). 6K, Full-FOV and HD routing were not recorded."
 evidence = ["E9106"]
+
+[[claim]]
+id = "C9120"
+entities = ["mod.open-gate-32"]
+status = "verified-offline"
+text = "ILCE-6100 1.00 libmpr.so B3 write set for 4K at 3200x2160 (E9107): two id-map rows (0x96AC34/0x96AC40, 3840 -> 3200), five cmp.w #0xF00 -> #0xC80 immediates in CreateNewMovieResource, AddVideoSampleDes and MakeVideoSampleDesInfo, and one GetAspectRatio branch (0x7BF392) so every h=2160 width writes aspect 1. In Unicorn on the original library, 100 attribute inputs: stock+3840 and B3+3200 run the same instructions except the skipped 0x7BF3AA, the record object, profile and box-writer inputs differ only in the width, the avcC matches a real stock clip except level, every site is asserted executed and each per-site ablation is asserted; the repair path keeps a stock 4K clip byte-identical. Offline only: no camera run; residual risks R1-R26 (encoder, av-cam request, vtable callers, real SPS and attribute values) are listed in E9107. No firmware is committed."
+evidence = ["E9107"]
 
 [[entity]]
 id = "mod.ram-app-runtime"
@@ -646,3 +672,73 @@ state = "open"
 entities = ["mod.ram-app-runtime", "mod.loader-v2"]
 evidence = ["doc:external-ram-app-runtime-retail-200/README.md"]
 next = "The runtime ran only on one ILCE-6400 8.2.5.7. Run its built 8.2.6.0 package and an ILCE-6400A target; read the 12 EventManager::push bytes and the two im.elf GOT words before ON and after OFF with read-only debugger reads; exercise the watchdog, memory-floor, sleep and OFF-during-app exits on the camera; measure how much more than the 25-26 MiB arena left by the runtime's 16 MiB reserve an app can use with Sony running (Sony's DMM units or a larger Linux memory were only studied offline); run the pthread_create worker before any GPU (SMAPH-S30) use."
+
+[[entity]]
+id = "mod.menu-touch-full-a7c203"
+kind = "module"
+name = "MenuTouchFull.mod for ILCE-7C FW 2.03"
+aliases = ["mods/ilce_7c_203/MenuTouchFull.mod", "TARGET_A7C_203", "reference_layout_ilce7c_203.txt"]
+summary = "SMOD v2 + RLC1 MenuTouchFull.mod build for ILCE-7C FW 2.03 (8.2.7.6) with all 29 firmware sites verified across libObj.so, viewUnified2.so, and CautionConfig.so; verified offline in Unicorn, not yet run on physical hardware."
+
+[[claim]]
+id = "C9110"
+entities = ["mod.loader-v2", "mod.menu-touch-full-a7c203"]
+status = "verified-offline"
+text = "MLV2_TARGET_A7C_203 passes Unicorn guard verification (including cross-target refusal of a7c FW 2.00 and ilce_6400 guards) and Unicorn shim+core verification against unpacked ILCE-7C FW 2.03 libraries; MenuTouchFull.mod (TARGET_A7C_203, 40 RLC1 relocations across libObj.so, viewUnified2.so, and CautionConfig.so) passes Unicorn hook and .live_touch_cb verification at two bases, and Mod Manager exposes ilce_7c (FW 2.00, FocusBracket.mod) and ilce_7c_203 (FW 2.03, sd_boot_only, MenuTouchFull.mod)."
+evidence = ["E0831"]
+
+[[entity]]
+id = "mod.ilce-7m3-catalog"
+kind = "module"
+name = "ILCE-7M3 FW 4.04 Mod Loader v2 & Mod Manager catalog"
+aliases = ["mods/ilce_7m3/", "TARGET_ILCE7M3", "MLV2_TARGET_ILCE7M3"]
+summary = "macOS -mfpu=vfpv3-d16 zero-NEON builds and Mod Manager integration for ILCE-7M3 FW 4.04 (MenuTouchFull, ModsTabLook, Arrivederci, RearLcd60fps, HelloA7M3)."
+
+[[claim]]
+id = "C9111"
+entities = ["mod.loader-v2", "mod.ilce-7m3-catalog"]
+status = "verified-offline"
+text = "ILCE-7M3 FW 4.04 mlv2 (shim 1364 B, core 18796 B), HelloA7M3.mod (552 B), MenuTouchFull.mod (4072 B, Unicorn ALL MTF v2 CHECKS PASSED), ModsTabLook.mod (1992 B), Arrivederci.mod (1156 B), and RearLcd60fps.mod (948 B) build on macOS with -mfpu=vfpv3-d16 and zero NEON instructions, are wired into CI, and are integrated into Mod Manager (ilce_7m3, jiritsu_ram_only)."
+evidence = ["E0832"]
+
+[[claim]]
+id = "C9112"
+entities = ["mod.loader-v2", "mod.ilce-7m3-catalog"]
+status = "verified-offline"
+text = "ILCE-7C FW 2.03 pa_to_va_va (0x0649F221) is Unicorn-verified; apps/isp-studio passes cargo test --workspace; FilmSimulations.mod (a6400/a6400_8257, a7c_203, a7m3_404 u16 EC), universal FilmPost.mod (5 targets, zero NEON), SLog3Ext.mod, and BitrateBoost.mod pass Unicorn/build checks and are exposed in Mod Manager; ctrl2key3.S shrinks to 264 B (fitting ILCE-7M3 FW 4.04's 268 B CtrlCode2InputKey) and passes verify_c2k3.py."
+evidence = ["E0834"]
+
+[[claim]]
+id = "C9113"
+entities = ["mod.loader-v2", "mod.ilce-7m3-catalog", "mod.menu-touch-full-a7c203"]
+status = "verified-offline"
+text = "Shipped mods/ilce_7c_203/FilmSimulations.mod (photo + movie) and mods/ilce_7m3/FilmSimulations.mod (u16 EC + movie) pass end-to-end Unicorn verification (62/62); ILCE-7C FW 2.03 ModsTabLook.mod (1992 B), Arrivederci.mod (1740 B), and RearLcd60fps.mod (816 B, Unicorn-verified against real FW 2.03 libbackup.so) build on macOS and are wired into CI and Mod Manager (8 built mods); BIONZ Look Lab (bionz-app) supports a7c_203 and a7m3_404 via shared bionz_preset::derive_target_table (32/32); and package_mlv2_sd.py supports ilce_7c, ilce_7c_203, and ilce_7m3 (13/13)."
+evidence = ["E0835"]
+
+[[claim]]
+id = "C9114"
+entities = ["mod.loader-v2", "mod.menu-touch-full-a7c203"]
+status = "verified-offline"
+text = "ModsUI.mod (60 FPS MlUiApi v1 touch card UI) is ported to retail ILCE-6400 8.2.5.7 (libObj.so + 0x8604b4, mods/ilce_6400_8257/ModsUI.mod) and ILCE-7C FW 2.03 (libObj.so + 0x8c2490, OSD 0x22AB2000/0x22B48000, mods/ilce_7c_203/ModsUI.mod), passes Unicorn hook and RLC1 relocation verification across all 3 targets, and is wired into CI and Mod Manager."
+evidence = ["E0836"]
+
+[[claim]]
+id = "C9115"
+entities = ["mod.loader-v2"]
+status = "verified-offline"
+text = "Cine422.mod (4K 10-bit 4:2:0/4:2:2 All-I, 6K-1080p 10-bit, up to 240 Mbps, DCV Soft 50%, Movie NR Off) is ported to retail ILCE-6400 8.2.5.7 (mods/ilce_6400_8257/Cine422.mod, 8160 B), passes Unicorn replay across all modes with bit-exact OFF restore against real 8.2.5.7 av-cam.bin (90d515cf...), and is wired into CI and Mod Manager."
+evidence = ["E0837"]
+
+[[claim]]
+id = "C9116"
+entities = ["mod.loader-v2"]
+status = "verified-offline"
+text = "SilentShutterUnlock.mod (SMOD v2, 2092 B) is ported to retail ILCE-6400 8.2.5.7 (ExcMgr libObj.so + 0x00c70920, strobe gate + 0x00abce76, DefInh::sm_refTbl + 0x000208b8, mods/ilce_6400_8257/SilentShutterUnlock.mod), passes Unicorn replay (24 unlocked / 4 stock-preserved / 461 DefInh bits cleared and restored byte-for-byte against real 8.2.5.7 libSysDef.so), and is wired into CI and Mod Manager."
+evidence = ["E0838"]
+
+[[claim]]
+id = "C9117"
+entities = ["mod.loader-v2", "mod.ilce-7m3-catalog"]
+status = "verified-offline"
+text = "ILCE-7C FW 2.03 cc_buf_idx_pa (0x0454EA77, av-cam.bin 0x63b13fdc stride 0x1280) is verified; mods/ilce_7c_203/FilmSimulations.mod and mods/ilce_7m3/FilmSimulations.mod (93196 B each) are rebuilt with full LVM2 pp_* and cc_out* support and pass Unicorn auto-PP8/STD + cc_out Copy-1/Copy-2 verification (62/62); MovieNR.mod (5184 B, zero NEON) is packaged for ilce_7c_203 and ilce_7m3 and wired into CI and Mod Manager."
+evidence = ["E0840"]

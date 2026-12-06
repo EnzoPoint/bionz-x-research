@@ -13,10 +13,17 @@ import '../ui/local_assets.dart';
 import '../ui/photo_widgets.dart';
 import '../ui/tokens.dart';
 
+/// Monitor, Film Sim and the LUT loader button are mock-ups with no camera
+/// link yet, so users do not see them. Build with
+/// `--dart-define=LOOKLAB_PREVIEW_SCREENS=true` to show them while working
+/// on them.
+const kShowPreviewScreens = bool.fromEnvironment('LOOKLAB_PREVIEW_SCREENS');
+
 /// Looks: 3-mode camera & look studio:
 /// 1) Live ISP (camera ISP color tuning, look/LUT loading, auto-apply & recent edits)
 /// 2) Monitor (CinemaHUD-style live monitor placeholder with guides & scopes)
 /// 3) Film Sim (analog film camera simulation mode placeholder)
+/// Modes 2 and 3 and the LUT loader only show with [showPreviewScreens].
 class LooksTab extends StatefulWidget {
   const LooksTab({
     super.key,
@@ -28,6 +35,7 @@ class LooksTab extends StatefulWidget {
     required this.onOpenPhoto,
     required this.onPhotoActions,
     this.snapshot,
+    this.showPreviewScreens = kShowPreviewScreens,
   });
 
   final LookCatalog catalog;
@@ -38,6 +46,7 @@ class LooksTab extends StatefulWidget {
   final ValueChanged<SyncedFile> onOpenPhoto;
   final ValueChanged<SyncedFile> onPhotoActions;
   final SyncSnapshot? snapshot;
+  final bool showPreviewScreens;
 
   @override
   State<LooksTab> createState() => _LooksTabState();
@@ -59,7 +68,8 @@ class _LooksTabState extends State<LooksTab> {
   bool _ispSupported = false;
   bool _ispActive = false;
   bool _ispBusy = false;
-  String _ispStatusMsg = '';
+  /// The last ISP status, worded when built so it follows the language.
+  String Function(AppLocalizations l)? _ispStatus;
   List<int> _stockA0 = const [1024, 0, 0, 0, 1024, 0, 0, 0, 1024];
   Timer? _pushTimer;
   bool _pushInFlight = false;
@@ -121,11 +131,13 @@ class _LooksTabState extends State<LooksTab> {
         _ispSupported = sup;
         _ispActive = act;
         if (parsedStock != null) _stockA0 = parsedStock;
-        _ispStatusMsg = sup ? 'ISP ready' : 'ISP unsupported on this body';
+        _ispStatus = sup
+            ? (l) => l.ispStatusReady
+            : (l) => l.ispStatusUnsupported;
       });
     } catch (_) {
       if (mounted) {
-        setState(() => _ispStatusMsg = 'Offline ($host:$port)');
+        setState(() => _ispStatus = (l) => l.ispStatusOffline('$host:$port'));
       }
     } finally {
       client.close(force: true);
@@ -211,20 +223,20 @@ class _LooksTabState extends State<LooksTab> {
         setState(() {
           _ispActive = res.statusCode == 200;
           _ispSupported = res.statusCode != 501;
-          _ispStatusMsg = res.statusCode == 200
-              ? 'Live ISP updated'
-              : 'ISP HTTP ${res.statusCode}';
+          _ispStatus = res.statusCode == 200
+              ? (l) => l.ispStatusUpdated
+              : (l) => l.ispStatusHttp(res.statusCode);
         });
         if (!silent) {
           _showNote(res.statusCode == 200
-              ? 'Applied live to camera ISP'
-              : 'Camera ISP returned HTTP ${res.statusCode}');
+              ? context.l10n.ispNoteApplied
+              : context.l10n.ispNoteHttp(res.statusCode));
         }
       }
     } catch (_) {
       if (mounted) {
-        setState(() => _ispStatusMsg = 'Offline ($host:$port)');
-        if (!silent) _showNote('Camera not reachable at $host:$port');
+        setState(() => _ispStatus = (l) => l.ispStatusOffline('$host:$port'));
+        if (!silent) _showNote(context.l10n.ispNoteUnreachable('$host:$port'));
       }
     } finally {
       client.close(force: true);
@@ -293,12 +305,12 @@ class _LooksTabState extends State<LooksTab> {
       if (mounted) {
         setState(() {
           _ispActive = false;
-          _ispStatusMsg = 'Stock ISP restored';
+          _ispStatus = (l) => l.ispStatusRestored;
         });
-        _showNote('Camera ISP restored to stock');
+        _showNote(context.l10n.ispNoteRestored);
       }
     } catch (_) {
-      if (mounted) _showNote('ISP sliders reset (camera offline)');
+      if (mounted) _showNote(context.l10n.ispNoteResetOffline);
     } finally {
       client.close(force: true);
       if (mounted) setState(() => _ispBusy = false);
@@ -342,16 +354,18 @@ class _LooksTabState extends State<LooksTab> {
                       ),
                       style: LabType.caption,
                     ),
-                    const SizedBox(height: Space.md),
-                    _ModeSwitcher(
-                      selected: _mode,
-                      onChanged: (m) => setState(() => _mode = m),
-                    ),
+                    if (widget.showPreviewScreens) ...[
+                      const SizedBox(height: Space.md),
+                      _ModeSwitcher(
+                        selected: _mode,
+                        onChanged: (m) => setState(() => _mode = m),
+                      ),
+                    ],
                   ],
                 ),
               ),
             ),
-            if (_mode == 0) ...[
+            if (_mode == 0 || !widget.showPreviewScreens) ...[
               _buildLiveIspSection(l, column, inset, activeId, active, thumbs, edited, wide),
             ] else if (_mode == 1) ...[
               _buildMonitorPlaceholder(column),
@@ -378,8 +392,8 @@ class _LooksTabState extends State<LooksTab> {
     final online = snap != null && snap.powerState != 'OFF';
     final camLabel = (snap != null && snap.wifiSyncModel.isNotEmpty)
         ? '${snap.wifiSyncModel} (${snap.host})'
-        : 'Camera ISP';
-    final activeLookLabel = _loadedLutName ?? active?.name ?? 'RAW / Stock';
+        : l.ispCameraFallback;
+    final activeLookLabel = _loadedLutName ?? active?.name ?? l.ispStockLook;
     final liveA0 = _computeLiveA0(active);
 
     return Column(
@@ -413,19 +427,23 @@ class _LooksTabState extends State<LooksTab> {
                       children: [
                         Text(camLabel, style: LabType.label),
                         Text(
-                          '${_ispStatusMsg.isNotEmpty ? _ispStatusMsg : (online ? snap.powerState : 'Standby')}  •  $activeLookLabel',
+                          '${_ispStatus?.call(l) ?? (online ? snap.powerState : l.ispStandby)}  •  $activeLookLabel',
                           style: LabType.caption,
                         ),
                       ],
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Sync ISP status',
+                    tooltip: l.ispSyncTooltip,
                     onPressed: _syncIspStatus,
                     icon: const Icon(Icons.sync_rounded, size: 18),
                   ),
                   LabBadge(
-                    _ispActive ? 'ISP ON' : (_ispSupported ? 'READY' : (online ? 'LIVE' : 'IDLE')),
+                    _ispActive
+                        ? l.ispBadgeOn
+                        : (_ispSupported
+                            ? l.ispBadgeReady
+                            : (online ? l.ispBadgeLive : l.ispBadgeIdle)),
                     background: _ispActive ? LabColors.accent : LabColors.sunken,
                     color: _ispActive ? LabColors.onAccent : LabColors.muted,
                   ),
@@ -480,18 +498,19 @@ class _LooksTabState extends State<LooksTab> {
                   spacing: Space.sm,
                   runSpacing: Space.sm,
                   children: [
-                    FilledButton.icon(
-                      onPressed: () {
-                        setState(() => _loadedLutName = 'Custom_33pt.cube');
-                        _showNote('LUT loader staged: Custom_33pt.cube (ISP bridge pending)');
-                      },
-                      icon: const Icon(Icons.upload_file_rounded, size: 18),
-                      label: const Text('Load .cube / .bzlook LUT'),
-                    ),
+                    if (widget.showPreviewScreens)
+                      FilledButton.icon(
+                        onPressed: () {
+                          setState(() => _loadedLutName = 'Custom_33pt.cube');
+                          _showNote('LUT loader staged: Custom_33pt.cube (ISP bridge pending)');
+                        },
+                        icon: const Icon(Icons.upload_file_rounded, size: 18),
+                        label: const Text('Load .cube / .bzlook LUT'),
+                      ),
                     OutlinedButton.icon(
                       onPressed: _resetIsp,
                       icon: const Icon(Icons.refresh_rounded, size: 18),
-                      label: const Text('Reset ISP'),
+                      label: Text(l.ispReset),
                     ),
                   ],
                 ),
@@ -511,13 +530,17 @@ class _LooksTabState extends State<LooksTab> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text('Live ISP Color Matrix & Tone', style: LabType.label),
+                          Flexible(
+                            child: Text(l.ispBlockTitle, style: LabType.label),
+                          ),
                           Text(
-                            'Real-time Q10',
+                            l.ispRealtime,
                             style: LabType.caption.copyWith(color: LabColors.accent),
                           ),
                         ],
                       ),
+                      const SizedBox(height: Space.xxs),
+                      Text(l.ispBlockHelp, style: LabType.caption),
                       const SizedBox(height: Space.xs),
                       Container(
                         padding: const EdgeInsets.symmetric(
@@ -538,7 +561,7 @@ class _LooksTabState extends State<LooksTab> {
                       ),
                       const SizedBox(height: Space.xs),
                       _IspSlider(
-                        label: 'Warmth',
+                        label: l.ispWarmth,
                         value: _ispWarmth,
                         onChanged: (v) {
                           setState(() => _ispWarmth = v);
@@ -546,7 +569,7 @@ class _LooksTabState extends State<LooksTab> {
                         },
                       ),
                       _IspSlider(
-                        label: 'Tint',
+                        label: l.paramTint,
                         value: _ispTint,
                         onChanged: (v) {
                           setState(() => _ispTint = v);
@@ -554,7 +577,7 @@ class _LooksTabState extends State<LooksTab> {
                         },
                       ),
                       _IspSlider(
-                        label: 'Saturation',
+                        label: l.paramSaturation,
                         value: _ispSaturation,
                         onChanged: (v) {
                           setState(() => _ispSaturation = v);
@@ -562,7 +585,7 @@ class _LooksTabState extends State<LooksTab> {
                         },
                       ),
                       _IspSlider(
-                        label: 'Contrast',
+                        label: l.paramContrast,
                         value: _ispContrast,
                         onChanged: (v) {
                           setState(() => _ispContrast = v);
@@ -570,7 +593,7 @@ class _LooksTabState extends State<LooksTab> {
                         },
                       ),
                       _IspSlider(
-                        label: 'Highlights',
+                        label: l.paramHighlights,
                         value: _ispHighlights,
                         onChanged: (v) {
                           setState(() => _ispHighlights = v);
@@ -578,7 +601,7 @@ class _LooksTabState extends State<LooksTab> {
                         },
                       ),
                       _IspSlider(
-                        label: 'Shadows',
+                        label: l.paramShadows,
                         value: _ispShadows,
                         onChanged: (v) {
                           setState(() => _ispShadows = v);
@@ -590,7 +613,7 @@ class _LooksTabState extends State<LooksTab> {
                         alignment: Alignment.centerRight,
                         child: FilledButton(
                           onPressed: _ispBusy ? null : () => _pushIspNow(active),
-                          child: const Text('Apply to Camera ISP'),
+                          child: Text(l.ispApply),
                         ),
                       ),
                     ],
@@ -929,7 +952,8 @@ class _ModeSwitcher extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const labels = ['Live ISP', 'Monitor', 'Film Sim'];
+    final l = context.l10n;
+    final labels = [l.looksModeLiveIsp, l.looksModeMonitor, l.looksModeFilmSim];
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(

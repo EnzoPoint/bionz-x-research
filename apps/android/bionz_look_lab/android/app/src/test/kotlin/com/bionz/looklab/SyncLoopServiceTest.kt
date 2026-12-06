@@ -464,6 +464,34 @@ class SyncLoopServiceTest {
         }
     }
 
+    /**
+     * A card read that lists nothing (card out, not mounted yet, an older
+     * WiFiSync's "no A:/DCIM") emptied the gallery at once. One empty read
+     * now keeps the card's files; a second one in a row (a formatted card)
+     * marks them gone.
+     */
+    @Test
+    fun oneEmptyCardReadKeepsTheGalleryAndASecondOneConfirms() {
+        camera().use { cam ->
+            start(cam)
+            assertTrue(waitFor(20_000L) { cam.queue.isEmpty() })
+            assertTrue(cam.idle())
+            assertTrue(onCard("102MSDCF/DSC00006.ARW"))
+            cam.files.clear()
+            val before = snap("cardCheckedAtMs")
+            syncNow()
+            assertTrue(waitFor(15_000L) { snap("cardCheckedAtMs") > before })
+            assertTrue("one empty read keeps the card's files", onCard("102MSDCF/DSC00006.ARW"))
+            assertTrue(onCard("102MSDCF/DSC00001.ARW"))
+            assertEquals(0L, snap("cardGone"))
+            val again = snap("cardCheckedAtMs")
+            syncNow()
+            assertTrue(waitFor(15_000L) { snap("cardCheckedAtMs") > again })
+            assertFalse("a second empty read confirms", onCard("102MSDCF/DSC00006.ARW"))
+            assertEquals(6L, snap("cardGone"))
+        }
+    }
+
     @Test
     fun theSnapshotSaysWhenSomethingLastMoved() {
         camera().use { cam ->

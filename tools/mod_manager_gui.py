@@ -614,11 +614,7 @@ class ModManagerApi:
                 f"Selected Mod Loader v2 build targets {tid!r}, but active profile is {active_target!r}. "
                 "Switch target profile or select a matching build."
             )
-        key = (
-            "mlv2_dir_ilce_6400a"
-            if tid == "ilce_6400a"
-            else ("mlv2_dir_ilce_6100" if tid == "ilce_6100" else "mlv2_dir")
-        )
+        key = "mlv2_dir" if tid == "ilce_6400" else f"mlv2_dir_{tid}"
         save_settings(self.data_dir, {key: str(Path(folder_path).resolve())})
         return {"toolchain": self._toolchain()}
 

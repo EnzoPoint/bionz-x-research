@@ -156,6 +156,9 @@ pub enum ModTargetSelection {
     Both,
     A6400,
     A6100,
+    A7c203,
+    A7m3_404,
+    All,
 }
 
 impl ModTargetSelection {
@@ -164,6 +167,9 @@ impl ModTargetSelection {
             ModTargetSelection::Both => "a6400 + a6100",
             ModTargetSelection::A6400 => "a6400 only",
             ModTargetSelection::A6100 => "a6100 only",
+            ModTargetSelection::A7c203 => "ILCE-7C 2.03",
+            ModTargetSelection::A7m3_404 => "ILCE-7M3 4.04",
+            ModTargetSelection::All => "all bodies",
         }
     }
 
@@ -172,6 +178,9 @@ impl ModTargetSelection {
             ModTargetSelection::Both => &["a6400", "a6100"],
             ModTargetSelection::A6400 => &["a6400"],
             ModTargetSelection::A6100 => &["a6100"],
+            ModTargetSelection::A7c203 => &["a7c_203"],
+            ModTargetSelection::A7m3_404 => &["a7m3_404"],
+            ModTargetSelection::All => &["a6400", "a6100", "a7c_203", "a7m3_404"],
         }
     }
 }
@@ -192,12 +201,13 @@ pub fn export_mods(dir: &Path, selected: &Entry, targets: ModTargetSelection) ->
         ));
     }
     let file = bionz_preset::mod_filename(&selected.name);
-    let both = targets == ModTargetSelection::Both;
+    let multi = targets.targets().len() > 1;
     let mut written = Vec::new();
     for target in targets.targets() {
-        let table = selected.table(target).ok_or_else(|| format!("{} has no {target} table (it has: {})", selected.name, selected.targets().join(", ")))?;
-        let blob = emit_smod_v2(&selected.name, target, table).map_err(|e| format!("{target}: {e}"))?;
-        let folder = mod_folder(dir, target, both);
+        let table = bionz_preset::derive_target_table(&selected.look, target)
+            .map_err(|_| format!("{} has no {target} table (it has: {})", selected.name, selected.targets().join(", ")))?;
+        let blob = emit_smod_v2(&selected.name, target, &table).map_err(|e| format!("{target}: {e}"))?;
+        let folder = mod_folder(dir, target, multi);
         std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
         let path = folder.join(&file);
         std::fs::write(&path, &blob).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -235,19 +245,19 @@ fn mod_folder(dir: &Path, target: &str, both: bool) -> PathBuf {
 
 /// Every library look the Live Picker can carry for `target`, in library order, plus the names it had
 /// to skip and why.
-pub fn live_candidates<'a>(all: &'a [Entry], target: &str) -> (Vec<(&'a str, &'a CompiledTables)>, Vec<String>) {
+pub fn live_candidates(all: &[Entry], target: &str) -> (Vec<(String, CompiledTables)>, Vec<String>) {
     let mut looks = Vec::new();
     let mut skipped = Vec::new();
     for entry in all {
-        let Some(table) = entry.table(target) else { continue };
+        let Ok(table) = bionz_preset::derive_target_table(&entry.look, target) else { continue };
         if !entry.look.spatial.is_empty() {
             skipped.push(format!("{} (spatial tables)", entry.name));
-        } else if let Some(reason) = bionz_preset::smod_v2::live_picker_skip_reason(&entry.name, table) {
+        } else if let Some(reason) = bionz_preset::smod_v2::live_picker_skip_reason(&entry.name, &table) {
             skipped.push(format!("{} ({reason})", entry.name));
         } else if looks.len() >= bionz_preset::smod_v2::LIVE_MAX_LOOKS {
             skipped.push(format!("{} (the picker carries at most {} looks)", entry.name, bionz_preset::smod_v2::LIVE_MAX_LOOKS));
         } else {
-            looks.push((entry.name.as_str(), table));
+            looks.push((entry.name.clone(), table));
         }
     }
     (looks, skipped)
@@ -256,7 +266,7 @@ pub fn live_candidates<'a>(all: &'a [Entry], target: &str) -> (Vec<(&'a str, &'a
 /// Write the Live Picker `FilmSimulations.mod` (up to 20 looks, switched live in Live View) for the
 /// selected bodies. Same destination rules as [`export_mods`].
 pub fn export_live_mods(dir: &Path, all: &[Entry], targets: ModTargetSelection) -> Result<Vec<PathBuf>, String> {
-    let both = targets == ModTargetSelection::Both;
+    let multi = targets.targets().len() > 1;
     let mut written = Vec::new();
     for target in targets.targets() {
         let (looks, skipped) = live_candidates(all, target);
@@ -266,7 +276,6 @@ pub fn export_live_mods(dir: &Path, all: &[Entry], targets: ModTargetSelection) 
                 if skipped.is_empty() { String::new() } else { format!(": {}", skipped.join(", ")) }
             ));
         }
-        let owned: Vec<(String, CompiledTables)> = looks.iter().map(|(name, table)| ((*name).to_string(), (*table).clone())).collect();
         let cfgs: Vec<[u8; 4]> = looks
             .iter()
             .map(|(name, _)| {
@@ -276,8 +285,8 @@ pub fn export_live_mods(dir: &Path, all: &[Entry], targets: ModTargetSelection) 
                     .unwrap_or(bionz_preset::smod_v2::DEFAULT_FILM_POST_CFG)
             })
             .collect();
-        let blob = emit_live_smod_v2_with_cfgs(target, &owned, Some(&cfgs)).map_err(|e| format!("{target}: {e}"))?;
-        let folder = mod_folder(dir, target, both);
+        let blob = emit_live_smod_v2_with_cfgs(target, &looks, Some(&cfgs)).map_err(|e| format!("{target}: {e}"))?;
+        let folder = mod_folder(dir, target, multi);
         std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
         let path = folder.join(bionz_preset::smod_v2::LIVE_MOD_FILENAME);
         std::fs::write(&path, &blob).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -769,6 +778,26 @@ mod tests {
         one.compiled_movie.clear();
         let only_6400 = Entry::from_look(one, None);
         assert!(export_mods(&dir, &only_6400, ModTargetSelection::Both).unwrap_err().contains("a6100"));
+    }
+
+    #[test]
+    fn live_picker_and_single_export_support_a7c_203_and_a7m3_404() {
+        let (entries, _) = load_library(&presets());
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/look-lab-fullframe");
+        let _ = std::fs::remove_dir_all(&dir);
+
+        let files = export_live_mods(&dir, &entries, ModTargetSelection::All).unwrap();
+        assert_eq!(files.len(), 4);
+        for target in ["a6400", "a6100", "a7c_203", "a7m3_404"] {
+            let p = dir.join(target).join("mods").join("FilmSimulations.mod");
+            assert!(p.is_file(), "missing {}", p.display());
+        }
+        let chrome = entries.iter().find(|e| e.name == "Classic Chrome").unwrap();
+        let single_7c = export_mods(&dir, chrome, ModTargetSelection::A7c203).unwrap();
+        assert_eq!(single_7c, vec![dir.join("mods").join("ClassicChrome.mod")]);
+        assert!(single_7c[0].is_file());
+        // Single-look emit_smod_v2 stays fail-closed for u16 EC targets (a7m3_404 uses Live Picker).
+        assert!(export_mods(&dir, chrome, ModTargetSelection::A7m3_404).is_err());
     }
 }
 

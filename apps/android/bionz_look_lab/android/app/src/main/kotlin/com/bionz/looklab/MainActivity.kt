@@ -170,7 +170,9 @@ class MainActivity : FlutterActivity() {
                                 ("queued" to (queued?.contains(row.rowKey) == true)) +
                                 (if (phoneName != null) mapOf("phoneName" to phoneName) else emptyMap())
                         }
-                    } catch (_: Throwable) {
+                    } catch (e: Throwable) {
+                        // The gallery shows no card files: never without a trace.
+                        WifiSyncForegroundService.logLine("Card list unreadable on the phone: $e")
                         emptyList()
                     }
                     mainHandler.post { result.success(files) }

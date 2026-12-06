@@ -447,29 +447,7 @@ fn resolve_live_table_for_target(
     look: &bionz_preset::Bzlook,
     target: &str,
 ) -> Result<bionz_preset::CompiledTables, String> {
-    if let Some((_, table)) = look.compiled.iter().find(|(k, _)| k == target) {
-        return Ok(table.clone());
-    }
-    if target == "a6400_8257" {
-        if let Some((_, base)) = look.compiled.iter().find(|(k, _)| k == "a6400") {
-            let mut derived = base.clone();
-            let matches_stock = derived.stock_ec.as_slice() == bionz_preset::stock_a6400_8257::EC_REC28_V1.as_slice()
-                && derived.stock_fc.as_slice() == bionz_preset::stock_a6400_8257::FC_TBL0.as_slice()
-                && derived.stock_a0.as_slice() == bionz_preset::stock_a6400_8257::STOCK_A0.as_slice()
-                && derived.stock_a1.as_slice() == bionz_preset::stock_a6400_8257::STOCK_A1.as_slice()
-                && derived.stock_b2.as_slice() == bionz_preset::stock_a6400_8257::STOCK_B2.as_slice();
-            if !matches_stock {
-                return Err("a6400 stock tables do not match a6400_8257".to_string());
-            }
-            let profile = bionz_preset::known_target("a6400_8257")
-                .ok_or_else(|| "unknown target a6400_8257".to_string())?;
-            derived.avcam_sha256 = profile
-                .avcam_sha256_bytes()
-                .ok_or_else(|| "missing avcam_sha256 for a6400_8257".to_string())?;
-            return Ok(derived);
-        }
-    }
-    Err(format!("no {target} table"))
+    bionz_preset::derive_target_table(look, target).map_err(|e| e.to_string())
 }
 
 fn main() -> anyhow::Result<()> {
@@ -558,8 +536,11 @@ fn main() -> anyhow::Result<()> {
             let mut per_target: Vec<(String, Vec<(String, bionz_preset::CompiledTables)>)> = Vec::with_capacity(target_list.len());
             let mut primary_cfgs: Vec<[u8; 4]> = Vec::new();
             let mut movie_looks: Vec<(String, bionz_preset::CompiledTables)> = Vec::new();
-            let has_8257_movie = target_list.iter().any(|t| t == "a6400_8257");
-            let mut movie_ok = has_8257_movie;
+            let movie_target = target_list
+                .iter()
+                .find(|t| matches!(t.as_str(), "a6400_8257" | "a7c_203" | "a7m3_404"))
+                .cloned();
+            let mut movie_ok = movie_target.is_some();
             for tgt in &target_list {
                 let is_primary = tgt == &target_list[0];
                 let mut looks = Vec::new();
@@ -599,8 +580,8 @@ fn main() -> anyhow::Result<()> {
                     }
                     if is_primary {
                         primary_cfgs.push(bionz_preset::film_post_cfg_for_recipe(&look.recipe_toml));
-                        if movie_ok {
-                            if let Ok(mt) = bionz_fit::prepare_pp8_movie_table(look, "a6400_8257") {
+                        if let Some(ref mtgt) = movie_target.as_ref().filter(|_| movie_ok) {
+                            if let Ok(mt) = bionz_fit::prepare_pp8_movie_table(look, mtgt) {
                                 movie_looks.push((look.meta.name.clone(), mt));
                             } else {
                                 movie_ok = false;
@@ -1827,6 +1808,19 @@ mod tests {
         }
         let err = resolve_live_table_for_target(&bad_look, "a6400_8257").unwrap_err();
         assert!(err.contains("do not match a6400_8257"), "{err}");
+
+        let path_acros = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../../mods/film_sims/presets/classic-chrome.bzlook");
+        let look = load_bzlook(&path_acros).unwrap();
+        for tgt in ["a7c_203", "a7m3_404"] {
+            let derived = resolve_live_table_for_target(&look, tgt).unwrap();
+            assert_eq!(derived.stock_a0, bionz_preset::stock_a7m3_404::STOCK_A0);
+            assert_eq!(
+                derived.avcam_sha256,
+                bionz_preset::known_target(tgt).unwrap().avcam_sha256_bytes().unwrap()
+            );
+            assert!(derived.ec.iter().all(|&v| v <= 0xFFFF));
+        }
     }
 
     #[test]

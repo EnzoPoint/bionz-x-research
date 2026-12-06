@@ -227,6 +227,99 @@ class AppLocalizationsEn extends AppLocalizations {
   String get recentEditsEmpty => 'Nothing exported yet.';
 
   @override
+  String get looksModeLiveIsp => 'Live ISP';
+
+  @override
+  String get looksModeMonitor => 'Monitor';
+
+  @override
+  String get looksModeFilmSim => 'Film Sim';
+
+  @override
+  String get ispCameraFallback => 'Camera ISP';
+
+  @override
+  String get ispStockLook => 'RAW / Stock';
+
+  @override
+  String get ispStandby => 'Standby';
+
+  @override
+  String get ispStatusReady => 'ISP ready';
+
+  @override
+  String get ispStatusUnsupported => 'ISP unsupported on this body';
+
+  @override
+  String ispStatusOffline(String endpoint) {
+    return 'Offline ($endpoint)';
+  }
+
+  @override
+  String get ispStatusUpdated => 'Live ISP updated';
+
+  @override
+  String ispStatusHttp(int code) {
+    return 'ISP HTTP $code';
+  }
+
+  @override
+  String get ispStatusRestored => 'Stock ISP restored';
+
+  @override
+  String get ispNoteApplied => 'Applied live to camera ISP';
+
+  @override
+  String ispNoteHttp(int code) {
+    return 'Camera ISP returned HTTP $code';
+  }
+
+  @override
+  String ispNoteUnreachable(String endpoint) {
+    return 'Camera not reachable at $endpoint';
+  }
+
+  @override
+  String get ispNoteRestored => 'Camera ISP restored to stock';
+
+  @override
+  String get ispNoteResetOffline => 'ISP sliders reset (camera offline)';
+
+  @override
+  String get ispSyncTooltip => 'Sync ISP status';
+
+  @override
+  String get ispBadgeOn => 'ISP ON';
+
+  @override
+  String get ispBadgeReady => 'READY';
+
+  @override
+  String get ispBadgeLive => 'LIVE';
+
+  @override
+  String get ispBadgeIdle => 'IDLE';
+
+  @override
+  String get ispReset => 'Reset ISP';
+
+  @override
+  String get ispBlockTitle => 'Live ISP Color Matrix & Tone';
+
+  @override
+  String get ispBlockHelp =>
+      'Changes, live, the colors the camera itself gives its photos. Only on some cameras, after a setting on the card.';
+
+  @override
+  String get ispRealtime => 'Real-time Q10';
+
+  @override
+  String get ispWarmth => 'Warmth';
+
+  @override
+  String get ispApply => 'Apply to Camera ISP';
+
+  @override
   String get actionsLabel => 'Actions';
 
   @override
@@ -2637,6 +2730,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get modWarnArrivederci =>
       'For S-Log3 video. Switch it off before power-off, or its colors stay saved.';
+
+  @override
+  String get modWarnArrivederciCurveOnly =>
+      'For S-Log3 video. On this camera version it changes the tone curve only: no colour change, nothing saved at power-off, a restart returns to stock. Switch it off before filming normal footage.';
 
   @override
   String get modTitleRearLcd60fps => 'Smoother rear screen';

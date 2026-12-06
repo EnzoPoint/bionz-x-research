@@ -231,6 +231,100 @@ class AppLocalizationsFr extends AppLocalizations {
   String get recentEditsEmpty => 'Rien d\'exporté pour l\'instant.';
 
   @override
+  String get looksModeLiveIsp => 'Couleurs de l\'appareil';
+
+  @override
+  String get looksModeMonitor => 'Moniteur (bientôt)';
+
+  @override
+  String get looksModeFilmSim => 'Mode argentique (bientôt)';
+
+  @override
+  String get ispCameraFallback => 'Couleurs de l\'appareil';
+
+  @override
+  String get ispStockLook => 'RAW / d\'origine';
+
+  @override
+  String get ispStandby => 'En veille';
+
+  @override
+  String get ispStatusReady => 'Prêt';
+
+  @override
+  String get ispStatusUnsupported => 'Votre appareil ne le permet pas';
+
+  @override
+  String ispStatusOffline(String endpoint) {
+    return 'Appareil injoignable ($endpoint)';
+  }
+
+  @override
+  String get ispStatusUpdated => 'Couleurs envoyées à l\'appareil';
+
+  @override
+  String ispStatusHttp(int code) {
+    return 'Refusé par l\'appareil (HTTP $code)';
+  }
+
+  @override
+  String get ispStatusRestored => 'Couleurs d\'origine remises';
+
+  @override
+  String get ispNoteApplied => 'Couleurs envoyées à l\'appareil.';
+
+  @override
+  String ispNoteHttp(int code) {
+    return 'L\'appareil a refusé (HTTP $code).';
+  }
+
+  @override
+  String ispNoteUnreachable(String endpoint) {
+    return 'Appareil injoignable à $endpoint. Lancez la synchro, puis réessayez.';
+  }
+
+  @override
+  String get ispNoteRestored => 'Couleurs d\'origine remises sur l\'appareil.';
+
+  @override
+  String get ispNoteResetOffline =>
+      'Curseurs remis à zéro (appareil injoignable).';
+
+  @override
+  String get ispSyncTooltip => 'Relire l\'état de l\'appareil';
+
+  @override
+  String get ispBadgeOn => 'ACTIF';
+
+  @override
+  String get ispBadgeReady => 'PRÊT';
+
+  @override
+  String get ispBadgeLive => 'EN LIGNE';
+
+  @override
+  String get ispBadgeIdle => 'INACTIF';
+
+  @override
+  String get ispReset => 'Remettre les couleurs d\'origine';
+
+  @override
+  String get ispBlockTitle => 'Couleurs calculées par l\'appareil';
+
+  @override
+  String get ispBlockHelp =>
+      'Change en direct les couleurs que l\'appareil donne à ses photos. Seulement sur certains appareils, après un réglage sur la carte.';
+
+  @override
+  String get ispRealtime => 'En direct (Q10)';
+
+  @override
+  String get ispWarmth => 'Chaleur';
+
+  @override
+  String get ispApply => 'Appliquer à l\'appareil';
+
+  @override
   String get actionsLabel => 'Actions';
 
   @override
@@ -2687,6 +2781,10 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get modWarnArrivederci =>
       'Pour la vidéo en S-Log3. Coupez-le avant d\'éteindre, sinon ses couleurs restent enregistrées.';
+
+  @override
+  String get modWarnArrivederciCurveOnly =>
+      'Pour la vidéo en S-Log3. Sur cette version de l\'appareil, il ne change que la courbe : pas de changement de couleurs, rien n\'est enregistré à l\'extinction, un redémarrage revient à l\'origine. Coupez-le avant de filmer normalement.';
 
   @override
   String get modTitleRearLcd60fps => 'Écran arrière plus fluide';

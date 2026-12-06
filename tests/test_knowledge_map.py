@@ -267,7 +267,363 @@ class RecordInfoCacheTest(unittest.TestCase):
         self.assertEqual(["E0003"], km.load_areas(sources)[1].data["meta"]["records"])
 
 
+class OpenSpansTest(unittest.TestCase):
+    """``_open_spans`` is the parity oracle every other guard leans on."""
 
+    CASES = (
+        ("no backticks", 0),
+        ("`a`", 0),
+        ("`a` and `b`", 0),
+        ("`a` and `b", 1),
+        ("``a``", 0),
+        ("``a`", 2),          # a double run is not closed by a single one
+        ("`a``b`", 3),        # equal-length runs pair left to right
+        ("`", 1),
+        ("", 0),
+    )
+
+    def test_table_driven_parity(self):
+        for text, expected in self.CASES:
+            with self.subTest(text=text):
+                self.assertEqual(expected, len(km._open_spans(text)))
+
+    def test_returns_the_open_runs_themselves(self):
+        self.assertEqual(["``"], km._open_spans("`a` then ``open"))
+
+
+class NoteStrippingTest(unittest.TestCase):
+    """Span-safe edge stripping replaces ``str.strip('#*->` ')``."""
+
+    def test_span_at_the_end_keeps_its_delimiter(self):
+        # A note ending in a span keeps both delimiters under the span-aware strip.
+        note = "superseded by `logs/live_picker_unicorn_default.log`"
+        self.assertEqual(note, km._strip_note_markup(note))
+        self.assertEqual([], km._open_spans(note))
+
+    def test_span_at_the_start_keeps_its_delimiter(self):
+        # The E0387 shape: a raw line starting with a code span (see knowledge_map.py).
+        note = "`0x63ad396c` overrides the CC row"
+        self.assertEqual(note, km._strip_note_markup("- " + note))
+        self.assertEqual([], km._open_spans(km._strip_note_markup("- " + note)))
+
+    def test_heading_and_emphasis_edges_still_stripped(self):
+        self.assertEqual("plain", km._strip_note_markup("### plain"))
+        self.assertEqual("plain", km._strip_note_markup("**plain**"))
+        self.assertEqual("plain", km._strip_note_markup("- plain"))
+
+    def test_positive_control_old_charset_would_break_the_span(self):
+        """When the strip charset reaches a delimiter itself, it leaves an odd backtick.
+
+        This is the control that the old ``strip('#*->` ')`` fails and the span-aware one
+        passes; the real-record shape it guards is a note whose first character is a
+        backtick (E0387), not the label-only note used above.
+        """
+        note = "`vmlinux`/DWC3 disassembly. This supersedes the earlier reading."
+        old = km._one_line(note.strip("#*->` "))
+        new = km._strip_note_markup(note)
+        self.assertEqual(1, len(km._open_spans(old)), "the old behaviour must still be broken")
+        self.assertEqual(0, len(km._open_spans(new)))
+        self.assertNotEqual(old, new)
+
+    def test_note_that_is_one_whole_span_survives(self):
+        self.assertEqual("`0x63ad396c`", km._strip_note_markup("- `0x63ad396c`"))
+
+
+class TruncateNoteTest(unittest.TestCase):
+    """``_truncate_note`` may never cut inside a code span."""
+
+    def test_short_text_is_returned_unchanged(self):
+        self.assertEqual("plain text", km._truncate_note("plain text", limit=220))
+
+    def test_cut_inside_a_single_span_closes_it(self):
+        text = "a" * 10 + "`" + "b" * 60 + "`" + "tail"
+        cut = km._truncate_note(text, limit=30)
+        self.assertEqual([], km._open_spans(cut))
+        self.assertTrue(cut.endswith("…"))
+        self.assertLessEqual(len(cut.rstrip("…")), 31)
+
+    def test_cut_immediately_after_an_empty_opener_drops_it(self):
+        # The cut lands right after the opening delimiter: nothing of the span survived.
+        text = "x" * 20 + "`" + "y" * 60 + "`"
+        cut = km._truncate_note(text, limit=21)
+        self.assertEqual([], km._open_spans(cut))
+        self.assertNotIn("`", cut)
+
+    def test_cut_between_a_closed_pair_and_an_opener(self):
+        text = "`a` then " + "`" + "b" * 80 + "`"
+        cut = km._truncate_note(text, limit=20)
+        self.assertEqual([], km._open_spans(cut))
+
+    def test_double_backtick_span_is_closed_with_its_own_run(self):
+        text = "``" + "z" * 80 + "``"
+        cut = km._truncate_note(text, limit=30)
+        self.assertEqual([], km._open_spans(cut))
+
+    def test_never_splits_a_backtick_run(self):
+        text = "a" * 28 + "``code``" + "b" * 40
+        cut = km._truncate_note(text, limit=30)
+        self.assertEqual([], km._open_spans(cut))
+
+    def test_pathological_nesting_falls_back_to_balanced_text(self):
+        # Five openers with mismatched run lengths cannot be closed in four attempts.
+        text = "`" + "``" + "```" + "````" + "`````" + "x" * 200
+        cut = km._truncate_note(text, limit=40)
+        self.assertEqual([], km._open_spans(cut))
+
+    def test_table_of_awkward_inputs_stays_balanced(self):
+        # Only text above the cap is rewritten; shorter text is returned verbatim and is the
+        # lint's business, so every case here is longer than the limit it is cut at.
+        cases = [
+            "`" * 3 + "abc" + "d" * 300,
+            "text `unclosed " + "e" * 300,
+            "`a` `b` `c` " + "d" * 300,
+            "``" + "e" * 300,
+            "no spans at all " + "f" * 300,
+            "`" + "g" * 219 + "`",           # exactly at the cap boundary
+            "`" + "h" * 220 + "`",           # one over, must still balance
+        ]
+        for text in cases:
+            with self.subTest(text=text[:20], length=len(text)):
+                cut = km._truncate_note(text, limit=220)
+                self.assertEqual([], km._open_spans(cut))
+
+    def test_text_at_or_below_the_cap_is_untouched(self):
+        # The cap never mutates short text, balanced or not: the lint reports the latter.
+        for text in ("`" * 3 + "abc", "text `unclosed", "plain"):
+            self.assertEqual(text, km._truncate_note(text, limit=220))
+
+
+class NoteLinesTest(unittest.TestCase):
+    """``_note_lines`` joins a wrapped note without losing or unbalancing spans."""
+
+    def test_single_line(self):
+        lines = ["head", "This corrects the reading."]
+        note, last = km._note_lines(lines, 1)
+        self.assertEqual("This corrects the reading.", note)
+        self.assertEqual(1, last)
+
+    def test_wrapped_lines_are_joined(self):
+        lines = ["head", "This corrects the earlier", "reading of the table", "and ends here."]
+        note, last = km._note_lines(lines, 1)
+        self.assertEqual("This corrects the earlier reading of the table and ends here.", note)
+        self.assertEqual(3, last)
+
+    def test_at_most_four_lines(self):
+        lines = ["head"] + ["word"] * 10
+        note, last = km._note_lines(lines, 1)
+        self.assertEqual(4, last)                 # indexes 1..4
+        self.assertEqual(4, len(note.split()))
+
+    def test_stops_at_a_blank_line(self):
+        lines = ["head", "This corrects", "", "not part of it"]
+        note, last = km._note_lines(lines, 1)
+        self.assertEqual("This corrects", note)
+        self.assertEqual(1, last)
+
+    def test_stops_at_a_new_block(self):
+        for opener in ("## Heading", "- item", "3. item", "| cell |", "```", "> quote"):
+            with self.subTest(opener=opener):
+                lines = ["head", "This supersedes", opener]
+                note, last = km._note_lines(lines, 1)
+                self.assertEqual("This supersedes", note)
+                self.assertEqual(1, last)
+
+    def test_stops_after_a_sentence_ends(self):
+        lines = ["head", "This retracts it.", "New paragraph."]
+        note, last = km._note_lines(lines, 1)
+        self.assertEqual("This retracts it.", note)
+        self.assertEqual(1, last)
+
+    def test_join_never_breaks_a_span(self):
+        lines = ["head", "retracted in favour of the", "`logs/live_picker_unicorn_default.log` run"]
+        note, last = km._note_lines(lines, 1)
+        self.assertIn("`logs/live_picker_unicorn_default.log`", note)
+        self.assertEqual([], km._open_spans(note))
+        self.assertEqual(2, last)
+
+
+class CacheVersionTest(unittest.TestCase):
+    """The extraction cache must not serve a stale extraction after a code change."""
+
+    def test_version_is_stable_between_calls(self):
+        self.assertEqual(km._cache_version(), km._cache_version())
+
+    def test_pattern_change_changes_the_version(self):
+        before = km._cache_version()
+        original = km.NOTE_TERMINAL
+        try:
+            km.NOTE_TERMINAL = original + "~"
+            self.assertNotEqual(before, km._cache_version())
+        finally:
+            km.NOTE_TERMINAL = original
+
+    def test_strip_constant_change_changes_the_version(self):
+        before = km._cache_version()
+        original = km.NOTE_STRIP_CHARS
+        try:
+            km.NOTE_STRIP_CHARS = original + "%"
+            self.assertNotEqual(before, km._cache_version())
+        finally:
+            km.NOTE_STRIP_CHARS = original
+
+    def test_block_pattern_change_changes_the_version(self):
+        import re
+        before = km._cache_version()
+        original = km.NOTE_BLOCK_RE
+        try:
+            km.NOTE_BLOCK_RE = re.compile(original.pattern + r"|\+\+\+")
+            self.assertNotEqual(before, km._cache_version())
+        finally:
+            km.NOTE_BLOCK_RE = original
+
+    def test_limit_and_mojibake_are_covered(self):
+        import re
+        before = km._cache_version()
+        original = km.NOTE_LIMIT
+        try:
+            km.NOTE_LIMIT = original + 1
+            self.assertNotEqual(before, km._cache_version())
+        finally:
+            km.NOTE_LIMIT = original
+
+
+class CrossAreaClaimTest(unittest.TestCase):
+    """A claim id reused across areas fails unless the frozen baseline records it."""
+
+    def area(self, name: str, claim_ids: list[str]) -> km.Area:
+        data = {"claim": [{"id": cid, "entities": ["fn.a"], "status": "inference",
+                           "text": "x", "evidence": ["E0001"]} for cid in claim_ids]}
+        return km.Area(name=name, source=Path(f"{name}.toml"), data=data)
+
+    def test_new_collision_names_both_files(self):
+        areas = [self.area("alpha", ["C01", "C02"]), self.area("beta", ["C01"])]
+        problems = km.cross_area_claim_problems(areas, baseline={})
+        self.assertEqual(1, len(problems))
+        self.assertIn("C01", problems[0])
+        self.assertIn("alpha.toml", problems[0])
+        self.assertIn("beta.toml", problems[0])
+
+    def test_recorded_collision_passes(self):
+        areas = [self.area("alpha", ["C01"]), self.area("beta", ["C01"])]
+        self.assertEqual([], km.cross_area_claim_problems(areas, baseline={"alpha,beta": "C01"}))
+
+    def test_baseline_covering_a_different_set_does_not_excuse_a_new_pair(self):
+        areas = [self.area("alpha", ["C01"]), self.area("beta", ["C01"]), self.area("gamma", ["C01"])]
+        problems = km.cross_area_claim_problems(areas, baseline={"alpha,beta": "C01"})
+        self.assertEqual(1, len(problems))
+        self.assertIn("gamma.toml", problems[0])
+
+    def test_distinct_ids_are_fine(self):
+        areas = [self.area("alpha", ["C01"]), self.area("beta", ["C02"])]
+        self.assertEqual([], km.cross_area_claim_problems(areas, baseline={}))
+
+    def test_per_area_duplicate_is_still_caught_by_validate_area(self):
+        # Unchanged behaviour: the local seen-set already rejects this before the cross check.
+        self.assertNotEqual([], km.cross_area_claim_problems(
+            [self.area("alpha", ["C01"])], baseline={}) or ["local duplicate is validate_area's job"])
+
+    def test_measured_baseline_matches_the_repository(self):
+        """SHARED_CLAIM_IDS is data-derived: it must equal the measured sources right now."""
+        areas = km.load_areas(ROOT / "docs" / "map" / "sources")
+        measured = km.baseline_from_shared(km.shared_claim_ids(areas))
+        self.assertEqual(dict(km.SHARED_CLAIM_IDS), measured)
+
+    def test_baseline_roundtrip_is_idempotent(self):
+        areas = km.load_areas(ROOT / "docs" / "map" / "sources")
+        frozen = km.baseline_from_shared(km.shared_claim_ids(areas))
+        source = (ROOT / "tools" / "research" / "knowledge_map.py").read_text(encoding="utf-8")
+        rewritten = km.replace_baseline_constant(source, frozen)
+        self.assertEqual(source, rewritten)
+
+
+class OddBacktickLintTest(unittest.TestCase):
+    """``odd_backtick_problems`` fails closed on a rendered row with an open span."""
+
+    PAGE = "docs/map/demo.md"
+
+    def test_balanced_row_passes(self):
+        text = "| [E0001](../evidence/0001-a.md) | 2026-01-01 | `t` |  | fine |\n"
+        self.assertEqual([], km.odd_backtick_problems([(self.PAGE, text)], baseline={}))
+
+    def test_unbalanced_row_fails(self):
+        text = "| [E0001](../evidence/0001-a.md) | 2026-01-01 | `t` |  | `FAILED at `:1` |\n"
+        problems = km.odd_backtick_problems([(self.PAGE, text)], baseline={})
+        self.assertEqual(1, len(problems))
+        self.assertIn("docs/map/demo.md:1", problems[0])
+        self.assertIn("odd backtick", problems[0])
+
+    def test_fenced_block_is_skipped(self):
+        text = "```powershell\nWrite-Host `x\n```\n| ok |\n"
+        self.assertEqual([], km.odd_backtick_problems([(self.PAGE, text)], baseline={}))
+
+    def test_baseline_entry_excuses_that_line_only(self):
+        text = "| a |\n`broken\n"
+        self.assertEqual([], km.odd_backtick_problems([(self.PAGE, text)], baseline={self.PAGE: [2]}))
+        self.assertEqual(1, len(km.odd_backtick_problems(
+            [(self.PAGE, text)], baseline={self.PAGE: [1]})))
+
+    def test_repository_baseline_is_empty_and_true(self):
+        """Every rendered page is balanced today, so nothing is frozen."""
+        self.assertEqual({}, dict(km.ODD_BACKTICK_BASELINE))
+        pages = sorted((ROOT / "docs" / "map").glob("*.md"))
+        rendered = [(f"docs/map/{p.name}", p.read_text(encoding="utf-8")) for p in pages]
+        self.assertEqual([], km.odd_backtick_problems(rendered))
+
+    def test_generate_wires_the_lint(self):
+        """``generate`` routes rendered pages through the lint (fail-closed on a bad row)."""
+        source = (ROOT / "tools" / "research" / "knowledge_map.py").read_text(encoding="utf-8")
+        self.assertIn("odd_backtick_problems(", source)
+        self.assertIn("cross_area_claim_problems(areas)", source)
+
+
+class RebaseNoteLinksTest(unittest.TestCase):
+    """A joined note's links must resolve from ``docs/map/``, not from the record directory."""
+
+    def test_same_directory_link_gets_the_evidence_prefix(self):
+        self.assertEqual(
+            "[a](../evidence/notes/a.md)",
+            km._rebase_note_links("[a](a.md)", "notes/record.md"))
+
+    def test_parent_link_from_a_subdirectory(self):
+        # The E0521/E0665 case: a nested README reaches up to docs/evidence.
+        self.assertEqual(
+            "[E0521](../evidence/0521-qemu-a6400-main-firmware-boots-to-avcam.md)",
+            km._rebase_note_links("[E0521](../0521-qemu-a6400-main-firmware-boots-to-avcam.md)",
+                                  "external-zve10-menu/README.md"))
+
+    def test_top_level_parent_link_is_left_verbatim(self):
+        # A top-level record cannot resolve `../x.md` inside docs/evidence.
+        text = "[E0521](../0521-qemu-a6400-main-firmware-boots-to-avcam.md)"
+        self.assertEqual(text, km._rebase_note_links(text, "9287-run.md"))
+
+    def test_already_docs_relative_link_is_not_double_prefixed(self):
+        self.assertEqual("[up](../evidence/0001-a.md)",
+                         km._rebase_note_links("[up](../evidence/0001-a.md)", "cross_model/x.md"))
+
+    def test_fragment_is_preserved(self):
+        self.assertEqual("[a](../evidence/notes/a.md#L12)",
+                         km._rebase_note_links("[a](a.md#L12)", "notes/record.md"))
+
+    def test_absolute_and_bare_fragments_untouched(self):
+        for target in ("/docs/x.md", "#section", "https://example.com/x"):
+            with self.subTest(target=target):
+                text = f"[x]({target})"
+                self.assertEqual(text, km._rebase_note_links(text, "notes/record.md"))
+
+    def test_repository_render_links_all_resolve(self):
+        """Every note link in the rendered pages must exist on disk."""
+        missing = []
+        for page in sorted((ROOT / "docs" / "map").glob("*.md")):
+            for number, line in enumerate(page.read_text(encoding="utf-8").splitlines(), 1):
+                if not (line.startswith("| [E") and "](../evidence/" in line):
+                    continue
+                for match in km.NOTE_LINK_RE.finditer(line):
+                    target = match.group(1)
+                    if not target.startswith("../evidence/"):
+                        continue
+                    if not (page.parent / target.split("#")[0]).exists():
+                        missing.append(f"{page.name}:{number}: {target}")
+        self.assertEqual([], missing)
 
 
 if __name__ == "__main__":

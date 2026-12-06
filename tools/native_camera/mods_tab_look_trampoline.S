@@ -36,12 +36,18 @@ mtl_hook:
 #if defined(MLV2_TARGET_ILCE6400A) || defined(TARGET_ILCE6400A)
 2:  .word 0x067a85ff  /* libObj+0x7e65fe (Thumb) */
 3:  .word 0x067a863b  /* resume at libObj+0x7e663a (Thumb) */
+#elif defined(TARGET_ILCE7RM4A)
+2:  .word 0x069adbaf  /* libObj+0x85fbae (Thumb, ILCE-7RM4A 1.13; reference_layout_ilce7rm4a.txt) */
+3:  .word 0x069adbeb  /* resume at libObj+0x85fbea (Thumb, ILCE-7RM4A 1.13) */
 #elif defined(TARGET_ILCE6400_8257)
 2:  .word 0x064b54f7  /* libObj+0x79d4f6 (Thumb, retail FW 2.00 8.2.5.7) */
 3:  .word 0x064b5533  /* resume at libObj+0x79d532 (Thumb, retail FW 2.00 8.2.5.7) */
 #elif defined(TARGET_ILCE7M3)
 2:  .word 0x06ad59cf  /* libObj+0x8159ce (Thumb, ILCE-7M3 FW 4.04) */
 3:  .word 0x06ad5a0b  /* resume at libObj+0x815a0a (Thumb, ILCE-7M3 FW 4.04) */
+#elif defined(TARGET_A7C_203)
+2:  .word 0x0656b1ef  /* libObj+0x8531ee (Thumb, ILCE-7C FW 2.03) */
+3:  .word 0x0656b22b  /* resume at libObj+0x85322a (Thumb, ILCE-7C FW 2.03) */
 #else
 2:  .word 0x064b5487  /* libObj+0x79d486 (Thumb) */
 3:  .word 0x064b54c3  /* resume at libObj+0x79d4c2 (Thumb) */

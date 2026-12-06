@@ -10,6 +10,9 @@ pub struct TargetFile {
     pub key: String,
     pub label: String,
     pub addresses_known: bool,
+    #[serde(default)]
+    pub ec_is_u16: bool,
+    #[serde(default)]
     pub avcam_sha256: String,
     #[serde(default)]
     pub ec_gamma_pa: u32,
@@ -154,6 +157,9 @@ pub fn bundled() -> Vec<TargetFile> {
         include_str!("../profiles/a6400_8257.toml"),
         include_str!("../profiles/a6100.toml"),
         include_str!("../profiles/ilce_6400a.toml"),
+        include_str!("../profiles/a7c_203.toml"),
+        include_str!("../profiles/a7c.toml"),
+        include_str!("../profiles/a7m3_404.toml"),
     ];
     texts.into_iter().map(|text| toml::from_str(text).expect("target profile")).collect()
 }
@@ -242,5 +248,46 @@ mod tests {
                    Some([0x2d, 0xe9, 0xf0, 0x41, 0x84, 0xb0, 0x04, 0x46, 0x02, 0xaf, 0x08, 0x46]));
         assert_eq!(prologue_bytes(None), None);
         assert_eq!(prologue_bytes(Some("0c08")), None);
+    }
+
+    #[test]
+    fn a7c_203_is_verified_and_a7c_is_fail_closed() {
+        let t = get("a7c_203").unwrap();
+        assert!(t.addresses_known);
+        assert!(t.avcam_sha256_bytes().is_some());
+        assert_eq!(t.ec_gamma_pa, 0x03EC_0E84);
+        assert_eq!(t.fc_gamma_pa, 0x03EF_F90A);
+        assert_eq!(t.color_a0_pa, 0x044D_ECDE);
+        assert_eq!(t.color_b8_pa, 0x044D_FC6E);
+        assert_eq!(t.record31_ec_pa, 0x03EB_F190);
+        assert_eq!(t.movie_cc_dispatch_va, 0x63DF_D1D8);
+        assert_eq!(t.pa_to_va_va, 0x0649_F221);
+        assert_eq!(t.pp_mode_pa, Some(0x044B_62E8));
+        assert_eq!(t.pp_color_mode_pa, Some(0x044B_62EC));
+        assert_eq!(t.pp_gamma_type_pa, Some(0x044B_630D));
+        assert_eq!(t.cc_out0_idx_pa, 0x0445_7EA0);
+        assert_eq!(t.cc_out0_copy2_pa, 0x0445_84A2);
+        assert_eq!(t.cc_out1_idx_pa, 0x0445_9120);
+        assert_eq!(t.cc_out1_copy2_pa, 0x0445_9722);
+        assert_eq!(t.cc_buf_idx_pa, 0x0454_EA77);
+
+        let stub = get("a7c").unwrap();
+        assert!(!stub.addresses_known);
+        assert_eq!(stub.avcam_sha256_bytes(), None);
+    }
+
+    #[test]
+    fn a7m3_404_is_verified_with_u16_ec() {
+        let t = get("a7m3_404").unwrap();
+        assert!(t.addresses_known);
+        assert!(t.ec_is_u16);
+        assert!(!get("a7c_203").unwrap().ec_is_u16);
+        assert!(t.avcam_sha256_bytes().is_some());
+        assert_eq!(t.ec_gamma_pa, 0x03E7_F7E2);
+        assert_eq!(t.fc_gamma_pa, 0x03E8_0C28);
+        assert_eq!(t.color_a0_pa, 0x0462_73C6);
+        assert_eq!(t.color_b8_pa, 0x0462_8356);
+        assert_eq!(t.record31_ec_pa, 0x03E7_D90C);
+        assert_eq!(t.movie_cc_dispatch_va, 0x63D9_348A);
     }
 }

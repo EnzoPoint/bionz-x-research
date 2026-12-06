@@ -274,11 +274,14 @@ fn mod_export_ui(ui: &mut egui::Ui, state: &mut ModExport, look_name: &str, targ
     );
     ui.add_space(6.0);
     ui.label(RichText::new("Camera body").strong());
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         for (value, label) in [
             (looks::ModTargetSelection::Both, "a6400 + a6100"),
             (looks::ModTargetSelection::A6400, "ILCE-6400 (a6400)"),
             (looks::ModTargetSelection::A6100, "ILCE-6100 (a6100)"),
+            (looks::ModTargetSelection::A7c203, "ILCE-7C (FW 2.03)"),
+            (looks::ModTargetSelection::A7m3_404, "ILCE-7M3 (FW 4.04)"),
+            (looks::ModTargetSelection::All, "All 4 bodies"),
         ] {
             if ui.selectable_label(state.targets == value, label).clicked() {
                 state.targets = value;
@@ -299,6 +302,7 @@ fn mod_export_ui(ui: &mut egui::Ui, state: &mut ModExport, look_name: &str, targ
     ui.label(
         RichText::new(match (state.kind, state.targets) {
             (_, looks::ModTargetSelection::Both) => "Writes <folder>\\a6400\\mods\\ and <folder>\\a6100\\mods\\.",
+            (_, looks::ModTargetSelection::All) => "Writes <folder>\\<body>\\mods\\ for a6400, a6100, a7c_203, and a7m3_404.",
             _ => "Writes <folder>\\mods\\, or <folder>\\ when the folder is already named mods.",
         })
         .small()

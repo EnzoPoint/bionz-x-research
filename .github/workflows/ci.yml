@@ -211,8 +211,45 @@ jobs:
           # ILCE-7RM4A 1.13 (E0828): the ILCE-6400 menu code at its own offsets; same checks, NEON check
           CI_SKIP_SYSROOT=1 MLV2_TARGET=ilce_7rm4a bash tools/native_camera/mlv2/build_wsl.sh $T/ci-mlv2-a7rm4a
           python -c "import json,sys; b=json.load(open(sys.argv[1])); assert b['shim']['bytes'] <= 2048 and b['core']['bytes'] <= 65536, b; print('ilce_7rm4a shim', b['shim']['bytes'], 'core', b['core']['bytes'])" $T/ci-mlv2-a7rm4a/build.json
+          # ILCE-7C FW 2.00 & FW 2.03 (E0828): gcc builds + cave/core size checks
+          CI_SKIP_SYSROOT=1 MLV2_TARGET=a7c bash tools/native_camera/mlv2/build_wsl.sh $T/ci-mlv2-a7c
+          python -c "import json,sys; b=json.load(open(sys.argv[1])); assert b['shim']['bytes'] <= 2048 and b['core']['bytes'] <= 65536, b; print('a7c shim', b['shim']['bytes'], 'core', b['core']['bytes'])" $T/ci-mlv2-a7c/build.json
+          CI_SKIP_SYSROOT=1 MLV2_TARGET=a7c_203 bash tools/native_camera/mlv2/build_wsl.sh $T/ci-mlv2-a7c203
+          python -c "import json,sys; b=json.load(open(sys.argv[1])); assert b['shim']['bytes'] <= 2048 and b['core']['bytes'] <= 65536, b; print('a7c_203 shim', b['shim']['bytes'], 'core', b['core']['bytes'])" $T/ci-mlv2-a7c203/build.json
           bash mods/menu_touch_full/build_mtf_v2_wsl.sh $T/ci-mtf
           python mods/menu_touch_full/test_mtf_v2_unicorn.py $T/ci-mtf
+          bash mods/menu_touch_full/build_mtf_v2_wsl.sh $T/ci-mtf-a7c203 --target ilce_7c_203
+          python mods/menu_touch_full/test_mtf_v2_unicorn.py $T/ci-mtf-a7c203
+          bash mods/menu_touch_full/build_mtf_v2_wsl.sh $T/ci-mtf-a7m3 --target ilce_7m3
+          python mods/menu_touch_full/test_mtf_v2_unicorn.py $T/ci-mtf-a7m3
+          bash mods/rear_lcd_60fps/build_v2_wsl.sh $T/ci-rlcd-a7m3 --target ilce_7m3
+          bash mods/mods_tab_look/build_mtl_v2_wsl.sh $T/ci-mtl-a7m3 --target ilce_7m3
+          bash mods/arri_isp/arrivederci/build_v3_wsl.sh $T/ci-arri-a7m3 --from-v5-mod --target ilce_7m3
+          bash mods/slog3_ext/build_wsl.sh $T/ci-slog3-a7c203 -DTARGET_ILCE7C_203=1
+          bash mods/slog3_ext/build_wsl.sh $T/ci-slog3-a7m3 -DTARGET_ILCE7M3_404=1
+          bash mods/bitrate_boost/build_wsl.sh $T/ci-bb-a7c203 -DTARGET_ILCE7C_203=1
+          bash mods/bitrate_boost/build_wsl.sh $T/ci-bb-a7m3 -DTARGET_ILCE7M3_404=1
+          bash mods/mods_tab_look/build_mtl_v2_wsl.sh $T/ci-mtl-a7c203 --target ilce_7c_203
+          bash mods/rear_lcd_60fps/build_v2_wsl.sh $T/ci-rlcd-a7c203 --target ilce_7c_203
+          bash mods/arri_isp/arrivederci/build_v3_wsl.sh $T/ci-arri-a7c203 --from-v5-mod --target ilce_7c_203
+          bash mods/mods_ui/build_v2_wsl.sh $T/ci-modsui
+          bash mods/mods_ui/build_v2_wsl.sh $T/ci-modsui-8257 --target ilce_6400_8257
+          bash mods/mods_ui/build_v2_wsl.sh $T/ci-modsui-a7c203 --target ilce_7c_203
+          python mods/mods_ui/test_mod_v2_unicorn.py $T/ci-modsui $T/ci-modsui-8257 $T/ci-modsui-a7c203
+          bash mods/cine422/build_wsl.sh $T/ci-cine422
+          bash mods/cine422/build_wsl.sh $T/ci-cine422-8257 -DTARGET_ILCE6400_8257=1
+          bash mods/silent_shutter_unlock/build_v2_wsl.sh $T/ci-silent --target ilce_6400
+          bash mods/silent_shutter_unlock/build_v2_wsl.sh $T/ci-silent-8257 --target ilce_6400_8257
+          python mods/silent_shutter_unlock/test_mod_v2_unicorn.py $T/ci-silent $T/ci-silent-8257
+          bash mods/movie_nr/build_wsl.sh $T/ci-movienr
+          bash mods/movie_nr/build_wsl.sh $T/ci-movienr-a7c203 -DTARGET_ILCE7C_203=1
+          bash mods/movie_nr/build_wsl.sh $T/ci-movienr-a7m3 -DTARGET_ILCE7M3_404=1
+          bash mods/liveview_quality/build_wsl.sh $T/ci-lvq-a7c203 -DTARGET_ILCE7C_203=1
+          bash mods/liveview_quality/build_wsl.sh $T/ci-lvq-a7m3 -DTARGET_ILCE7M3_404=1
+          # ILCE-7RM4A 1.13 (E0829): the 6400 mods at their 1.13 sites; the site checks need firmware and run offline
+          bash mods/menu_touch_full/build_mtf_v2_wsl.sh $T/ci-mtf-a7rm4a --target ilce_7rm4a
+          bash mods/mods_tab_look/build_mtl_v2_wsl.sh $T/ci-mtl-a7rm4a --target ilce_7rm4a
+          bash mods/rear_lcd_60fps/build_v2_wsl.sh $T/ci-rlcd-a7rm4a --target ilce_7rm4a
 
       - name: Build and verify Film Simulation SMOD v2 mods (a6100 & a6400 ARMv7)
         run: |

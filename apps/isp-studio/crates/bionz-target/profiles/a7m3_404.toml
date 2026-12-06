@@ -1,0 +1,61 @@
+# ILCE-7M3 Ver.4.04 (CXD90045, full-frame IMX410).
+# Every address below is verified against the extracted FW 4.04 binaries (`~/a7m3-404-bins/`)
+# and live `-M sony-a7m3` LIRO `pmemsave` dumps (`liro_dump_a.bin` / `liro_dump_b.bin`).
+#
+# Verified `u16[96]` EC (`ec_is_u16 = true`) plus live QEMU `pmemsave` PP8 (`pp_*`) and
+# double-buffered `cc_out*` PAs (E0839). Unverified `pa_to_va_va` and `cc_buf_idx_pa` stay 0 (fail-closed).
+
+key = "a7m3_404"
+label = "ILCE-7M3 Ver.4.04"
+avcam_sha256 = "e1b0f84e8323005a34b43de6dd0083fca712d2c654f0d9716512e0a54631bbe7"
+addresses_known = true
+ec_is_u16 = true
+
+# Photo ISP tables (`av-cam.bin` + live LIRO .bss; EC is u16[96])
+ec_gamma_pa = 0x03E7F7E2
+fc_gamma_pa = 0x03E80C28
+color_a0_pa = 0x046273C6
+color_a1_pa = 0x046273D8
+color_b2_pa = 0x046282EA
+cc_tuning_pa = 0x04627320
+refadr0_pa = 0x04686235
+
+# `libObj.so` (SHA-256 1117453a..., reference base 0x05D18000)
+event_push_va = 0x0657BF88
+event_push_orig_bytes = "2de9f04184b0044602af0846"
+event_push_resume_va = 0x0657BF95
+render_end_va = 0x063D2DFE
+render_end_orig_bytes = "2de9f04700f1080800af0446"
+render_end_resume_va = 0x063D2E0B
+ppf_submit_va = 0x06452100
+ppf_submit_orig_bytes = "2de9f04184b0054604af036b"
+ppf_submit_resume_va = 0x0645210D
+pa_to_va_va = 0
+view_mgr_va = 0x070409F4
+id_gen_get_va = 0x05E5D18D
+
+oril_b8 = 0x64696C80
+oril_bc = 0x000BCC34
+
+# VPH ch53 OSD scanout bases (QEMU `-M sony-a7m3`)
+osd_a_pa = 0x22A80000
+osd_b_pa = 0x22B16000
+
+# Movie ISP tables (`av-cam.bin` + live LIRO .bss; EC is u16[96])
+record31_ec_pa = 0x03E7D90C
+color_b8_pa = 0x04628356
+movie_cc_pa = 0x04627316
+movie_cc_dispatch_va = 0x63D9348A
+movie_cc_dispatch_orig_bytes = "70b505460c4659f5fefa2846"
+
+# Picture Profile 8 (S-Log3 / S-Gamut3.Cine) live state bytes (`-M sony-a7m3` `pmemsave` diff)
+pp_mode_pa = 0x045FF904
+pp_color_mode_pa = 0x045FF908
+pp_gamma_type_pa = 0x045FF929
+
+# Double-buffered `cc_out*` PAs (`0x00 -> 0x17` at `idx_pa`; `STOCK_A0 -> STOCK_B8` at Copy 1/2)
+cc_out0_idx_pa = 0x043AB8A0
+cc_out0_copy2_pa = 0x043ABDCE
+cc_out1_idx_pa = 0x043AC9E4
+cc_out1_copy2_pa = 0x043ACF12
+cc_buf_idx_pa = 0

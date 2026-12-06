@@ -22,6 +22,7 @@ TARGETS = {
     'ilce_6400a': 'MLV2_TARGET_ILCE6400A',
     'a6100': 'MLV2_TARGET_A6100',
     'a7c': 'MLV2_TARGET_A7C',
+    'a7c_203': 'MLV2_TARGET_A7C_203',
     'ilce_7m3': 'MLV2_TARGET_ILCE7M3',
     'ilce_7rm3a': 'MLV2_TARGET_ILCE7RM3A',
     'zv_e10': 'MLV2_TARGET_ZVE10',
@@ -44,9 +45,11 @@ SHARED = (
     ('core.c', '#define V2_MAX_MODS  12u', {'ilce_6400'}),                         # CTX v2 live-upgrade layout
     ('core.c', 'if (c->magic == CTX_MAGIC && c->version == 2u) {', {'ilce_6400'}),
     ('core.c', 'return 0;   /* a6100/a7c have no v1 ModsTabLook hook; always use the sixth tab\'s icon */',
-     {'a6100', 'a7c', 'ilce_7rm3a', 'zv_e10', 'ilce_7rm4a'}),
+     {'a6100', 'a7c', 'a7c_203', 'ilce_7rm3a', 'zv_e10'}),
+    ('core.c', 'return *(volatile uint32_t *)(REF_LIBOBJ_BASE + 0x85fbdeu + 2u + core_libobj_bias) == 0xf000f8dfu;',
+     {'ilce_7rm4a'}),                                                                   # ModsTabLook on 1.13 (E0829)
     ('core.c', 'uint32_t mgr = *(volatile uint32_t *)(REF_EVMGR_DIRECT + b);',
-     {'a6100', 'a7c', 'ilce_7m3', 'ilce_7rm3a', 'zv_e10', 'ilce_7rm4a'}),
+     {'a6100', 'a7c', 'a7c_203', 'ilce_7m3', 'ilce_7rm3a', 'zv_e10', 'ilce_7rm4a'}),
     ('core.c', 'uint32_t slot = *(volatile uint32_t *)(REF_EVMGR_SLOT + b);', {'ilce_6400', 'ilce_6400a'}),
     ('mlv2.h', '#define MLV2_NO_MENU_REFRESH  1', {'a6100'}),
     ('mlv2_guard.c', '#define SET_ROOT_PAD 2u', {'ilce_7m3', 'ilce_7rm3a'}),        # the 4.04 original bytes
@@ -57,13 +60,13 @@ SHARED = (
     ('mlv2_guard.c', '0x2d, 0xe9, 0xf0, 0x4f, 0x9d, 0xb0, 0x06, 0xaf, 0x05, 0x46, 0x07, 0xf1, 0x24, 0x00, 0x4f, 0xf0};',
      {'zv_e10'}),
     ('mlv2_guard.c', '0x2d, 0xe9, 0xf0, 0x4f, 0x9b, 0xb0, 0x06, 0xaf, 0x04, 0x46, 0x07, 0xf1, 0x20, 0x00, 0x4f, 0xf0};',
-     {'ilce_6400', 'ilce_6400a', 'a6100', 'a7c', 'ilce_7rm4a'}),
+     {'ilce_6400', 'ilce_6400a', 'a6100', 'a7c', 'a7c_203', 'ilce_7rm4a'}),
     ('mlv2_trampoline.S', 'sub sp, #116', {'zv_e10'}),
-    ('mlv2_trampoline.S', 'sub sp, #108', {'ilce_6400', 'ilce_6400a', 'a6100', 'a7c', 'ilce_7rm4a'}),
+    ('mlv2_trampoline.S', 'sub sp, #108', {'ilce_6400', 'ilce_6400a', 'a6100', 'a7c', 'a7c_203', 'ilce_7rm4a'}),
 )
 # package.py: targets whose guard request carries no v1 hook entries (build_wsl.sh aliases included).
-V1_NONE = {'ilce_6400a', 'a6100', 'ilce_6100', 'a7c', 'ilce_7c', 'ilce_7m3', 'ilce_7rm3a', 'zv_e10', 'ilce_7rm4a'}
-CI_TARGETS = {'ilce_6400', 'a6100', 'ilce_7m3', 'ilce_7rm3a', 'zv_e10', 'ilce_7rm4a'}
+V1_NONE = {'ilce_6400a', 'a6100', 'ilce_6100', 'a7c', 'ilce_7c', 'a7c_203', 'ilce_7c_203', 'ilce_7m3', 'ilce_7rm3a', 'zv_e10', 'ilce_7rm4a'}
+CI_TARGETS = {'ilce_6400', 'a6100', 'a7c', 'a7c_203', 'ilce_7m3', 'ilce_7rm3a', 'zv_e10', 'ilce_7rm4a'}
 
 
 def _logical_lines(text):

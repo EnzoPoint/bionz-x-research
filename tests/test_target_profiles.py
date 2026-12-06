@@ -359,5 +359,69 @@ class TestIlce7cUsbIdentity(unittest.TestCase):
         self.assertTrue((ROOT / receipt).is_file())
 
 
+class TestA7cIspStudioProfiles(unittest.TestCase):
+    def test_a7c_203_and_fail_closed_a7c_toml(self):
+        import tomllib
+
+        profiles_dir = ROOT / "apps/isp-studio/crates/bionz-target/profiles"
+        p203 = tomllib.loads((profiles_dir / "a7c_203.toml").read_text(encoding="utf-8"))
+        self.assertEqual(p203["key"], "a7c_203")
+        self.assertTrue(p203["addresses_known"])
+        self.assertEqual(
+            p203["avcam_sha256"],
+            "0c77df5708ce672306a431ec26f4bce41765598b487402fe32eb887f3169c3b9",
+        )
+        self.assertEqual(p203["ec_gamma_pa"], 0x03EC0E84)
+        self.assertEqual(p203["fc_gamma_pa"], 0x03EFF90A)
+        self.assertEqual(p203["color_a0_pa"], 0x044DECDE)
+        self.assertEqual(p203["color_b8_pa"], 0x044DFC6E)
+        self.assertEqual(p203["record31_ec_pa"], 0x03EBF190)
+        self.assertEqual(p203["movie_cc_dispatch_va"], 0x63DFD1D8)
+        self.assertEqual(p203["pa_to_va_va"], 0x0649F221)
+        self.assertEqual(p203["pp_mode_pa"], 0x044B62E8)
+        self.assertEqual(p203["pp_color_mode_pa"], 0x044B62EC)
+        self.assertEqual(p203["pp_gamma_type_pa"], 0x044B630D)
+        self.assertEqual(p203["cc_out0_idx_pa"], 0x04457EA0)
+        self.assertEqual(p203["cc_out0_copy2_pa"], 0x044584A2)
+        self.assertEqual(p203["cc_out1_idx_pa"], 0x04459120)
+        self.assertEqual(p203["cc_out1_copy2_pa"], 0x04459722)
+        self.assertEqual(p203["cc_buf_idx_pa"], 0x0454EA77)
+
+        p200 = tomllib.loads((profiles_dir / "a7c.toml").read_text(encoding="utf-8"))
+        self.assertEqual(p200["key"], "a7c")
+        self.assertFalse(p200["addresses_known"])
+        self.assertNotIn("avcam_sha256", p200)
+
+
+class TestA7m3IspStudioProfiles(unittest.TestCase):
+    def test_a7m3_404_toml_verified_with_u16_ec(self):
+        import tomllib
+
+        profiles_dir = ROOT / "apps/isp-studio/crates/bionz-target/profiles"
+        p404 = tomllib.loads((profiles_dir / "a7m3_404.toml").read_text(encoding="utf-8"))
+        self.assertEqual(p404["key"], "a7m3_404")
+        self.assertTrue(p404["addresses_known"])
+        self.assertTrue(p404["ec_is_u16"])
+        self.assertEqual(
+            p404["avcam_sha256"],
+            "e1b0f84e8323005a34b43de6dd0083fca712d2c654f0d9716512e0a54631bbe7",
+        )
+        self.assertEqual(p404["ec_gamma_pa"], 0x03E7F7E2)
+        self.assertEqual(p404["fc_gamma_pa"], 0x03E80C28)
+        self.assertEqual(p404["color_a0_pa"], 0x046273C6)
+        self.assertEqual(p404["color_b8_pa"], 0x04628356)
+        self.assertEqual(p404["record31_ec_pa"], 0x03E7D90C)
+        self.assertEqual(p404["movie_cc_dispatch_va"], 0x63D9348A)
+        self.assertEqual(p404["pa_to_va_va"], 0)
+        self.assertEqual(p404["pp_mode_pa"], 0x045FF904)
+        self.assertEqual(p404["pp_color_mode_pa"], 0x045FF908)
+        self.assertEqual(p404["pp_gamma_type_pa"], 0x045FF929)
+        self.assertEqual(p404["cc_out0_idx_pa"], 0x043AB8A0)
+        self.assertEqual(p404["cc_out0_copy2_pa"], 0x043ABDCE)
+        self.assertEqual(p404["cc_out1_idx_pa"], 0x043AC9E4)
+        self.assertEqual(p404["cc_out1_copy2_pa"], 0x043ACF12)
+        self.assertEqual(p404["cc_buf_idx_pa"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()

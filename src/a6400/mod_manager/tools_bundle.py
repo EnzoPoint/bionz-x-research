@@ -24,7 +24,7 @@ FW101_A6400A_SAFE_MIN_SHIM_ADDR = 0x05D76790
 FW100_A6100_SAFE_MIN_SHIM_ADDR = 0x05662760
 A6400_SHIM_RANGE = (0x05662000, 0x05663000)
 A6400A_SHIM_RANGE = (0x05D76000, 0x05D77000)
-SUPPORTED_MLV2_TARGETS: tuple[str, ...] = ("ilce_6400", "ilce_6400a", "ilce_6100")
+SUPPORTED_MLV2_TARGETS: tuple[str, ...] = ("ilce_6400", "ilce_6400a", "ilce_6100", "ilce_7c", "ilce_7c_203", "ilce_7m3")
 
 MLV2_RELEASE_REPO = "ivica00/bionz-x-research"
 MLV2_RELEASE_TAG = "mlv2-layout-build-5"
@@ -405,11 +405,17 @@ def validate_mlv2_build(build_dir: Path) -> dict[str, object]:
         norm_target = declared_target.strip().lower().replace("-", "_")
         if norm_target == "a6100":
             norm_target = "ilce_6100"
+        elif norm_target == "a7c":
+            norm_target = "ilce_7c"
+        elif norm_target == "a7c_203":
+            norm_target = "ilce_7c_203"
+        elif norm_target in ("a7m3", "a7iii"):
+            norm_target = "ilce_7m3"
         if norm_target not in SUPPORTED_MLV2_TARGETS:
             raise ValueError(f"Unsupported MLv2 target in build.json: {declared_target!r}")
         if norm_target == "ilce_6400a" and not in_a6400a_range:
             raise ValueError(f"build.json declares ilce_6400a but shim_addr {shim_addr:#010x} is not in a6400A range")
-        if norm_target in ("ilce_6400", "ilce_6100") and not in_a6400_range:
+        if norm_target in ("ilce_6400", "ilce_6100", "ilce_7c", "ilce_7c_203", "ilce_7m3") and not in_a6400_range:
             raise ValueError(f"build.json declares {norm_target} but shim_addr {shim_addr:#010x} is not in 0x05662000..0x05663000")
         target_id = norm_target
     elif in_a6400a_range:
@@ -456,19 +462,13 @@ def resolve_mlv2_build(
     if override_dir:
         candidates.append(("override", Path(override_dir)))
     if data_dir is not None:
-        saved_key = (
-            "mlv2_dir_ilce_6400a"
-            if target_id == "ilce_6400a"
-            else ("mlv2_dir_ilce_6100" if target_id == "ilce_6100" else "mlv2_dir")
-        )
+        saved_key = "mlv2_dir" if target_id == "ilce_6400" else f"mlv2_dir_{target_id}"
         saved_dir = load_settings(data_dir).get(saved_key)
         if saved_dir:
             candidates.append(("saved", Path(saved_dir)))
 
-    if target_id == "ilce_6400a":
-        candidates.append(("bundled", b_root / "bundled_tools" / "mlv2_ilce_6400a"))
-    elif target_id == "ilce_6100":
-        candidates.append(("bundled", b_root / "bundled_tools" / "mlv2_ilce_6100"))
+    if target_id in ("ilce_6400a", "ilce_6100", "ilce_7c", "ilce_7c_203", "ilce_7m3"):
+        candidates.append(("bundled", b_root / "bundled_tools" / f"mlv2_{target_id}"))
     else:
         candidates.append(("bundled", b_root / "bundled_tools" / "mlv2"))
         candidates.append(("release", base_root / ".cache" / MLV2_RELEASE_TAG))

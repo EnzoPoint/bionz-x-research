@@ -173,6 +173,9 @@ class WifiSyncForegroundService : Service() {
     /** The catalog read in progress, kept across busy answers and new photos. Worker thread only. */
     private var cardScan: CatalogScan? = null
 
+    /** A first empty card read waits for a second before it empties the gallery. Worker thread only. */
+    private val emptyReads = EmptyReadGuard()
+
     /**
      * The camera refused its card (403 on a card route): until this
      * System.nanoTime() the card waits and the queue works alone; 0 when
@@ -1908,15 +1911,21 @@ class WifiSyncForegroundService : Service() {
             throw e
         }
         if (!whole) return false
-        // A read that met a page it could not trust marks nothing gone.
-        val gone = ledger.finishScan(cameraId, scan.listed, markGone = !scan.suspicious)
+        // A read that met a page it could not trust marks nothing gone, nor
+        // does a first empty read of a card the ledger has files on.
+        val onCard = if (scan.listed.isEmpty()) ledger.rows(cameraId).count { it.onCard } else 0
+        val trusted = emptyReads.mayMarkGone(cameraId, scan.listed.size, onCard)
+        val gone = ledger.finishScan(cameraId, scan.listed, markGone = trusted && !scan.suspicious)
         catalogRead = true
         catalogReadAtMs = System.currentTimeMillis()
         noteCardChecked(gone)
         cardScan = null
         showReading()
         updateState { cardVersion = CardLedger.version() }
-        log("Card read: ${scan.listed.size} files")
+        log(
+            if (trusted) "Card read: ${scan.listed.size} files"
+            else "Card read: 0 files, $onCard kept until a second read confirms the card is empty"
+        )
         return true
     }
 
@@ -2345,16 +2354,7 @@ class WifiSyncForegroundService : Service() {
         log("Kept ${file.name} in app storage; it will be saved at the next start")
     }
 
-    private fun log(message: String) {
-        // Also in logcat, so a field test can be read from the phone's logs.
-        android.util.Log.i(LOG_TAG, message)
-        val ts = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
-        val line = "[$ts] $message"
-        updateState {
-            logs.add(0, line)
-            if (logs.size > 60) logs.removeAt(logs.lastIndex)
-        }
-    }
+    private fun log(message: String) = logLine(message)
 
     companion object {
         const val ACTION_START = "com.bionz.looklab.START"
@@ -2659,6 +2659,17 @@ class WifiSyncForegroundService : Service() {
             updateState {
                 this.paused = paused
                 cardVersion = CardLedger.version()
+            }
+        }
+
+        /** A line of the transfer log, also in logcat so a field test can be read from the phone's logs. */
+        fun logLine(message: String) {
+            android.util.Log.i(LOG_TAG, message)
+            val ts = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
+            val line = "[$ts] $message"
+            updateState {
+                logs.add(0, line)
+                if (logs.size > 60) logs.removeAt(logs.lastIndex)
             }
         }
 

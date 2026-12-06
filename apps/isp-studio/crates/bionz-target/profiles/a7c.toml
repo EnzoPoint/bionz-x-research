@@ -1,0 +1,7 @@
+# ILCE-7C Ver.2.00 (unverified address layout — fail-closed stub).
+# FW 2.00 `av-cam.bin` / `libObj.so` / `libmpr.so` hashes differ from FW 2.03,
+# so `addresses_known = false` prevents borrowing FW 2.03 or ILCE-6400 addresses.
+
+key = "a7c"
+label = "ILCE-7C Ver.2.00 (unverified addresses)"
+addresses_known = false

@@ -94,8 +94,8 @@
     "qemu-a7c": {
       "title": "QEMU sony-a7c machine",
       "doc": "docs/map/qemu-a7c.md",
-      "reviewed": "2026-12-02",
-      "evidence_span": "E9317-E9318"
+      "reviewed": "2026-12-06",
+      "evidence_span": "E0828-E0839, E9317-E9318"
     },
     "storage-sd-backup": {
       "title": "Storage, SD card and backup service",
@@ -861,7 +861,8 @@
         "C8587",
         "C8546",
         "C8568",
-        "C8569"
+        "C8569",
+        "C8571"
       ],
       "inactive_claims": [
         "R01",
@@ -3158,7 +3159,8 @@
       "aliases": [],
       "anchor": "l3-userspace.md#lib-viewunified2",
       "active_claims": [
-        "C1255"
+        "C1255",
+        "C8588"
       ],
       "inactive_claims": []
     },
@@ -3435,7 +3437,8 @@
         "C06",
         "C07",
         "C09",
-        "C17"
+        "C17",
+        "C29"
       ],
       "inactive_claims": []
     },
@@ -3453,7 +3456,8 @@
         "C07",
         "C08",
         "C10",
-        "C15"
+        "C15",
+        "C9118"
       ],
       "inactive_claims": []
     },
@@ -3571,9 +3575,18 @@
         "C40",
         "C41",
         "C51",
+        "C9119",
         "C9108",
         "C42",
-        "C46"
+        "C46",
+        "C9110",
+        "C9111",
+        "C9112",
+        "C9113",
+        "C9114",
+        "C9115",
+        "C9116",
+        "C9117"
       ],
       "inactive_claims": [
         "C18"
@@ -3668,7 +3681,8 @@
       "anchor": "mods.md#mod-rear-lcd-60fps",
       "active_claims": [
         "C17",
-        "C35"
+        "C35",
+        "C9119"
       ],
       "inactive_claims": []
     },
@@ -3689,7 +3703,8 @@
         "C9106",
         "C9107",
         "C9108",
-        "C9109"
+        "C9109",
+        "C9120"
       ],
       "inactive_claims": [
         "C18"
@@ -3803,7 +3818,8 @@
       ],
       "anchor": "mods.md#mod-dcv-soft",
       "active_claims": [
-        "C29"
+        "C29",
+        "C9119"
       ],
       "inactive_claims": []
     },
@@ -3899,6 +3915,43 @@
         "C48",
         "C49",
         "C50"
+      ],
+      "inactive_claims": []
+    },
+    "mod.menu-touch-full-a7c203": {
+      "area": "mods",
+      "name": "MenuTouchFull.mod for ILCE-7C FW 2.03",
+      "kind": "module",
+      "address": null,
+      "aliases": [
+        "mods/ilce_7c_203/MenuTouchFull.mod",
+        "TARGET_A7C_203",
+        "reference_layout_ilce7c_203.txt"
+      ],
+      "anchor": "mods.md#mod-menu-touch-full-a7c203",
+      "active_claims": [
+        "C9110",
+        "C9113",
+        "C9114"
+      ],
+      "inactive_claims": []
+    },
+    "mod.ilce-7m3-catalog": {
+      "area": "mods",
+      "name": "ILCE-7M3 FW 4.04 Mod Loader v2 & Mod Manager catalog",
+      "kind": "module",
+      "address": null,
+      "aliases": [
+        "mods/ilce_7m3/",
+        "TARGET_ILCE7M3",
+        "MLV2_TARGET_ILCE7M3"
+      ],
+      "anchor": "mods.md#mod-ilce-7m3-catalog",
+      "active_claims": [
+        "C9111",
+        "C9112",
+        "C9113",
+        "C9117"
       ],
       "inactive_claims": []
     },
@@ -4141,7 +4194,8 @@
         "C931",
         "C2761",
         "C984",
-        "C8862"
+        "C8862",
+        "C2670"
       ],
       "inactive_claims": []
     },
@@ -5434,6 +5488,23 @@
       ],
       "inactive_claims": []
     },
+    "a7m3.film-sim-404": {
+      "area": "qemu-a6400",
+      "name": "ILCE-7M3 FW 4.04 FilmPost & u16-EC fail-closed target",
+      "kind": "module",
+      "address": null,
+      "aliases": [
+        "a7m3_404",
+        "stock_a7m3_404",
+        "ilce_7m3_404",
+        "0x63D9348A"
+      ],
+      "anchor": "qemu-a6400.md#a7m3-film-sim-404",
+      "active_claims": [
+        "C2671"
+      ],
+      "inactive_claims": []
+    },
     "qemu.a6700-sd": {
       "area": "qemu-a6700",
       "name": "ILCE-6700 removable SD slot (sd-slot, sd-card-detect, sdhci v4-blkcnt32)",
@@ -5818,7 +5889,13 @@
         "C8865",
         "C8866",
         "C8867",
-        "C8868"
+        "C8868",
+        "C9121",
+        "C9122",
+        "C8871",
+        "C8872",
+        "C8873",
+        "C8874"
       ],
       "inactive_claims": [
         "C49",
@@ -6821,7 +6898,9 @@
         "C1",
         "C2",
         "C3",
-        "C4"
+        "C4",
+        "C6",
+        "C7"
       ],
       "inactive_claims": []
     },
@@ -6897,6 +6976,22 @@
       ],
       "inactive_claims": []
     },
+    "a7c.fe-xram": {
+      "area": "qemu-a7c",
+      "name": "sony-a7c.fe_xram (0xFE220000..0xFEFFFFFF)",
+      "kind": "address",
+      "address": null,
+      "aliases": [
+        "0xFE5F5450",
+        "0xFE220000",
+        "0x63daea30"
+      ],
+      "anchor": "qemu-a7c.md#a7c-fe-xram",
+      "active_claims": [
+        "C6"
+      ],
+      "inactive_claims": []
+    },
     "mod.loader-v2-a7c": {
       "area": "qemu-a7c",
       "name": "Mod Loader v2 a7c target",
@@ -6905,11 +7000,32 @@
       "aliases": [
         "MLV2_FLUSH_CPU_MASK",
         "MLV2_MENU_REFRESH_OFF",
-        "ml_flush_all"
+        "ml_flush_all",
+        "verify_fw203_view",
+        "verify_fw203_libobj"
       ],
       "anchor": "qemu-a7c.md#mod-loader-v2-a7c",
       "active_claims": [
         "C5"
+      ],
+      "inactive_claims": []
+    },
+    "a7c.film-sim-203": {
+      "area": "qemu-a7c",
+      "name": "ILCE-7C FW 2.03 FilmSimulations & FilmPost target",
+      "kind": "module",
+      "address": null,
+      "aliases": [
+        "a7c_203",
+        "stock_a7c_203",
+        "ilce_7c_203",
+        "0x63DFD1D8"
+      ],
+      "anchor": "qemu-a7c.md#a7c-film-sim-203",
+      "active_claims": [
+        "C8",
+        "C9",
+        "C_A7C_0839"
       ],
       "inactive_claims": []
     },
@@ -18669,6 +18785,168 @@
         "kind": "claim",
         "id": "C8870",
         "file": "0828-ilce-7rm4a-one-switch-recipe-and-mod-loader-v2.md",
+        "status": "verified-offline"
+      },
+      {
+        "area": "qemu-a7c",
+        "kind": "claim",
+        "id": "C5",
+        "file": "0828-ilce-7c-203-sony-a7c-bringup-and-phase3-boundaries.md",
+        "status": "verified-offline"
+      },
+      {
+        "area": "qemu-a7c",
+        "kind": "claim",
+        "id": "C6",
+        "file": "0828-ilce-7c-203-sony-a7c-bringup-and-phase3-boundaries.md",
+        "status": "verified-offline"
+      },
+      {
+        "area": "qemu-a7c",
+        "kind": "frontier",
+        "id": "F2",
+        "file": "0828-ilce-7c-203-sony-a7c-bringup-and-phase3-boundaries.md"
+      }
+    ],
+    "E0829": [
+      {
+        "area": "menu-touch-ui",
+        "kind": "claim",
+        "id": "C9118",
+        "file": "0829-ilce-7rm4a-ilce-6400-mods-port-in-qemu.md",
+        "status": "verified-offline"
+      },
+      {
+        "area": "mods",
+        "kind": "claim",
+        "id": "C9119",
+        "file": "0829-ilce-7rm4a-ilce-6400-mods-port-in-qemu.md",
+        "status": "verified-offline"
+      },
+      {
+        "area": "qemu-a7c",
+        "kind": "claim",
+        "id": "C7",
+        "file": "0829-ilce-7c-203-interactive-capture-and-film-sim-target-wiring.md",
+        "status": "verified-offline"
+      },
+      {
+        "area": "qemu-a7c",
+        "kind": "claim",
+        "id": "C8",
+        "file": "0829-ilce-7c-203-interactive-capture-and-film-sim-target-wiring.md",
+        "status": "verified-offline"
+      },
+      {
+        "area": "qemu-a7c",
+        "kind": "frontier",
+        "id": "F2",
+        "file": "0829-ilce-7c-203-interactive-capture-and-film-sim-target-wiring.md"
+      }
+    ],
+    "E0830": [
+      {
+        "area": "qemu-a6400",
+        "kind": "claim",
+        "id": "C2670",
+        "file": "0830-ilce-7m3-404-interactive-capture-and-film-sim-target-wiring.md",
+        "status": "verified-offline"
+      },
+      {
+        "area": "qemu-a6400",
+        "kind": "claim",
+        "id": "C2671",
+        "file": "0830-ilce-7m3-404-interactive-capture-and-film-sim-target-wiring.md",
+        "status": "verified-offline"
+      }
+    ],
+    "E0831": [
+      {
+        "area": "mods",
+        "kind": "claim",
+        "id": "C9110",
+        "file": "0831-ilce-7c-203-mlv2-unicorn-mtf-and-mod-manager.md",
+        "status": "verified-offline"
+      }
+    ],
+    "E0832": [
+      {
+        "area": "mods",
+        "kind": "claim",
+        "id": "C9111",
+        "file": "0832-ilce-7m3-404-macos-builds-unicorn-ci-and-mod-manager.md",
+        "status": "verified-offline"
+      }
+    ],
+    "E0833": [
+      {
+        "area": "qemu-a7c",
+        "kind": "claim",
+        "id": "C9",
+        "file": "0833-a7c-203-and-a7m3-404-filmsim-filmpost-and-video-mod-ports.md",
+        "status": "verified-offline"
+      }
+    ],
+    "E0834": [
+      {
+        "area": "mods",
+        "kind": "claim",
+        "id": "C9112",
+        "file": "0834-a7c-203-and-a7m3-404-pa-to-va-universal-mods-and-ctrl2key-shrink.md",
+        "status": "verified-offline"
+      }
+    ],
+    "E0835": [
+      {
+        "area": "mods",
+        "kind": "claim",
+        "id": "C9113",
+        "file": "0835-a7c-203-mod-parity-look-lab-and-sd-packaging.md",
+        "status": "verified-offline"
+      }
+    ],
+    "E0836": [
+      {
+        "area": "mods",
+        "kind": "claim",
+        "id": "C9114",
+        "file": "0836-modsui-port-a6400-8257-and-a7c-203.md",
+        "status": "verified-offline"
+      }
+    ],
+    "E0837": [
+      {
+        "area": "mods",
+        "kind": "claim",
+        "id": "C9115",
+        "file": "0837-cine422-port-a6400-8257.md",
+        "status": "verified-offline"
+      }
+    ],
+    "E0838": [
+      {
+        "area": "mods",
+        "kind": "claim",
+        "id": "C9116",
+        "file": "0838-silent-shutter-unlock-port-a6400-8257.md",
+        "status": "verified-offline"
+      }
+    ],
+    "E0839": [
+      {
+        "area": "qemu-a7c",
+        "kind": "claim",
+        "id": "C_A7C_0839",
+        "file": "0839-a7c-203-and-a7m3-404-pp8-ccout-movienr-lvq.md",
+        "status": "verified-offline"
+      }
+    ],
+    "E0840": [
+      {
+        "area": "mods",
+        "kind": "claim",
+        "id": "C9117",
+        "file": "0840-a7c-203-a7m3-404-lvm2-filmsim-and-movienr-packages.md",
         "status": "verified-offline"
       }
     ],
@@ -36931,6 +37209,15 @@
         "status": "verified-offline"
       }
     ],
+    "E9107": [
+      {
+        "area": "mods",
+        "kind": "claim",
+        "id": "C9120",
+        "file": "9107-a6100-b3-3200-libmpr-offline-proof.md",
+        "status": "verified-offline"
+      }
+    ],
     "E9200": [
       {
         "area": "bionz-xr",
@@ -39725,6 +40012,13 @@
       }
     ],
     "E9317": [
+      {
+        "area": "mods",
+        "kind": "claim",
+        "id": "C37",
+        "file": "9317-a6400-8257-physical-hardware-filmsims-and-mlv2-post-menu-fix.md",
+        "status": "verified-offline"
+      },
       {
         "area": "qemu-a6700",
         "kind": "claim",
@@ -45857,6 +46151,13 @@
     ],
     "E9558": [
       {
+        "area": "menu-touch-ui",
+        "kind": "claim",
+        "id": "C29",
+        "file": "9558-viewunified2-v2b-hlg-moviereview-decompile.md",
+        "status": "verified-offline"
+      },
+      {
         "area": "qemu-a6700",
         "kind": "claim",
         "id": "C8867",
@@ -45866,10 +46167,78 @@
     ],
     "E9559": [
       {
+        "area": "l3-userspace",
+        "kind": "claim",
+        "id": "C8571",
+        "file": "9559-libobj-o2b-movie-bridges.md",
+        "status": "verified-offline"
+      },
+      {
         "area": "qemu-a6700",
         "kind": "claim",
         "id": "C8868",
         "file": "9559-a6700-cp-static-census-local-model-batch-4-pipe-single-field-setter-functions-unicorn-verified.md",
+        "status": "verified-offline"
+      }
+    ],
+    "E9560": [
+      {
+        "area": "l3-userspace",
+        "kind": "claim",
+        "id": "C8588",
+        "file": "9560-viewunified2-v2c-still-drive-wb-iso-decompile.md",
+        "status": "verified-offline"
+      },
+      {
+        "area": "qemu-a6700",
+        "kind": "claim",
+        "id": "C9121",
+        "file": "9560-a6700-cp-static-census-local-model-batch-5-stor-accessor-part-1-unicorn-verified.md",
+        "status": "verified-offline"
+      }
+    ],
+    "E9561": [
+      {
+        "area": "qemu-a6700",
+        "kind": "claim",
+        "id": "C9122",
+        "file": "9561-a6700-cp-static-census-local-model-batch-6-stor-accessor-part-2-unicorn-verified.md",
+        "status": "verified-offline"
+      }
+    ],
+    "E9562": [
+      {
+        "area": "qemu-a6700",
+        "kind": "claim",
+        "id": "C8871",
+        "file": "9562-a6700-cp-static-census-local-model-batch-7-vph-accessor-unicorn-verified.md",
+        "status": "verified-offline"
+      }
+    ],
+    "E9563": [
+      {
+        "area": "qemu-a6700",
+        "kind": "claim",
+        "id": "C8872",
+        "file": "9563-a6700-cp-static-census-local-model-batch-8-aif-and-scu-accessor-unicorn-verified.md",
+        "status": "verified-offline"
+      }
+    ],
+    "E9564": [
+      {
+        "area": "qemu-a6700",
+        "kind": "claim",
+        "id": "C8873",
+        "file": "9564-a6700-cp-static-census-local-model-batch-9-struct-field-and-mixed-accessor-unicorn-verified.md",
+        "status": "verified-offline"
+      }
+    ],
+    "E9565": [
+      {
+        "area": "qemu-a6700",
+        "kind": "claim",
+        "id": "C8874",
+        "file": "9565-a6700-cp-static-census-local-model-batch-10-read-only-field-accessor-unicorn-verified.md",
         "status": "verified-offline"
       }
     ],
@@ -49056,9 +49425,51 @@
     "0827-ilce-7rm4a-movie-needs-pl330-audio-io-and-a-lens.md": [
       "qemu-a6400"
     ],
+    "0828-ilce-7c-203-sony-a7c-bringup-and-phase3-boundaries.md": [
+      "qemu-a7c"
+    ],
     "0828-ilce-7rm4a-one-switch-recipe-and-mod-loader-v2.md": [
       "mods",
       "qemu-a6400"
+    ],
+    "0829-ilce-7c-203-interactive-capture-and-film-sim-target-wiring.md": [
+      "qemu-a7c"
+    ],
+    "0829-ilce-7rm4a-ilce-6400-mods-port-in-qemu.md": [
+      "mods"
+    ],
+    "0830-ilce-7m3-404-interactive-capture-and-film-sim-target-wiring.md": [
+      "qemu-a6400"
+    ],
+    "0831-ilce-7c-203-mlv2-unicorn-mtf-and-mod-manager.md": [
+      "mods"
+    ],
+    "0832-ilce-7m3-404-macos-builds-unicorn-ci-and-mod-manager.md": [
+      "mods"
+    ],
+    "0833-a7c-203-and-a7m3-404-filmsim-filmpost-and-video-mod-ports.md": [
+      "qemu-a7c"
+    ],
+    "0834-a7c-203-and-a7m3-404-pa-to-va-universal-mods-and-ctrl2key-shrink.md": [
+      "mods"
+    ],
+    "0835-a7c-203-mod-parity-look-lab-and-sd-packaging.md": [
+      "mods"
+    ],
+    "0836-modsui-port-a6400-8257-and-a7c-203.md": [
+      "mods"
+    ],
+    "0837-cine422-port-a6400-8257.md": [
+      "mods"
+    ],
+    "0838-silent-shutter-unlock-port-a6400-8257.md": [
+      "mods"
+    ],
+    "0839-a7c-203-and-a7m3-404-pp8-ccout-movienr-lvq.md": [
+      "qemu-a7c"
+    ],
+    "0840-a7c-203-a7m3-404-lvm2-filmsim-and-movienr-packages.md": [
+      "mods"
     ],
     "1777-avcam-compound-imaging-and-lens-correction.md": [
       "qemu-a6400"
@@ -49426,6 +49837,9 @@
       "qemu-a6400"
     ],
     "1889-avcam-lens-label-lookup-and-copy.md": [
+      "qemu-a6400"
+    ],
+    "1890-avcam-1a-abi-spec-ready-replays.md": [
       "qemu-a6400"
     ],
     "1890-avcam-dual-axis-rectangle-conversion.md": [
@@ -53337,6 +53751,9 @@
       "mods",
       "platform-multidevice"
     ],
+    "9107-a6100-b3-3200-libmpr-offline-proof.md": [
+      "mods"
+    ],
     "9200-a6700-bionz-xr-offline-firmware-decrypt.md": [
       "bionz-xr"
     ],
@@ -53837,6 +54254,9 @@
       "mods",
       "qemu-a6700"
     ],
+    "9317-a6400-8257-physical-hardware-filmsims-and-mlv2-post-menu-fix.md": [
+      "mods"
+    ],
     "9317-a6700-adf-img-4022.md": [
       "qemu-a6700"
     ],
@@ -54329,7 +54749,34 @@
     "9558-a6700-cp-static-census-local-model-batch-3-pipe-bit31-setter-functions-unicorn-verified.md": [
       "qemu-a6700"
     ],
+    "9558-viewunified2-v2b-hlg-moviereview-decompile.md": [
+      "menu-touch-ui"
+    ],
     "9559-a6700-cp-static-census-local-model-batch-4-pipe-single-field-setter-functions-unicorn-verified.md": [
+      "qemu-a6700"
+    ],
+    "9559-libobj-o2b-movie-bridges.md": [
+      "l3-userspace"
+    ],
+    "9560-a6700-cp-static-census-local-model-batch-5-stor-accessor-part-1-unicorn-verified.md": [
+      "qemu-a6700"
+    ],
+    "9560-viewunified2-v2c-still-drive-wb-iso-decompile.md": [
+      "l3-userspace"
+    ],
+    "9561-a6700-cp-static-census-local-model-batch-6-stor-accessor-part-2-unicorn-verified.md": [
+      "qemu-a6700"
+    ],
+    "9562-a6700-cp-static-census-local-model-batch-7-vph-accessor-unicorn-verified.md": [
+      "qemu-a6700"
+    ],
+    "9563-a6700-cp-static-census-local-model-batch-8-aif-and-scu-accessor-unicorn-verified.md": [
+      "qemu-a6700"
+    ],
+    "9564-a6700-cp-static-census-local-model-batch-9-struct-field-and-mixed-accessor-unicorn-verified.md": [
+      "qemu-a6700"
+    ],
+    "9565-a6700-cp-static-census-local-model-batch-10-read-only-field-accessor-unicorn-verified.md": [
       "qemu-a6700"
     ],
     "cross_model/a6400-scalarwebapi-2026-11-20-transcript.jsonl": [
@@ -54512,6 +54959,12 @@
     ],
     "notes/bm74-playback-capture-receipts.md": [
       "platform-multidevice"
+    ],
+    "notes/ilce-7c-fw200-serviceshell-telemetry.md": [
+      "qemu-a7c"
+    ],
+    "notes/ilce-7c-fw200-usb-and-sd-ground-truth.md": [
+      "qemu-a7c"
     ],
     "notes/ilce-7rm3a-qemu.md": [
       "platform-multidevice"

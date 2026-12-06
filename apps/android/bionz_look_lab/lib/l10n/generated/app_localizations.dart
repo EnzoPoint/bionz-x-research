@@ -440,6 +440,174 @@ abstract class AppLocalizations {
   /// **'Nothing exported yet.'**
   String get recentEditsEmpty;
 
+  /// No description provided for @looksModeLiveIsp.
+  ///
+  /// In en, this message translates to:
+  /// **'Live ISP'**
+  String get looksModeLiveIsp;
+
+  /// No description provided for @looksModeMonitor.
+  ///
+  /// In en, this message translates to:
+  /// **'Monitor'**
+  String get looksModeMonitor;
+
+  /// No description provided for @looksModeFilmSim.
+  ///
+  /// In en, this message translates to:
+  /// **'Film Sim'**
+  String get looksModeFilmSim;
+
+  /// No description provided for @ispCameraFallback.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera ISP'**
+  String get ispCameraFallback;
+
+  /// No description provided for @ispStockLook.
+  ///
+  /// In en, this message translates to:
+  /// **'RAW / Stock'**
+  String get ispStockLook;
+
+  /// No description provided for @ispStandby.
+  ///
+  /// In en, this message translates to:
+  /// **'Standby'**
+  String get ispStandby;
+
+  /// No description provided for @ispStatusReady.
+  ///
+  /// In en, this message translates to:
+  /// **'ISP ready'**
+  String get ispStatusReady;
+
+  /// No description provided for @ispStatusUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'ISP unsupported on this body'**
+  String get ispStatusUnsupported;
+
+  /// No description provided for @ispStatusOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline ({endpoint})'**
+  String ispStatusOffline(String endpoint);
+
+  /// No description provided for @ispStatusUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Live ISP updated'**
+  String get ispStatusUpdated;
+
+  /// No description provided for @ispStatusHttp.
+  ///
+  /// In en, this message translates to:
+  /// **'ISP HTTP {code}'**
+  String ispStatusHttp(int code);
+
+  /// No description provided for @ispStatusRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'Stock ISP restored'**
+  String get ispStatusRestored;
+
+  /// No description provided for @ispNoteApplied.
+  ///
+  /// In en, this message translates to:
+  /// **'Applied live to camera ISP'**
+  String get ispNoteApplied;
+
+  /// No description provided for @ispNoteHttp.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera ISP returned HTTP {code}'**
+  String ispNoteHttp(int code);
+
+  /// No description provided for @ispNoteUnreachable.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera not reachable at {endpoint}'**
+  String ispNoteUnreachable(String endpoint);
+
+  /// No description provided for @ispNoteRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera ISP restored to stock'**
+  String get ispNoteRestored;
+
+  /// No description provided for @ispNoteResetOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'ISP sliders reset (camera offline)'**
+  String get ispNoteResetOffline;
+
+  /// No description provided for @ispSyncTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync ISP status'**
+  String get ispSyncTooltip;
+
+  /// No description provided for @ispBadgeOn.
+  ///
+  /// In en, this message translates to:
+  /// **'ISP ON'**
+  String get ispBadgeOn;
+
+  /// No description provided for @ispBadgeReady.
+  ///
+  /// In en, this message translates to:
+  /// **'READY'**
+  String get ispBadgeReady;
+
+  /// No description provided for @ispBadgeLive.
+  ///
+  /// In en, this message translates to:
+  /// **'LIVE'**
+  String get ispBadgeLive;
+
+  /// No description provided for @ispBadgeIdle.
+  ///
+  /// In en, this message translates to:
+  /// **'IDLE'**
+  String get ispBadgeIdle;
+
+  /// No description provided for @ispReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset ISP'**
+  String get ispReset;
+
+  /// No description provided for @ispBlockTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Live ISP Color Matrix & Tone'**
+  String get ispBlockTitle;
+
+  /// No description provided for @ispBlockHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes, live, the colors the camera itself gives its photos. Only on some cameras, after a setting on the card.'**
+  String get ispBlockHelp;
+
+  /// No description provided for @ispRealtime.
+  ///
+  /// In en, this message translates to:
+  /// **'Real-time Q10'**
+  String get ispRealtime;
+
+  /// No description provided for @ispWarmth.
+  ///
+  /// In en, this message translates to:
+  /// **'Warmth'**
+  String get ispWarmth;
+
+  /// No description provided for @ispApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply to Camera ISP'**
+  String get ispApply;
+
   /// No description provided for @actionsLabel.
   ///
   /// In en, this message translates to:
@@ -4200,6 +4368,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'For S-Log3 video. Switch it off before power-off, or its colors stay saved.'**
   String get modWarnArrivederci;
+
+  /// No description provided for @modWarnArrivederciCurveOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'For S-Log3 video. On this camera version it changes the tone curve only: no colour change, nothing saved at power-off, a restart returns to stock. Switch it off before filming normal footage.'**
+  String get modWarnArrivederciCurveOnly;
 
   /// No description provided for @modTitleRearLcd60fps.
   ///

@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use crate::bundled_presets;
 use crate::looks::{self, ModTargetSelection};
 
-pub const USAGE: &str = "usage: bionz-look-lab.exe [--export-mod <DIR> [--kind single|live] [--look <NAME>] [--bodies both|a6400|a6100]]";
+pub const USAGE: &str = "usage: bionz-look-lab.exe [--export-mod <DIR> [--kind single|live] [--look <NAME>] [--bodies both|a6400|a6100|a7c_203|a7m3_404|all]]";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
@@ -58,8 +58,11 @@ pub fn run(args: &[OsString]) -> Option<i32> {
                     "both" => ModTargetSelection::Both,
                     "a6400" => ModTargetSelection::A6400,
                     "a6100" => ModTargetSelection::A6100,
+                    "a7c_203" | "ilce_7c_203" => ModTargetSelection::A7c203,
+                    "a7m3_404" | "ilce_7m3" => ModTargetSelection::A7m3_404,
+                    "all" => ModTargetSelection::All,
                     other => {
-                        eprintln!("--bodies takes both, a6400 or a6100 (got {other:?})\n{USAGE}");
+                        eprintln!("--bodies takes both, a6400, a6100, a7c_203, a7m3_404 or all (got {other:?})\n{USAGE}");
                         return Some(2);
                     }
                 };

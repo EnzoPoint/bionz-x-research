@@ -248,6 +248,9 @@ pub fn emit_smod_v2(name: &str, target: &str, table: &CompiledTables) -> Result<
     let layout = template_layout()?;
     let profile = known_target(target).ok_or_else(|| err(format!("unknown target {target}: expected a6400, a6100, or a6400_8257")))?;
     profile.require_known()?;
+    if profile.ec_is_u16 {
+        return Err(err(format!("{target}: single-look SimPayload writes u32[96] EC; use emit_live_smod_v2 for u16[96] EC")));
+    }
     if table.has_synthetic_stock() {
         return Err(err(format!(
             "{name}: the {target} stock tables are synthetic (no av-cam.bin hash). A .mod restores them on the \
@@ -327,6 +330,13 @@ pub fn emit_smod_v2(name: &str, target: &str, table: &CompiledTables) -> Result<
     out.extend(0u32.to_le_bytes()); // no hooks: the loader calls the lifecycle entries
     out.extend(code);
     Ok(out)
+}
+
+fn check_u16_ec_range(name: &str, values: &[u32]) -> Result<()> {
+    if let Some((idx, &val)) = values.iter().enumerate().find(|(_, &v)| v > u16::MAX as u32) {
+        return Err(err(format!("{name}[{idx}] = {val:#x} exceeds u16::MAX for u16[96] EC target")));
+    }
+    Ok(())
 }
 
 fn write_u32s(bytes: &mut [u8], at: usize, values: &[u32]) {
@@ -1081,6 +1091,9 @@ pub fn emit_movie_live_smod_v2(
     let profile = known_target(target)
         .ok_or_else(|| err(format!("unknown target {target}: expected a6400_8257")))?;
     profile.require_known()?;
+    if profile.ec_is_u16 {
+        return Err(err(format!("{target}: MovieFilmSims SMNU template writes u32[96] EC; use Live Picker smod_v2 for u16[96] EC")));
+    }
     if profile.record31_ec_pa == 0
         || profile.color_b8_pa == 0
         || profile.movie_cc_pa == 0
@@ -1415,8 +1428,17 @@ pub fn emit_live_smod_v2_with_movie(
     put_u32(&mut out, at("n_looks")?, looks.len() as u32);
     put_bytes(&mut out, at("log_path")?, 64, LIVE_LOG_PATH.as_bytes())?;
 
+    if profile.ec_is_u16 {
+        check_u16_ec_range("stock_ec", &looks[0].1.stock_ec)?;
+        for (name, tbl) in looks {
+            check_u16_ec_range(&format!("{name} ec"), &tbl.ec)?;
+        }
+    }
     write_live_names_and_lut_idx(&mut out, at("names")?, at("lut_idx")?, looks)?;
     write_inline_bank0(&mut out, looks, at)?;
+    if let Some(ec16_off) = layout.optional_code_field("ec_is_u16") {
+        out[ec16_off] = if profile.ec_is_u16 { 1 } else { 0 };
+    }
     if let Some(cfg_off) = layout.optional_code_field("film_post_cfg") {
         write_live_film_post_cfgs(&mut out, cfg_off, cfgs, looks.len())?;
     }
@@ -1531,6 +1553,10 @@ fn write_live_movie_section(
     })?;
     check_table("stock_base_matrix", sb8_ref.len(), 9)?;
     check_table("slog3 stock_ec", sl0.stock_ec.len(), 96)?;
+    let any_u16 = profiles.iter().any(|p| p.ec_is_u16);
+    if any_u16 {
+        check_u16_ec_range("slog3 stock_ec", &sl0.stock_ec)?;
+    }
 
     put_u32(buf, magic_off, LIVE_MOVIE_MAGIC);
     let mt_base = field("movie_targets")?;
@@ -1596,6 +1622,9 @@ fn write_live_movie_section(
         } else {
             remap_slog3_ec_camera_scale(&tbl.ec, &tbl.stock_ec)?
         };
+        if any_u16 {
+            check_u16_ec_range(&format!("{name} slog3 ec"), &slog3_ec)?;
+        }
         write_u32s(buf, ec_off + i * 96 * 4, &slog3_ec);
         write_i16s(buf, b8_off + i * 9 * 2, &eff_b8);
         put_bytes(buf, ref_off + i * 1215, 1215, &tbl.refadr)?;
@@ -1680,6 +1709,12 @@ pub fn emit_universal_live_smod_v2_with_movie(
             }
         }
         check_consistent_stock(&t.looks, &format!(" within target {:?}", t.target))?;
+        if profile.ec_is_u16 {
+            check_u16_ec_range(&format!("{} stock_ec", t.target), &t.looks[0].1.stock_ec)?;
+            for (name, tbl) in &t.looks {
+                check_u16_ec_range(&format!("{} {name} ec", t.target), &tbl.ec)?;
+            }
+        }
         let bank_idx = banks
             .iter()
             .position(|b| {
@@ -1772,6 +1807,12 @@ pub fn emit_universal_live_smod_v2_with_movie(
             p.refadr0_pa, p.osd_a_pa, p.osd_b_pa, bank_indices[ti],
         ].iter().enumerate() {
             put_u32(&mut code, row + j * 4, *w);
+        }
+    }
+    if let Some(tgt_ec16_at) = layout.optional_code_field("tgt_ec_is_u16") {
+        let base = tgt_ec16_at - layout.code_offset;
+        for (ti, p) in profiles.iter().enumerate().take(16) {
+            code[base + ti] = if p.ec_is_u16 { 1 } else { 0 };
         }
     }
 

@@ -2473,6 +2473,17 @@ class TestFujiModsAndCrossPlatformFixes(unittest.TestCase):
                 self.assertTrue(entry["available"], f"{mod_id} should be available on disk")
                 self.assertTrue(entry["requires_ack"])
                 self.assertEqual(entry["status"], expected_status)
+            self.assertIn("cine422", by_id)
+            self.assertEqual(by_id["cine422"]["filename"], "Cine422.mod")
+            self.assertTrue(by_id["cine422"]["available"])
+            self.assertEqual(by_id["cine422"]["smod"]["version"], 2)
+            self.assertTrue(by_id["cine422"]["smod"]["flags"] & 32)
+            self.assertIn("silent_shutter_unlock", by_id)
+            self.assertEqual(by_id["silent_shutter_unlock"]["filename"], "SilentShutterUnlock.mod")
+            self.assertTrue(by_id["silent_shutter_unlock"]["available"])
+            self.assertEqual(by_id["silent_shutter_unlock"]["smod"]["version"], 2)
+            self.assertEqual(by_id["silent_shutter_unlock"]["smod"]["hook_count"], 1)
+            self.assertTrue(by_id["silent_shutter_unlock"]["smod"]["flags"] & 4)
 
     def test_webview_runtime_allows_non_windows_native_backend(self) -> None:
         from src.a6400.mod_manager import webview_runtime
@@ -2539,6 +2550,216 @@ class TestFujiModsAndCrossPlatformFixes(unittest.TestCase):
             mtf = next(m for m in cat["runtime_mods"] if m["id"] == "menu_touch_full")
             sd_plan = plan_sd_sync(sd_root, [mtf], {m["filename"] for m in cat["runtime_mods"]})
             self.assertEqual([m["filename"] for m in sd_plan["to_remove"]], ["MovieFilmSims.mod"])
+
+
+class TestFujiModsAndCrossPlatformFixes(unittest.TestCase):
+    def test_fuji_mods_present_and_verified_in_catalog(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cat = build_catalog(root=PROJECT_ROOT, data_dir=Path(tmp), target_id="ilce_6400")
+            by_id = {m["id"]: m for m in cat["runtime_mods"]}
+            for mod_id, fname, expected_status in (
+                ("film_simulations", "FilmSimulations.mod", "verified"),
+                ("film_post", "FilmPost.mod", "usable"),
+            ):
+                self.assertIn(mod_id, by_id)
+                entry = by_id[mod_id]
+                self.assertEqual(entry["filename"], fname)
+                self.assertTrue(entry["available"], f"{mod_id} should be available on disk")
+                self.assertTrue(entry["requires_ack"])
+                self.assertEqual(entry["status"], expected_status)
+            self.assertIn("cine422", by_id)
+            self.assertEqual(by_id["cine422"]["filename"], "Cine422.mod")
+            self.assertTrue(by_id["cine422"]["available"])
+            self.assertEqual(by_id["cine422"]["smod"]["version"], 2)
+            self.assertTrue(by_id["cine422"]["smod"]["flags"] & 32)
+            self.assertIn("silent_shutter_unlock", by_id)
+            self.assertEqual(by_id["silent_shutter_unlock"]["filename"], "SilentShutterUnlock.mod")
+            self.assertTrue(by_id["silent_shutter_unlock"]["available"])
+            self.assertEqual(by_id["silent_shutter_unlock"]["smod"]["version"], 2)
+            self.assertEqual(by_id["silent_shutter_unlock"]["smod"]["hook_count"], 1)
+            self.assertTrue(by_id["silent_shutter_unlock"]["smod"]["flags"] & 4)
+
+    def test_webview_runtime_allows_non_windows_native_backend(self) -> None:
+        from src.a6400.mod_manager import webview_runtime
+
+        with mock.patch.object(webview_runtime.sys, "platform", "darwin"), \
+                tempfile.TemporaryDirectory() as tmp:
+            self.assertTrue(webview_runtime.desktop_runtime_available(base=Path(tmp)))
+            fake_wv = mock.Mock()
+            fake_wv.settings = {}
+            prep = webview_runtime.prepare_webview(fake_wv, Path(tmp), base=Path(tmp))
+            self.assertNotIn("gui", prep["start_kwargs"])
+
+    def test_install_pyusb_libusb_backend_falls_back_to_libusb_package(self) -> None:
+        import types
+
+        from src.a6400.mod_manager import tools_bundle
+
+        fake_libusb1 = types.SimpleNamespace(get_backend=lambda find_library=None: None)
+        fake_backend = types.SimpleNamespace(__path__=[], libusb1=fake_libusb1)
+        fake_pkg = types.SimpleNamespace(get_libusb1_backend=lambda: "pkg-backend")
+        modules = {
+            "usb": types.SimpleNamespace(__path__=[], backend=fake_backend),
+            "usb.backend": fake_backend,
+            "usb.backend.libusb1": fake_libusb1,
+            "libusb_package": fake_pkg,
+        }
+        with mock.patch.dict("sys.modules", modules), \
+                mock.patch.object(tools_bundle, "_PYUSB_BACKEND_PATCHED", False):
+            self.assertTrue(tools_bundle.install_pyusb_libusb_backend())
+            self.assertEqual(fake_libusb1.get_backend(), "pkg-backend")
+
+
+class TestIlce7cTargets(unittest.TestCase):
+    def test_ilce_7c_and_ilce_7c_203_catalogs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cat_200 = build_catalog(root=PROJECT_ROOT, data_dir=Path(tmp), target_id="ilce_7c")
+            self.assertEqual(cat_200["target_model"], "ILCE-7C")
+            self.assertEqual(cat_200["firmware_version"], "2.00")
+            self.assertFalse(cat_200["pmca_supported"])
+            by_id_200 = {m["id"]: m for m in cat_200["runtime_mods"]}
+            self.assertTrue(by_id_200["focus_bracket"]["available"])
+            self.assertFalse(by_id_200["menu_touch_full"]["available"])
+
+            cat_203 = build_catalog(root=PROJECT_ROOT, data_dir=Path(tmp), target_id="ilce_7c_203")
+            self.assertEqual(cat_203["target_model"], "ILCE-7C")
+            self.assertEqual(cat_203["firmware_version"], "2.03")
+            self.assertFalse(cat_203["pmca_supported"])
+            by_id_203 = {m["id"]: m for m in cat_203["runtime_mods"]}
+            for mod_id in (
+                "film_simulations",
+                "film_post",
+                "slog3_ext",
+                "bitrate_boost",
+                "menu_touch_full",
+                "mods_tab_look",
+                "arrivederci",
+                "rear_lcd_60fps",
+                "mods_ui",
+                "movie_nr",
+            ):
+                self.assertTrue(by_id_203[mod_id]["available"], f"a7c_203 {mod_id} should be available")
+                self.assertEqual(by_id_203[mod_id]["smod"]["version"], 2, mod_id)
+            self.assertEqual(by_id_203["menu_touch_full"]["smod"]["hook_count"], 2)
+            self.assertEqual(by_id_203["rear_lcd_60fps"]["smod"]["hook_count"], 1)
+            self.assertTrue(by_id_203["mods_tab_look"]["default_enabled"])
+
+    def test_validate_and_resolve_mlv2_build_for_a7c_targets(self) -> None:
+        for tid in ("ilce_7c", "ilce_7c_203"):
+            with tempfile.TemporaryDirectory() as tmp:
+                bdir = Path(tmp) / f"mlv2_{tid}"
+                _create_fake_mlv2_dir(bdir)
+                info = json.loads((bdir / "build.json").read_text(encoding="utf-8"))
+                info["target"] = "a7c" if tid == "ilce_7c" else "a7c_203"
+                (bdir / "build.json").write_text(json.dumps(info), encoding="utf-8")
+
+                verified = validate_mlv2_build(bdir)
+                self.assertEqual(verified["target_id"], tid)
+
+                res = resolve_mlv2_build(override_dir=bdir, target_id=tid)
+                self.assertTrue(res["available"])
+                self.assertEqual(res["target_id"], tid)
+
+                other_tid = "ilce_7c_203" if tid == "ilce_7c" else "ilce_7c"
+                mismatch = resolve_mlv2_build(override_dir=bdir, target_id=other_tid)
+                self.assertFalse(mismatch["available"])
+
+    def test_camera_service_detects_ilce_7c_203_as_sd_boot_only(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = Path(tmp) / "data"
+            dbg = _FakeDebugger(target_id="ilce_7c_203", hook_state="v2")
+            transport = _FakeTransport(
+                debugger=dbg,
+                msc_identity={"model_name": "ILCE-7C", "firmware_version": "2.03", "model_code": "ILCE-7C"},
+            )
+            svc = CameraService(root=PROJECT_ROOT, data_dir=data_dir, transport=transport)
+            cam = svc.detect_camera(
+                mlv2_status={
+                    "target_id": "ilce_7c_203",
+                    "available": True,
+                    "entry_ints": [0x05662A19, 0x05662A69, 0x05662A79],
+                }
+            )
+            self.assertEqual(cam["model_name"], "ILCE-7C")
+            self.assertEqual(cam["firmware_version"], "2.03")
+            self.assertEqual(cam["qualification"], "reference")
+            self.assertEqual(cam["bootstrap_mode"], "sd_boot_only")
+            self.assertEqual(cam["mlv2_hook_state"], "v2")
+
+
+class TestIlce7m3Target(unittest.TestCase):
+    def test_ilce_7m3_catalog_and_built_mods(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cat = build_catalog(root=PROJECT_ROOT, data_dir=Path(tmp), target_id="ilce_7m3")
+            self.assertEqual(cat["target_model"], "ILCE-7M3")
+            self.assertEqual(cat["firmware_version"], "4.04")
+            self.assertFalse(cat["pmca_supported"])
+            by_id = {m["id"]: m for m in cat["runtime_mods"]}
+            self.assertEqual(
+                set(by_id),
+                {
+                    "film_simulations",
+                    "film_post",
+                    "slog3_ext",
+                    "bitrate_boost",
+                    "menu_touch_full",
+                    "mods_tab_look",
+                    "arrivederci",
+                    "rear_lcd_60fps",
+                    "hello_a7m3",
+                    "movie_nr",
+                },
+            )
+            for mod_id, entry in by_id.items():
+                self.assertTrue(entry["available"], f"{mod_id} should be available")
+                self.assertEqual(entry["smod"]["version"], 2, mod_id)
+            self.assertEqual(by_id["menu_touch_full"]["smod"]["hook_count"], 2)
+            self.assertEqual(by_id["rear_lcd_60fps"]["smod"]["hook_count"], 1)
+            self.assertTrue(by_id["mods_tab_look"]["default_enabled"])
+
+    def test_validate_and_resolve_mlv2_build_for_a7m3(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bdir = Path(tmp) / "mlv2_ilce_7m3"
+            _create_fake_mlv2_dir(bdir)
+            info = json.loads((bdir / "build.json").read_text(encoding="utf-8"))
+            info["target"] = "ilce_7m3"
+            (bdir / "build.json").write_text(json.dumps(info), encoding="utf-8")
+
+            verified = validate_mlv2_build(bdir)
+            self.assertEqual(verified["target_id"], "ilce_7m3")
+
+            res = resolve_mlv2_build(
+                override_dir=bdir, root=Path(tmp), data_dir=Path(tmp), bundle_dir=Path(tmp), target_id="ilce_7m3"
+            )
+            self.assertTrue(res["available"])
+            self.assertEqual(res["target_id"], "ilce_7m3")
+
+            mismatch = resolve_mlv2_build(
+                override_dir=bdir, root=Path(tmp), data_dir=Path(tmp), bundle_dir=Path(tmp), target_id="ilce_6400"
+            )
+            self.assertFalse(mismatch["available"])
+
+    def test_camera_service_detects_ilce_7m3_as_jiritsu_ram_only(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = Path(tmp) / "data"
+            dbg = _FakeDebugger(target_id="ilce_7m3", hook_state="v2")
+            transport = _FakeTransport(
+                debugger=dbg,
+                msc_identity={"model_name": "ILCE-7M3", "firmware_version": "4.04", "model_code": "ILCE-7M3"},
+            )
+            svc = CameraService(root=PROJECT_ROOT, data_dir=data_dir, transport=transport)
+            cam = svc.detect_camera(
+                mlv2_status={
+                    "target_id": "ilce_7m3",
+                    "available": True,
+                    "entry_ints": [0x05662A19, 0x05662A69, 0x05662A79],
+                }
+            )
+            self.assertEqual(cam["model_name"], "ILCE-7M3")
+            self.assertEqual(cam["firmware_version"], "4.04")
+            self.assertEqual(cam["qualification"], "reference")
+            self.assertEqual(cam["bootstrap_mode"], "jiritsu_ram_only")
+            self.assertEqual(cam["mlv2_hook_state"], "v2")
 
 
 if __name__ == "__main__":

@@ -70,7 +70,16 @@ class _RawSmodV2:
 class Cine422Machine:
     """Minimal ARMv7 Thumb Linux + /dev/mem + VFS emulator for Cine422.mod."""
 
-    def __init__(self, mod_blob: bytes, avcam: bytearray, sabin_files: dict[str, bytes]):
+    def __init__(
+        self,
+        mod_blob: bytes,
+        avcam: bytearray,
+        sabin_files: dict[str, bytes],
+        *,
+        nr_work_pa: int = NR_WORK_PA,
+        bk_live_ntsc_pa: int = BK_LIVE_NTSC_PA,
+        ssyc_pas: tuple[int, ...] = (0x0434D304, 0x0434D34C, 0x0434D370),
+    ):
         self.meta = parse_smod(mod_blob)
         self.smod = _RawSmodV2(mod_blob)
         self.code = self.smod.code
@@ -82,12 +91,12 @@ class Cine422Machine:
         seed[0:6] = b"\x01\x01\x01\x01\x01\x00"
         for i in range(8, NR_WORK_LEN):
             seed[i] = (i * 37 + 13) & 0xFF
-        off_nr = NR_WORK_PA - AVCAM_PA
+        off_nr = nr_work_pa - AVCAM_PA
         self.avcam[off_nr : off_nr + NR_WORK_LEN] = seed
-        off_bk = BK_LIVE_NTSC_PA - BK_RAM_PA
+        off_bk = bk_live_ntsc_pa - BK_RAM_PA
         self.bk_ram[off_bk : off_bk + NR_WORK_LEN] = seed
-        # Seed booted runtime SSYC YC mode table in .bss (0x0434d304..0x0434d374)
-        for ssyc_pa in (0x0434D304, 0x0434D34C, 0x0434D370):
+        # Seed booted runtime SSYC YC mode table in .bss
+        for ssyc_pa in ssyc_pas:
             struct.pack_into("<II", self.avcam, ssyc_pa - AVCAM_PA, 0x295, 1)
 
         self.files = {f"/usr/sabin/{k}": bytes(v) for k, v in sabin_files.items()}
@@ -383,6 +392,123 @@ class TestCine422Mod(unittest.TestCase):
         m.call(m.smod.off_off, 1)
         self.assertEqual(bytes(m.avcam), stock_snapshot)
         self.assertEqual(len(m.mounts), 0)
+
+
+MOD_8257_PATH = PROJECT_ROOT / "mods/ilce_6400_8257/Cine422.mod"
+AVCAM_8257_PATH = PROJECT_ROOT / "emulators/qemu-a6400/data/av-cam.bin"
+AVCAM_8257_SHA = "90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e"
+NR_WORK_8257_PA = 0x04338B70
+CS_PTR_NR_8257_PA = 0x04542568
+SSYC_8257_PAS = (0x04330B5C, 0x04330BA4, 0x04330BC8)
+
+
+def _fnv1a(data: bytes) -> int:
+    h = 0x811C9DC5
+    for b in data:
+        h = ((h ^ b) * 0x01000193) & 0xFFFFFFFF
+    return h
+
+
+class TestCine422Mod8257(unittest.TestCase):
+    def test_smod_header_and_submenu_8257(self) -> None:
+        blob = MOD_8257_PATH.read_bytes()
+        raw = _RawSmodV2(blob)
+        meta = parse_smod(blob)
+        self.assertEqual(meta.name, "Cine422")
+        self.assertEqual(meta.version, 2)
+        self.assertEqual(meta.hook_count, 0)
+        self.assertEqual(
+            raw.item_labels,
+            ["Video Mode", "4K Bitrate", "GOP", "Debayer", "Movie NR"],
+        )
+
+    @unittest.skipUnless(
+        AVCAM_8257_PATH.is_file() and SABIN.is_dir(),
+        "Packaged 8.2.5.7 av-cam.bin and extracted sabin dir required for Unicorn replay",
+    )
+    def test_all_modes_dcv_nr_and_restore_8257(self) -> None:
+        avcam_orig = AVCAM_8257_PATH.read_bytes()
+        self.assertEqual(hashlib.sha256(avcam_orig).hexdigest(), AVCAM_8257_SHA)
+        sabin = {n: (SABIN / n).read_bytes() for n in DCV_NAMES}
+        m = Cine422Machine(
+            MOD_8257_PATH.read_bytes(),
+            bytearray(avcam_orig),
+            sabin,
+            nr_work_pa=NR_WORK_8257_PA,
+            ssyc_pas=SSYC_8257_PAS,
+        )
+        stock_snapshot = bytes(m.avcam)
+
+        # 1. ON default: 4K 10b 420 (200M, Short no-B, DCV Soft 50%, NR Off)
+        m.set_cfg(0, 2, 0, 0, 0)
+        m.call(m.smod.on_off, 1)
+        log = m.files["/tmp_bt/mods/cine422.log"].decode("ascii")
+        self.assertIn("CINE_ON rsn=1 cfg=02000 st=ok dcv=mmm nr=o", log)
+        for r in range(6):
+            self.assertEqual(m.read_avcam_bytes(0x03E24648 + r * 0x64 + 0x25, 6), b"\x6e\x33\x01\x01\x04\x06")
+            self.assertEqual(m.read_avcam_bytes(0x03E28FE8 + r * 0x28, 6), b"\x01\x01\x01\x01\x04\x06")
+        self.assertEqual(m.read_avcam_u32(0x03E24648 + 0x38), 0x002E40D1)  # 200M
+        self.assertEqual(m.read_avcam_u32(0x03E24648 + 0x1C), 0x00060001)  # M=1, N=6
+        self.assertEqual(m.read_avcam_u32(0x03E24648 + 0x20), 0x0800000C)  # Nd=12, 8 slices
+        for k in range(5):
+            self.assertEqual(m.read_avcam_bytes(0x03E24A30 + k * 0x64 + 0x25, 6), b"\x7a\x33\x02\x01\x04\x06")
+            self.assertEqual(m.read_avcam_bytes(0x03E29178 + k * 0x28, 6), b"\x01\x02\x01\x03\x04\x06")
+            self.assertEqual(m.read_avcam_u32(0x03E24A30 + k * 0x64 + 0x38), 0x00172068)
+        self.assertEqual(m.read_avcam_u32(0x04330B5C), 0x00000295)
+        self.assertEqual(m.read_avcam_bytes(0x03673FC6, 2), b"\x00\x23")
+        for n in DCV_NAMES:
+            self.assertEqual(_fnv1a(m.files[m.mounts[f"/usr/sabin/{n}"]]), DCV_CORR_FNV[n])
+        self.assertEqual(m.read_avcam_bytes(NR_WORK_8257_PA, 6), b"\x00\x00\x00\x00\x00\x00")
+        self.assertEqual(m.read_avcam_u32(CS_PTR_NR_8257_PA), BK_LIVE_NTSC_PA + 0x60000000)
+
+        # 2. Switch to 4K 10b 422 I (All-Intra, capped at 100M)
+        m.set_cfg(1, 3, 2, 0, 0)
+        m.call(m.smod.cfg_off, 2)
+        self.assertEqual(m.read_avcam_u32(0x03E24648 + 0x38), 0x00172068)
+        self.assertEqual(m.read_avcam_u32(0x03E24648 + 0x1C), 0x00010001)
+
+        # 3. Switch to 4K 8b 422 (capped at 100M, M=1 on 4K rows)
+        m.set_cfg(2, 2, 2, 0, 0)
+        m.call(m.smod.cfg_off, 2)
+        self.assertEqual(m.read_avcam_u32(0x03E24648 + 0x38), 0x00172068)
+        self.assertEqual(m.read_avcam_u32(0x03E24648 + 0x1C), 0x000F0001)
+
+        # 4. Switch to 6K->1080p 10b (mode=3), Stock GOP, DCV Stock, NR Stock
+        m.set_cfg(3, 2, 2, 1, 1)
+        m.call(m.smod.cfg_off, 2)
+        self.assertEqual(m.read_avcam_u32(0x04330B5C), 0x000002D9)
+        self.assertEqual(m.read_avcam_u32(0x04330B60), 0x00000000)
+        self.assertEqual(m.read_avcam_bytes(0x03673FC6, 2), b"\x01\x23")
+        self.assertEqual(len(m.mounts), 0)
+        self.assertEqual(m.read_avcam_bytes(NR_WORK_8257_PA, 6), b"\x01\x01\x01\x01\x01\x00")
+        self.assertEqual(m.read_avcam_u32(CS_PTR_NR_8257_PA), NR_WORK_8257_PA + 0x60000000)
+
+        # 5. OFF -> 100% bit-exact restore
+        m.call(m.smod.off_off, 1)
+        self.assertEqual(bytes(m.avcam), stock_snapshot)
+        self.assertEqual(len(m.mounts), 0)
+
+    @unittest.skipUnless(
+        AVCAM_8257_PATH.is_file() and SABIN.is_dir(),
+        "Packaged 8.2.5.7 av-cam.bin and extracted sabin dir required for Unicorn replay",
+    )
+    def test_wrong_oril_header_refused_8257(self) -> None:
+        avcam = bytearray(AVCAM_8257_PATH.read_bytes())
+        struct.pack_into("<I", avcam, 0xB8, 0x644F1000)  # 8.2.6.0 ORIL in 8.2.5.7 mod -> refused
+        sabin = {n: (SABIN / n).read_bytes() for n in DCV_NAMES}
+        m = Cine422Machine(
+            MOD_8257_PATH.read_bytes(),
+            avcam,
+            sabin,
+            nr_work_pa=NR_WORK_8257_PA,
+            ssyc_pas=SSYC_8257_PAS,
+        )
+        snap = bytes(m.avcam)
+        m.set_cfg(0, 2, 0, 0, 0)
+        m.call(m.smod.on_off, 1)
+        log = m.files["/tmp_bt/mods/cine422.log"].decode("ascii")
+        self.assertIn("st=oril_err", log)
+        self.assertEqual(bytes(m.avcam), snap)
 
 
 if __name__ == "__main__":

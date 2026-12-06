@@ -29,6 +29,12 @@ pub mod stock_a6400;
 /// Stock tables extracted from the packaged ILCE-6400 8.2.5.7 `av-cam.bin`
 /// (`tools/research/emit_stock_rs_8257.py`).
 pub mod stock_a6400_8257;
+/// Stock tables extracted from the ILCE-7C Ver.2.03 `av-cam.bin` and live LIRO dumps
+/// (`tools/research/emit_stock_rs_a7c_203.py`).
+pub mod stock_a7c_203;
+/// Stock tables extracted from the ILCE-7M3 Ver.4.04 `av-cam.bin` and live LIRO dumps
+/// (`tools/research/emit_stock_rs_a7m3_404.py`). Note: EC tables are `u16[96]`.
+pub mod stock_a7m3_404;
 const FLAG_PERM_VERIFIED: u32 = 1;
 const FLAG_SYNTHETIC_STOCK: u32 = 1;
 /// In-memory flag indicating `CompiledTables` has already been fitted directly in hardware `PP8`
@@ -551,6 +557,7 @@ pub struct TargetAddrs {
     /// False while any address below is still unverified: the emitters then refuse to write it.
     pub addresses_known: bool,
     pub ec_gamma_pa: u32,
+    pub ec_is_u16: bool,
     pub fc_gamma_pa: u32,
     pub color_a0_pa: u32,
     pub color_a1_pa: u32,
@@ -653,6 +660,7 @@ pub fn known_target(key: &str) -> Option<TargetAddrs> {
             avcam_sha256: "dd8f8d0cc74ad4b70100e5728cf8b159b5155e7fb50eaf1147b99c9054740209",
             addresses_known: true,
             ec_gamma_pa: 0x03E55330,
+            ec_is_u16: false,
             fc_gamma_pa: 0x03E8F154,
             color_a0_pa: 0x0444A244,
             color_a1_pa: 0x0444A256,
@@ -698,6 +706,7 @@ pub fn known_target(key: &str) -> Option<TargetAddrs> {
             avcam_sha256: "58b2118db858f3eb1594ae6cef3f628b7fa3cc6db9173b094565535d48e6ff9e",
             addresses_known: true,
             ec_gamma_pa: 0x03E553B0,
+            ec_is_u16: false,
             fc_gamma_pa: 0x03E8F1D4,
             color_a0_pa: 0x0444A254,
             color_a1_pa: 0x0444A266,
@@ -744,6 +753,7 @@ pub fn known_target(key: &str) -> Option<TargetAddrs> {
             avcam_sha256: "90d515cfec8b936f1ba9a69dcac462816b880297752a652474d67c4bba39125e",
             addresses_known: true,
             ec_gamma_pa: 0x03E3E6CC,
+            ec_is_u16: false,
             fc_gamma_pa: 0x03E784F0,
             // Live 8.2.5.7 LIRO RAM, single content hits at the recorded PAs (E0802).
             color_a0_pa: 0x0442D968,
@@ -790,6 +800,145 @@ pub fn known_target(key: &str) -> Option<TargetAddrs> {
             cc_out1_idx_pa: 0x043AFB84,
             cc_out1_copy2_pa: 0x043B012E,
             cc_buf_idx_pa: 0x044997D9,
+        }),
+        // ILCE-7C Ver.2.00: unverified address layout; fail-closed stub so FW 2.03 or
+        // ILCE-6400 addresses are never silently borrowed for FW 2.00.
+        "a7c" => Some(TargetAddrs {
+            key: "a7c",
+            label: "ILCE-7C Ver.2.00 (unverified addresses)",
+            avcam_sha256: "",
+            addresses_known: false,
+            ec_gamma_pa: 0,
+            ec_is_u16: false,
+            fc_gamma_pa: 0,
+            color_a0_pa: 0,
+            color_a1_pa: 0,
+            color_b2_pa: 0,
+            cc_tuning_pa: 0,
+            refadr0_pa: 0,
+            event_push_va: 0,
+            event_push_orig_bytes: "",
+            event_push_resume_va: 0,
+            render_end_va: 0,
+            render_end_orig_bytes: "",
+            render_end_resume_va: 0,
+            ppf_submit_va: 0,
+            ppf_submit_orig_bytes: "",
+            ppf_submit_resume_va: 0,
+            pa_to_va_va: 0,
+            view_mgr_va: 0,
+            id_gen_get_va: 0,
+            oril_b8: 0,
+            oril_bc: 0,
+            osd_a_pa: 0,
+            osd_b_pa: 0,
+            record31_ec_pa: 0,
+            color_b8_pa: 0,
+            movie_cc_pa: 0,
+            cc_out_pa: 0,
+            movie_cc_dispatch_va: 0,
+            movie_cc_dispatch_orig_bytes: "",
+            pp_mode_pa: 0,
+            pp_color_mode_pa: 0,
+            pp_gamma_type_pa: 0,
+            cc_out0_idx_pa: 0,
+            cc_out0_copy2_pa: 0,
+            cc_out1_idx_pa: 0,
+            cc_out1_copy2_pa: 0,
+            cc_buf_idx_pa: 0,
+        }),
+        // ILCE-7C Ver.2.03: verified against extracted FW 2.03 binaries and live `-M sony-a7c`
+        // LIRO `pmemsave` dumps. Unverified fields stay 0/"" (fail-closed).
+        "a7c_203" => Some(TargetAddrs {
+            key: "a7c_203",
+            label: "ILCE-7C Ver.2.03",
+            avcam_sha256: "0c77df5708ce672306a431ec26f4bce41765598b487402fe32eb887f3169c3b9",
+            addresses_known: true,
+            ec_gamma_pa: 0x03EC0E84,
+            ec_is_u16: false,
+            fc_gamma_pa: 0x03EFF90A,
+            color_a0_pa: 0x044DECDE,
+            color_a1_pa: 0x044DECF0,
+            color_b2_pa: 0x044DFC02,
+            cc_tuning_pa: 0x044DEC38,
+            refadr0_pa: 0x04544F9A,
+            event_push_va: 0x065B9894,
+            event_push_orig_bytes: "2de9f04184b0044602af0846",
+            event_push_resume_va: 0x065B98A1,
+            render_end_va: 0x0640EE0E,
+            render_end_orig_bytes: "2de9f04700f1080800af0446",
+            render_end_resume_va: 0x0640EE1B,
+            ppf_submit_va: 0x0648CFF0,
+            ppf_submit_orig_bytes: "2de9f04184b0054604af036b",
+            ppf_submit_resume_va: 0x0648CFFD,
+            pa_to_va_va: 0x0649_F221,
+            view_mgr_va: 0x071A534C,
+            id_gen_get_va: 0x05E6993B,
+            oril_b8: 0x64588400,
+            oril_bc: 0x000CA5C4,
+            osd_a_pa: 0x22AB2000,
+            osd_b_pa: 0x22B48000,
+            record31_ec_pa: 0x03EBF190,
+            color_b8_pa: 0x044DFC6E,
+            movie_cc_pa: 0x044DEC2E,
+            cc_out_pa: 0,
+            movie_cc_dispatch_va: 0x63DFD1D8,
+            movie_cc_dispatch_orig_bytes: "70b505460c461bf599fa2846",
+            pp_mode_pa: 0x044B62E8,
+            pp_color_mode_pa: 0x044B62EC,
+            pp_gamma_type_pa: 0x044B630D,
+            cc_out0_idx_pa: 0x04457EA0,
+            cc_out0_copy2_pa: 0x044584A2,
+            cc_out1_idx_pa: 0x04459120,
+            cc_out1_copy2_pa: 0x04459722,
+            cc_buf_idx_pa: 0x0454EA77,
+        }),
+        // ILCE-7M3 Ver.4.04: verified FW 4.04 addresses (`ec_is_u16: true`)
+        // because EC_REC28_V1 and RECORD31_EC_SLOG3 are `u16[96]` (192 B), whereas
+        // `film_sim_live_template.mod` currently writes `u32[96]` (384 B).
+        "a7m3_404" => Some(TargetAddrs {
+            key: "a7m3_404",
+            label: "ILCE-7M3 Ver.4.04",
+            avcam_sha256: "e1b0f84e8323005a34b43de6dd0083fca712d2c654f0d9716512e0a54631bbe7",
+            addresses_known: true,
+            ec_gamma_pa: 0x03E7F7E2,
+            ec_is_u16: true,
+            fc_gamma_pa: 0x03E80C28,
+            color_a0_pa: 0x046273C6,
+            color_a1_pa: 0x046273D8,
+            color_b2_pa: 0x046282EA,
+            cc_tuning_pa: 0x04627320,
+            refadr0_pa: 0x04686235,
+            event_push_va: 0x0657BF88,
+            event_push_orig_bytes: "2de9f04184b0044602af0846",
+            event_push_resume_va: 0x0657BF95,
+            render_end_va: 0x063D2DFE,
+            render_end_orig_bytes: "2de9f04700f1080800af0446",
+            render_end_resume_va: 0x063D2E0B,
+            ppf_submit_va: 0x06452100,
+            ppf_submit_orig_bytes: "2de9f04184b0054604af036b",
+            ppf_submit_resume_va: 0x0645210D,
+            pa_to_va_va: 0,
+            view_mgr_va: 0x070409F4,
+            id_gen_get_va: 0x05E5D18D,
+            oril_b8: 0x64696C80,
+            oril_bc: 0x000BCC34,
+            osd_a_pa: 0x22A80000,
+            osd_b_pa: 0x22B16000,
+            record31_ec_pa: 0x03E7D90C,
+            color_b8_pa: 0x04628356,
+            movie_cc_pa: 0x04627316,
+            cc_out_pa: 0,
+            movie_cc_dispatch_va: 0x63D9348A,
+            movie_cc_dispatch_orig_bytes: "70b505460c4659f5fefa2846",
+            pp_mode_pa: 0x045FF904,
+            pp_color_mode_pa: 0x045FF908,
+            pp_gamma_type_pa: 0x045FF929,
+            cc_out0_idx_pa: 0x043AB8A0,
+            cc_out0_copy2_pa: 0x043ABDCE,
+            cc_out1_idx_pa: 0x043AC9E4,
+            cc_out1_copy2_pa: 0x043ACF12,
+            cc_buf_idx_pa: 0,
         }),
         _ => None,
     }
@@ -844,6 +993,9 @@ fn c_safe_comment(s: &str) -> String {
 pub fn emit_film_sim_data(name: &str, target: &str, table: &CompiledTables) -> Result<String> {
     let prof = known_target(target).ok_or_else(|| err(format!("unknown target {target}")))?;
     prof.require_known()?;
+    if prof.ec_is_u16 {
+        return Err(err(format!("{target}: single-look C emitter writes u32[96] EC; use Live Picker smod_v2 for u16[96] EC")));
+    }
     let tag = slug(name);
     let safe_name = c_safe_comment(name);
     Ok(format!(
@@ -876,6 +1028,8 @@ pub fn emit_film_sim_data(name: &str, target: &str, table: &CompiledTables) -> R
 pub fn bake_camera_b8(target: &str, table: &mut CompiledTables) -> Result<()> {
     let stock: Option<[i16; 9]> = match target {
         "a6400_8257" => Some(crate::stock_a6400_8257::STOCK_B8),
+        "a7c_203" => Some(crate::stock_a7c_203::STOCK_B8),
+        "a7m3_404" => Some(crate::stock_a7m3_404::STOCK_B8),
         _ => None,
     };
     let Some(stock) = stock else {
@@ -975,18 +1129,98 @@ pub fn movie_addresses(addrs: &TargetAddrs) -> Result<MovieAddresses> {
 /// B2/RefAdr tables and the S-Log3 stock set are target-portable; only the `av-cam.bin` identity
 /// changes. The derivation is verified against the bundled 8.2.5.7 S-Log3 EC table and refuses
 /// any donor whose stock set is not that S-Log3 one.
+/// Resolve or derive a Photo [`CompiledTables`] for `target` from `look`.
+///
+/// Stored tables (`compiled/<target>.bin`) win. When absent, `a6400_8257`, `a7c_203`, and
+/// `a7m3_404` are derived from a stored `a6400` table after verifying that `stock_ec`/`stock_fc`
+/// match the target's verified `av-cam.bin` constants, composing relative `A0`/`A1`/`B2` matrices
+/// onto the target's verified stock sensor matrices.
+pub fn derive_target_table(look: &Bzlook, target: &str) -> Result<CompiledTables> {
+    if let Some(table) = look.table_for(target, false) {
+        return Ok(table.clone());
+    }
+    if target == "a6400_8257" {
+        if let Some(base) = look.table_for("a6400", false) {
+            let matches_stock = base.stock_ec.as_slice() == crate::stock_a6400_8257::EC_REC28_V1.as_slice()
+                && base.stock_fc.as_slice() == crate::stock_a6400_8257::FC_TBL0.as_slice()
+                && base.stock_a0.as_slice() == crate::stock_a6400_8257::STOCK_A0.as_slice()
+                && base.stock_a1.as_slice() == crate::stock_a6400_8257::STOCK_A1.as_slice()
+                && base.stock_b2.as_slice() == crate::stock_a6400_8257::STOCK_B2.as_slice();
+            if !matches_stock {
+                return Err(err("a6400 stock tables do not match a6400_8257"));
+            }
+            let mut derived = base.clone();
+            let profile = known_target("a6400_8257")
+                .ok_or_else(|| err("unknown target a6400_8257"))?;
+            derived.avcam_sha256 = profile
+                .avcam_sha256_bytes()
+                .ok_or_else(|| err("missing avcam_sha256 for a6400_8257"))?;
+            return Ok(derived);
+        }
+    }
+    if target == "a7c_203" || target == "a7m3_404" {
+        if let Some(base) = look.table_for("a6400", false) {
+            let (t_ec, t_fc, t_a0, t_a1, t_b2): (Vec<u32>, &[u16; 96], [i16; 9], [i16; 9], [i16; 9]) =
+                if target == "a7c_203" {
+                    (
+                        crate::stock_a7c_203::EC_REC28_V1.to_vec(),
+                        &crate::stock_a7c_203::FC_TBL0,
+                        crate::stock_a7c_203::STOCK_A0,
+                        crate::stock_a7c_203::STOCK_A1,
+                        crate::stock_a7c_203::STOCK_B2,
+                    )
+                } else {
+                    (
+                        crate::stock_a7m3_404::EC_REC28_V1.iter().copied().map(u32::from).collect(),
+                        &crate::stock_a7m3_404::FC_TBL0,
+                        crate::stock_a7m3_404::STOCK_A0,
+                        crate::stock_a7m3_404::STOCK_A1,
+                        crate::stock_a7m3_404::STOCK_B2,
+                    )
+                };
+            if base.stock_ec != t_ec || base.stock_fc.as_slice() != t_fc.as_slice() {
+                return Err(err(format!("a6400 EC/FC stock tables do not match {target}")));
+            }
+            let rel_i16 = |sim: &[i16], stk: &[i16]| -> [i16; 9] {
+                let q = relative_q10_matrix(sim, stk);
+                std::array::from_fn(|i| q[i].clamp(i16::MIN as i32, i16::MAX as i32) as i16)
+            };
+            let mut derived = base.clone();
+            derived.a0 = compose_stock_matrix(&t_a0, &rel_i16(&base.a0, &base.stock_a0), 1024).to_vec();
+            derived.a1 = compose_stock_matrix(&t_a1, &rel_i16(&base.a1, &base.stock_a1), 1024).to_vec();
+            derived.b2 = compose_stock_matrix(&t_b2, &rel_i16(&base.b2, &base.stock_b2), 1024).to_vec();
+            derived.stock_ec = t_ec;
+            derived.stock_fc = t_fc.to_vec();
+            derived.stock_a0 = t_a0.to_vec();
+            derived.stock_a1 = t_a1.to_vec();
+            derived.stock_b2 = t_b2.to_vec();
+            let profile = known_target(target)
+                .ok_or_else(|| err(format!("unknown target {target}")))?;
+            derived.avcam_sha256 = profile
+                .avcam_sha256_bytes()
+                .ok_or_else(|| err(format!("missing avcam_sha256 for {target}")))?;
+            return Ok(derived);
+        }
+    }
+    Err(err(format!("no {target} table")))
+}
+
 pub fn movie_variant_for(target: &str, look: &Bzlook) -> Result<CompiledTables> {
     if let Some(table) = look.table_for(target, true) {
         return Ok(table.clone());
     }
-    if target != "a6400_8257" {
-        return Err(err(format!(
-            "{} has no {target} Movie variant (compiled/{target}_movie.bin); a Photo table cannot \
-             stand in for the Movie EC record 31 and B8 matrix",
-            look.meta.name
-        )));
-    }
-    let slog3_ec: Vec<u32> = crate::stock_a6400_8257::RECORD31_EC_SLOG3.to_vec();
+    let slog3_ec: Vec<u32> = match target {
+        "a6400_8257" => crate::stock_a6400_8257::RECORD31_EC_SLOG3.to_vec(),
+        "a7c_203" => crate::stock_a7c_203::RECORD31_EC_SLOG3.to_vec(),
+        "a7m3_404" => crate::stock_a7m3_404::RECORD31_EC_SLOG3.iter().copied().map(u32::from).collect(),
+        _ => {
+            return Err(err(format!(
+                "{} has no {target} Movie variant (compiled/{target}_movie.bin); a Photo table cannot \
+                 stand in for the Movie EC record 31 and B8 matrix",
+                look.meta.name
+            )));
+        }
+    };
     let mut reason = "no Movie variant to derive from".to_string();
     for (donor_target, donor) in &look.compiled_movie {
         if donor.ec_exponents != Some(bionz_core::EC_RECORD31_EXPONENTS) {
@@ -2164,5 +2398,32 @@ mod tests {
         let mut mismatch = table.clone();
         mismatch.stock_ec[0] ^= 1;
         assert!(emit_live_header("a6400", &[("A".into(), table), ("B".into(), mismatch)]).is_err());
+    }
+
+    #[test]
+    fn stock_tables_for_a7c_203_are_verified_and_a7c_is_fail_closed() {
+        let sha = stock_a7c_203::avcam_sha256_bytes();
+        assert_eq!(sha, known_target("a7c_203").unwrap().avcam_sha256_bytes().unwrap());
+        assert_ne!(sha, stock_a6400_8257::avcam_sha256_bytes());
+        assert_eq!(stock_a7c_203::EC_REC28_V1_PA, 0x03EC_0E84);
+        assert_eq!(stock_a7c_203::FC_TBL0_PA, 0x03EF_F90A);
+        assert_eq!(stock_a7c_203::RECORD31_EC_SLOG3_PA, 0x03EB_F190);
+        assert_eq!(stock_a7c_203::STOCK_A0, [1141, -205, 88, -52, 1229, -154, 70, -225, 1179]);
+        assert_eq!(stock_a7c_203::STOCK_B8, [1063, -5, -34, -55, 1048, 31, 0, -190, 1214]);
+        assert!(!known_target("a7c").unwrap().addresses_known);
+    }
+
+    #[test]
+    fn stock_tables_for_a7m3_404_are_verified_with_u16_ec() {
+        let sha = stock_a7m3_404::avcam_sha256_bytes();
+        let tgt = known_target("a7m3_404").unwrap();
+        assert_eq!(sha, tgt.avcam_sha256_bytes().unwrap());
+        assert_eq!(stock_a7m3_404::EC_REC28_V1_PA, 0x03E7_F7E2);
+        assert_eq!(stock_a7m3_404::FC_TBL0_PA, 0x03E8_0C28);
+        assert_eq!(stock_a7m3_404::RECORD31_EC_SLOG3_PA, 0x03E7_D90C);
+        assert_eq!(stock_a7m3_404::STOCK_A0, [1141, -205, 88, -52, 1229, -154, 70, -225, 1179]);
+        assert_eq!(stock_a7m3_404::STOCK_B8, [1181, -188, 31, 51, 1024, -51, 118, -356, 1263]);
+        assert!(tgt.addresses_known);
+        assert!(tgt.ec_is_u16);
     }
 }

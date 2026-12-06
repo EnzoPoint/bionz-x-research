@@ -26,6 +26,7 @@ import hashlib
 import inspect
 import json
 import os
+import posixpath
 import re
 import sys
 import tomllib
@@ -138,8 +139,102 @@ DATE_RE = re.compile(r"\b(20\d\d-\d\d-\d\d)\b")
 CORRECTION_RE = re.compile(r"\b(retract\w*|supersed\w*|withdrawn|correct(?:ion|ed|s)\b|refuted)", re.IGNORECASE)
 RECORD_ID_RE = re.compile(r"^(\d{4})")
 LOCAL_LINK_RE = re.compile(r"\]\((?!https?:|/|\.\./|#|mailto:)([^)\s]+)\)")
+# Any relative link target in a note, including the `../` ones LOCAL_LINK_RE skips.
+NOTE_LINK_RE = re.compile(r"\]\((?!https?:|/|#|mailto:)([^)\s]+)\)")
+# A Markdown code span: a backtick run closed by an equal-length run.
+BACKTICK_RUN_RE = re.compile(r"`+")
+CODE_SPAN_RE = re.compile(r"(`+)(?:(?!\1).)+?\1", re.DOTALL)
+# Characters the note extractor treats as heading/emphasis/list decoration at the edges.
+NOTE_STRIP_CHARS = "#*->` \t"
+# A wrapped note continues while it does not end a sentence or a closed construct.
+NOTE_TERMINAL = ".;:!?)\"'"
+# A line that opens a new Markdown block is never a continuation of a note.
+NOTE_BLOCK_RE = re.compile(r"^\s*(?:#{1,6}\s|[-*+]\s|\d+[.)]\s|\||>|```|---)")
+# Cap for one rendered correction-notes cell.
+NOTE_LIMIT = 220
 # UTF-8 punctuation that some records store double-encoded (shown only in extracted titles).
 MOJIBAKE = {"â€”": "—", "â€“": "–", "â†’": "→"}
+
+# --- frozen debt baselines -------------------------------------------------
+#
+# The map grew with per-area claim numbering: `C01` is the first claim of *every*
+# area, so one id names many different statements. Claims are referenced inside
+# their own area only (`superseded_by` and `entities` never cross), so this is
+# debt, not breakage: renaming 1600 references would be a separate mechanical
+# change. `check` fails only on a reuse that is *not* listed here, so a new
+# collision cannot be introduced, and a deliberate fix can only shrink the list.
+#
+# `shared_claim_ids` maps "sorted area names" -> space-separated claim ids reused
+# by exactly that set of areas. Regenerate it with `python -m
+# tools.research.knowledge_map debt` after a rename; never widen it by hand.
+SHARED_CLAIM_IDS: dict[str, str] = {
+    "a6000-emulator,a6400a-acquisition,bionz-xr,firmware-dumps,ghidra-a6700,hardware-live,imaging-pipeline,l2-kernel-boot,l3-userspace,menu-touch-ui,mods,native-debugger,platform-multidevice,qemu-a6400,qemu-a6700,storage-sd-backup,usb-composite,usb-emulated,usb-ep0,wifi-and-remote":
+        "C01 C02 C03 C04 C05",
+    "a6000-emulator,a6400a-acquisition,firmware-dumps,ghidra-a6700,hardware-live,imaging-pipeline,l2-kernel-boot,l3-userspace,menu-touch-ui,mods,native-debugger,platform-multidevice,qemu-a6400,qemu-a6700,storage-sd-backup,usb-composite,usb-emulated,usb-ep0,wifi-and-remote":
+        "C06 C07 C08 C09",
+    "a6000-emulator,a6400a-acquisition,firmware-dumps,ghidra-a6700,hardware-live,imaging-pipeline,l2-kernel-boot,l3-userspace,menu-touch-ui,mods,native-debugger,platform-multidevice,qemu-a6400,qemu-a6700,usb-composite,usb-emulated,usb-ep0,wifi-and-remote":
+        "C10 C11",
+    "a6000-emulator,firmware-dumps,ghidra-a6700,hardware-live,imaging-pipeline,l2-kernel-boot,l3-userspace,menu-touch-ui,mods,native-debugger,platform-multidevice,qemu-a6400,qemu-a6700,usb-composite,usb-emulated,usb-ep0":
+        "C12",
+    "a6000-emulator,hardware-live,l2-kernel-boot,l3-userspace,platform-multidevice,qemu-a6400,usb-composite,usb-emulated,usb-ep0,wifi-and-remote":
+        "R01",
+    "firmware-dumps,ghidra-a6700,hardware-live,imaging-pipeline,l2-kernel-boot,l3-userspace,menu-touch-ui,mods,native-debugger,platform-multidevice,qemu-a6400,qemu-a6700,usb-composite,usb-emulated,usb-ep0":
+        "C13",
+    "ghidra-a6700,hardware-live,imaging-pipeline,l2-kernel-boot,l3-userspace,menu-touch-ui,mods,platform-multidevice,qemu-a6400,qemu-a6700,usb-composite,usb-emulated,usb-ep0":
+        "C14",
+    "ghidra-a6700,hardware-live,imaging-pipeline,l2-kernel-boot,l3-userspace,menu-touch-ui,mods,platform-multidevice,qemu-a6400,qemu-a6700,usb-composite,usb-ep0":
+        "C15 C16 C17 C18 C19 C20 C21",
+    "ghidra-a6700,hardware-live,imaging-pipeline,l2-kernel-boot,l3-userspace,menu-touch-ui,mods,qemu-a6400,qemu-a6700,usb-composite,usb-ep0":
+        "C22 C23 C24 C25 C26",
+    "hardware-live,imaging-pipeline,l2-kernel-boot,l3-userspace,menu-touch-ui,mods,qemu-a6400,qemu-a6700,usb-composite,usb-ep0":
+        "C27 C28 C29",
+    "hardware-live,imaging-pipeline,l2-kernel-boot,l3-userspace,mods,qemu-a6400,qemu-a6700,usb-composite,usb-ep0":
+        "C30 C31 C32 C33 C34",
+    "hardware-live,imaging-pipeline,l2-kernel-boot,l3-userspace,mods,qemu-a6400,qemu-a6700,usb-ep0":
+        "C35 C36 C37 C38 C39 C40 C41 C43 C44 C45 C46 C47",
+    "hardware-live,imaging-pipeline,l3-userspace,mods,qemu-a6400,qemu-a6700":
+        "C49 C50 C51",
+    "hardware-live,imaging-pipeline,l3-userspace,mods,qemu-a6400,qemu-a6700,usb-ep0":
+        "C48",
+    "hardware-live,imaging-pipeline,l3-userspace,qemu-a6400,qemu-a6700":
+        "C52 C53 C54 C55 C56 C57 C58 C59 C60 C61 C62 C63 C65 C66",
+    "hardware-live,l3-userspace,qemu-a6400,qemu-a6700":
+        "C64",
+    "imaging-pipeline,l2-kernel-boot,l3-userspace,mods,qemu-a6400,qemu-a6700,usb-ep0":
+        "C42",
+    "imaging-pipeline,l3-userspace":
+        "C0812 C0812-2",
+    "imaging-pipeline,l3-userspace,qemu-a6400,qemu-a6700":
+        "C67 C68",
+    "imaging-pipeline,qemu-a6400":
+        "C141 C142 C144 C145 C146 C147 C150 C152 C153 C154 C155 C157 C161 C167 C168 C169 C175 C182 C183 C184 C186 C189 C190 C191 C192 C193 C195 C199 C201 C205 C207 C211 C214 C217 C219 C220 C221 C225 C227 C228 C231 C232 C233 C236 C238 C239 C242 C243 C244 C245 C246 C248 C249 C252 C253 C254 C255 C256 C258 C259 C260 C262 C263 C264 C265 C266 C267 C269 C270 C271 C272 C273 C274 C275 C276 C277 C278 C279 C280 C281 C282 C283 C284 C285 C286 C287 C288 C289 C290 C291 C292 C293 C295 C296 C298 C299 C300 C301 C302 C303 C304 C305 C307 C308 C309 C310 C311 C312 C313 C314 C315 C316 C317 C318 C319 C320 C321 C322 C323 C324 C325 C326 C327 C328 C329 C330 C331 C332 C333 C334 C335 C336 C337 C339 C340 C341 C342 C343 C345 C346 C348 C350 C351 C352 C353 C354 C355 C356 C363 C364 C366 C367 C368 C369 C370 C371 C372 C374 C375 C377 C378 C380 C381 C382 C383 C384 C386 C387 C388 C389 C390 C391 C392 C393 C394 C396 C397 C399 C400 C401 C408 C409 C412 C413 C414 C416 C417 C418 C419 C420 C421 C422 C423 C424 C425 C426 C427 C428 C429 C430 C431 C432 C433 C434 C435 C436 C437 C438 C439 C440 C441 C442 C443 C444 C445 C446 C447 C448 C449 C450 C451 C452 C453 C454 C455 C457 C458 C459 C460 C461 C462 C463 C464 C465 C466 C468 C469 C470 C471 C472 C473 C474 C476 C477 C478 C481 C482 C484 C485 C486 C487 C489 C490 C491 C492 C493 C495 C2591 C2592 C2593 C2594 C2595 C2596 C2597 C2598 C2599 C2600 C2601 C2602 C2603 C2604 C2606 C2607 C2608 C2609 C2610 C2611 C2612 C2613 C2614 C2615 C2616 C2617 C2618 C2619 C2620 C2622 C2623 C2628 C2629 C2630 C2633 C2634 C2635 C2636 C2637 C2639 C2640 C2641 C2642 C2643 C2645 C2646 C2647 C2648 C2649 C2650 C2651 C2654 C2655 C2656 C2657 C2658 C2659 C2660 C2661 C2662 C2663 C2664 C2665 C2666 C2667 C2668 C2669 C7939 C7940 C7941 C7943",
+    "imaging-pipeline,qemu-a6400,qemu-a6700":
+        "C69 C70 C71 C72 C73 C74 C75 C76 C77 C78 C79 C80 C81 C82 C83 C84 C85 C86 C87 C88 C89 C90 C91 C92 C93 C94 C95 C96 C97 C98 C99 C100 C101 C102 C103 C104 C105 C106 C107 C108 C109 C110 C111 C113 C114 C115 C116 C117 C118 C119 C120 C121 C122 C123 C124 C126 C127 C130 C131 C132 C135 C136 C138 C139",
+    "imaging-pipeline,qemu-a6700":
+        "C995",
+    "l2-kernel-boot,l3-userspace,qemu-a6400,usb-composite,usb-emulated,usb-ep0":
+        "R02",
+    "l2-kernel-boot,l3-userspace,qemu-a6400,usb-ep0":
+        "R03 R04 R05",
+    "l2-kernel-boot,qemu-a6400,usb-ep0":
+        "R06",
+    "l2-kernel-boot,usb-ep0":
+        "R07 R08 R09 R10",
+    "l3-userspace,qemu-a6700":
+        "C8543 C8544 C8545 C8546 C8547 C8548 C8549 C8550 C8551 C8552",
+    "mods,platform-multidevice":
+        "C9106",
+    "mods,qemu-a6700":
+        "C997 C998",
+    "qemu-a6400,qemu-a6700":
+        "C112 C125 C128 C129 C133 C134 C137 C977 C978 C979 C980 C981 C982 C983 C984 C1201 C1202 C1203 C1204 C1205 C1211 C1212 C8862 C8863 C8864 C8865 C8866 C8867 C8868",
+}
+
+# Rendered rows whose source text already carries an odd number of backticks before this
+# check existed. Measured empty at TOOL-1 (2026-12-04) after the C8529 source repair: the
+# note extraction, truncation and the span-aware claim text now balance, and fenced code
+# blocks are skipped by the check itself rather than frozen here. A new odd row fails.
+ODD_BACKTICK_BASELINE: dict[str, list[int]] = {}
 
 
 def evidence_files(evidence_dir: Path) -> list[str]:
@@ -229,6 +324,125 @@ def _decode(raw: bytes) -> str:
         return raw.decode("cp1252", errors="replace")
 
 
+def _open_spans(text: str) -> list[str]:
+    """Backtick runs that are still open as code-span delimiters in ``text``.
+
+    Mirrors CommonMark: a run of backticks closes the nearest open run of the same
+    length. Used to keep extraction and truncation from splitting a span.
+    """
+    open_runs: list[str] = []
+    for run in BACKTICK_RUN_RE.findall(text):
+        if open_runs and len(run) == len(open_runs[-1]):
+            open_runs.pop()
+        else:
+            open_runs.append(run)
+    return open_runs
+
+
+def _strip_note_markup(text: str) -> str:
+    """Strip heading/emphasis/list decoration at the edges without touching code spans.
+
+    The old extractor ran ``str.strip('#*->` ')`` over the whole line, so a note that
+    started with a code span lost its leading delimiter and left an odd backtick behind.
+    The verified shape is ``docs/evidence/0387-own-code-and-uvc-descriptor-audit.md``,
+    whose raw line starts ``` `vmlinux`/DWC3 disassembly... ``` and used to render as
+    ``` vmlinux`/DWC3 disassembly... ``` (one open run); the span-aware strip keeps the
+    opener and closes the span. Of the 342 correction notes the old pipeline extracted
+    as damaged, 54 lost a delimiter this way; the remaining 288 were cut mid-span by the
+    220-character cap, which ``_truncate_note`` now closes. Only text outside the
+    outermost spans is stripped; spans pass through verbatim.
+    """
+    spans = list(CODE_SPAN_RE.finditer(text))
+    if not spans:
+        return text.strip(NOTE_STRIP_CHARS)
+    first, last = spans[0].start(), spans[-1].end()
+    return (text[:first].lstrip(NOTE_STRIP_CHARS) + text[first:last]
+            + text[last:].rstrip(NOTE_STRIP_CHARS))
+
+
+def _note_lines(lines: list[str], start: int) -> tuple[str, int]:
+    """One correction line plus its wrapped continuations, joined; returns (note, last index).
+
+    Wrapped prose used to lose everything after the first physical line. A line joins
+    while the note so far has not ended a sentence and the next line is not blank and
+    does not open a new Markdown block; at most four lines are joined.
+    """
+    parts = [_strip_note_markup(lines[start])]
+    index = start
+    while index + 1 < len(lines) and len(parts) < 4:
+        following = lines[index + 1]
+        tail = following.strip()
+        if not tail or NOTE_BLOCK_RE.match(following):
+            break
+        if parts[-1].rstrip().endswith(tuple(NOTE_TERMINAL)):
+            break
+        index += 1
+        parts.append(_strip_note_markup(following))
+    return _one_line(" ".join(parts)), index
+
+
+def _truncate_note(text: str, limit: int = NOTE_LIMIT) -> str:
+    """Cut at the cap without leaving a code span open; ``…`` marks the cut.
+
+    A cut that lands inside a span either closes the span (when its opening delimiter
+    is the innermost one) or drops the empty opener, so a rendered cell never carries
+    an odd backtick. Text at or below the cap is returned unchanged.
+    """
+    if len(text) <= limit:
+        return text
+    cut = limit
+    while 0 < cut < len(text) and text[cut - 1] == "`" and text[cut] == "`":
+        cut -= 1  # never split a backtick run
+    head = text[:cut].rstrip()
+    for _attempt in range(4):
+        open_runs = _open_spans(head)
+        if not open_runs:
+            break
+        opener = open_runs[-1]
+        if head.endswith(opener):
+            head = head[:-len(opener)].rstrip()  # the span had no content before the cut
+        else:
+            head += opener  # close the open span at the cut
+    else:  # pathological nesting: keep only the text before the first delimiter
+        head = head.split("`", 1)[0].rstrip()
+    return head + "…"
+
+
+def _rebase_note_links(note: str, rel: str) -> str:
+    """Point every relative link in a note at the evidence file's real location.
+
+    A record's links are written relative to that record's own directory. The rendered
+    page lives in ``docs/map/``, so a note link must become ``../evidence/<record dir>/<target>``.
+    The old extractor only rebased plain same-directory targets and left ``../`` links alone,
+    which happened to be invisible because a wrapped note kept just its first physical line.
+    Joining wrapped lines (``_note_lines``) surfaces them, so normalise all of them here:
+    resolve against the record directory, then make the path relative to ``docs/evidence``.
+    """
+    record_dir = Path(rel).parent.as_posix()
+    record_dir = "" if record_dir == "." else record_dir + "/"
+    prefix = "../evidence/"
+
+    def fix(match: re.Match) -> str:
+        target = match.group(1)
+        if target.startswith("/"):
+            return match.group(0)  # already repository-absolute
+        path_part, separator, fragment = target.partition("#")
+        if not path_part:
+            return match.group(0)  # a bare fragment stays on this page
+        resolved = posixpath.normpath(record_dir + path_part)
+        if resolved == ".." or resolved.startswith("../"):
+            # The target escapes docs/evidence. Keep the author's spelling: guessing would
+            # invent a path the record never wrote.
+            return match.group(0)
+        if resolved.startswith("evidence/"):
+            # The author already wrote the path against docs/ (a `../evidence/...` link),
+            # so the render only needs one `../` to reach docs/.
+            return f"](../{resolved}{separator}{fragment})"
+        return f"]({prefix}{resolved}{separator}{fragment})"
+
+    return NOTE_LINK_RE.sub(fix, note)
+
+
 def _record_info_from_text(rel: str, text: str) -> RecordInfo:
     number = _file_number(rel)
     label = f"E{number:04d}" if number is not None else Path(rel).name
@@ -244,15 +458,13 @@ def _record_info_from_text(rel: str, text: str) -> RecordInfo:
         found = DATE_RE.search(rel)
         date = found.group(1) if found else ""
     notes = []
-    for line in lines[1:]:
+    index = 1
+    while index < len(lines) and len(notes) < 2:
+        line = lines[index]
         if CORRECTION_RE.search(line):
-            note = _one_line(line.strip("#*->` "))
-            # Links in a record are relative to docs/evidence/; rebase same-directory ones.
-            base = Path(rel).parent.as_posix()
-            prefix = "../evidence/" + ("" if base == "." else base + "/")
-            notes.append(LOCAL_LINK_RE.sub(lambda m: f"]({prefix}{m.group(1)})", note))
-            if len(notes) == 2:
-                break
+            note, index = _note_lines(lines, index)
+            notes.append(_rebase_note_links(note, rel))
+        index += 1
     return RecordInfo(rel, label, _one_line(title), date, tuple(notes))
 
 
@@ -263,7 +475,11 @@ USE_CACHE = True  # cleared by --no-cache
 def _cache_version() -> str:
     """Identity of the extraction code: any edit to it or its patterns invalidates the cache."""
     parts = (inspect.getsource(_record_info_from_text), inspect.getsource(_decode),
-             DATE_RE.pattern, CORRECTION_RE.pattern, LOCAL_LINK_RE.pattern, repr(sorted(MOJIBAKE.items())))
+             inspect.getsource(_strip_note_markup), inspect.getsource(_note_lines),
+             inspect.getsource(_truncate_note), inspect.getsource(_rebase_note_links),
+             DATE_RE.pattern, CORRECTION_RE.pattern, LOCAL_LINK_RE.pattern, NOTE_LINK_RE.pattern,
+             CODE_SPAN_RE.pattern, BACKTICK_RUN_RE.pattern, NOTE_BLOCK_RE.pattern,
+             NOTE_STRIP_CHARS, NOTE_TERMINAL, str(NOTE_LIMIT), repr(sorted(MOJIBAKE.items())))
     return hashlib.sha256("\0".join(parts).encode("utf-8")).hexdigest()
 
 
@@ -494,6 +710,60 @@ def validate_area(area: Area, catalog: dict[str, list[str]], root: Path) -> list
     return problems
 
 
+def cross_area_claim_problems(areas: list[Area], baseline: dict[str, str] | None = None) -> list[str]:
+    """Reject a claim id reused across areas unless the frozen debt baseline lists it.
+
+    ``validate_area`` only sees one area, so the same claim id could otherwise label two
+    unrelated statements in two pages (``query C495`` then answers twice). Reuse that
+    predates this check is frozen in ``SHARED_CLAIM_IDS``; a new one names both files.
+    Entities, frontier items and hazards are not checked: the rendered pages anchor them
+    per area and no field cross-references them between areas, so reuse is not ambiguous
+    there today (see the baseline note).
+    """
+    frozen = SHARED_CLAIM_IDS if baseline is None else baseline
+    owners: dict[str, list[str]] = {}
+    for area in areas:
+        for claim in _as_list(area.data.get("claim")):
+            cid = claim.get("id")
+            if isinstance(cid, str) and ID_RE.match(cid):
+                owners.setdefault(cid, []).append(area.source.stem)
+    # The baseline is keyed by the exact set of areas, so a *new* area joining an already
+    # shared id is a new collision too: the id alone must never excuse it.
+    known = {cid: set(key.split(",")) for key, ids in frozen.items() for cid in ids.split()}
+    problems: list[str] = []
+    for cid, files in sorted(owners.items()):
+        if len(files) < 2:
+            continue
+        if known.get(cid) == set(files):
+            continue
+        named = ", ".join(f"{name}.toml" for name in sorted(files))
+        problems.append(f"claim {cid} is defined in more than one area: {named}")
+    return problems
+
+
+def odd_backtick_problems(rendered: list[tuple[str, str]], baseline: dict | None = None) -> list[str]:
+    """Flag rendered rows that leave a backtick run open (a Markdown code span split in two).
+
+    Extraction keeps note text verbatim, so an unbalanced run would silently italicise or
+    swallow the rest of the page. ``check`` fails on such a row unless it is frozen in
+    ``ODD_BACKTICK_BASELINE`` as a hand-authored source defect awaiting repair. Fenced
+    code blocks are skipped: their own delimiter lines are legitimately unbalanced.
+    """
+    frozen = ODD_BACKTICK_BASELINE if baseline is None else baseline
+    known = {(path, line) for path, lines in frozen.items() for line in lines}
+    problems: list[str] = []
+    for path, text in rendered:
+        fenced = False
+        for number, line in enumerate(text.splitlines(), 1):
+            if line.lstrip().startswith("```"):
+                fenced = not fenced
+                continue
+            if fenced or not _open_spans(line) or (path, number) in known:
+                continue
+            problems.append(f"{path}:{number}: odd backtick run (code span left open)")
+    return problems
+
+
 # ---------------------------------------------------------------- rendering
 
 def _one_line(text: str) -> str:
@@ -655,7 +925,7 @@ def render_area(area: Area, catalog: dict[str, list[str]], records: list[RecordI
         add("| Record | Date | Title | Deep | Correction notes |")
         add("| --- | --- | --- | --- | --- |")
         for info in records:
-            notes = " / ".join(_cell(note)[:220] for note in info.corrections)
+            notes = " / ".join(_truncate_note(_cell(note)) for note in info.corrections)
             mark = "yes" if info.file in (deep or set()) else ""
             add(f"| [{info.label}](../evidence/{info.file}) | {info.date} | {_cell(info.title)} | {mark} | {notes} |")
         add("")
@@ -748,6 +1018,7 @@ def generate(root: Path = PROJECT_ROOT) -> dict[Path, str]:
     problems: list[str] = []
     for area in areas:
         problems.extend(validate_area(area, catalog, root))
+    problems.extend(cross_area_claim_problems(areas))
     problems.extend(coverage_problems(root, areas, load_inventories(root)))
     problems.extend(f"evidence file {rel} belongs to no map area (add it to a `records` list)"
                     for rel in unassigned_records(root, areas))
@@ -764,6 +1035,12 @@ def generate(root: Path = PROJECT_ROOT) -> dict[Path, str]:
     }
     outputs[root / MAP_DIR_REL / INDEX_NAME] = (
         json.dumps(build_index(areas, catalog, per_area), indent=2, sort_keys=False) + "\n")
+    # Last gate: a rendered row must not leave a Markdown code span open.
+    lint = odd_backtick_problems(
+        [(path.relative_to(root).as_posix(), text)
+         for path, text in outputs.items() if path.suffix == ".md"])
+    if lint:
+        raise MapError(lint)
     return outputs
 
 
@@ -1132,6 +1409,66 @@ def todo(area_name: str | None = None, root: Path = PROJECT_ROOT) -> str:
 CLAIM_ID_RE = re.compile(r'^id = "C(\d+)"', re.M)
 
 
+def shared_claim_ids(areas: list["Area"]) -> dict[str, list[str]]:
+    """Measured cross-area claim reuse: {claim id: sorted area file stems}, repeats only.
+
+    The single source of truth for ``SHARED_CLAIM_IDS``; ``debt`` prints it and can rewrite
+    the frozen baseline from it, so the baseline is data-derived and never hand-edited.
+    """
+    owners: dict[str, set[str]] = {}
+    for area in areas:
+        for claim in _as_list(area.data.get("claim")):
+            cid = claim.get("id")
+            if isinstance(cid, str) and ID_RE.match(cid):
+                owners.setdefault(cid, set()).add(area.source.stem)
+    return {cid: sorted(names) for cid, names in sorted(owners.items()) if len(names) > 1}
+
+
+def baseline_from_shared(shared: dict[str, list[str]]) -> dict[str, str]:
+    """Group measured reuse into the frozen {sorted area names: space-separated ids} form."""
+    grouped: dict[str, list[str]] = {}
+    for cid, names in shared.items():
+        grouped.setdefault(",".join(sorted(names)), []).append(cid)
+    return {key: " ".join(sorted(ids, key=lambda i: (len(i), i)))
+            for key, ids in sorted(grouped.items())}
+
+
+def render_baseline_constant(frozen: dict[str, str]) -> str:
+    """The ``SHARED_CLAIM_IDS = {...}`` literal, so ``debt --write`` edits real code."""
+    lines = ["SHARED_CLAIM_IDS: dict[str, str] = {"]
+    for key, ids in frozen.items():
+        lines.append(f'    "{key}":')
+        lines.append(f'        "{ids}",')
+    lines.append("}")
+    return "\n".join(lines)
+
+
+def replace_baseline_constant(source: str, frozen: dict[str, str]) -> str:
+    """Swap only the ``SHARED_CLAIM_IDS`` literal in ``source``, leaving the rest untouched."""
+    match = re.search(r"SHARED_CLAIM_IDS: dict\[str, str\] = \{.*?\n\}", source, re.DOTALL)
+    if match is None:
+        raise MapError(["SHARED_CLAIM_IDS literal not found in the module source"])
+    return source[:match.start()] + render_baseline_constant(frozen) + source[match.end():]
+
+
+def debt_report(areas: list["Area"]) -> str:
+    """Measured cross-area claim-ID reuse, annotated against the frozen baseline."""
+    shared = shared_claim_ids(areas)
+    frozen = baseline_from_shared(shared)
+    known = {cid for ids in SHARED_CLAIM_IDS.values() for cid in ids.split()}
+    lines = [f"cross-area shared claim ids: {len(shared)} "
+             f"(frozen baseline: {len(known)})"]
+    new = sorted(cid for cid in shared if cid not in known)
+    stale = sorted(cid for cid in known if cid not in shared)
+    for cid in new:
+        lines.append(f"  NEW    {cid}: {', '.join(shared[cid])}")
+    for cid in stale:
+        lines.append(f"  GONE   {cid}: recorded in the baseline, no longer shared")
+    if not new and not stale:
+        lines.append("baseline matches the measured sources")
+    return "\n".join(lines) + "\n"
+
+
 def next_ids(area: str, series: int, root: Path = PROJECT_ROOT) -> str:
     """Next free evidence number in ``series`` (thousands block) and next claim in ``area``.
 
@@ -1169,6 +1506,9 @@ def main(argv: list[str] | None = None) -> int:
     n.add_argument("--area", default="qemu-a6700", help="map source area (default qemu-a6700)")
     n.add_argument("--series", type=int, default=9,
                    help="evidence thousands block (default 9: the a6700 E9xxx records)")
+    d = sub.add_parser("debt", help="measure cross-area claim-ID reuse against the frozen baseline")
+    d.add_argument("--write", action="store_true",
+                   help="rewrite SHARED_CLAIM_IDS in this module from the measured sources")
     args = parser.parse_args(argv)
     global USE_CACHE
     USE_CACHE = not args.no_cache
@@ -1196,6 +1536,18 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "next-ids":
             sys.stdout.write(next_ids(args.area, args.series))
+            return 0
+        if args.command == "debt":
+            areas = load_areas(PROJECT_ROOT / SOURCES_DIR_REL)
+            if args.write:
+                frozen = baseline_from_shared(shared_claim_ids(areas))
+                path = Path(__file__).resolve()
+                path.write_text(replace_baseline_constant(path.read_text(encoding="utf-8"), frozen),
+                                encoding="utf-8")
+                print(f"rewrote SHARED_CLAIM_IDS in {path.name}: "
+                      f"{sum(len(ids.split()) for ids in frozen.values())} ids, "
+                      f"{len(frozen)} area sets")
+            sys.stdout.write(debt_report(areas))
             return 0
         sys.stdout.write(query(args.term))
         return 0
