@@ -178,5 +178,7 @@ tasks.matching { it.name.startsWith("test") && it.name.endsWith("UnitTest") }.co
         systemProperty("java.library.path", rawVideoJniDir.get().asFile.absolutePath)
         // Opt-in: the whole real clip (C0016) for RawVideoEngineAdapterTest.
         systemProperty("rawVideoSamples", System.getProperty("rawVideoSamples") ?: "")
+        // Opt-in: a clip folder written by the camera sound module's host simulation (rl_son, RLS_DUMP) for ClipAudioTest.
+        systemProperty("rlaSample", System.getProperty("rlaSample") ?: "")
     }
 }

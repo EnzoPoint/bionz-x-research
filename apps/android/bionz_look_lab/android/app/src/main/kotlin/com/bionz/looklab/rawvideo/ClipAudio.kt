@@ -1,0 +1,364 @@
+package com.bionz.looklab.rawvideo
+
+import java.io.File
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.zip.CRC32
+
+class ClipAudioException(message: String) : Exception(message)
+
+/** One row of the RawLive sound sync table (AUDIO.RLA, 32 bytes at 64 + 32 i). */
+data class AudioSync(
+    /** Worker clock (same clock as the RLF frames' timeUs) when Sony's write position was read. */
+    val timeUs: Long,
+    /** Bytes Sony had written into its ring since the clip's reference point. */
+    val sonyAbs: Long,
+    /** Offset in the clip's audio stream where the byte Sony wrote at [sonyAbs] lands. */
+    val pcmOff: Long,
+    val flags: Int,
+    /** Raw write position registers read at that moment: channel 0 (followed) and channel 1 (0x3C00 behind on the A6400). */
+    val ch0Wp: Long = 0,
+    val ch1Wp: Long = 0,
+) {
+    val isGap: Boolean get() = flags and FLAG_GAP != 0
+
+    companion object {
+        const val FLAG_START = 0x1
+        const val FLAG_GAP = 0x2
+        const val FLAG_END = 0x4
+    }
+}
+
+/**
+ * The sidecar AUDIO.RLA written by the RawLive sound module (video-raw/audio/rl-son/rl_son.h on the camera side):
+ * what the ring looked like, the byte rate measured on the camera, and the sync table. Refused: wrong magic,
+ * another version, a CRC that does not match, a table that does not fit.
+ */
+data class RlaSidecar(
+    val flags: Int,
+    val channel: Int,
+    val ringBase: Long,
+    val ringSize: Long,
+    /** Bytes per second measured by the camera (192000 = 48 kHz, 2 channels, 16 bits). */
+    val rateBps: Int,
+    val sampleRate: Int,
+    val channels: Int,
+    val bits: Int,
+    val pcmBytes: Long,
+    val lostBytes: Long,
+    /** 0 = one AUDIO.PCM, 1 = A0000000.PCM, A0000001.PCM... in order. */
+    val mode: Int,
+    val chunks: Int,
+    val sync: List<AudioSync>,
+) {
+    val stoppedEarly: Boolean get() = flags and STOP_FLAGS != 0
+
+    /** Bytes of one sample frame (all channels). */
+    val frameBytes: Int get() = channels * bits / 8
+
+    companion object {
+        const val MAGIC = 0x31414C52 // "RLA1"
+        const val VERSION = 1
+        const val HEADER = 64
+        const val ENTRY = 32
+        const val MAX_ENTRIES = 1 shl 16
+        const val FLAG_OVERRUN = 0x8
+        /** Fault, not moving, bad ring, lost lock, card error, odd rate, position outside the ring. */
+        const val STOP_FLAGS = 0x1 or 0x2 or 0x4 or 0x10 or 0x20 or 0x40 or 0x80
+
+        fun parse(data: ByteArray): RlaSidecar {
+            if (data.size < HEADER) throw ClipAudioException("AUDIO.RLA shorter than its header")
+            val b = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
+            fun u32(at: Int): Long = b.getInt(at).toLong() and 0xFFFFFFFFL
+            if (b.getInt(0) != MAGIC) throw ClipAudioException("not an RLA file")
+            if (b.getInt(4) != VERSION) throw ClipAudioException("unknown RLA version ${u32(4)}: this clip comes from a newer mod")
+            if (b.getInt(8) != HEADER) throw ClipAudioException("unexpected RLA header size")
+            val n = u32(52)
+            if (n > MAX_ENTRIES || HEADER + n * ENTRY > data.size) throw ClipAudioException("RLA table does not fit")
+            val crc = CRC32().apply {
+                update(data, 0, 60)
+                update(data, HEADER, (n * ENTRY).toInt())
+            }.value
+            if (crc != u32(60)) throw ClipAudioException("RLA CRC does not match")
+            val sync = (0 until n.toInt()).map { i ->
+                val e = HEADER + ENTRY * i
+                AudioSync(b.getLong(e), b.getLong(e + 8), u32(e + 16), b.getInt(e + 20), u32(e + 24), u32(e + 28))
+            }
+            val rate = u32(28).toInt()
+            // The ring format is not read on the camera: 384000 B/s would mean 32-bit samples (V34, SONDE-SON).
+            val bits = if (rate in 300_000..450_000) 32 else u32(40).toInt()
+            val word = u32(56)
+            return RlaSidecar(
+                flags = u32(12).toInt(), channel = u32(16).toInt(), ringBase = u32(20), ringSize = u32(24),
+                rateBps = rate, sampleRate = u32(32).toInt(), channels = u32(36).toInt(), bits = bits,
+                pcmBytes = u32(44), lostBytes = u32(48), mode = (word and 0xFF).toInt(),
+                chunks = (word shr 16 and 0xFFFF).toInt(), sync = sync,
+            )
+        }
+    }
+}
+
+/**
+ * Frame times without the worker's jitter: a RawLive frame's timeUs is when the Linux worker saw it, late by up
+ * to a card write. The camera's frame number grows at a fixed sensor rate, so time = a + b x sequence with b the
+ * least-squares slope and a on the lower envelope (delays are only ever positive).
+ */
+class FrameClock private constructor(private val a: Double, private val b: Double) {
+    fun timeUs(sequence: Long): Double = a + b * sequence
+
+    companion object {
+        /** [points]: (sequence, timeUs) of the frames. Null with fewer than 2 distinct sequences. */
+        fun fit(points: List<Pair<Long, Long>>): FrameClock? {
+            if (points.size < 2) return null
+            val n = points.size.toDouble()
+            val mx = points.sumOf { it.first.toDouble() } / n
+            val my = points.sumOf { it.second.toDouble() } / n
+            var sxx = 0.0
+            var sxy = 0.0
+            for ((x, y) in points) {
+                sxx += (x - mx) * (x - mx)
+                sxy += (x - mx) * (y - my)
+            }
+            if (sxx == 0.0) return null
+            var b = sxy / sxx
+            // Lateness is one-sided: refit on the earliest quarter of the residuals, a few times, so the slope
+            // follows the lower envelope instead of the late frames.
+            var pts = points
+            repeat(4) {
+                val res = pts.map { it.second - b * it.first }.sorted()
+                val cut = res[(res.size - 1) / 4]
+                val low = pts.filter { it.second - b * it.first <= cut }
+                if (low.size < 2) return@repeat
+                val lx = low.sumOf { it.first.toDouble() } / low.size
+                val ly = low.sumOf { it.second.toDouble() } / low.size
+                var lxx = 0.0
+                var lxy = 0.0
+                for ((x, y) in low) { lxx += (x - lx) * (x - lx); lxy += (x - lx) * (y - ly) }
+                if (lxx > 0) b = lxy / lxx
+                pts = low.takeIf { it.size >= 8 } ?: pts
+            }
+            val a = points.minOf { it.second - b * it.first }
+            return FrameClock(a, b)
+        }
+    }
+}
+
+/**
+ * A RawLive clip's sound: the stored stream (AUDIO.PCM or the A*.PCM chunks) and its sync table, rendered as
+ * 16-bit PCM aligned to video frames. Read-only: nothing is written next to the clip.
+ *
+ * Sony time to stream offset: Sony's byte count against the worker clock is a straight line (the audio crystal);
+ * it is fitted over the sync table, then each segment between GAP entries gives the stream offset. Bytes the
+ * camera could not keep (gaps, before the first stored byte, after the last) come out as silence.
+ */
+class ClipAudio private constructor(
+    val sidecar: RlaSidecar,
+    private val files: List<File>,
+) {
+    val sampleRate: Int get() = sidecar.sampleRate
+    val channels: Int get() = sidecar.channels
+
+    private val fileStarts: LongArray = LongArray(files.size + 1).also { s ->
+        files.forEachIndexed { i, f -> s[i + 1] = s[i] + f.length() }
+    }
+    val storedBytes: Long get() = minOf(fileStarts.last(), sidecar.pcmBytes)
+
+    /** Sony bytes per microsecond and the line's offset, least squares over the sync table. */
+    private val line: Pair<Double, Double> = run {
+        val s = sidecar.sync.filter { !it.isGap }   // a GAP entry's time is not its position's time
+        if (s.size < 2) {
+            Pair(sidecar.rateBps / 1e6, s.firstOrNull()?.let { it.sonyAbs - it.timeUs * sidecar.rateBps / 1e6 } ?: 0.0)
+        } else {
+            val n = s.size.toDouble()
+            val t0 = s[0].timeUs
+            val mx = s.sumOf { (it.timeUs - t0).toDouble() } / n
+            val my = s.sumOf { it.sonyAbs.toDouble() } / n
+            var sxx = 0.0
+            var sxy = 0.0
+            for (e in s) {
+                val x = (e.timeUs - t0) - mx
+                sxx += x * x
+                sxy += x * (e.sonyAbs - my)
+            }
+            val slope = if (sxx > 0) sxy / sxx else sidecar.rateBps / 1e6
+            Pair(slope, my - slope * (mx + t0))
+        }
+    }
+
+    /** Sony byte count at worker time [timeUs]. */
+    fun sonyAbsAt(timeUs: Double): Double = line.second + line.first * timeUs
+
+    /** A mapping segment: from Sony byte [start] on, stream offset = Sony byte + [shift]; [lostFrom]..[start) lost. */
+    private class Segment(val start: Long, val shift: Long, val lostFrom: Long)
+
+    private val segments: List<Segment> = run {
+        val out = ArrayList<Segment>()
+        val first = sidecar.sync.firstOrNull()
+        out.add(Segment(Long.MIN_VALUE, first?.let { it.pcmOff - it.sonyAbs } ?: 0L, Long.MIN_VALUE))
+        for (e in sidecar.sync) {
+            if (!e.isGap) continue
+            val shift = e.pcmOff - e.sonyAbs
+            val lost = (out.last().shift - shift).coerceAtLeast(0)
+            out.add(Segment(e.sonyAbs, shift, e.sonyAbs - lost))
+        }
+        out
+    }
+
+    /** Stream offset of Sony byte [sonyAbs], or null when the camera lost it (a gap). */
+    fun pcmOffsetOf(sonyAbs: Long): Long? {
+        val k = segments.indexOfLast { it.start <= sonyAbs }
+        val next = segments.getOrNull(k + 1)
+        if (next != null && sonyAbs >= next.lostFrom) return null
+        return sonyAbs + segments[k].shift
+    }
+
+    /** First segment boundary (start of a lost range or of a new mapping) after Sony byte [a], or null. */
+    private fun nextBoundary(a: Long): Long? =
+        segments.flatMap { listOf(it.lostFrom, it.start) }.filter { it > a && it != Long.MIN_VALUE }.minOrNull()
+
+    /**
+     * [sampleCount] interleaved 16-bit sample frames starting at worker time [startUs] (plus [delayUs], the fixed
+     * microphone delay, 0 until a clap test measures it). 32-bit rings are cut to their top 16 bits.
+     */
+    fun render(startUs: Double, sampleCount: Int, delayUs: Long = 0): ShortArray {
+        val out = ShortArray(sampleCount * channels)
+        if (sampleCount <= 0) return out
+        val fb = sidecar.frameBytes
+        // Byte position of the first sample, on a sample frame boundary of Sony's stream.
+        var abs = Math.round(sonyAbsAt(startUs + delayUs) / fb) * fb
+        val bytesPer = 2 * channels
+        val buf = ByteArray(fb * 4096)
+        var done = 0
+        while (done < sampleCount) {
+            val n = minOf(4096, sampleCount - done)
+            readStream(abs, buf, n * fb)
+            val bb = ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN)
+            for (i in 0 until n) for (c in 0 until channels) {
+                out[(done + i) * channels + c] = if (fb == bytesPer) bb.getShort(i * fb + 2 * c)
+                else (bb.getInt(i * fb + 4 * c) shr 16).toShort()
+            }
+            done += n
+            abs += n.toLong() * fb
+        }
+        return out
+    }
+
+    /** Sony bytes [abs, abs + len) into [dst], zeros where the stream has nothing (gap, before, after). */
+    private fun readStream(abs: Long, dst: ByteArray, len: Int) {
+        java.util.Arrays.fill(dst, 0, len, 0)
+        var i = 0
+        while (i < len) {
+            val a = abs + i
+            val off = pcmOffsetOf(a)
+            // Inside one segment the mapping is linear: find how far it stays so.
+            val nb = nextBoundary(a)
+            val run = if (nb == null) len - i else minOf((len - i).toLong(), nb - a).toInt()
+            if (off == null) {
+                // lost by the camera: silence
+            } else if (off >= 0 && off < storedBytes) {
+                val n = minOf(run.toLong(), storedBytes - off).toInt()
+                readAt(off, dst, i, n)
+            } else if (off < 0) {
+                // before the stream: leave silence up to where it starts
+                val skip = minOf(run.toLong(), -off).toInt()
+                if (skip < run) readAt(0, dst, i + skip, minOf((run - skip).toLong(), storedBytes).toInt())
+            }
+            i += run
+        }
+    }
+
+    private fun readAt(off: Long, dst: ByteArray, at: Int, len: Int) {
+        var o = off
+        var d = at
+        var left = len
+        while (left > 0) {
+            val k = fileStarts.indexOfLast { it <= o }.coerceAtMost(files.size - 1)
+            if (k < 0) return
+            val inFile = o - fileStarts[k]
+            val n = minOf(left.toLong(), files[k].length() - inFile).toInt()
+            if (n <= 0) return
+            RandomAccessFile(files[k], "r").use { f ->
+                f.seek(inFile)
+                f.readFully(dst, d, n)
+            }
+            o += n; d += n; left -= n
+        }
+    }
+
+    companion object {
+        const val SIDECAR = "AUDIO.RLA"
+        const val STREAM = "AUDIO.PCM"
+        private val CHUNK = Regex("A\\d{7}\\.PCM", RegexOption.IGNORE_CASE)
+
+        /** The clip's sound, or null when the folder has none (older mods, sound off) or it cannot be used. */
+        fun load(clipDir: File): ClipAudio? {
+            val side = clipDir.listFiles()?.firstOrNull { it.name.equals(SIDECAR, ignoreCase = true) } ?: return null
+            val rla = try {
+                RlaSidecar.parse(side.readBytes())
+            } catch (_: ClipAudioException) {
+                return null
+            }
+            if (rla.pcmBytes == 0L || rla.channels !in 1..8 || rla.sampleRate <= 0 || rla.bits !in setOf(16, 32)) return null
+            val files = if (rla.mode == 0) {
+                listOfNotNull(clipDir.listFiles()?.firstOrNull { it.name.equals(STREAM, ignoreCase = true) })
+            } else {
+                clipDir.listFiles()?.filter { CHUNK.matches(it.name) }?.sortedBy { it.name.uppercase() }.orEmpty()
+            }
+            if (files.isEmpty()) return null
+            return ClipAudio(rla, files)
+        }
+    }
+}
+
+/**
+ * The export's sound: [ClipAudio] cut to the video timeline. Output frame n starts at [videoStartUs] +
+ * n x frame duration (the timeline repeats a frame for each lost one, so it keeps real time), and audio sample
+ * k at [videoStartUs] + k / sampleRate.
+ */
+class TimelineAudio(
+    private val audio: ClipAudio,
+    private val videoStartUs: Double,
+    private val rate: FrameRate,
+    private val delayUs: Long = 0,
+) {
+    val sampleRate: Int get() = audio.sampleRate
+    val channels: Int get() = audio.channels
+
+    /** Samples that belong before output frame [frame] (exact: frame x sampleRate x den / num, rounded down). */
+    fun samplesBefore(frame: Int): Long = frame.toLong() * sampleRate * rate.den / rate.num
+
+    /** Interleaved samples for output frame [frame] alone. */
+    fun samplesFor(frame: Int): ShortArray {
+        val from = samplesBefore(frame)
+        val count = (samplesBefore(frame + 1) - from).toInt()
+        return audio.render(videoStartUs + from * 1e6 / sampleRate, count, delayUs)
+    }
+
+    companion object {
+        /**
+         * The sound of [clipDir] for [timeline], or null when the clip has none. The video start is the first
+         * timeline frame's time on the worker clock, from the RLF headers (absolute timeUs) and [FrameClock].
+         */
+        fun of(clipDir: File, info: ClipInfo, timeline: Timeline, rate: FrameRate, delayUs: Long = 0): TimelineAudio? {
+            if (info.kind != ClipKind.RAWLIVE || timeline.sources.isEmpty()) return null
+            val audio = ClipAudio.load(clipDir) ?: return null
+            val start = firstFrameUs(clipDir, info, timeline) ?: return null
+            return TimelineAudio(audio, start, rate, delayUs)
+        }
+
+        /** Worker time of the timeline's first frame, from the RLF tables (absolute times, same clock as AUDIO.RLA). */
+        fun firstFrameUs(clipDir: File, info: ClipInfo, timeline: Timeline): Double? {
+            val rlf = clipDir.listFiles()?.filter { it.name.uppercase().endsWith(".RLF") }?.sortedBy { it.name }.orEmpty()
+            val points = ArrayList<Pair<Long, Long>>()
+            for (f in rlf) {
+                val h = try { RlfHeader.read(f) } catch (_: Exception) { continue }
+                for (fr in h.frames) points.add(Pair(fr.seq, fr.timeUs))
+            }
+            if (points.isEmpty()) return null
+            val seq = info.frames.getOrNull(timeline.sources[0])?.sequence ?: return null
+            val clock = FrameClock.fit(points)
+            return clock?.timeUs(seq) ?: points.firstOrNull { it.first == seq }?.second?.toDouble()
+        }
+    }
+}
