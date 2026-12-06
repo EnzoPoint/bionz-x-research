@@ -34,6 +34,9 @@ internal object RawVideoNative {
         handle: Long, index: Int, path: String, fpsNum: Int, fpsDen: Int, frameNumber: Int, neutral: FloatArray
     ): Boolean
 
+    /** Camera multipliers and matrix mix for a light: wbR, wbG, wbB, stdAMix (white_balance_for). */
+    @JvmStatic external fun nativeWhiteBalance(kelvin: Float, tint: Float): FloatArray?
+
     @JvmStatic external fun nativeCalibrateFromDark(handle: Long, darkHandle: Long, maxFrames: Int): Int
     @JvmStatic external fun nativeSetVignette(handle: Long, params: ShortArray, part: Float): Boolean
 }

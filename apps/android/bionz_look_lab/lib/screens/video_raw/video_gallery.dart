@@ -388,6 +388,8 @@ String videoErrorText(AppLocalizations l, String? code) => switch (code) {
   'clip_not_on_phone' => l.vrErrNotOnPhone,
   'no_source' => l.vrErrNoSource,
   'clip_gone' => l.vrErrClipGone,
+  'no_whole_frame' => l.vrErrNoWholeFrame,
+  'hevc_not_10bit' => l.vrErrHevcNot10Bit,
   null || '' => l.vrErrUnknown,
   _ => l.vrErrOther(code),
 };

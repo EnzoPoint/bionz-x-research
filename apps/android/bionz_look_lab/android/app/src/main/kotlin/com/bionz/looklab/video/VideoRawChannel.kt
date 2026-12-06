@@ -8,6 +8,8 @@ import android.os.Handler
 import android.os.Looper
 import android.os.StatFs
 import com.bionz.looklab.SyncConfig
+import com.bionz.looklab.rawvideo.RawVideoExport
+import com.bionz.looklab.rawvideo.RlfClipSummary
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
@@ -143,9 +145,11 @@ class VideoRawChannel(private val activity: Activity, messenger: BinaryMessenger
         return ClipLayout.clipsOf(entries)
     }
 
+    private fun localDir(clip: RawClip) = File(clipsDir, "${clip.root.dir}_${clip.folder}")
+
     private fun listClips(kind: String, host: String?): List<Map<String, Any?>> {
-        val clips = if (kind == "phone") localClips() else sourceFor(kind, host)?.listClips()
-            ?: throw IllegalStateException("no_source")
+        if (kind == "phone") return localClips().map { it.toMap(kind) + headerInfo(it, localDir(it)) }
+        val clips = sourceFor(kind, host)?.listClips() ?: throw IllegalStateException("no_source")
         return clips.map { it.toMap(kind) }
     }
 
@@ -190,10 +194,26 @@ class VideoRawChannel(private val activity: Activity, messenger: BinaryMessenger
 
     // ---- develop and export ------------------------------------------------
 
+    private fun localClip(clipId: String): RawClip =
+        localClips().firstOrNull { it.id == clipId } ?: throw IllegalStateException("clip_not_on_phone")
+
+    /** Opens a clip on the phone; the caller closes it. */
     private fun openLocal(clipId: String): LocalClip {
         val dev = RawVideoEngines.developer ?: throw IllegalStateException("engine_missing")
-        val clip = localClips().firstOrNull { it.id == clipId } ?: throw IllegalStateException("clip_not_on_phone")
-        return dev.open(File(clipsDir, "${clip.root.dir}_${clip.folder}"), clip)
+        val clip = localClip(clipId)
+        return dev.open(localDir(clip), clip)
+    }
+
+    /** The clip the Develop screen shows, kept open between previews (touched on the io thread only). */
+    private var previewClip: LocalClip? = null
+
+    private fun previewLocal(clipId: String): LocalClip {
+        val dev = RawVideoEngines.developer ?: throw IllegalStateException("engine_missing")
+        val clip = localClip(clipId)
+        previewClip?.let { if (it.clip == clip) return it }
+        previewClip?.close()
+        previewClip = null
+        return dev.open(localDir(clip), clip).also { previewClip = it }
     }
 
     private fun preview(call: MethodCall, result: MethodChannel.Result) {
@@ -203,7 +223,7 @@ class VideoRawChannel(private val activity: Activity, messenger: BinaryMessenger
         io.execute {
             try {
                 val dev = RawVideoEngines.developer ?: throw IllegalStateException("engine_missing")
-                val local = openLocal(clipId)
+                val local = previewLocal(clipId)
                 val p = dev.preview(local, frame.coerceIn(0, maxOf(0, local.frames - 1)), params, 1008)
                 val out = mapOf(
                     "width" to p.width, "height" to p.height, "rgba" to p.rgba,
@@ -227,46 +247,50 @@ class VideoRawChannel(private val activity: Activity, messenger: BinaryMessenger
         result.success(true)
         work.execute {
             try {
-                val local = openLocal(clipId)
-                exportDir.mkdirs()
-                val base = "${local.clip.root.dir}_${local.clip.folder}_${System.currentTimeMillis() / 1000}"
-                val progress: (Int, Int) -> Unit = { done, total -> emit(exportEvent(clipId, "running", done, total)) }
-                when (format) {
-                    "prores422hq", "prores4444" -> {
-                        val dev = RawVideoEngines.developer ?: throw IllegalStateException("engine_missing")
-                        if (!ProResWriter.isAvailable) throw IllegalStateException("prores_missing")
-                        val settings = ProResSettings(
-                            width = 1920, height = 1080, fpsNum = local.fpsNum, fpsDen = local.fpsDen,
-                            profile = if (format == "prores4444") ProResProfile.P4444 else ProResProfile.HQ_422,
-                        )
-                        val out = File(exportDir, "$base.mov")
-                        val outcome = ProResExport.run(
-                            ProResWriter.open(out, settings), settings, local.frames,
-                            { i, dst -> dev.fillRgb48(local, i, params, settings.width, settings.height, dst) },
-                            { stop.get() }, progress,
-                        )
-                        when (outcome) {
-                            is ProResExport.Outcome.Done ->
-                                emit(exportEvent(clipId, "done", local.frames, local.frames, out.path, outcome.bytes))
-                            ProResExport.Outcome.Cancelled -> emit(exportEvent(clipId, "cancelled", 0, local.frames))
-                            is ProResExport.Outcome.Failed ->
-                                emit(exportEvent(clipId, "failed", 0, local.frames, error = outcome.message))
-                        }
-                    }
-                    "dng", "hevc10" -> {
-                        val ex = RawVideoEngines.exporter ?: throw IllegalStateException("engine_missing")
-                        val out = File(exportDir, if (format == "dng") base else "$base.mp4")
-                        val file = ex.export(local, format, params, out, { stop.get() }, progress)
-                        if (stop.get()) emit(exportEvent(clipId, "cancelled", 0, local.frames))
-                        else emit(exportEvent(clipId, "done", local.frames, local.frames, file.path, sizeOf(file)))
-                    }
-                    else -> throw IllegalArgumentException("unknown format $format")
-                }
+                openLocal(clipId).use { local -> export(local, clipId, format, params, stop) }
             } catch (e: Exception) {
                 emit(exportEvent(clipId, "failed", 0, 0, error = codeOf(e)))
             } finally {
                 stops.remove(key)
             }
+        }
+    }
+
+    private fun export(local: LocalClip, clipId: String, format: String, params: DevelopParams, stop: AtomicBoolean) {
+        exportDir.mkdirs()
+        val base = "${local.clip.root.dir}_${local.clip.folder}_${System.currentTimeMillis() / 1000}"
+        val progress: (Int, Int) -> Unit = { done, total -> emit(exportEvent(clipId, "running", done, total)) }
+        when (format) {
+            "prores422hq", "prores4444" -> {
+                val dev = RawVideoEngines.developer ?: throw IllegalStateException("engine_missing")
+                if (!ProResWriter.isAvailable) throw IllegalStateException("prores_missing")
+                val (w, h) = RawVideoExport.outputSize(local.width, local.height)
+                val settings = ProResSettings(
+                    width = w, height = h, fpsNum = local.fpsNum, fpsDen = local.fpsDen,
+                    profile = if (format == "prores4444") ProResProfile.P4444 else ProResProfile.HQ_422,
+                )
+                val out = File(exportDir, "$base.mov")
+                val outcome = ProResExport.run(
+                    ProResWriter.open(out, settings), settings, local.frames,
+                    { i, dst -> dev.fillRgb48(local, i, params, settings.width, settings.height, dst) },
+                    { stop.get() }, progress,
+                )
+                when (outcome) {
+                    is ProResExport.Outcome.Done ->
+                        emit(exportEvent(clipId, "done", local.frames, local.frames, out.path, outcome.bytes))
+                    ProResExport.Outcome.Cancelled -> emit(exportEvent(clipId, "cancelled", 0, local.frames))
+                    is ProResExport.Outcome.Failed ->
+                        emit(exportEvent(clipId, "failed", 0, local.frames, error = outcome.message))
+                }
+            }
+            "dng", "hevc10" -> {
+                val ex = RawVideoEngines.exporter ?: throw IllegalStateException("engine_missing")
+                val out = File(exportDir, if (format == "dng") base else "$base.mp4")
+                val file = ex.export(local, format, params, out, { stop.get() }, progress)
+                if (stop.get()) emit(exportEvent(clipId, "cancelled", 0, local.frames))
+                else emit(exportEvent(clipId, "done", local.frames, local.frames, file.path, sizeOf(file)))
+            }
+            else -> throw IllegalArgumentException("unknown format $format")
         }
     }
 
@@ -278,6 +302,20 @@ class VideoRawChannel(private val activity: Activity, messenger: BinaryMessenger
         const val METHOD = "com.bionz.looklab/rawvideo"
         const val EVENTS = "com.bionz.looklab/rawvideo/events"
         private const val REQUEST_PICK_CARD = 4342
+
+        /**
+         * What a RawLive clip's headers say (size, cadence, whole and lost
+         * frames), for the Gallery tile; empty for other clips or unreadable headers.
+         */
+        fun headerInfo(clip: RawClip, dir: File): Map<String, Any?> {
+            if (clip.root != ClipRoot.RAWLIVE) return emptyMap()
+            val files = clip.files.filter { it.name.endsWith(".RLF") }.map { File(dir, it.name) }.filter { it.isFile }
+            val s = RlfClipSummary.of(files) ?: return emptyMap()
+            return mapOf(
+                "frames" to s.wholeFrames, "fpsNum" to s.fpsNum, "fpsDen" to s.fpsDen,
+                "width" to s.width, "height" to s.height, "bits" to s.bits, "droppedFrames" to s.lostFrames,
+            )
+        }
 
         fun RawClip.toMap(location: String): Map<String, Any?> = mapOf(
             "id" to id,

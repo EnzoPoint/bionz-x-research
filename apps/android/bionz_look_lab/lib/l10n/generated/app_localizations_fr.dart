@@ -3541,6 +3541,14 @@ class AppLocalizationsFr extends AppLocalizations {
   String get vrErrClipGone => 'Ce clip n\'est plus là.';
 
   @override
+  String get vrErrNoWholeFrame =>
+      'Aucune image complète dans ce clip : la caméra n\'en a écrit aucune sur la carte.';
+
+  @override
+  String get vrErrHevcNot10Bit =>
+      'Ce téléphone ne sait pas écrire un vrai HEVC 10 bits. Exporte plutôt en ProRes ou en séquence DNG.';
+
+  @override
   String get vrErrUnknown => 'un problème est survenu';
 
   @override

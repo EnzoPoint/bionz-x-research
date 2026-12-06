@@ -86,7 +86,14 @@ class RawClip {
       files: (m['files'] as num?)?.toInt() ?? 0,
       frameFiles: (m['frameFiles'] as num?)?.toInt() ?? 0,
       location: location,
+      // Read from the clip's headers once it is on the phone (RAWLIVE).
       frames: (m['frames'] as num?)?.toInt(),
+      fpsNum: (m['fpsNum'] as num?)?.toInt() ?? 24000,
+      fpsDen: (m['fpsDen'] as num?)?.toInt() ?? 1001,
+      width: (m['width'] as num?)?.toInt() ?? 2016,
+      height: (m['height'] as num?)?.toInt() ?? 1134,
+      bits: (m['bits'] as num?)?.toInt() ?? 11,
+      droppedFrames: (m['droppedFrames'] as num?)?.toInt() ?? 0,
     );
   }
 

@@ -5431,6 +5431,18 @@ abstract class AppLocalizations {
   /// **'This clip is not there any more.'**
   String get vrErrClipGone;
 
+  /// No description provided for @vrErrNoWholeFrame.
+  ///
+  /// In en, this message translates to:
+  /// **'No whole frame in this clip: the camera wrote none to the card.'**
+  String get vrErrNoWholeFrame;
+
+  /// No description provided for @vrErrHevcNot10Bit.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone cannot write a true 10-bit HEVC. Export ProRes or a DNG sequence instead.'**
+  String get vrErrHevcNot10Bit;
+
   /// No description provided for @vrErrUnknown.
   ///
   /// In en, this message translates to:

@@ -1120,6 +1120,8 @@
   "vrErrNotOnPhone": "Get the clip on the phone first.",
   "vrErrNoSource": "Choose the card or the camera first.",
   "vrErrClipGone": "This clip is not there any more.",
+  "vrErrNoWholeFrame": "No whole frame in this clip: the camera wrote none to the card.",
+  "vrErrHevcNot10Bit": "This phone cannot write a true 10-bit HEVC. Export ProRes or a DNG sequence instead.",
   "vrErrUnknown": "something went wrong",
   "vrErrOther": "{detail}",
   "@vrErrOther": {"placeholders": {"detail": {"type": "String"}}}

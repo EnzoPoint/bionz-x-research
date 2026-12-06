@@ -182,6 +182,44 @@ void main() {
     );
   });
 
+  test('a clip on the phone carries what its RLF headers say', () {
+    // The map VideoRawChannel.listClips sends for the V49 clip C0016.
+    final c = RawClip.fromMap({
+      'root': 'RAWLIVE',
+      'folder': 'C0016',
+      'bytes': 6 * 2359296,
+      'files': 6,
+      'frameFiles': 6,
+      'location': 'phone',
+      'frames': 6,
+      'fpsNum': 12000,
+      'fpsDen': 1001,
+      'width': 2016,
+      'height': 1134,
+      'bits': 11,
+      'droppedFrames': 0,
+    });
+    expect(c.frameCount, 6);
+    expect(c.badge, 'RAW 12p');
+    expect(c.duration!.inMilliseconds, closeTo(500, 1));
+    expect(c.width, 2016);
+    // From a source not yet read, the defaults stay.
+    final away = RawClip.fromMap({
+      'root': 'RAWLIVE',
+      'folder': 'C0017',
+      'location': 'card',
+    });
+    expect(away.frames, isNull);
+    expect(away.fpsNum, 24000);
+  });
+
+  test('engine errors said in words', () async {
+    final l = await AppLocalizations.delegate.load(const Locale('en'));
+    expect(videoErrorText(l, 'hevc_not_10bit'), l.vrErrHevcNot10Bit);
+    expect(videoErrorText(l, 'no_whole_frame'), l.vrErrNoWholeFrame);
+    expect(videoErrorText(l, 'engine_missing'), l.vrErrEngineMissing);
+  });
+
   testWidgets('gallery: video tiles with badge, length and size; sources', (
     tester,
   ) async {

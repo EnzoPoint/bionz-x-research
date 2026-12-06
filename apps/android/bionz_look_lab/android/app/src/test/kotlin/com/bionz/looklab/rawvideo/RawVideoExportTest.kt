@@ -130,7 +130,8 @@ class RawVideoExportTest {
         val s = RawDevelopSettings(exposureEv = 0.5f, curve = ToneCurve.LOG, demosaic = DemosaicMethod.BILINEAR,
             correctHotPixels = false)
         val a = s.toNative()
-        assertEquals(10, a.size)
+        assertEquals(11, a.size)
+        assertEquals(0f, a[10]) // no user curve
         assertEquals(RawDevelopSettings.DAYLIGHT_RED, a[0])
         assertEquals(0.5f, a[3])
         assertEquals(2f, a[5])
@@ -139,6 +140,12 @@ class RawVideoExportTest {
         assertEquals(0f, a[8])
         val n = s.asShotNeutral()
         assertEquals(1f / RawDevelopSettings.DAYLIGHT_RED, n[0], 1e-6f)
+        val c = s.copy(curve = ToneCurve.HLG, userCurve = listOf(0f to 0f, 0.5f to 0.4f, 1f to 1f)).toNative()
+        assertEquals(17, c.size)
+        assertEquals(3f, c[5])
+        assertEquals(3f, c[10])
+        assertEquals(0.5f, c[13])
+        assertEquals(0.4f, c[14])
     }
 
     @Test

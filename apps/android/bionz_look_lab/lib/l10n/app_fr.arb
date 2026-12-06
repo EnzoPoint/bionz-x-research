@@ -904,6 +904,8 @@
   "vrErrNotOnPhone": "Récupère d'abord le clip sur le téléphone.",
   "vrErrNoSource": "Choisis d'abord la carte ou la caméra.",
   "vrErrClipGone": "Ce clip n'est plus là.",
+  "vrErrNoWholeFrame": "Aucune image complète dans ce clip : la caméra n'en a écrit aucune sur la carte.",
+  "vrErrHevcNot10Bit": "Ce téléphone ne sait pas écrire un vrai HEVC 10 bits. Exporte plutôt en ProRes ou en séquence DNG.",
   "vrErrUnknown": "un problème est survenu",
   "vrErrOther": "{detail}"
 }

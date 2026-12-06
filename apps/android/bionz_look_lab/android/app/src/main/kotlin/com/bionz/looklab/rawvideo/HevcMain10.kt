@@ -34,7 +34,8 @@ internal class Main10Session(
     private val height: Int,
     rate: FrameRate,
     bitRate: Int,
-    private val sink: Sink
+    private val sink: Sink,
+    transfer: Int = MediaFormat.COLOR_TRANSFER_SDR_VIDEO
 ) : AutoCloseable {
 
     interface Sink {
@@ -54,7 +55,7 @@ internal class Main10Session(
             setFloat(MediaFormat.KEY_FRAME_RATE, rate.num.toFloat() / rate.den)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
             setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT709)
-            setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
+            setInteger(MediaFormat.KEY_COLOR_TRANSFER, transfer)
             setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED)
         }
         try {
@@ -357,7 +358,10 @@ class HevcMain10Exporter(private val codecName: String) {
             }
         }
         return try {
-            val sps = Main10Session(codecName, w, h, rate, bitRate, sink).use { s ->
+            // HLG frames are tagged HLG (on BT.709 primaries); every other curve is SDR video.
+            val transfer = if (settings.curve == ToneCurve.HLG) MediaFormat.COLOR_TRANSFER_HLG
+            else MediaFormat.COLOR_TRANSFER_SDR_VIDEO
+            val sps = Main10Session(codecName, w, h, rate, bitRate, sink, transfer).use { s ->
                 timeline.sources.forEachIndexed { n, frame ->
                     if (!progress(n, timeline.sources.size)) return cleanup(muxer, started, part, VideoExportResult.Cancelled)
                     s.encode(rate.ptsUs(n)) { planes -> clip.developP010(frame, settings, w, h, planes) }

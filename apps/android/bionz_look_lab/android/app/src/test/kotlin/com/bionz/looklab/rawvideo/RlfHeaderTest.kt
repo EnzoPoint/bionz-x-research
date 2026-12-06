@@ -1,0 +1,121 @@
+package com.bionz.looklab.rawvideo
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.zip.CRC32
+
+/**
+ * The RLF header reader on a real RawLive file: 64 lines cropped from the
+ * camera's V49 clip C0016 (src/test/resources/rawvideo, header rewritten for
+ * the crop, CRC recomputed). With -DrawVideoSamples=<dir> the whole clip
+ * (<dir>/rawlive-v49-reel/C0016, kept out of git) is read too.
+ */
+class RlfHeaderTest {
+
+    @Test
+    fun readsTheRealV49Header() {
+        val h = RlfHeader.read(fixtureFile())
+        assertTrue(h.isCraw2)
+        assertEquals(2016, h.widthPx)
+        assertEquals(2016, h.lineBytes)
+        assertEquals(64, h.lines)
+        assertEquals(2016L * 64, h.frameBytes)
+        assertEquals(512, h.black)
+        assertEquals(11, h.bits)
+        assertEquals(12000, h.fpsNum)
+        assertEquals(1001, h.fpsDen)
+        assertEquals(2, h.step)
+        assertEquals(16, h.clipId)
+        assertEquals(1, h.frames.size) // one frame per file in V49
+        assertEquals(1L, h.frames[0].seq)
+        assertEquals(3, h.frames[0].flags) // RL_SF_ENDFLAG | RL_SF_IDLE, tolerated
+        assertEquals(64, h.linesOk) // RLX1 extension read
+        assertNotNull(h.cadenceMilliHz)
+        assertFalse(h.emulator)
+        assertTrue(h.isComplete(h.frames[0], fixtureFile().length()))
+        assertFalse(h.isComplete(h.frames[0], fixtureFile().length() - 1))
+    }
+
+    @Test
+    fun summarisesAClipFolder() {
+        val s = RlfClipSummary.of(listOf(fixtureFile()))!!
+        assertEquals(2016, s.width)
+        assertEquals(64, s.height)
+        assertEquals(11, s.bits)
+        assertEquals(1, s.wholeFrames)
+        assertEquals(0, s.lostFrames)
+        assertEquals(0, s.badFiles)
+    }
+
+    @Test
+    fun refusesDamagedOrNewerHeaders() {
+        val page = fixtureFile().readBytes().copyOf(RlfHeader.PAGE)
+        val bad = page.copyOf().also { it[300] = (it[300] + 1).toByte() }
+        assertMessage("CRC", bad)
+        val newer = page.copyOf().also { put32(it, 4, 2); recrc(it) }
+        assertMessage("newer", newer)
+        val notRlf = page.copyOf().also { put32(it, 0, 0x12345678) }
+        assertMessage("not an RLF", notRlf)
+        assertMessage("shorter", page.copyOf(100))
+        val tmp = File.createTempFile("bad", ".RLF").apply { writeBytes(bad); deleteOnExit() }
+        assertNull(RlfClipSummary.of(listOf(tmp)))
+    }
+
+    @Test
+    fun headerWithoutTheExtensionStillReads() {
+        val page = fixtureFile().readBytes().copyOf(RlfHeader.PAGE)
+        for (i in 3072 until 3200) page[i] = 0
+        recrc(page)
+        val h = RlfHeader.parse(page)
+        assertNull(h.linesOk)
+        assertNull(h.cadenceMilliHz)
+        assertEquals(64, h.lines)
+    }
+
+    @Test
+    fun wholeRealClipWhenGiven() {
+        val dir = File(System.getProperty("rawVideoSamples") ?: "", "rawlive-v49-reel/C0016")
+        assumeTrue("set -DrawVideoSamples=<dir> to read the whole C0016", dir.isDirectory)
+        val files = dir.listFiles { f -> f.name.endsWith(".RLF") }!!.toList()
+        val s = RlfClipSummary.of(files)!!
+        assertEquals(6, files.size)
+        assertEquals(2016, s.width)
+        assertEquals(1134, s.height)
+        assertEquals(6, s.wholeFrames)
+        val h = RlfHeader.read(files.minByOrNull { it.name }!!)
+        assertEquals(1133, h.linesOk)
+        assertEquals(72704L, h.dataOffset) // header zone padded to the card cluster
+    }
+
+    private fun assertMessage(part: String, page: ByteArray) {
+        val e = runCatching { RlfHeader.parse(page) }.exceptionOrNull()
+        assertTrue("expected '$part', got $e", e is RlfException && e.message!!.contains(part))
+    }
+
+    private fun put32(b: ByteArray, at: Int, v: Int) {
+        ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN).putInt(at, v)
+    }
+
+    private fun recrc(page: ByteArray) {
+        val crc = CRC32().apply { update(page, 0, RlfHeader.PAGE - 4) }.value
+        put32(page, RlfHeader.PAGE - 4, crc.toInt())
+    }
+
+    companion object {
+        fun fixtureDir(): File {
+            val url = RlfHeaderTest::class.java.classLoader!!.getResource("rawvideo/rawlive-v49-crop/C0016/F0000000.RLF")
+                ?: error("test fixture missing")
+            return File(url.toURI()).parentFile!!
+        }
+
+        fun fixtureFile(): File = File(fixtureDir(), "F0000000.RLF")
+    }
+}

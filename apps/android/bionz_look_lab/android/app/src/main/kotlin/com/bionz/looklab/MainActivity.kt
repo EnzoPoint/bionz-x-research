@@ -18,6 +18,7 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.bionz.looklab.mods.ModsCatalogChannel
 import com.bionz.looklab.mods.ModsChannel
+import com.bionz.looklab.video.RawVideoEngineAdapter
 import com.bionz.looklab.video.VideoRawChannel
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -76,6 +77,8 @@ class MainActivity : FlutterActivity() {
         // Mods: catalog files, custom .mod import (file picker) and the install preview.
         modsCatalogChannel = ModsCatalogChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         // Gallery > Video: RAW clips from a card reader, the camera over USB or WiFiSync (read only).
+        // The native RAW video engine fills the Gallery's develop and export slots.
+        RawVideoEngineAdapter.install()
         videoRawChannel = VideoRawChannel(this, flutterEngine.dartExecutor.binaryMessenger)
 
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, EVENT_CHANNEL)

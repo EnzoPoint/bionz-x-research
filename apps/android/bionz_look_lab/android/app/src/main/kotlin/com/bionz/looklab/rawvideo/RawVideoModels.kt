@@ -62,7 +62,8 @@ data class ClipInfo(
     }
 }
 
-enum class ToneCurve(val code: Int) { LINEAR(0), REC709(1), LOG(2) }
+/** Output curve; HLG stays on Rec.709 primaries (as Sony's HLG with the 709 colour mode). */
+enum class ToneCurve(val code: Int) { LINEAR(0), REC709(1), LOG(2), HLG(3) }
 
 enum class DemosaicMethod(val code: Int) { BILINEAR(0), MALVAR(1) }
 
@@ -81,14 +82,26 @@ data class RawDevelopSettings(
     val demosaic: DemosaicMethod = DemosaicMethod.MALVAR,
     val correctDarkFrame: Boolean = true,
     val correctHotPixels: Boolean = true,
-    val correctVignetting: Boolean = true
+    val correctVignetting: Boolean = true,
+    /** User curve on the encoded 0..1 values, after [curve]: (x, y) points, at most 64. */
+    val userCurve: List<Pair<Float, Float>> = emptyList()
 ) {
-    /** Float layout read by read_params() in raw_video_jni.cpp. */
-    fun toNative(): FloatArray = floatArrayOf(
-        wbRed, wbGreen, wbBlue, exposureEv, illuminantAMix.coerceIn(0f, 1f),
-        curve.code.toFloat(), demosaic.code.toFloat(),
-        if (correctDarkFrame) 1f else 0f, if (correctHotPixels) 1f else 0f, if (correctVignetting) 1f else 0f
-    )
+    /** Float layout read by read_params() in raw_video_jni.cpp: 10 values, then the user curve. */
+    fun toNative(): FloatArray {
+        val pts = userCurve.take(MAX_CURVE_POINTS)
+        val out = FloatArray(11 + 2 * pts.size)
+        floatArrayOf(
+            wbRed, wbGreen, wbBlue, exposureEv, illuminantAMix.coerceIn(0f, 1f),
+            curve.code.toFloat(), demosaic.code.toFloat(),
+            if (correctDarkFrame) 1f else 0f, if (correctHotPixels) 1f else 0f, if (correctVignetting) 1f else 0f
+        ).copyInto(out)
+        out[10] = pts.size.toFloat()
+        pts.forEachIndexed { k, (x, y) ->
+            out[11 + 2 * k] = x
+            out[12 + 2 * k] = y
+        }
+        return out
+    }
 
     /** DNG AsShotNeutral: the inverse of the multipliers. */
     fun asShotNeutral(): FloatArray = floatArrayOf(wbGreen / wbRed, 1f, wbGreen / wbBlue)
@@ -96,6 +109,7 @@ data class RawDevelopSettings(
     companion object {
         const val DAYLIGHT_RED = 2.4609f // 2520 / 1024, A6400 daylight WB_RGGBLevels
         const val DAYLIGHT_BLUE = 1.5078f // 1544 / 1024
+        const val MAX_CURVE_POINTS = 64
     }
 }
 

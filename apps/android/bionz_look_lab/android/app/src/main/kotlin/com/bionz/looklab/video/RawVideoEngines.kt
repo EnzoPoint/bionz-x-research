@@ -34,7 +34,11 @@ data class DevelopParams(
     }
 }
 
-/** A clip on the phone, ready to develop: its folder and what its header says. */
+/**
+ * A clip on the phone, ready to develop: its folder and what its header says.
+ * [frames] counts output frames (lost ones filled, see [timeline]). Holds the
+ * open engine clip when there is one: close it when done.
+ */
 data class LocalClip(
     val dir: File,
     val clip: RawClip,
@@ -43,7 +47,13 @@ data class LocalClip(
     val frames: Int,
     val fpsNum: Int = 24000,
     val fpsDen: Int = 1001,
-)
+    val engine: com.bionz.looklab.rawvideo.RawClip? = null,
+    val timeline: com.bionz.looklab.rawvideo.Timeline? = null,
+) : AutoCloseable {
+    override fun close() {
+        engine?.close()
+    }
+}
 
 /** One preview frame: RGBA8 pixels plus the scopes the Develop screen draws. */
 class PreviewFrame(
@@ -60,8 +70,9 @@ class PreviewFrame(
 /**
  * The develop engine (decode cRAW2, black, demosaic, white balance, colour,
  * curve, scale), written apart in C++ (PLAN-APP-VIDEO-RAW 3.1). The app only
- * calls these three functions; until the engine is plugged in,
- * [RawVideoEngines.developer] is null and the app says "engine not installed".
+ * calls these three functions; [RawVideoEngineAdapter] plugs the native engine
+ * in at start, and when its library is missing [RawVideoEngines.developer]
+ * stays null and the app says "engine not installed".
  */
 interface ClipDeveloper {
     /** Reads the clip's header: size, frame count, cadence. */
