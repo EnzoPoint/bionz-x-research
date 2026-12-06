@@ -46,6 +46,10 @@ typedef struct PrwOptions {
     int fps_den;   /* e.g. 1001 */
     int profile;   /* PRW_PROFILE_* */
     int threads;   /* encoder threads, 0 = one per core */
+    /* Optional sound track: 16-bit signed little-endian PCM stored as is ('sowt', no encoder needed).
+     * audio_rate 0 = no sound track (the default of a positional initialiser). */
+    int audio_rate;      /* e.g. 48000 */
+    int audio_channels;  /* 1..8 */
 } PrwOptions;
 
 /*
@@ -62,6 +66,13 @@ int prw_add_rgb48(PrwWriter *w, const uint16_t *rgb, size_t stride);
 int prw_add_yuv422p10(PrwWriter *w, const uint16_t *y, size_t y_stride,
                       const uint16_t *cb, size_t cb_stride,
                       const uint16_t *cr, size_t cr_stride);
+
+/*
+ * Interleaved 16-bit PCM, `frames` sample frames (each audio_channels values), timed right after the
+ * previous call: the caller hands the samples of each video frame after that frame. Needs audio_rate.
+ */
+int prw_add_pcm16(PrwWriter *w, const int16_t *samples, size_t frames);
+int64_t prw_audio_frames_written(const PrwWriter *w);
 
 /* Drain the encoder and write the index. Returns PRW_OK or an error. */
 int prw_finish(PrwWriter *w);

@@ -29,9 +29,9 @@ static const uint16_t *direct(JNIEnv *env, jobject buffer, jlong need, const cha
 
 JNIEXPORT jlong JNICALL CLASS(nativeOpen)(JNIEnv *env, jclass cls, jstring jpath, jint fd,
                                          jint width, jint height, jint fps_num, jint fps_den,
-                                         jint profile, jint threads) {
+                                         jint profile, jint threads, jint audio_rate, jint audio_channels) {
     (void)cls;
-    PrwOptions o = {width, height, fps_num, fps_den, profile, threads};
+    PrwOptions o = {width, height, fps_num, fps_den, profile, threads, audio_rate, audio_channels};
     char err[256];
     const char *path = jpath ? (*env)->GetStringUTFChars(env, jpath, NULL) : NULL;
     if (jpath && !path) return 0; /* OutOfMemoryError pending */
@@ -65,6 +65,21 @@ JNIEXPORT void JNICALL CLASS(nativeAddYuv422p10)(JNIEnv *env, jclass cls, jlong 
     if (!pcr) return;
     if (prw_add_yuv422p10(w, py, (size_t)y_stride, pcb, (size_t)cb_stride, pcr, (size_t)cr_stride) != PRW_OK)
         throw_prores(env, prw_last_error(w));
+}
+
+JNIEXPORT void JNICALL CLASS(nativeAddPcm16)(JNIEnv *env, jclass cls, jlong handle, jshortArray samples,
+                                            jint frames, jint channels) {
+    (void)cls;
+    PrwWriter *w = (PrwWriter *)(intptr_t)handle;
+    if (!samples || frames < 0 || channels < 1 || (*env)->GetArrayLength(env, samples) < (jsize)((jlong)frames * channels)) {
+        throw_named(env, "java/lang/IllegalArgumentException", "PCM array shorter than frames x channels");
+        return;
+    }
+    jshort *p = (*env)->GetShortArrayElements(env, samples, NULL);
+    if (!p) return; /* OutOfMemoryError pending */
+    int r = prw_add_pcm16(w, (const int16_t *)p, (size_t)frames);
+    (*env)->ReleaseShortArrayElements(env, samples, p, JNI_ABORT);
+    if (r != PRW_OK) throw_prores(env, prw_last_error(w));
 }
 
 JNIEXPORT void JNICALL CLASS(nativeFinish)(JNIEnv *env, jclass cls, jlong handle) {

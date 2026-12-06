@@ -13,6 +13,10 @@
  *                                                   clip (yuv422p10le or yuv444p10le) with
  *                                                   the expected values
  *   prores_writer_test errors                       error paths: bad options, bad path, misuse
+ *   prores_writer_test sound <out.mov> <frames> <width> <height>
+ *                                                   422 HQ clip with a 48 kHz stereo PCM track: left
+ *                                                   channel silent except a click at the first sample of
+ *                                                   frame 12, right channel a constant 1000
  */
 #include "../../main/cpp/prores/prores_writer.h"
 
@@ -81,7 +85,7 @@ static int test_colour(void) {
 }
 
 static int test_write(const char *out, const char *kind, int frames, int width, int height) {
-    PrwOptions o = {width, height, 24000, 1001, profile_of(kind), 0};
+    PrwOptions o = {width, height, 24000, 1001, profile_of(kind), 0, 0, 0};
     char err[256];
     PrwWriter *w = prw_open(out, -1, &o, err, sizeof err);
     if (!w) { fprintf(stderr, "open: %s\n", err); return 1; }
@@ -110,7 +114,7 @@ static int test_write(const char *out, const char *kind, int frames, int width, 
 }
 
 static int test_rgb48(const char *out, const char *kind, int width, int height, int count, char **files) {
-    PrwOptions o = {width, height, 24000, 1001, profile_of(kind), 0};
+    PrwOptions o = {width, height, 24000, 1001, profile_of(kind), 0, 0, 0};
     char err[256];
     PrwWriter *w = prw_open(out, -1, &o, err, sizeof err);
     if (!w) { fprintf(stderr, "open: %s\n", err); return 1; }
@@ -170,9 +174,9 @@ static int test_verify(const char *decoded, const char *kind, int width, int hei
 
 static int test_errors(void) {
     char err[256];
-    PrwOptions bad = {1921, 1080, 24000, 1001, PRW_PROFILE_422_HQ, 0};
+    PrwOptions bad = {1921, 1080, 24000, 1001, PRW_PROFILE_422_HQ, 0, 0, 0};
     CHECK(!prw_open("/tmp/never.mov", -1, &bad, err, sizeof err) && strstr(err, "width"), "odd width accepted (%s)", err);
-    PrwOptions ok = {64, 32, 24000, 1001, PRW_PROFILE_4444, 1};
+    PrwOptions ok = {64, 32, 24000, 1001, PRW_PROFILE_4444, 1, 0, 0};
     CHECK(!prw_open("/no/such/dir/x.mov", -1, &ok, err, sizeof err) && strstr(err, "cannot create"), "bad path: %s", err);
     PrwOptions bad_profile = ok; bad_profile.profile = 7;
     CHECK(!prw_open("/tmp/never.mov", -1, &bad_profile, err, sizeof err) && strstr(err, "profile"), "bad profile: %s", err);
@@ -203,11 +207,50 @@ static int test_errors(void) {
         CHECK(access(path, F_OK) != 0, "aborted file still on disk");
         prw_free(w);
     }
+    {
+        PrwOptions silent = {64, 32, 24000, 1001, PRW_PROFILE_422_HQ, 1, 0, 0};
+        PrwWriter *w = prw_open("/tmp/prw_silent_test.mov", -1, &silent, err, sizeof err);
+        int16_t two[4] = {0, 0, 0, 0};
+        CHECK(w && prw_add_pcm16(w, two, 2) == PRW_ERR_STATE, "PCM accepted by a writer without a sound track");
+        prw_free(w);
+        PrwOptions bad_audio = silent; bad_audio.audio_rate = 48000; bad_audio.audio_channels = 0;
+        CHECK(!prw_open("/tmp/never.mov", -1, &bad_audio, err, sizeof err) && strstr(err, "audio"), "0 audio channels accepted: %s", err);
+    }
     if (!failures) printf("errors: ok\n");
     return failures ? 1 : 0;
 }
 
+/* Samples before video frame n at 24000/1001 and 48 kHz: n x 48000 x 1001 / 24000, rounded down. */
+static long long samples_before(int n) { return (long long)n * 48000 * 1001 / 24000; }
+
+static int test_sound(const char *out, int frames, int width, int height) {
+    PrwOptions o = {width, height, 24000, 1001, PRW_PROFILE_422_HQ, 0, 48000, 2};
+    char err[256];
+    PrwWriter *w = prw_open(out, -1, &o, err, sizeof err);
+    if (!w) { fprintf(stderr, "open: %s\n", err); return 1; }
+    uint16_t *rgb = malloc((size_t)width * height * 3 * 2);
+    int16_t *pcm = malloc(4096 * 2 * sizeof(int16_t));
+    for (int t = 0; t < frames; t++) {
+        gradient(rgb, width, height, t);
+        if (prw_add_rgb48(w, rgb, (size_t)width * 3) != PRW_OK) { fprintf(stderr, "frame %d: %s\n", t, prw_last_error(w)); prw_free(w); return 1; }
+        long long n = samples_before(t + 1) - samples_before(t);
+        for (long long i = 0; i < n; i++) {
+            pcm[2 * i] = (int16_t)(t == 12 && i < 48 ? 30000 : 0);
+            pcm[2 * i + 1] = 1000;
+        }
+        if (prw_add_pcm16(w, pcm, (size_t)n) != PRW_OK) { fprintf(stderr, "sound %d: %s\n", t, prw_last_error(w)); prw_free(w); return 1; }
+    }
+    if (prw_audio_frames_written(w) != samples_before(frames)) { fprintf(stderr, "sound frames %lld\n", (long long)prw_audio_frames_written(w)); return 1; }
+    if (prw_finish(w) != PRW_OK) { fprintf(stderr, "finish: %s\n", prw_last_error(w)); prw_free(w); return 1; }
+    printf("sound: %s, %lld frames, %lld sample frames, click at sample %lld\n", out, (long long)prw_frames_written(w),
+           samples_before(frames), samples_before(12));
+    prw_free(w);
+    free(rgb); free(pcm);
+    return 0;
+}
+
 int main(int argc, char **argv) {
+    if (argc == 6 && !strcmp(argv[1], "sound")) return test_sound(argv[2], atoi(argv[3]), atoi(argv[4]), atoi(argv[5]));
     if (argc >= 2 && !strcmp(argv[1], "colour")) return test_colour();
     if (argc >= 2 && !strcmp(argv[1], "errors")) return test_errors();
     if (argc == 7 && !strcmp(argv[1], "write"))

@@ -17,6 +17,11 @@ object ProResExport {
         fun fill(index: Int, dst: ByteBuffer)
     }
 
+    /** The sound of one output frame, interleaved 16-bit samples ([ProResSettings.audioChannels] per frame). */
+    fun interface AudioSource {
+        fun samplesFor(frame: Int): ShortArray
+    }
+
     sealed interface Outcome {
         data class Done(val frames: Long, val bytes: Long) : Outcome
         data object Cancelled : Outcome
@@ -36,7 +41,9 @@ object ProResExport {
         source: FrameSource,
         isCancelled: () -> Boolean = { false },
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+        audio: AudioSource? = null,
     ): Outcome {
+        require(audio == null || settings.audioRate > 0) { "sound given to a writer opened without a sound track" }
         require(frameCount > 0) { "a clip needs at least one frame" }
         sink.use {
             return try {
@@ -49,6 +56,10 @@ object ProResExport {
                     frame.clear()
                     source.fill(i, frame)
                     sink.addRgb48(frame, settings.width * 3)
+                    if (audio != null) {
+                        val pcm = audio.samplesFor(i)
+                        sink.addPcm16(pcm, pcm.size / settings.audioChannels)
+                    }
                     onProgress(i + 1, frameCount)
                 }
                 if (isCancelled()) {

@@ -64,4 +64,23 @@ check_clip "$work/gradient_yuv.mov" yuv "$N" "$W" "$H" HQ yuv422p10le apch
 "$t" write "$work/gradient_4444.mov" 4444 "$N" "$W" "$H"
 # FFmpeg's ProRes decoder reports 4444 as 12-bit; prores_ks is fed 10-bit samples.
 check_clip "$work/gradient_4444.mov" 4444 "$N" "$W" "$H" 4444 yuv444p12le ap4h
+# Sound track: 16-bit PCM stored as is, aligned to the frames (the click lands on frame 12's first sample).
+"$t" sound "$work/sound_hq.mov" "$N" 640 360
+aprobe() { ffprobe -v error -select_streams a:0 -show_entries "stream=$1" -of default=nw=1:nk=1 "$work/sound_hq.mov"; }
+[[ "$(aprobe codec_name)" == pcm_s16le ]] || fail "sound: codec $(aprobe codec_name)"
+[[ "$(aprobe sample_rate)" == 48000 && "$(aprobe channels)" == 2 ]] || fail "sound: $(aprobe sample_rate) Hz $(aprobe channels) ch"
+[[ "$(probe "$work/sound_hq.mov" nb_frames)" == "$N" ]] || fail "sound: video frames"
+ffmpeg -v error -y -i "$work/sound_hq.mov" -map 0:a -f s16le -acodec pcm_s16le "$work/sound.s16"
+want=$(( N * 48000 * 1001 / 24000 )); click=$(( 12 * 48000 * 1001 / 24000 ))
+got=$(( $(wc -c < "$work/sound.s16") / 4 ))
+[[ "$got" == "$want" ]] || fail "sound: $got sample frames, want $want"
+read -r first right < <(python3 -I -c '
+import struct, sys
+d = open(sys.argv[1], "rb").read()
+s = struct.unpack("<%dh" % (len(d) // 2), d)
+first = next((i for i in range(0, len(s), 2) if s[i] != 0), -1) // 2
+print(first, sum(1 for i in range(1, len(s), 2) if s[i] != 1000))' "$work/sound.s16")
+[[ "$first" == "$click" ]] || fail "sound: click at sample $first, want $click"
+[[ "$right" == 0 ]] || fail "sound: $right right-channel samples changed"
+echo "ok: $work/sound_hq.mov (pcm_s16le 48000 Hz stereo, $got sample frames, click at $first)"
 echo "test_prores_host: all checks passed ($work)"

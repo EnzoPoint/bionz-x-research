@@ -27,12 +27,16 @@ data class ProResSettings(
     val profile: ProResProfile = ProResProfile.HQ_422,
     /** Encoder threads, 0 = one per core. */
     val threads: Int = 0,
+    /** Sound track sample rate (16-bit PCM stored as is), 0 = no sound track. */
+    val audioRate: Int = 0,
+    val audioChannels: Int = 0,
 ) {
     init {
         require(width in 16..8192 && width % 2 == 0) { "width must be even and between 16 and 8192" }
         require(height in 16..8192) { "height must be between 16 and 8192" }
         require(fpsNum > 0 && fpsDen > 0 && fpsNum / fpsDen <= 240) { "frame rate must be positive and at most 240 fps" }
         require(threads in 0..64) { "threads must be between 0 and 64" }
+        require(audioRate == 0 || (audioRate in 8000..192000 && audioChannels in 1..8)) { "audio must be 1 to 8 channels at 8 to 192 kHz" }
     }
 
     /** Bytes of one RGB48 frame: width x height x 3 values of 16 bits. */
@@ -49,6 +53,11 @@ interface VideoFrameSink : Closeable {
 
     /** Interleaved R, G, B, 16 bits each, `strideValues` 16-bit values per row. */
     fun addRgb48(frame: ByteBuffer, strideValues: Int)
+
+    /** Interleaved 16-bit PCM following the previous call (the sound of the frame just added). */
+    fun addPcm16(samples: ShortArray, frames: Int) {
+        throw UnsupportedOperationException("this sink has no sound track")
+    }
 
     /** Drain and write the index; the file is complete when this returns. */
     fun finish()
@@ -78,6 +87,13 @@ class ProResWriter private constructor(
         require(frame.isDirect) { "the frame must be a direct ByteBuffer" }
         require(strideValues >= settings.width * 3) { "row stride too small" }
         nativeAddRgb48(liveHandle(), frame, strideValues, settings.height)
+    }
+
+    override fun addPcm16(samples: ShortArray, frames: Int) {
+        check(!done) { "the writer is finished" }
+        check(settings.audioRate > 0) { "this writer has no sound track" }
+        require(frames >= 0 && samples.size >= frames * settings.audioChannels) { "PCM array shorter than frames x channels" }
+        nativeAddPcm16(liveHandle(), samples, frames, settings.audioChannels)
     }
 
     /** Planar 10-bit Y'CbCr 4:2:2, video range, in 16-bit values; 422 HQ only. */
@@ -143,13 +159,15 @@ class ProResWriter private constructor(
 
         private fun open(path: String?, fd: Int, s: ProResSettings): ProResWriter {
             if (!isAvailable) throw ProResException("ProRes export is not available in this build")
-            val h = nativeOpen(path, fd, s.width, s.height, s.fpsNum, s.fpsDen, s.profile.code, s.threads)
+            val h = nativeOpen(path, fd, s.width, s.height, s.fpsNum, s.fpsDen, s.profile.code, s.threads, s.audioRate, s.audioChannels)
             return ProResWriter(h, s)
         }
 
         @JvmStatic private external fun nativeOpen(
             path: String?, fd: Int, width: Int, height: Int, fpsNum: Int, fpsDen: Int, profile: Int, threads: Int,
+            audioRate: Int, audioChannels: Int,
         ): Long
+        @JvmStatic private external fun nativeAddPcm16(handle: Long, samples: ShortArray, frames: Int, channels: Int)
         @JvmStatic private external fun nativeAddRgb48(handle: Long, frame: ByteBuffer, stride: Int, height: Int)
         @JvmStatic private external fun nativeAddYuv422p10(
             handle: Long, y: ByteBuffer, yStride: Int, cb: ByteBuffer, cbStride: Int, cr: ByteBuffer, crStride: Int, height: Int,

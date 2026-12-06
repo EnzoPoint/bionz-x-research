@@ -28,6 +28,8 @@ struct PrwWriter {
     AVIOContext *io;
     AVCodecContext *enc;
     AVStream *stream;
+    AVStream *audio;     /* NULL without a sound track */
+    int64_t audio_pts;   /* sample frames written */
     AVFrame *frame;
     AVPacket *packet;
     int64_t next_pts;
@@ -144,6 +146,8 @@ static int check_options(const PrwOptions *o, char *err, size_t err_len) {
         why = "profile must be 422 HQ or 4444";
     else if (o->threads < 0 || o->threads > 64)
         why = "threads must be between 0 and 64";
+    else if (o->audio_rate < 0 || o->audio_rate > 192000 || (o->audio_rate && (o->audio_channels < 1 || o->audio_channels > 8)))
+        why = "audio must be 1 to 8 channels at most 192000 Hz";
     if (why) snprintf(err, err_len, "%s", why);
     return why ? PRW_ERR_ARGUMENT : PRW_OK;
 }
@@ -215,6 +219,21 @@ static int setup(PrwWriter *w) {
     w->stream->time_base = w->enc->time_base;
     w->stream->avg_frame_rate = w->enc->framerate;
     w->stream->r_frame_rate = w->enc->framerate;
+
+    if (o->audio_rate) {
+        /* Raw PCM goes straight to the muxer: no audio encoder in this FFmpeg build, none needed. */
+        w->audio = avformat_new_stream(w->fmt, NULL);
+        if (!w->audio) { set_error(w, "out of memory"); return PRW_ERR_NO_MEMORY; }
+        AVCodecParameters *a = w->audio->codecpar;
+        a->codec_type = AVMEDIA_TYPE_AUDIO;
+        a->codec_id = AV_CODEC_ID_PCM_S16LE;
+        a->sample_rate = o->audio_rate;
+        av_channel_layout_default(&a->ch_layout, o->audio_channels);
+        a->bits_per_coded_sample = 16;
+        a->block_align = 2 * o->audio_channels;
+        a->bit_rate = (int64_t)o->audio_rate * 16 * o->audio_channels;
+        w->audio->time_base = (AVRational){1, o->audio_rate};
+    }
 
     ret = avformat_write_header(w->fmt, NULL);
     if (ret < 0) return av_fail(w, "cannot write the .mov header", ret);
@@ -341,6 +360,29 @@ int prw_add_yuv422p10(PrwWriter *w, const uint16_t *y, size_t y_stride,
     copy_plane(w->frame, 2, cr, cr_stride, width / 2, height);
     return end_frame(w);
 }
+
+int prw_add_pcm16(PrwWriter *w, const int16_t *samples, size_t frames) {
+    if (!w) return PRW_ERR_ARGUMENT;
+    if (w->finished) { set_error(w, "the writer is already finished"); return PRW_ERR_STATE; }
+    if (!w->audio) { set_error(w, "this writer has no sound track"); return PRW_ERR_STATE; }
+    if (!frames) return PRW_OK;
+    if (!samples || frames > (1u << 24)) { set_error(w, "PCM samples missing or too many at once"); return PRW_ERR_ARGUMENT; }
+    size_t bytes = frames * 2u * (size_t)w->opt.audio_channels;
+    AVPacket *p = av_packet_alloc();
+    if (!p || av_new_packet(p, (int)bytes) < 0) { av_packet_free(&p); set_error(w, "out of memory"); return PRW_ERR_NO_MEMORY; }
+    memcpy(p->data, samples, bytes);
+    p->pts = p->dts = w->audio_pts;
+    p->duration = (int64_t)frames;
+    p->stream_index = w->audio->index;
+    p->flags |= AV_PKT_FLAG_KEY;
+    int ret = av_interleaved_write_frame(w->fmt, p);
+    av_packet_free(&p);
+    if (ret < 0) return av_fail(w, "cannot write the sound to the .mov file", ret);
+    w->audio_pts += (int64_t)frames;
+    return PRW_OK;
+}
+
+int64_t prw_audio_frames_written(const PrwWriter *w) { return w ? w->audio_pts : 0; }
 
 int prw_finish(PrwWriter *w) {
     if (!w) return PRW_ERR_ARGUMENT;
