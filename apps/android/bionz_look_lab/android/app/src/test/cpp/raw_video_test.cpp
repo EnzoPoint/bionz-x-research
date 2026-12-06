@@ -851,6 +851,38 @@ void test_lens_band_header() {
           "lens: RL56 band outside the frame ignored");
 }
 
+// The mod lays its fill pattern by offset in the FULL frame buffer: a V56 band
+// stored from line 16 holds, at its own line 0, the pattern of frame line 16.
+void test_band_unwritten_cells() {
+    const int w = 64, h = 32;
+    std::string dir = make_tmp_dir("rawlive-band-fill");
+    std::vector<std::vector<uint16_t>> scenes;
+    std::vector<uint8_t> f = rlf_file(0, {1}, w, h, scenes);
+    put32(f, 2352, 0x36354c52u);
+    put32(f, 2356, 16);
+    put32(f, 2360, h);
+    put32(f, 2364, 54);
+    const size_t base = 16u * w;
+    for (size_t k = 0; k < 32; k += 4) {  // first cell of band line 0, pattern of the full frame
+        uint32_t o = static_cast<uint32_t>(base + k);
+        put32(f, 4096 + k, (o * 0x9E3779B1u) ^ 0x5E471E00u);
+    }
+    for (size_t k = 0; k < 32; k += 4) {  // first cell of band line 4: band-relative pattern, real data for the mod
+        uint32_t o = static_cast<uint32_t>(4u * w + k);
+        put32(f, 4096 + 4u * w + k, (o * 0x9E3779B1u) ^ 0x5E471E00u);
+    }
+    put32(f, 4092, crc32_ieee(f.data(), 4092));
+    write_file(dir + "/F0000000.RLF", f);
+    Clip c;
+    Bayer b;
+    std::string err;
+    bool ok = open_clip(dir, c, err) && read_frame(c, 0, b, err);
+    bool line0_repaired = ok;
+    for (int x = 0; line0_repaired && x < 32; ++x) line0_repaired = b.codes[x] == b.codes[static_cast<size_t>(2) * w + x];
+    check(ok && b.unwritten_cells == 1 && line0_repaired,
+          "RawLive band: fill pattern found at its full-frame offset only", fmt("%g cells", b.unwritten_cells));
+}
+
 // Distortion and CA move each channel along the radius from the FULL frame's
 // centre, by the tag factor times the autoscale; checked on a coordinate image.
 void test_lens_geometry() {
@@ -1068,6 +1100,7 @@ int main() {
     test_raw1_synthetic();
     test_rawlive_synthetic();
     test_rawlive_extension_and_unwritten_cells();
+    test_band_unwritten_cells();
     test_develop();
     test_calibration();
     test_p010();

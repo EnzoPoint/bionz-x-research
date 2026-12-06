@@ -583,9 +583,12 @@ constexpr uint32_t kFillK = 0x9E3779B1u;
 constexpr uint32_t kFillB = 0x5E471E00u;
 constexpr size_t kCellBytes = 32;
 
-bool cell_unwritten(const uint8_t* frame, size_t off) {
+// base: where the stored frame starts in the mod's frame buffer. The pattern
+// is laid by offset in the full sensor frame, so a V56 band (stored from line
+// band_first_line on) carries it at band_first_line * line_bytes + o.
+bool cell_unwritten(const uint8_t* frame, size_t off, size_t base) {
     for (size_t k = 0; k < kCellBytes; k += 4) {
-        uint32_t o = static_cast<uint32_t>(off + k);
+        uint32_t o = static_cast<uint32_t>(base + off + k);
         if (rd32(frame + off + k) != ((o * kFillK) ^ kFillB)) return false;
     }
     return true;
@@ -597,12 +600,13 @@ void repair_unwritten(const Clip& clip, const uint8_t* data, Bayer& out) {
     const int cell_px = clip.packing == Packing::kCraw2 ? 32 : 16;
     const int cells = clip.width / cell_px;
     const int h = clip.height, w = clip.width;
+    const size_t base = static_cast<size_t>(clip.band_first_line) * clip.line_bytes;
     std::vector<uint8_t> bad;
     uint32_t count = 0;
     for (int y = 0; y < h; ++y) {
         const size_t row = static_cast<size_t>(y) * clip.line_bytes;
         for (int c = 0; c < cells; ++c) {
-            if (!cell_unwritten(data, row + static_cast<size_t>(c) * kCellBytes)) continue;
+            if (!cell_unwritten(data, row + static_cast<size_t>(c) * kCellBytes, base)) continue;
             if (bad.empty()) bad.assign(static_cast<size_t>(h) * cells, 0);
             bad[static_cast<size_t>(y) * cells + c] = 1;
             ++count;
