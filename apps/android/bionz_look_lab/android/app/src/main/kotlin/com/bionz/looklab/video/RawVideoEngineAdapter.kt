@@ -5,6 +5,7 @@ import com.bionz.looklab.rawvideo.DngExportResult
 import com.bionz.looklab.rawvideo.DngSequenceExporter
 import com.bionz.looklab.rawvideo.FrameRate
 import com.bionz.looklab.rawvideo.HevcMain10Exporter
+import com.bionz.looklab.rawvideo.TimelineAudio
 import com.bionz.looklab.rawvideo.RawDevelopSettings
 import com.bionz.looklab.rawvideo.RawVideoExport
 import com.bionz.looklab.rawvideo.RawVideoNative
@@ -42,10 +43,12 @@ class RawVideoEngineAdapter(
             throw IllegalStateException(NO_WHOLE_FRAME)
         }
         val rate = engine.frameRate
+        // A sound file that cannot be read never blocks the pictures: the export is then silent.
+        val audio = runCatching { TimelineAudio.of(dir, engine.info, timeline, rate) }.getOrNull()
         return LocalClip(
             dir = dir, clip = clip, width = engine.info.width, height = engine.info.height,
             frames = timeline.sources.size, fpsNum = rate.num, fpsDen = rate.den,
-            engine = engine, timeline = timeline,
+            engine = engine, timeline = timeline, audio = audio,
         )
     }
 
@@ -84,7 +87,7 @@ class RawVideoEngineAdapter(
                 val (w, h) = RawVideoExport.outputSize(clip.width, clip.height)
                 val support = synchronized(tenBitCache) { tenBitCache.getOrPut(w to h) { tenBit(w, h) } }
                 if (support !is TenBitSupport.Yes || Build.VERSION.SDK_INT < 33) throw IllegalStateException(HEVC_NOT_10BIT)
-                return when (val r = HevcMain10Exporter(support.codecName).export(engine, settings, timeline, rate, out, progress = progress)) {
+                return when (val r = HevcMain10Exporter(support.codecName).export(engine, settings, timeline, rate, out, progress = progress, audio = clip.audio)) {
                     is VideoExportResult.Done -> r.file
                     VideoExportResult.Cancelled -> out
                     is VideoExportResult.NotTenBit -> throw IllegalStateException(HEVC_NOT_10BIT)

@@ -56,6 +56,8 @@ data class LocalClip(
     val fpsDen: Int = 1001,
     val engine: com.bionz.looklab.rawvideo.RawClip? = null,
     val timeline: com.bionz.looklab.rawvideo.Timeline? = null,
+    /** The clip's sound cut to [timeline] (RawLive AUDIO.RLA + AUDIO.PCM), null when it has none. */
+    val audio: com.bionz.looklab.rawvideo.TimelineAudio? = null,
 ) : AutoCloseable {
     override fun close() {
         engine?.close()

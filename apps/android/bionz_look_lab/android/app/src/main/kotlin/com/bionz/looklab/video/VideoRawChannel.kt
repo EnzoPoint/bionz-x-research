@@ -268,12 +268,15 @@ class VideoRawChannel(private val activity: Activity, messenger: BinaryMessenger
                 val settings = ProResSettings(
                     width = w, height = h, fpsNum = local.fpsNum, fpsDen = local.fpsDen,
                     profile = if (format == "prores4444") ProResProfile.P4444 else ProResProfile.HQ_422,
+                    audioRate = local.audio?.sampleRate ?: 0, audioChannels = local.audio?.channels ?: 0,
                 )
+                val sound = local.audio
                 val out = File(exportDir, "$base.mov")
                 val outcome = ProResExport.run(
                     ProResWriter.open(out, settings), settings, local.frames,
                     { i, dst -> dev.fillRgb48(local, i, params, settings.width, settings.height, dst) },
                     { stop.get() }, progress,
+                    sound?.let { a -> ProResExport.AudioSource { a.samplesFor(it) } },
                 )
                 when (outcome) {
                     is ProResExport.Outcome.Done ->

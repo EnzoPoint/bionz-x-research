@@ -323,7 +323,7 @@ sealed class VideoExportResult {
     object Cancelled : VideoExportResult()
 }
 
-/** Develops a clip frame by frame into an HEVC Main10 MP4 (no sound yet). */
+/** Develops a clip frame by frame into an HEVC Main10 MP4, with the clip's sound in AAC when given. */
 @RequiresApi(33)
 class HevcMain10Exporter(private val codecName: String) {
 
@@ -335,7 +335,9 @@ class HevcMain10Exporter(private val codecName: String) {
         rate: FrameRate,
         out: File,
         bitRate: Int = RawVideoExport.HEVC_BIT_RATE,
-        progress: (Int, Int) -> Boolean = { _, _ -> true }
+        progress: (Int, Int) -> Boolean = { _, _ -> true },
+        /** The clip's sound cut to [timeline], null = silent. */
+        audio: TimelineAudio? = null,
     ): VideoExportResult {
         if (timeline.sources.isEmpty()) return VideoExportResult.Failed("no whole frame in the clip")
         val (w, h) = RawVideoExport.outputSize(clip.info.width, clip.info.height)
@@ -343,14 +345,20 @@ class HevcMain10Exporter(private val codecName: String) {
         part.delete()
         var muxer: MediaMuxer? = null
         var track = -1
+        var audioTrack = -1
         var started = false
+        // The muxer starts once both tracks are known: AAC's header is waited for before the first video frame.
+        val aac = audio?.let { runCatching { AacTrack(it.sampleRate, it.channels) }.getOrNull() }   // no AAC encoder: silent
+        val writeAudio: (ByteBuffer, MediaCodec.BufferInfo) -> Unit = { b, i -> muxer?.writeSampleData(audioTrack, b, i) }
         val sink = object : Main10Session.Sink {
             override fun onFormat(format: MediaFormat) {
                 val m = MediaMuxer(part.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
                 track = m.addTrack(format)
+                if (aac != null) audioTrack = m.addTrack(aac.format ?: throw IllegalStateException("AAC encoder gave no format"))
                 m.start()
                 muxer = m
                 started = true
+                aac?.flushTo(writeAudio)
             }
 
             override fun onSample(data: ByteBuffer, info: MediaCodec.BufferInfo) {
@@ -361,14 +369,21 @@ class HevcMain10Exporter(private val codecName: String) {
             // HLG frames are tagged HLG (on BT.709 primaries); every other curve is SDR video.
             val transfer = if (settings.curve == ToneCurve.HLG) MediaFormat.COLOR_TRANSFER_HLG
             else MediaFormat.COLOR_TRANSFER_SDR_VIDEO
+            if (aac != null) {
+                aac.feed(audio!!.samplesFor(0), null)
+                if (!aac.awaitFormat()) throw IllegalStateException("AAC encoder gave no format")
+            }
             val sps = Main10Session(codecName, w, h, rate, bitRate, sink, transfer).use { s ->
                 timeline.sources.forEachIndexed { n, frame ->
-                    if (!progress(n, timeline.sources.size)) return cleanup(muxer, started, part, VideoExportResult.Cancelled)
+                    if (!progress(n, timeline.sources.size)) return cleanup(muxer, started, part, VideoExportResult.Cancelled, aac)
                     s.encode(rate.ptsUs(n)) { planes -> clip.developP010(frame, settings, w, h, planes) }
+                    if (aac != null && n > 0) aac.feed(audio!!.samplesFor(n), if (started) writeAudio else null)
                 }
                 s.finish()
+                aac?.finish(writeAudio)
                 s.sps ?: throw NotTenBitException("encoder wrote no 10-bit header")
             }
+            aac?.close()
             muxer?.stop()
             muxer?.release()
             muxer = null
@@ -376,13 +391,17 @@ class HevcMain10Exporter(private val codecName: String) {
             progress(timeline.sources.size, timeline.sources.size)
             VideoExportResult.Done(out, timeline.sources.size, timeline.filled, sps)
         } catch (e: NotTenBitException) {
-            cleanup(muxer, started, part, VideoExportResult.NotTenBit(e.message ?: "not 10-bit"))
+            cleanup(muxer, started, part, VideoExportResult.NotTenBit(e.message ?: "not 10-bit"), aac)
         } catch (e: Exception) {
-            cleanup(muxer, started, part, VideoExportResult.Failed(e.message ?: e.javaClass.simpleName))
+            cleanup(muxer, started, part, VideoExportResult.Failed(e.message ?: e.javaClass.simpleName), aac)
         }
     }
 
-    private fun cleanup(muxer: MediaMuxer?, started: Boolean, part: File, r: VideoExportResult): VideoExportResult {
+    private fun cleanup(muxer: MediaMuxer?, started: Boolean, part: File, r: VideoExportResult, aac: AacTrack? = null): VideoExportResult {
+        try {
+            aac?.close()
+        } catch (_: Exception) {
+        }
         try {
             if (started) muxer?.stop()
         } catch (_: Exception) {
