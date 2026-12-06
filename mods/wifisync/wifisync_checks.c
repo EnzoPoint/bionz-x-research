@@ -206,6 +206,51 @@ static void fake_put(uint32_t index, uint8_t ext, uint32_t size) {
     fake_put_data(index, ext, size, 0, 0);
 }
 
+/* A fake card for the clip routes (/clips, /clipinfo, /clipfile, /clipcrc):
+ * entries under A:/RAW1, A:/RAWLOOP and A:/RAWLIVE, each a directory and a
+ * name as the card lists it, listed in table order (not sorted). A file
+ * reads as pattern_byte(500 + its slot, pos). Off (on == 0) outside the
+ * clip checks, so every other check sees the card it always saw. */
+#define FCL_MAX 32u
+typedef struct fcl_ent {
+    const char *dir;                 /* "A:/RAWLOOP/C001" */
+    const char *name;
+    uint32_t    size, size_hi;
+    uint8_t     attr;                /* 0x10: a folder */
+} fcl_ent;
+static struct {
+    fcl_ent    e[FCL_MAX];
+    fake_file  f[FCL_MAX];
+    uint32_t   n;
+    uint32_t   on;
+    uint32_t   rawlive;              /* A:/RAWLIVE exists */
+    uint32_t   calls;                /* clip listings */
+    const char *fail_dir;            /* a listing of that directory says "cut" */
+} g_fcl;
+
+static char fcl_up(char ch) { return (ch >= 'a' && ch <= 'z') ? (char)(ch - 32) : ch; }
+
+/* path == dir + "/" + name, case folded. */
+static int fcl_is(const char *path, const char *dir, const char *name) {
+    uint32_t i = 0, j = 0;
+    while (dir[j]) { if (fcl_up(path[i]) != fcl_up(dir[j])) return 0; i++; j++; }
+    if (path[i++] != '/') return 0;
+    for (j = 0; name[j]; j++, i++)
+        if (fcl_up(path[i]) != fcl_up(name[j])) return 0;
+    return path[i] == 0;
+}
+
+/* The slot of the file at path, or -1 (folders are not files). */
+static int fcl_find(const char *path) {
+    uint32_t i;
+    for (i = 0; i < g_fcl.n; i++)
+        if (!(g_fcl.e[i].attr & 0x10u) && fcl_is(path, g_fcl.e[i].dir, g_fcl.e[i].name)) return (int)i;
+    return -1;
+}
+
+static int fcl_path(const char *path) { return g_fcl.on && path[0] == 'A' && path[1] == ':' && path[2] == '/' &&
+                                               path[3] == 'R' && path[4] == 'A' && path[5] == 'W'; }
+
 static char g_last_stat_path[WS_PATH_MAX];  /* the last path Fsys_Stat was asked for */
 static int fs_stat(void *ctx, const char *path, uint32_t *size, uint32_t *mtime) {
     uint32_t index, i;
@@ -215,6 +260,13 @@ static int fs_stat(void *ctx, const char *path, uint32_t *size, uint32_t *mtime)
     g_fs.stats++;
     for (i = 0; path[i] && i + 1u < WS_PATH_MAX; i++) g_last_stat_path[i] = path[i];
     g_last_stat_path[i] = 0;
+    if (fcl_path(path)) {                        /* a clip file: 4 GiB or more is refused, as on the camera */
+        int k = fcl_find(path);
+        if (k < 0 || g_fcl.e[k].size_hi) return -1;
+        *size = g_fcl.e[k].size;
+        *mtime = 0x30000000u + (uint32_t)k + (g_fcl.f[k].gen << 16);
+        return 0;
+    }
     g_fs.now += g_fs.pace_stat_ms;
     if (fake_parse(path, &index, &ext) != 0) return -1;
     g_lookup_path = path;
@@ -234,6 +286,17 @@ static int fs_open(void *ctx, const char *path, void **handle) {
     (void)ctx;
     g_fs.opens++;
     g_fs.now += g_fs.hit_ms;
+    if (fcl_path(path)) {
+        int k = fcl_find(path);
+        if (k < 0 || g_fcl.e[k].size_hi) return -2;
+        f = &g_fcl.f[k];
+        f->used = 1;
+        f->index = 500u + (uint32_t)k;
+        f->size = g_fcl.e[k].size;
+        f->pos = 0;
+        *handle = f;
+        return 0;
+    }
     if (fake_parse(path, &index, &ext) != 0) return -1;
     g_lookup_path = path;
     f = fake_lookup(index, ext);
@@ -478,6 +541,7 @@ static void reset_all(void) {
     g_stop_at_read = 0;
     g_rewrite_at_read = 0;
     g_cat_entries = 0;
+    g_fcl.on = 0;
     plat.yield = fake_yield;
     ws_init(&g_srv, &cfg, &fs, &plat, g_io, sizeof(g_io));
     ws_memcpy(g_srv.fw, "test-1", 7);
@@ -506,7 +570,8 @@ static void run_protocol_checks(void) {
                                                    "\"last_presuspend_rc\":0,"));
         /* reset_all() gives no catalog: the app keeps the queue alone. */
         chk("http_status_catalog_none", contains(c.resp, "\"catalog\":0,\"catalog_pages\":0,\"catalog_cut\":0,"
-                                                         "\"cfiles_served\":0,\"cpreviews_served\":0}"));
+                                                         "\"cfiles_served\":0,\"cpreviews_served\":0,"
+                                                         "\"clips\":0,\"clipfiles_served\":0}"));
     }
 
     /* Manifest lists the queued ARW only. */
@@ -2552,7 +2617,9 @@ static void run_status_widest_checks(void) {
     g_srv.suspend_unavail = 1;
     g_srv.listing_abandoned = 0xFFFFFFFFu;
     g_srv.cat.list = cat_list;
+    g_srv.cat.stat = fs_stat;
     g_srv.catalog_pages = g_srv.catalog_cut = g_srv.cfiles_served = g_srv.cpreviews_served = 0xFFFFFFFFu;
+    g_srv.clipfiles_served = 0xFFFFFFFFu;
     g_srv.watcher = 1;                                   /* the longest capture_reason */
     g_srv.watcher_why = WS_WATCH_NO_SITE;
     g_srv.folder_switches = 0xFFFFFFFFu;
@@ -2562,7 +2629,8 @@ static void run_status_widest_checks(void) {
     body = (ws_http_serve(&g_srv, &k) == 0) ? resp_content_length(g_conn.resp) : 0xFFFFFFFFu;
     chk("status_widest_served", body != 0xFFFFFFFFu && contains(g_conn.resp, "\"bytes_pending\":4398046510080,") &&
                                 contains(g_conn.resp, "\"last_presuspend_rc\":4294967295,\"catalog\":1,") &&
-                                contains(g_conn.resp, "\"cpreviews_served\":4294967295}"));
+                                contains(g_conn.resp, "\"cpreviews_served\":4294967295,\"clips\":1,"
+                                                      "\"clipfiles_served\":4294967295}"));
     chk("status_widest_has_margin", body != 0xFFFFFFFFu && body + WS_STATUS_MARGIN <= WS_STATUS_MAX);
     chk("status_widest_has_identity", contains(g_conn.resp, "\"target\":\"TTTTTTTTTTTTTTT\",") &&
                                       contains(g_conn.resp, "\"firmware\":\"VVVVVVV\",") &&
@@ -4065,6 +4133,456 @@ static void run_watcher_big_folder_checks(void) {
     g_range_lo = g_range_hi = 0;
 }
 
+/* ---- clip routes: /clips, /clipinfo, /clipfile, /clipcrc ------------------ */
+static void fcl_add(const char *dir, const char *name, uint32_t size, uint32_t size_hi, uint8_t attr) {
+    fcl_ent *e;
+    if (g_fcl.n >= FCL_MAX) return;
+    e = &g_fcl.e[g_fcl.n++];
+    e->dir = dir;
+    e->name = name;
+    e->size = size;
+    e->size_hi = size_hi;
+    e->attr = attr;
+}
+
+/* Emit one clip entry (its date from its slot); 1 when the listing must stop. */
+static int fcl_emit(int (*each)(void *, const ws_cat_item *), void *arg, const char *name, uint32_t size,
+                    uint32_t size_hi, uint32_t stem, uint8_t attr, uint32_t deadline) {
+    ws_cat_item it;
+    it.name = name;
+    it.size_lo = size;
+    it.size_hi = size_hi;
+    it.has_meta = g_fc.meta ? 1u : 0u;
+    it.attr = g_fc.meta ? attr : 0u;
+    it.fat_date = (g_fc.meta && stem) ? fc_date(stem) : 0u;
+    it.fat_time = (g_fc.meta && stem) ? fc_time(stem) : 0u;
+    g_cat_entries++;
+    if (each(arg, &it)) return 1;
+    g_fs.now += g_fc.cost_ms;
+    return (int32_t)(g_fs.now - deadline) >= 0 ? 1 : 0;
+}
+
+/* ws_cat_ops.list of the clip checks: the clip fake for A:/RAW..., the
+ * photo fake (cat_list) for anything else. */
+static int fcl_list(void *ctx, const char *dir, uint32_t deadline,
+                    int (*each)(void *arg, const ws_cat_item *it), void *arg) {
+    uint32_t i, found = 0;
+    if (!fcl_path(dir)) return cat_list(ctx, dir, deadline, each, arg);
+    g_fcl.calls++;
+    if (ws_streq(dir, "A:/RAW1") || ws_streq(dir, "A:/RAWLOOP") || (g_fcl.rawlive && ws_streq(dir, "A:/RAWLIVE")))
+        found = 1;
+    for (i = 0; i < g_fcl.n && !found; i++)
+        if ((g_fcl.e[i].attr & 0x10u) && fcl_is(dir, g_fcl.e[i].dir, g_fcl.e[i].name) &&
+            (g_fcl.rawlive || !fcl_is(dir, "A:/RAWLIVE", g_fcl.e[i].name)))
+            found = 1;
+    if (!found) return -1;
+    if (g_fcl.fail_dir && ws_streq(dir, g_fcl.fail_dir)) return 1;
+    if (fcl_emit(each, arg, ".", 0, 0, 0, 0x10, deadline) || fcl_emit(each, arg, "..", 0, 0, 0, 0x10, deadline))
+        return 1;
+    for (i = 0; i < g_fcl.n; i++) {
+        uint32_t j = 0;
+        const char *d = g_fcl.e[i].dir;
+        while (d[j] && fcl_up(d[j]) == fcl_up(dir[j])) j++;
+        if (d[j] || dir[j]) continue;
+        if (fcl_emit(each, arg, g_fcl.e[i].name, g_fcl.e[i].size, g_fcl.e[i].size_hi, i + 1u, g_fcl.e[i].attr,
+                     deadline))
+            return 1;
+    }
+    return 0;
+}
+
+static void clip_setup(void) {
+    cat_setup();
+    ws_memset(&g_fcl, 0, sizeof(g_fcl));
+    g_fcl.on = 1;
+    g_srv.cat.list = fcl_list;
+    g_srv.cat.stat = fs_stat;
+    fcl_add("A:/RAW1", "S002", 0, 0, 0x10);                 /* 1 */
+    fcl_add("A:/RAW1", "MISC", 0, 0, 0x10);                 /* 2: no clip name */
+    fcl_add("A:/RAW1", "S003", 100, 0, 0x20);               /* 3: a file named like a clip */
+    fcl_add("A:/RAW1", "S001", 0, 0, 0x10);                 /* 4 */
+    fcl_add("A:/RAW1", "s004", 0, 0, 0x10);                 /* 5: lower case, empty */
+    fcl_add("A:/RAW1/S001", "RAW1_001.HDR", 100, 0, 0x20);  /* 6 */
+    fcl_add("A:/RAW1/S001", "README.TXT", 50, 0, 0x20);     /* 7: not a clip file */
+    fcl_add("A:/RAW1/S001", "RAW1_001.BIN", 3000, 0, 0x20); /* 8 */
+    fcl_add("A:/RAW1/S002", "RAW1_002.BIN", 5000, 1, 0x20); /* 9: 4 GiB or more */
+    fcl_add("A:/RAW1/S002", "RAW1_002.HDR", 200, 0, 0x20);  /* 10 */
+    fcl_add("A:/RAWLOOP", "C002", 0, 0, 0x10);              /* 11 */
+    fcl_add("A:/RAWLOOP", "C001", 0, 0, 0x10);              /* 12 */
+    fcl_add("A:/RAWLOOP", "C003", 0, 0, 0x10);              /* 13 */
+    fcl_add("A:/RAWLOOP/C001", "V002.BIN", 4000, 0, 0x20);  /* 14 */
+    fcl_add("A:/RAWLOOP/C001", "INDEX.CSV", 30, 0, 0x20);   /* 15 */
+    fcl_add("A:/RAWLOOP/C001", "V001.BIN", 4000, 0, 0x20);  /* 16 */
+    fcl_add("A:/RAWLOOP/C001", "CLIP.HDR", 64, 0, 0x20);    /* 17 */
+    fcl_add("A:/RAWLOOP/C001", "V001.TMP", 10, 0, 0x20);    /* 18: not a clip file */
+    fcl_add("A:/RAWLOOP/C001", "SUB", 0, 0, 0x10);          /* 19: a folder */
+    fcl_add("A:/RAWLOOP/C002", "V001.BIN", 1000, 0, 0x20);  /* 20 */
+    fcl_add("A:/RAWLOOP/C003", "V001.BIN", 0xFFFFFFF0u, 0, 0x20);
+    fcl_add("A:/RAWLOOP/C003", "V002.BIN", 0xFFFFFFF0u, 0, 0x20);
+    fcl_add("A:/RAWLOOP/C003", "V003.BIN", 0xFFFFFFF0u, 0, 0x20);
+    fcl_add("A:/RAWLIVE", "C0001", 0, 0, 0x10);             /* 24 */
+    fcl_add("A:/RAWLIVE/C0001", "L0001.RLF", 2600, 0, 0x20);
+    fcl_add("A:/RAWLIVE/C0001", "ABCDEFGH.RLF", 2500, 0, 0x20);
+    fcl_add("A:/RAWLIVE/C0001", "TOOLONGNAME.RLF", 1, 0, 0x20);
+}
+
+/* One GET; its answer in g_conn.resp. */
+static int clip_req(const char *method, const char *target, const char *extra) {
+    char req[256];
+    ws_buf_lite b;
+    ws_conn k;
+    blite_init(&b, req, sizeof(req));
+    blite_puts(&b, method);
+    blite_puts(&b, " ");
+    blite_puts(&b, target);
+    blite_puts(&b, " HTTP/1.1\r\n");
+    blite_puts(&b, extra);
+    blite_puts(&b, "\r\n");
+    conn_init(&g_conn, &g_srv, req);
+    k = conn_ops(&g_conn);
+    return ws_http_serve(&g_srv, &k);
+}
+
+static int clip_get(const char *target) { return clip_req("GET", target, ""); }
+
+static uint32_t count_of(const char *hay, const char *needle) {
+    uint32_t n = 0;
+    const char *p = hay;
+    while ((p = strstr_local(p, needle)) != 0) { n++; p++; }
+    return n;
+}
+
+/* The needles appear in this order in the answer. */
+static int in_order(const char *const *needles, uint32_t n) {
+    const char *p = g_conn.resp;
+    uint32_t i;
+    for (i = 0; i < n; i++) {
+        p = strstr_local(p, needles[i]);
+        if (!p) return 0;
+        p++;
+    }
+    return 1;
+}
+
+static void resp_next(char *out, uint32_t cap) {
+    const char *q = after_of(g_conn.resp, "\"next\":\"");
+    uint32_t i;
+    for (i = 0; q && q[i] && q[i] != '"' && i + 1u < cap; i++) out[i] = q[i];
+    out[i] = 0;
+}
+
+/* Page through /clips: the clips listed, or 0xFFFFFFFF on an answer that is not a page. */
+static uint32_t clips_walk_all(uint32_t limit, uint32_t *pages) {
+    char after[24], target[64];
+    uint32_t total = 0, done = 0;
+    ws_buf_lite b;
+    after[0] = 0;
+    *pages = 0;
+    while (!done && *pages < 50u) {
+        blite_init(&b, target, sizeof(target));
+        blite_puts(&b, "/clips?after=");
+        blite_puts(&b, after);
+        blite_puts(&b, "&limit=");
+        blite_putu(&b, limit);
+        if (clip_get(target) != 0 || !contains(g_conn.resp, "HTTP/1.1 200 OK")) return 0xFFFFFFFFu;
+        total += count_of(g_conn.resp, "{\"root\":");
+        resp_next(after, sizeof(after));
+        done = contains(g_conn.resp, "\"done\":true") ? 1u : 0u;
+        (*pages)++;
+    }
+    return total;
+}
+
+static void run_clip_name_checks(void) {
+    chk("clip_root_ok", ws_clip_root_ok("RAW1") == WS_CLIP_RAW1 && ws_clip_root_ok("RAWLOOP") == WS_CLIP_RAWLOOP &&
+                        ws_clip_root_ok("RAWLIVE") == WS_CLIP_RAWLIVE);
+    chk("clip_root_refused", !ws_clip_root_ok("raw1") && !ws_clip_root_ok("RAW2") && !ws_clip_root_ok("RAWLOOPX") &&
+                             !ws_clip_root_ok("DCIM") && !ws_clip_root_ok("") && !ws_clip_root_ok("..") &&
+                             !ws_clip_root_ok(0));
+    chk("clip_dir_ok", ws_clip_dir_ok(WS_CLIP_RAW1, "S001") && ws_clip_dir_ok(WS_CLIP_RAW1, "S999") &&
+                       ws_clip_dir_ok(WS_CLIP_RAWLOOP, "C000") && ws_clip_dir_ok(WS_CLIP_RAWLIVE, "C0001"));
+    chk("clip_dir_refused", !ws_clip_dir_ok(WS_CLIP_RAW1, "C001") && !ws_clip_dir_ok(WS_CLIP_RAW1, "S01") &&
+                            !ws_clip_dir_ok(WS_CLIP_RAW1, "S0001") && !ws_clip_dir_ok(WS_CLIP_RAW1, "s001") &&
+                            !ws_clip_dir_ok(WS_CLIP_RAWLOOP, "C0001") && !ws_clip_dir_ok(WS_CLIP_RAWLIVE, "C001") &&
+                            !ws_clip_dir_ok(WS_CLIP_RAWLOOP, "C00A") && !ws_clip_dir_ok(WS_CLIP_RAWLOOP, "..") &&
+                            !ws_clip_dir_ok(WS_CLIP_RAWLOOP, "C001/") && !ws_clip_dir_ok(0, "S001") &&
+                            !ws_clip_dir_ok(4, "C001") && !ws_clip_dir_ok(WS_CLIP_RAW1, ""));
+    chk("clip_name_ok", ws_clip_name_ok(WS_CLIP_RAW1, "RAW1_001.BIN") && ws_clip_name_ok(WS_CLIP_RAW1, "RAW1_999.HDR") &&
+                        ws_clip_name_ok(WS_CLIP_RAWLOOP, "V000.BIN") && ws_clip_name_ok(WS_CLIP_RAWLOOP, "CLIP.HDR") &&
+                        ws_clip_name_ok(WS_CLIP_RAWLOOP, "INDEX.CSV") && ws_clip_name_ok(WS_CLIP_RAWLIVE, "A.RLF") &&
+                        ws_clip_name_ok(WS_CLIP_RAWLIVE, "ABCDEFGH.RLF") && ws_clip_name_ok(WS_CLIP_RAWLIVE, "L_0001.RLF"));
+    chk("clip_name_refused", !ws_clip_name_ok(WS_CLIP_RAW1, "raw1_001.bin") && !ws_clip_name_ok(WS_CLIP_RAW1, "RAW1_01.BIN") &&
+                             !ws_clip_name_ok(WS_CLIP_RAW1, "RAW1_001.CSV") && !ws_clip_name_ok(WS_CLIP_RAW1, "RAW2_001.BIN") &&
+                             !ws_clip_name_ok(WS_CLIP_RAW1, "RAW1_001.BIN/") && !ws_clip_name_ok(WS_CLIP_RAW1, "V001.BIN") &&
+                             !ws_clip_name_ok(WS_CLIP_RAWLOOP, "V0001.BIN") && !ws_clip_name_ok(WS_CLIP_RAWLOOP, "V001.HDR") &&
+                             !ws_clip_name_ok(WS_CLIP_RAWLOOP, "CLIP.BIN") && !ws_clip_name_ok(WS_CLIP_RAWLOOP, "INDEX.CSVX") &&
+                             !ws_clip_name_ok(WS_CLIP_RAWLOOP, "../V001.BIN") && !ws_clip_name_ok(WS_CLIP_RAWLIVE, ".RLF") &&
+                             !ws_clip_name_ok(WS_CLIP_RAWLIVE, "ABCDEFGHI.RLF") && !ws_clip_name_ok(WS_CLIP_RAWLIVE, "A-B.RLF") &&
+                             !ws_clip_name_ok(WS_CLIP_RAWLIVE, "A.B.RLF") && !ws_clip_name_ok(WS_CLIP_RAWLIVE, "*.RLF") &&
+                             !ws_clip_name_ok(WS_CLIP_RAWLIVE, "a.rlf") && !ws_clip_name_ok(WS_CLIP_RAWLIVE, "A.RLF ") &&
+                             !ws_clip_name_ok(WS_CLIP_RAWLIVE, "DSC00001.JPG") && !ws_clip_name_ok(0, "CLIP.HDR") &&
+                             !ws_clip_name_ok(WS_CLIP_RAWLIVE, ""));
+}
+
+static void run_clip_page_checks(void) {
+    uint32_t total, pages;
+    char next[24];
+    clip_setup();
+    {
+        static const char *const order[6] = { "\"clip\":\"S001\"", "\"clip\":\"S002\"", "\"clip\":\"S004\"",
+                                              "\"clip\":\"C001\"", "\"clip\":\"C002\"", "\"clip\":\"C003\"" };
+        chk("clips_all_in_order", clip_get("/clips") == 0 && contains(g_conn.resp, "HTTP/1.1 200 OK") &&
+                                  contains(g_conn.resp, "Content-Type: application/json") && in_order(order, 6) &&
+                                  contains(g_conn.resp, "],\"count\":6,\"next\":\"RAWLOOP/C003\",\"done\":true,"));
+    }
+    chk("clips_echo_after_limit", contains(g_conn.resp, "{\"after\":\"\",\"limit\":20,\"clips\":[{\"root\":\"RAW1\","));
+    chk("clips_entry_fields", contains(g_conn.resp, "{\"root\":\"RAW1\",\"clip\":\"S001\",\"files\":2,\"bytes\":3100,"
+                                                    "\"first\":\"2026-11-07T12:34:12\",\"last\":\"2026-11-09T12:34:16\"}"));
+    chk("clips_4gib_file_left_out", contains(g_conn.resp, "\"clip\":\"S002\",\"files\":1,\"bytes\":200,"));
+    chk("clips_lower_case_folder_empty", contains(g_conn.resp, "{\"root\":\"RAW1\",\"clip\":\"S004\",\"files\":0,\"bytes\":0,"
+                                                               "\"first\":null,\"last\":null}"));
+    chk("clips_odd_names_left_out", contains(g_conn.resp, "\"clip\":\"C001\",\"files\":4,\"bytes\":8094,") &&
+                                    !contains(g_conn.resp, "MISC") && !contains(g_conn.resp, "S003"));
+    chk("clips_bytes_past_4gib", contains(g_conn.resp, "\"clip\":\"C003\",\"files\":3,\"bytes\":12884901840,"));
+    chk("clips_no_rawlive_empty", !contains(g_conn.resp, "RAWLIVE"));
+    chk("clips_page_one", clip_get("/clips?limit=2") == 0 &&
+                          contains(g_conn.resp, "\"count\":2,\"next\":\"RAW1/S002\",\"done\":false,"));
+    chk("clips_page_two_crosses_root", clip_get("/clips?after=RAW1/S002&limit=2") == 0 &&
+                                       contains(g_conn.resp, "\"clip\":\"S004\"") && contains(g_conn.resp, "\"clip\":\"C001\"") &&
+                                       contains(g_conn.resp, "\"count\":2,\"next\":\"RAWLOOP/C001\",\"done\":false,"));
+    chk("clips_page_three", clip_get("/clips?after=RAWLOOP/C001&limit=2") == 0 &&
+                            contains(g_conn.resp, "\"count\":2,\"next\":\"RAWLOOP/C003\",\"done\":false,"));
+    chk("clips_page_last_empty", clip_get("/clips?after=RAWLOOP/C003&limit=2") == 0 &&
+                                 contains(g_conn.resp, "\"clips\":[],\"count\":0,\"next\":\"RAWLOOP/C003\",\"done\":true,"));
+    total = clips_walk_all(1, &pages);
+    chk("clips_walk_limit_1", total == 6u && pages == 7u);
+    total = clips_walk_all(4, &pages);
+    chk("clips_walk_limit_4", total == 6u && pages == 2u);
+    chk("clips_after_lower_case", clip_get("/clips?after=raw1/s001&limit=1") == 0 &&
+                                  contains(g_conn.resp, "{\"after\":\"RAW1/S001\",") && contains(g_conn.resp, "\"clip\":\"S002\""));
+    chk("clips_after_percent_2f", clip_get("/clips?after=RAWLOOP%2FC002&limit=5") == 0 &&
+                                  contains(g_conn.resp, "\"count\":1,\"next\":\"RAWLOOP/C003\",\"done\":true,"));
+    {
+        static const char bad[7][40] = { "DCIM/100MSDCF", "RAW1/C001", "RAW1", "RAW1/S001/X", "../S001",
+                                         "RAWLIVE/C001", "RAW1/S0011" };
+        uint32_t i, ok = 0;
+        for (i = 0; i < 7u; i++) {
+            char target[64];
+            ws_buf_lite b;
+            blite_init(&b, target, sizeof(target));
+            blite_puts(&b, "/clips?after=");
+            blite_puts(&b, bad[i]);
+            if (clip_get(target) == 0 && contains(g_conn.resp, "400 Bad Request") && contains(g_conn.resp, "bad_after")) ok++;
+        }
+        chk("clips_bad_after_400", ok == 7u);
+    }
+    chk("clips_bad_limit_400", clip_get("/clips?limit=x") == 0 && contains(g_conn.resp, "bad_limit"));
+    chk("clips_limit_clamped", clip_get("/clips?limit=999") == 0 && contains(g_conn.resp, "\"limit\":50,"));
+    chk("clips_post_405", clip_req("POST", "/clips", "") == 0 && contains(g_conn.resp, "405"));
+    chk("clips_other_route_404", clip_get("/clipsx") == 0 && contains(g_conn.resp, "no_route"));
+
+    g_fcl.rawlive = 1;
+    chk("clips_rawlive_after_rawloop", clip_get("/clips?after=RAWLOOP/C003") == 0 &&
+                                       contains(g_conn.resp, "{\"root\":\"RAWLIVE\",\"clip\":\"C0001\",\"files\":2,\"bytes\":5100,") &&
+                                       contains(g_conn.resp, "\"next\":\"RAWLIVE/C0001\",\"done\":true,"));
+
+    /* Cut listings: a root or a clip folder that says "cut" is never used in part. */
+    g_fcl.fail_dir = "A:/RAW1";
+    chk("clips_cut_first_root_503", clip_get("/clips") == 0 && contains(g_conn.resp, "503") &&
+                                    contains(g_conn.resp, "\"error\":\"busy\""));
+    g_fcl.fail_dir = "A:/RAWLOOP/C002";
+    chk("clips_cut_later_clip_partial", clip_get("/clips?limit=50") == 0 && contains(g_conn.resp, "200 OK") &&
+                                        contains(g_conn.resp, "\"count\":4,\"next\":\"RAWLOOP/C001\",\"done\":false,") &&
+                                        !contains(g_conn.resp, "\"clip\":\"C002\""));
+    g_fcl.fail_dir = 0;
+    g_fc.cost_ms = WS_CAT_BUDGET_MS;
+    chk("clips_deadline_503", clip_get("/clips") == 0 && contains(g_conn.resp, "\"error\":\"busy\""));
+    g_fc.cost_ms = 0;
+
+    /* The client leaves during the walk: no answer. */
+    {
+        uint32_t gone = g_srv.client_gone;
+        conn_init(&g_conn, &g_srv, "GET /clips HTTP/1.1\r\n\r\n");
+        g_conn.gone_at_entry = g_cat_entries + 3u;
+        {
+            ws_conn k = conn_ops(&g_conn);
+            chk("clips_client_gone", ws_http_serve(&g_srv, &k) != 0 && g_conn.resp_len == 0u &&
+                                     g_srv.client_gone == gone + 1u);
+        }
+    }
+
+    /* No catalog ops, or no stat op (a size past 4 GiB could not be refused): 404. */
+    g_srv.cat.stat = 0;
+    chk("clips_no_stat_404", clip_get("/clips") == 0 && contains(g_conn.resp, "404") && contains(g_conn.resp, "no_catalog"));
+    g_srv.cat.list = 0;
+    chk("clips_no_ops_404", clip_get("/clips") == 0 && contains(g_conn.resp, "no_catalog") &&
+                            clip_get("/clipinfo/RAWLOOP/C001") == 0 && contains(g_conn.resp, "no_catalog") &&
+                            clip_get("/clipfile/RAWLOOP/C001/V001.BIN") == 0 && contains(g_conn.resp, "no_catalog") &&
+                            clip_get("/clipcrc/RAWLOOP/C001/V001.BIN") == 0 && contains(g_conn.resp, "no_catalog"));
+    chk("clips_status_none", clip_get("/status") == 0 && contains(g_conn.resp, "\"clips\":0,\"clipfiles_served\":0}"));
+
+    /* /clipinfo: one clip's files by name, paged. */
+    clip_setup();
+    {
+        static const char *const order[4] = { "\"name\":\"CLIP.HDR\"", "\"name\":\"INDEX.CSV\"",
+                                              "\"name\":\"V001.BIN\"", "\"name\":\"V002.BIN\"" };
+        chk("clipinfo_sorted", clip_get("/clipinfo/RAWLOOP/C001") == 0 && contains(g_conn.resp, "200 OK") &&
+                               in_order(order, 4) && !contains(g_conn.resp, "V001.TMP") && !contains(g_conn.resp, "SUB"));
+    }
+    chk("clipinfo_head_fields", contains(g_conn.resp, "{\"root\":\"RAWLOOP\",\"clip\":\"C001\",\"after\":\"\",\"limit\":200,"
+                                                      "\"files\":4,\"bytes\":8094,\"entries\":[{\"name\":\"CLIP.HDR\","
+                                                      "\"size\":64,\"date\":\"2026-11-18T12:34:34\"}"));
+    chk("clipinfo_tail", contains(g_conn.resp, "],\"count\":4,\"next\":\"V002.BIN\",\"done\":true,"));
+    chk("clipinfo_page_one", clip_get("/clipinfo/RAWLOOP/C001?limit=2") == 0 &&
+                             contains(g_conn.resp, "\"files\":4,") &&
+                             contains(g_conn.resp, "],\"count\":2,\"next\":\"INDEX.CSV\",\"done\":false,"));
+    resp_next(next, sizeof(next));
+    chk("clipinfo_page_two", clip_get("/clipinfo/RAWLOOP/C001?after=INDEX.CSV&limit=2") == 0 &&
+                             contains(g_conn.resp, "\"name\":\"V001.BIN\"") && !contains(g_conn.resp, "CLIP.HDR") &&
+                             contains(g_conn.resp, "],\"count\":2,\"next\":\"V002.BIN\",\"done\":true,") &&
+                             ws_streq(next, "INDEX.CSV"));
+    chk("clipinfo_lower_case", clip_get("/clipinfo/rawloop/c001?after=v001.bin") == 0 &&
+                               contains(g_conn.resp, "{\"root\":\"RAWLOOP\",\"clip\":\"C001\",\"after\":\"V001.BIN\",") &&
+                               contains(g_conn.resp, "\"count\":1,"));
+    chk("clipinfo_4gib_left_out", clip_get("/clipinfo/RAW1/S002") == 0 && contains(g_conn.resp, "\"files\":1,\"bytes\":200,") &&
+                                  !contains(g_conn.resp, "RAW1_002.BIN"));
+    chk("clipinfo_absent_404", clip_get("/clipinfo/RAWLOOP/C009") == 0 && contains(g_conn.resp, "404") &&
+                               contains(g_conn.resp, "not_found"));
+    chk("clipinfo_bad_after_400", clip_get("/clipinfo/RAWLOOP/C001?after=DSC00001.JPG") == 0 &&
+                                  contains(g_conn.resp, "bad_after"));
+    g_fcl.rawlive = 1;
+    {
+        static const char *const order[2] = { "\"name\":\"ABCDEFGH.RLF\"", "\"name\":\"L0001.RLF\"" };
+        chk("clipinfo_rawlive_long_name_left_out", clip_get("/clipinfo/RAWLIVE/C0001") == 0 &&
+                                                   contains(g_conn.resp, "\"files\":2,\"bytes\":5100,") &&
+                                                   in_order(order, 2) && !contains(g_conn.resp, "TOOLONG"));
+    }
+    /* A cursor shorter than 12 characters: the 12-byte compare sees zero
+     * bytes after its end (no uninitialized read), so the cursor's own name
+     * is left out and the next one comes first. */
+    (void)clip_get("/clipinfo/RAWLIVE/C0001?after=ABCDEFGH.RLF");
+    chk("clipinfo_after_short_name", clip_get("/clipinfo/RAWLOOP/C001?after=V001.BIN") == 0 &&
+                                     contains(g_conn.resp, "\"entries\":[{\"name\":\"V002.BIN\",") &&
+                                     contains(g_conn.resp, "],\"count\":1,\"next\":\"V002.BIN\",\"done\":true,"));
+    g_fcl.fail_dir = "A:/RAWLOOP/C001";
+    chk("clipinfo_cut_503", clip_get("/clipinfo/RAWLOOP/C001") == 0 && contains(g_conn.resp, "503") &&
+                            contains(g_conn.resp, "busy"));
+    g_fcl.fail_dir = 0;
+}
+
+static void run_clip_file_checks(void) {
+    static uint8_t ref[4000];
+    uint32_t i, crc, stats;
+    char hex[9], want[64];
+    const char *body;
+    ws_buf_lite b;
+    clip_setup();
+    g_fcl.rawlive = 1;
+    /* V001.BIN of RAWLOOP/C001 is slot 15 of the fake: pattern 515. */
+    for (i = 0; i < 4000u; i++) ref[i] = pattern_byte(515, i);
+    crc = ref_crc32(ref, 4000);
+    hex8(crc, hex);
+    body = (clip_get("/clipfile/RAWLOOP/C001/V001.BIN") == 0) ? resp_body(g_conn.resp) : 0;
+    chk("clipfile_200_whole", body && contains(g_conn.resp, "HTTP/1.1 200 OK") &&
+                              contains(g_conn.resp, "Content-Type: application/octet-stream") &&
+                              contains(g_conn.resp, "X-File-Size: 4000") && contains(g_conn.resp, "X-CRC32: pending") &&
+                              contains(g_conn.resp, "Accept-Ranges: bytes") && contains(g_conn.resp, "X-File-Name: V001.BIN") &&
+                              resp_content_length(g_conn.resp) == 4000u &&
+                              (uint32_t)(g_conn.resp + g_conn.resp_len - body) == 4000u && !ws_memcmp(body, ref, 4000));
+    chk("clipfile_path", ws_streq(g_last_stat_path, "A:/RAWLOOP/C001/V001.BIN"));
+    chk("clipfile_counted_apart", g_srv.clipfiles_served == 1u && g_srv.cfiles_served == 0u && g_srv.files_served == 0u &&
+                                  g_srv.q.head == 0u);
+    blite_init(&b, want, sizeof(want));
+    blite_puts(&b, "\"name\":\"V001.BIN\",\"size\":4000,\"crc32\":\"");
+    blite_puts(&b, hex);
+    blite_puts(&b, "\"}");
+    chk("clipcrc_after_stream", clip_get("/clipcrc/RAWLOOP/C001/V001.BIN") == 0 &&
+                                contains(g_conn.resp, "{\"root\":\"RAWLOOP\",\"clip\":\"C001\",") && contains(g_conn.resp, want));
+    blite_init(&b, want, sizeof(want));
+    blite_puts(&b, "X-CRC32: ");
+    blite_puts(&b, hex);
+    chk("clipfile_crc_cache_hit", clip_get("/clipfile/RAWLOOP/C001/V001.BIN") == 0 && contains(g_conn.resp, want));
+    body = (clip_req("GET", "/clipfile/RAWLOOP/C001/V001.BIN", "Range: bytes=1000-1999\r\n") == 0) ? resp_body(g_conn.resp) : 0;
+    chk("clipfile_range_206", body && contains(g_conn.resp, "206 Partial Content") &&
+                              contains(g_conn.resp, "Content-Range: bytes 1000-1999/4000") &&
+                              resp_content_length(g_conn.resp) == 1000u && !ws_memcmp(body, ref + 1000, 1000) &&
+                              contains(g_conn.resp, want));
+    chk("clipfile_range_past_end_416", clip_req("GET", "/clipfile/RAWLOOP/C001/V001.BIN", "Range: bytes=4000-\r\n") == 0 &&
+                                       contains(g_conn.resp, "416") && contains(g_conn.resp, "Content-Range: bytes */4000"));
+    chk("clipfile_lower_case", clip_get("/clipfile/rawloop/c001/v001.bin") == 0 && contains(g_conn.resp, "200 OK") &&
+                               ws_streq(g_last_stat_path, "A:/RAWLOOP/C001/V001.BIN"));
+    chk("clipfile_rawlive", clip_get("/clipfile/RAWLIVE/C0001/ABCDEFGH.RLF") == 0 && contains(g_conn.resp, "200 OK") &&
+                            contains(g_conn.resp, "X-File-Size: 2500") && contains(g_conn.resp, "X-File-Name: ABCDEFGH.RLF"));
+    chk("clipfile_4gib_404", clip_get("/clipfile/RAW1/S002/RAW1_002.BIN") == 0 && contains(g_conn.resp, "404") &&
+                             contains(g_conn.resp, "not_found") && !contains(g_conn.resp, "X-File-Size"));
+    chk("clipfile_absent_404", clip_get("/clipfile/RAWLOOP/C001/V009.BIN") == 0 && contains(g_conn.resp, "not_found"));
+    chk("clipfile_post_405", clip_req("POST", "/clipfile/RAWLOOP/C001/V001.BIN", "") == 0 && contains(g_conn.resp, "405"));
+
+    /* /clipcrc: null when unknown, ?crc=1 reads it now and keeps it. */
+    {
+        static uint8_t r2[1000];
+        uint32_t reads;
+        for (i = 0; i < 1000u; i++) r2[i] = pattern_byte(519, i);   /* C002/V001.BIN: slot 19 */
+        hex8(ref_crc32(r2, 1000), hex);
+        chk("clipcrc_null", clip_get("/clipcrc/RAWLOOP/C002/V001.BIN") == 0 &&
+                            contains(g_conn.resp, "{\"root\":\"RAWLOOP\",\"clip\":\"C002\",\"name\":\"V001.BIN\","
+                                                  "\"size\":1000,\"crc32\":null}"));
+        reads = g_fs.reads;
+        chk("clipcrc_crc1_reads", clip_get("/clipcrc/RAWLOOP/C002/V001.BIN?crc=1") == 0 && contains(g_conn.resp, hex) &&
+                                  g_fs.reads > reads);
+        reads = g_fs.reads;
+        chk("clipcrc_cached", clip_get("/clipcrc/RAWLOOP/C002/V001.BIN") == 0 && contains(g_conn.resp, hex) &&
+                              g_fs.reads == reads);
+        blite_init(&b, want, sizeof(want));
+        blite_puts(&b, "X-CRC32: ");
+        blite_puts(&b, hex);
+        chk("clipfile_after_clipcrc_known", clip_get("/clipfile/RAWLOOP/C002/V001.BIN") == 0 && contains(g_conn.resp, want));
+        g_rewrite_at_read = g_fs.reads + 1u;
+        chk("clipcrc_changed_409", clip_get("/clipcrc/RAWLOOP/C002/V001.BIN?crc=1") == 0 &&
+                                   contains(g_conn.resp, "409 Conflict"));
+        g_rewrite_at_read = 0;
+        chk("clipcrc_4gib_404", clip_get("/clipcrc/RAW1/S002/RAW1_002.BIN") == 0 && contains(g_conn.resp, "not_found"));
+    }
+    /* The CRC cache holds the widest clip key whole (26 characters). */
+    {
+        uint32_t found = 0;
+        for (i = 0; i < WS_CRC_CACHE; i++)
+            if (g_srv.ccrc[i].used && ws_streq(g_srv.ccrc[i].key, "RAWLIVE/C0001/ABCDEFGH.RLF")) found++;
+        chk("ccrc_widest_clip_key", found == 1u);
+    }
+
+    /* Every path outside the closed list: 400 before any Fsys call. */
+    {
+        static const char bad[20][56] = {
+            "/clipfile/DCIM/100MSDCF/DSC00005.JPG", "/clipfile/../RAW1/S001/RAW1_001.BIN",
+            "/clipfile/RAW1/S001/../S002/RAW1_002.HDR", "/clipfile/RAW1/S001/RAW1_001.BIN/",
+            "/clipfile/RAW1//RAW1_001.BIN", "/clipfile/A:/RAW1/S001/RAW1_001.BIN",
+            "/clipfile/RAW1/S001/RAW1_001.BIN?x=1", "/clipfile/RAW1/S001/RAW1_%30%30.BIN",
+            "/clipfile/RAW1/S001/*.BIN", "/clipfile/RAW1/S001", "/clipfile/RAWLOOP/C001/V001.TMP",
+            "/clipfile/RAWLIVE/C001/ABCDEFGH.RLF", "/clipfile/RAWLIVE/C0001/ABCDEFGHI.RLF",
+            "/clipfile/RAWLIVE/C0001/ABCDEFGH.RLF.RLF", "/clipcrc/RAW1/S001/RAW1_001.TXT",
+            "/clipcrc/DCIM/100MSDCF/DSC00005.JPG", "/clipinfo/RAW1/S001/RAW1_001.BIN",
+            "/clipinfo/DCIM/100MSDCF", "/clipinfo/RAW1", "/cfile/RAWLOOP/C001/V001.BIN" };
+        uint32_t ok = 0;
+        stats = g_fs.stats;
+        for (i = 0; i < 20u; i++)
+            if (clip_get(bad[i]) == 0 && contains(g_conn.resp, "400 Bad Request") && contains(g_conn.resp, "bad_path")) ok++;
+        chk("clip_bad_paths_400", ok == 20u && g_fs.stats == stats);
+        chk("cinfo_clip_path_400", clip_get("/cinfo/RAWLOOP/C001/V001.BIN") == 0 && contains(g_conn.resp, "bad_path"));
+        chk("clipfile_too_long_400", clip_get("/clipfile/RAWLIVE/C0001/ABCDEFGH.RLFXXXXXXXXXXXXXXXXXXXXXX") == 0 &&
+                                     contains(g_conn.resp, "bad_path") && g_fs.stats == stats);
+    }
+
+    /* /status: the clip routes exist and what they served; the request log names them. */
+    chk("clips_status_fields", clip_get("/status") == 0 && contains(g_conn.resp, "\"clips\":1,\"clipfiles_served\":6}"));
+    g_cap_n = 0;
+    (void)clip_get("/clipfile/RAWLOOP/C001/CLIP.HDR");
+    chk("clips_req_logged", logged("clipfile_served", 0));
+    g_cap_n = 0;
+    (void)clip_get("/clips?limit=1");
+    chk("clips_req_logged_list", logged("req clips 0", 0) && logged("clips_page", 1));
+}
+
 int ws_run_checks(void);
 
 int ws_run_checks(void) {
@@ -4342,6 +4860,9 @@ int ws_run_checks(void) {
     run_catalog_name_checks();
     run_catalog_page_checks();
     run_catalog_file_checks();
+    run_clip_name_checks();
+    run_clip_page_checks();
+    run_clip_file_checks();
     run_manifest_folder_checks();
     run_request_deadline_checks();
     run_zeroed_state_checks();

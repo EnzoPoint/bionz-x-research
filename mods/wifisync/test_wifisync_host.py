@@ -346,6 +346,7 @@ def main() -> int:
         run_cfg_values(server_exe)
         run_catalog(server_exe)
         run_catalog_guards(server_exe)
+        run_clips(server_exe)
         run_watcher(server_exe)
         run_adapter_shim()
         _write_receipt(tmp, port, proc, state)
@@ -1606,6 +1607,107 @@ def run_catalog_guards(server_exe: Path) -> None:
                 proc.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 proc.kill()
+        log.close()
+
+
+def run_clips(server_exe: Path) -> None:
+    """The RAW video clip routes over TCP, on a real directory tree: /clips
+    in root then folder order with 64-bit sums, paged one by one; /clipinfo
+    by name; /clipfile whole and by Range (416 past the end); /clipcrc after
+    a stream; paths outside the closed list refused with 400."""
+    tmp = Path(tempfile.mkdtemp(prefix="wifisync-clips-"))
+    card = tmp / "card"
+    files = {
+        "RAW1/S001/RAW1_001.HDR": 100,
+        "RAW1/S001/RAW1_001.BIN": 3000,
+        "RAWLOOP/C001/CLIP.HDR": 64,
+        "RAWLOOP/C001/INDEX.CSV": 30,
+        "RAWLOOP/C001/V001.BIN": 5000,
+        "RAWLOOP/C001/V002.BIN": 4000,
+        "RAWLOOP/C002/V001.BIN": 1000,
+        "RAWLIVE/C0001/L0001.RLF": 2600,
+    }
+    data: dict[str, bytes] = {}
+    for n, (rel, size) in enumerate(sorted(files.items())):
+        path = card / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        data[rel] = bytes((n * 31 + k * 7) & 0xFF for k in range(size))
+        path.write_bytes(data[rel])
+    (card / "RAWLOOP" / "C001" / "NOTES.TXT").write_bytes(b"not a clip file")
+    (card / "RAW1" / "MISC").mkdir()
+    (card / "DCIM" / "100MSDCF").mkdir(parents=True)
+    log = open(tmp / "server.log", "a", encoding="utf-8")
+    own = tmp / "own.cfg"
+    own.write_bytes(b"psk=a-passphrase-of-our-own\n")
+    port = free_port()
+    proc = subprocess.Popen([str(server_exe), "--card", str(card), "--port", str(port), "--duration", "60",
+                             "--cfg", str(own)], stdout=log, stderr=subprocess.STDOUT)
+    try:
+        up = wait_until(lambda: _probe(port), timeout=10)
+        check("clips_server_up", bool(up))
+        if not up:
+            return
+        st = json.loads(_get(port, "/status")[2])
+        check("clips_status_flag", st.get("clips") == 1 and st.get("clipfiles_served") == 0, repr(st.get("clips")))
+
+        status, hdr, body = _get(port, "/clips")
+        page = json.loads(body) if status == 200 else {}
+        got = [(c["root"], c["clip"], c["files"], c["bytes"]) for c in page.get("clips", [])]
+        want = [("RAW1", "S001", 2, 3100), ("RAWLOOP", "C001", 4, 9094), ("RAWLOOP", "C002", 1, 1000),
+                ("RAWLIVE", "C0001", 1, 2600)]
+        check("clips_tcp_order_and_sums", status == 200 and hdr.get("content-type") == "application/json" and
+              got == want and page.get("done") is True and page.get("next") == "RAWLIVE/C0001" and
+              all(c["first"] and c["last"] for c in page["clips"]), f"{status} {got}")
+
+        seen, after, pages = [], "", 0
+        while pages < 10:
+            page = json.loads(_get(port, f"/clips?after={after}&limit=1")[2])
+            seen += [(c["root"], c["clip"]) for c in page["clips"]]
+            after = page["next"]
+            pages += 1
+            if page["done"]:
+                break
+        check("clips_tcp_paged_one_by_one", seen == [(r, c) for r, c, _, _ in want] and pages in (4, 5),
+              f"{pages} {seen}")
+
+        status, _, body = _get(port, "/clipinfo/RAWLOOP/C001?after=CLIP.HDR&limit=2")
+        info = json.loads(body) if status == 200 else {}
+        names = [e["name"] for e in info.get("entries", [])]
+        check("clipinfo_tcp_by_name", status == 200 and names == ["INDEX.CSV", "V001.BIN"] and info["files"] == 4 and
+              info["bytes"] == 9094 and info["next"] == "V001.BIN" and info["done"] is False and
+              info["entries"][1]["size"] == 5000, f"{status} {info}")
+
+        ref = data["RAWLOOP/C001/V001.BIN"]
+        crc = format(zlib.crc32(ref), "08x")
+        status, hdr, body = _get(port, "/clipfile/RAWLOOP/C001/V001.BIN")
+        check("clipfile_tcp_whole", status == 200 and body == ref and
+              hdr.get("content-type") == "application/octet-stream" and hdr.get("x-crc32") == "pending" and
+              hdr.get("x-file-size") == "5000" and hdr.get("x-file-name") == "V001.BIN", f"{status} {hdr}")
+        info = json.loads(_get(port, "/clipcrc/RAWLOOP/C001/V001.BIN")[2])
+        check("clipcrc_tcp_after_stream", info == {"root": "RAWLOOP", "clip": "C001", "name": "V001.BIN",
+                                                    "size": 5000, "crc32": crc}, repr(info))
+        status, hdr, body = _get_range(port, "/clipfile/RAWLOOP/C001/V001.BIN", "bytes=1000-2999")
+        check("clipfile_tcp_range", status == 206 and body == ref[1000:3000] and
+              hdr.get("content-range") == "bytes 1000-2999/5000" and hdr.get("x-crc32") == crc, f"{status} {hdr}")
+        status, hdr, _ = _get_range(port, "/clipfile/RAWLOOP/C001/V001.BIN", "bytes=5000-")
+        check("clipfile_tcp_416", status == 416 and hdr.get("content-range") == "bytes */5000", f"{status} {hdr}")
+
+        bad = ["/clipfile/DCIM/100MSDCF/DSC00001.JPG", "/clipfile/RAW1/S001/../S001/RAW1_001.BIN",
+               "/clipfile/RAWLOOP/C001/NOTES.TXT", "/clipfile/RAW1/S001/RAW1_%30%30%31.BIN",
+               "/clipinfo/RAW1/MISC", "/clipcrc/RAWLIVE/C001/L0001.RLF"]
+        answers = [_get(port, b) for b in bad]
+        check("clips_tcp_bad_paths_400", all(a[0] == 400 and a[2] == b'{"error":"bad_path"}' for a in answers),
+              repr([(a[0], a[2]) for a in answers]))
+
+        st = json.loads(_get(port, "/status")[2])
+        check("clips_tcp_served_counted", st.get("clipfiles_served") == 2 and st.get("cfiles_served") == 0,
+              repr(st.get("clipfiles_served")))
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
         log.close()
 
 

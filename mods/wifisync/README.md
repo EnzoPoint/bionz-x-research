@@ -26,7 +26,7 @@ separate workstream.
 
 | Item | State |
 | --- | --- |
-| Camera-side core (queue, Smart Single-Best, HTTP/Range/CRC-32, power machine, card watcher) | written, host-tested (536 checks: 528 portable, 8 with real processes), Cortex-A5 Unicorn-tested |
+| Camera-side core (queue, Smart Single-Best, HTTP/Range/CRC-32, power machine, card watcher) | written, host-tested (608 checks: 600 portable, 8 with real processes), Cortex-A5 Unicorn-tested |
 | `WiFiSync.mod` build (SMOD v2 + RLC1 + SMNU, no hook record, 9 camera profiles, the resolver, the generic trampoline) | builds reproducibly; packaging and every profile checked offline against its own files; the universal test build ran on one ILCE-6400 `8.2.5.7` (see Status); this package in the ILCE-6400 `8.2.5.7` emulator only |
 | Read-only Sony Fsys contract (`Open/Read/Close/Stat`) | disassembly-verified; prologue identity checks in the mod |
 | 5 GHz AP script (`bcmdhd` + `wpa_supplicant` AP mode + `dhcpd`) | written, POSIX-checked; the AP came up on one ILCE-6400 `8.2.5.7` (test builds: 36/80, `ap_health` 15; this package: up after ON, band and channel not collected) |
@@ -38,7 +38,7 @@ separate workstream.
 | File | Role |
 | --- | --- |
 | `WiFiSync.mod` | The package, as `build_wsl.sh` builds it from this tree (see [Install](#install-ram-only)); the Mod Manager and the phone app install this file. |
-| `wifisync_core.[ch]` | Portable, freestanding core: ring queue, discovery, Smart Single-Best, CRC-32 slice-by-4, HTTP/1.1 subset (`/status`, `/events`, `/manifest`, `/file`, `/ack`, `/preview`, and the card catalog `/catalog`, `/cpreview`, `/cfile`, `/cinfo`), Range, power state machine. No libc, no heap. |
+| `wifisync_core.[ch]` | Portable, freestanding core: ring queue, discovery, Smart Single-Best, CRC-32 slice-by-4, HTTP/1.1 subset (`/status`, `/events`, `/manifest`, `/file`, `/ack`, `/preview`, the card catalog `/catalog`, `/cpreview`, `/cfile`, `/cinfo`, and the RAW video clip routes `/clips`, `/clipinfo`, `/clipfile`, `/clipcrc`), Range, power state machine. No libc, no heap. |
 | `wifisync_mod.c` | in-`im.elf` adapter: raw syscalls, camera profile choice, Sony Fsys backend with identity checks, `ConPutWriteStill` interposition (written by the mod), WL_REG_ON GPIO ioctl, `/tmp_bt/wifisync/ap.sh` control, SMOD lifecycle. |
 | `wifisync_hook.S` | One 12-byte `ConPutWriteStill` interposition trampoline per camera profile (calls the counter, replays the prologue, resumes at `+0x0C`), and their offset table. |
 | `camera_profiles/*.json` | One camera profile per body and firmware build: library fingerprints, capture site, Fsys entry points, the `im.elf` suspend-hook section when there is one, what `/status` reports; offsets, sizes and hashes, no firmware code bytes. Written by `tools/wifisync_hook_profile.py analyze` ([porting guide](../../docs/WIFISYNC_PORTING.md)). |
@@ -956,6 +956,65 @@ with a passphrase of its own:
   `403 {"error":"weak_passphrase"}` (the lock removed since), `/manifest` `200`; OFF from the
   menu logged `worker_stop`, `capture_hook_removed` and `mod_off`; no kernel Oops in either boot.
 
+## Clip routes (RAW video)
+
+Read-only routes for the RAW video clips the RAW video mods write on the card. They use the
+catalog's listing and stat ops (`ws_cat_ops`), its time budget (`WS_CAT_BUDGET_MS`), and stop like
+`/catalog` at OFF and when the client leaves. Without both `cat.list` and `cat.stat` every clip
+route answers `404 {"error":"no_catalog"}`: the stat op is what refuses a file of 4 GiB or more,
+so no size is ever answered truncated. `/status` gains `"clips":1` (both ops set, else `0`) and
+`"clipfiles_served"`.
+
+### Paths
+
+A closed list, upper-cased, checked before any Fsys call (31 characters at most, no `..`, no `%`,
+8.3 names only):
+
+| Root | Clip folder | Files |
+|---|---|---|
+| `A:/RAW1` | `Snnn` | `RAW1_nnn.BIN`, `RAW1_nnn.HDR` |
+| `A:/RAWLOOP` | `Cnnn` | `Vnnn.BIN`, `CLIP.HDR`, `INDEX.CSV` |
+| `A:/RAWLIVE` | `Cnnnn` | 1 to 8 of `A-Z`, `0-9`, `_`, then `.RLF` (provisional: to be narrowed to the name the RawLive mod freezes) |
+
+Anything else is `400 {"error":"bad_path"}`. A file of 4 GiB or more (`size_hi != 0`) is never
+listed and answers `404`.
+
+### Routes
+
+* `GET /clips?after=<ROOT>/<clip>&limit=<n>` (default 20, at most 50): the clip folders of
+  `RAW1`, `RAWLOOP` then `RAWLIVE`, by folder name, a page at a time:
+  `{"after","limit","clips":[{"root","clip","files","bytes","first","last"}],"count","next","done","ms"}`.
+  `bytes` is a 64-bit sum; `first` and `last` the oldest and newest file dates (`null` when none).
+  A root that does not exist is empty. A listing cut part way is never used in part: `503 busy`
+  when nothing could be listed, else a shorter page with `done` false.
+* `GET /clipinfo/<ROOT>/<clip>?after=<name>&limit=<n>` (default 200, at most 500): the files of
+  one clip by name:
+  `{"root","clip","after","limit","files","bytes","entries":[{"name","size","date"}],"count","next","done","ms"}`.
+  A missing folder is `404 not_found`, a cut listing `503 busy`. No file content is read.
+* `GET /clipfile/<ROOT>/<clip>/<name>`: the whole file or a `Range`, with the headers of `/cfile`
+  and `Content-Type: application/octet-stream`; `416` past the end. `X-CRC32` comes from the CRC
+  cache shared with `/cfile`, else `pending`, computed when the stream reaches the end and kept.
+* `GET /clipcrc/<ROOT>/<clip>/<name>[?crc=1]`: `{"root","clip","name","size","crc32"}`, the
+  `/cinfo` answer for a clip file (`crc32` `null` when unknown; `?crc=1` reads the file now;
+  `409 file_changed` when it changed during that read).
+
+Errors: `400 bad_path`, `bad_after`, `bad_limit`; `404 no_catalog`, `not_found`; `405` for any
+method other than `GET`.
+
+### Photos first
+
+The clip routes have no queue of their own and are served on request only. The phone must not
+request clip files while photos are pending in the send queue. Nothing in the core enforces
+this: it is the app's rule.
+
+### Status
+
+Verified by host checks only (the portable checks and 11 TCP checks of the host matrix). Not run
+on a camera nor in the emulator. Installing this on a camera needs the owner's explicit decision.
+
+Follow-ups: `/clipthumb` (a preview of a clip) is not written; a CRC per frame in RawLive lots;
+64 MB lots.
+
 ## Smart Single-Best
 
 One DCF stem (`DSC0xxxx`) produces at most one transfer:
@@ -1494,7 +1553,7 @@ compared with the camera's; a profile that does not know it takes the camera's, 
 ## Tests and receipts
 
 ```bash
-# 536 core checks on x86-64 (528 shared assertions + 8 host-only process checks; real files/sockets in the matrix below)
+# 608 core checks on x86-64 (600 shared assertions + 8 host-only process checks; real files/sockets in the matrix below)
 wsl.exe --exec bash -lc "cd '/mnt/c/.../a6400 project' && \
   gcc -std=c11 -Wall -Wextra -Werror -O2 -Imods/wifisync \
   -o artifacts/tests/wifisync/host/wifisync_checks \
@@ -1502,7 +1561,7 @@ wsl.exe --exec bash -lc "cd '/mnt/c/.../a6400 project' && \
   mods/wifisync/test_checks_host.c && \
   ./artifacts/tests/wifisync/host/wifisync_checks"
 
-# end-to-end protocol matrix (234 checks; on Linux also the 236 adapter-shim checks) -> artifacts/tests/wifisync-host-matrix/receipt.json
+# end-to-end protocol matrix (248 checks on macOS, 11 of them the clip routes; on Linux also the 236 adapter-shim checks) -> artifacts/tests/wifisync-host-matrix/receipt.json
 wsl.exe --exec bash -lc "cd '/mnt/c/.../a6400 project' && python3 mods/wifisync/test_wifisync_host.py"
 
 # the adapter itself (wifisync_mod.c) under a host shim, Linux only: its raw

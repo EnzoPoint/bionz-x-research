@@ -75,7 +75,8 @@
 enum ws_ext {
     WS_EXT_NONE = 0,
     WS_EXT_JPG  = 1,
-    WS_EXT_ARW  = 2
+    WS_EXT_ARW  = 2,
+    WS_EXT_BIN  = 3                  /* a clip file (/clipfile): application/octet-stream */
 };
 
 /* CRC state of a queued file. */
@@ -278,6 +279,33 @@ int ws_cat_name_ok(const char *s);
 /* FAT date and time as "YYYY-MM-DDTHH:MM:SS" (camera local time, no zone)
  * into out (20 bytes). 0, or -1 for a value that is not a valid date. */
 int ws_fat_datetime(uint16_t fat_date, uint16_t fat_time, char out[20]);
+
+/* ---- RAW video clips: GET /clips, /clipinfo, /clipfile, /clipcrc ----------
+ * A read-only view of the RAW video clips of the card, under a closed list
+ * of paths only (upper case, 8.3 names, checked before any Fsys call):
+ *   A:/RAW1/Snnn/RAW1_nnn.BIN and RAW1_nnn.HDR
+ *   A:/RAWLOOP/Cnnn/Vnnn.BIN, CLIP.HDR and INDEX.CSV
+ *   A:/RAWLIVE/Cnnnn/<1 to 8 of A-Z, 0-9, '_'>.RLF (provisional naming)
+ * Built from directory listings like the catalog (same ws_cat_ops, same
+ * time budget); a file of 4 GiB or more is never listed nor served. */
+#define WS_CLIP_KEY_MAX       32u        /* "RAWLIVE/C0001/ABCDEFGH.RLF" + NUL fits; 31 characters at most */
+#define WS_CLIP_LIMIT_DEFAULT 20u        /* clips of a /clips page when limit= is absent or 0 */
+#define WS_CLIP_LIMIT_MAX     50u        /* a larger limit= is clamped */
+#define WS_CLIP_FILES_DEFAULT 200u       /* entries of a /clipinfo page when limit= is absent or 0 */
+#define WS_CLIP_FILES_MAX     500u       /* a larger limit= is clamped */
+enum ws_clip_root {
+    WS_CLIP_RAW1    = 1,             /* A:/RAW1 */
+    WS_CLIP_RAWLOOP = 2,             /* A:/RAWLOOP */
+    WS_CLIP_RAWLIVE = 3,             /* A:/RAWLIVE */
+    WS_CLIP_ROOTS   = 3              /* the last root id; /clips lists the roots in this order */
+};
+/* "RAW1", "RAWLOOP" or "RAWLIVE" (upper case only): its root id, else 0. */
+int ws_clip_root_ok(const char *s);
+/* A clip folder of that root ("Snnn", "Cnnn", "Cnnnn"): 1, else 0. */
+int ws_clip_dir_ok(int root, const char *s);
+/* A clip file name of that root (upper case, see above): 1, else 0. */
+int ws_clip_name_ok(int root, const char *s);
+
 /* Body identity and trust, as /status reports them: wifisync_trust.c fills
  * this at ON (ws_trust_status_fill, after ws_init); empty and 0 on the host.
  * Every string holds only letters, digits, '.', '_' and '-'. Identity is
@@ -458,11 +486,13 @@ typedef struct ws_server {
     uint32_t    catalog_cut;         /* /catalog requests whose listing was cut (time bound, file-system error) */
     uint32_t    cfiles_served;       /* /cfile streams that reached their end */
     uint32_t    cpreviews_served;    /* /cpreview 200 answers */
+    uint32_t    clipfiles_served;    /* /clipfile streams that reached their end */
     /* CRC-32 of the last /cfile streams that read their file to the end, for
      * /cinfo: key "<folder>/<name>", with the size and change stamp the file
-     * had before and after that read (ws_cat_ops.stat). */
+     * had before and after that read (ws_cat_ops.stat). /clipfile and
+     * /clipcrc share it with the key "<ROOT>/<clip>/<name>". */
     struct {
-        char     key[WS_CAT_KEY_MAX];
+        char     key[WS_CLIP_KEY_MAX];
         uint8_t  used;
         uint8_t  pad;
         uint32_t size;

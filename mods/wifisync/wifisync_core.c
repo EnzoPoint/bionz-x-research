@@ -1720,6 +1720,12 @@ static int send_status(ws_server *s, ws_conn *c) {
     buf_putu(w, s->cfiles_served);
     buf_puts(w, ",\"cpreviews_served\":");
     buf_putu(w, s->cpreviews_served);
+    /* Additive: the clip routes exist (/clips, /clipinfo, /clipfile,
+     * /clipcrc: both catalog ops are set), and the clip files served. */
+    buf_puts(w, ",\"clips\":");
+    buf_putu(w, (WS_ONCE(s->cat.list) && WS_ONCE(s->cat.stat)) ? 1u : 0u);
+    buf_puts(w, ",\"clipfiles_served\":");
+    buf_putu(w, s->clipfiles_served);
     buf_puts(w, "}");
     if (w->over) return -1;
     if (send_str(c, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ") != 0)
@@ -1935,7 +1941,8 @@ static int stream_file(ws_server *s, ws_conn *c, ws_sfile *f, uint32_t *served,
         buf_init(&b, head, sizeof(head));
         buf_puts(&b, have_range ? "HTTP/1.1 206 Partial Content\r\n" : "HTTP/1.1 200 OK\r\n");
         buf_puts(&b, "Content-Type: ");
-        buf_puts(&b, (f->ext == WS_EXT_ARW) ? "image/x-sony-arw" : "image/jpeg");
+        buf_puts(&b, (f->ext == WS_EXT_ARW) ? "image/x-sony-arw"
+                     : (f->ext == WS_EXT_BIN) ? "application/octet-stream" : "image/jpeg");
         buf_puts(&b, "\r\nContent-Length: ");
         buf_putu(&b, end - start);
         buf_puts(&b, "\r\nAccept-Ranges: bytes\r\nX-File-Size: ");
@@ -2855,7 +2862,10 @@ static void ccrc_put(ws_server *s, const char *key, uint32_t size, uint32_t stam
     for (i = 0; i < WS_CRC_CACHE; i++)
         if (s->ccrc[i].used && ws_streq(s->ccrc[i].key, key)) slot = i;
     if (slot == (s->ccrc_next & (WS_CRC_CACHE - 1u))) s->ccrc_next++;
-    ws_memcpy(s->ccrc[slot].key, key, WS_CAT_KEY_MAX);
+    /* A catalog key (22 bytes) or a clip key (WS_CLIP_KEY_MAX): copied up to
+     * its NUL, never past the end of the caller's buffer. */
+    ws_memset(s->ccrc[slot].key, 0, sizeof(s->ccrc[slot].key));
+    for (i = 0; i + 1u < (uint32_t)sizeof(s->ccrc[slot].key) && key[i]; i++) s->ccrc[slot].key[i] = key[i];
     s->ccrc[slot].size = size;
     s->ccrc[slot].stamp = stamp;
     s->ccrc[slot].crc = crc;
@@ -2921,20 +2931,18 @@ static int serve_cpreview(ws_server *s, ws_conn *c, const char *rel) {
     return preview_stream(s, c, &f, &s->cpreviews_served);
 }
 
-/* GET /cinfo/<folder>/<name>[?crc=1]: its size now and the CRC-32 of the
+/* The answer of /cinfo and /clipcrc for the file at path (key: its cache
+ * key; q: "" or the query part "?..."): its size now and the CRC-32 of the
  * last whole read of it (null when none, or when the file changed since);
  * with crc=1 the file is read now, always (one paced read), and its CRC
- * answered and kept, unless the file changed during that read (409). */
-static int serve_cinfo(ws_server *s, ws_conn *c, const char *rel) {
-    char key[WS_CAT_KEY_MAX], path[WS_PATH_MAX], rel2[WS_CAT_KEY_MAX + 1u], out[160], v[4];
-    const char *q = rel;
-    uint32_t sz = 0, stamp = 0, crc = 0, i = 0;
+ * answered and kept, unless the file changed during that read (409).
+ * put_id writes the opening brace and the fields that name the file. */
+static int serve_crc_info(ws_server *s, ws_conn *c, const char *key, const char *path, const char *q,
+                          void (*put_id)(ws_buf *o, const char *key)) {
+    char out[160], v[4];
+    uint32_t sz = 0, stamp = 0, crc = 0;
     int have;
     ws_buf o;
-    while (*q && *q != '?' && i < WS_CAT_KEY_MAX) rel2[i++] = *q++;
-    rel2[i] = 0;
-    if ((*q && *q != '?') || cat_path(rel2, key, path) != 0)
-        return send_error(c, 400, "Bad Request", "{\"error\":\"bad_path\"}");
     if (cat_stat(s, path, &sz, &stamp) != 0) return send_error(c, 404, "Not Found", "{\"error\":\"not_found\"}");
     have = ccrc_get(s, key, sz, stamp, &crc);
     if (*q == '?' && query_value(q + 1, "crc", v, sizeof(v)) == 1 && v[0] == '1') {
@@ -2951,10 +2959,7 @@ static int serve_cinfo(ws_server *s, ws_conn *c, const char *rel) {
         have = 1;
     }
     buf_init(&o, out, sizeof(out));
-    key[WS_FOLDER_LEN] = 0;
-    cat_put_str(&o, "{\"folder\":", key, WS_FOLDER_LEN);
-    cat_put_str(&o, ",\"name\":", key + WS_FOLDER_LEN + 1u, 12u);
-    cat_put_str(&o, ",\"ext\":", key + WS_FOLDER_LEN + 10u, 3u);
+    put_id(&o, key);
     buf_puts(&o, ",\"size\":");
     buf_putu(&o, sz);
     buf_puts(&o, ",\"crc32\":");
@@ -2969,6 +2974,575 @@ static int serve_cinfo(ws_server *s, ws_conn *c, const char *rel) {
     if (o.over) return -1;
     return send_json(c, out, o.len);
 }
+
+static void cinfo_put_id(ws_buf *o, const char *key) {
+    cat_put_str(o, "{\"folder\":", key, WS_FOLDER_LEN);
+    cat_put_str(o, ",\"name\":", key + WS_FOLDER_LEN + 1u, 12u);
+    cat_put_str(o, ",\"ext\":", key + WS_FOLDER_LEN + 10u, 3u);
+}
+
+/* GET /cinfo/<folder>/<name>[?crc=1]: the answer of serve_crc_info for a
+ * photo of the catalog. */
+static int serve_cinfo(ws_server *s, ws_conn *c, const char *rel) {
+    char key[WS_CAT_KEY_MAX], path[WS_PATH_MAX], rel2[WS_CAT_KEY_MAX + 1u];
+    const char *q = rel;
+    uint32_t i = 0;
+    while (*q && *q != '?' && i < WS_CAT_KEY_MAX) rel2[i++] = *q++;
+    rel2[i] = 0;
+    if ((*q && *q != '?') || cat_path(rel2, key, path) != 0)
+        return send_error(c, 400, "Bad Request", "{\"error\":\"bad_path\"}");
+    return serve_crc_info(s, c, key, path, q, cinfo_put_id);
+}
+
+/* --------------------------------------------------------------- clips */
+/* GET /clips, /clipinfo, /clipfile, /clipcrc: the RAW video clips of the
+ * card, read-only. Pages are built from directory listings only; file
+ * contents are read only by /clipfile and /clipcrc?crc=1. Every path is
+ * checked against the closed list of wifisync_core.h before any Fsys call.
+ * Like the catalog, these routes are served on request only, one at a time
+ * like every other request, with no queue of their own: photos come first
+ * because the phone asks for clip files only while no photo is pending.
+ * They need both catalog ops: ws_cat_ops.stat refuses a file of 4 GiB or
+ * more, so no size is ever answered truncated. */
+#define CLIP_DIR_LEN 6u                  /* "C0001" + NUL */
+
+/* The name of a root. One string constant and an offset, not a chain of
+ * returns of string pointers: clang turns such a chain into a table of
+ * pointers with absolute relocations, which the mod packaging refuses. */
+static const char *clip_root_name(int root) {
+    static const char names[] = "RAW1\0RAWLOOP\0RAWLIVE";
+    uint32_t off = (root == WS_CLIP_RAW1) ? 0u
+                 : (root == WS_CLIP_RAWLOOP) ? 5u
+                 : (root == WS_CLIP_RAWLIVE) ? 13u : 4u;   /* 4: the NUL after "RAW1", an empty name */
+    return names + off;
+}
+
+/* 1 when the n characters of s are digits (a NUL is not one). */
+static int clip_digits(const char *s, uint32_t n) {
+    uint32_t i;
+    for (i = 0; i < n; i++)
+        if (s[i] < '0' || s[i] > '9') return 0;
+    return 1;
+}
+
+int ws_clip_root_ok(const char *s) {
+    if (!s) return 0;
+    if (ws_streq(s, "RAW1")) return WS_CLIP_RAW1;
+    if (ws_streq(s, "RAWLOOP")) return WS_CLIP_RAWLOOP;
+    if (ws_streq(s, "RAWLIVE")) return WS_CLIP_RAWLIVE;
+    return 0;
+}
+
+int ws_clip_dir_ok(int root, const char *s) {
+    if (!s) return 0;
+    if (root == WS_CLIP_RAW1) return s[0] == 'S' && clip_digits(s + 1, 3u) && s[4] == 0;
+    if (root == WS_CLIP_RAWLOOP) return s[0] == 'C' && clip_digits(s + 1, 3u) && s[4] == 0;
+    if (root == WS_CLIP_RAWLIVE) return s[0] == 'C' && clip_digits(s + 1, 4u) && s[5] == 0;
+    return 0;
+}
+
+int ws_clip_name_ok(int root, const char *s) {
+    uint32_t i;
+    if (!s) return 0;
+    if (root == WS_CLIP_RAW1)
+        return ws_strneq(s, "RAW1_", 5u) && clip_digits(s + 5, 3u) &&
+               (ws_streq(s + 8, ".BIN") || ws_streq(s + 8, ".HDR"));
+    if (root == WS_CLIP_RAWLOOP)
+        return (s[0] == 'V' && clip_digits(s + 1, 3u) && ws_streq(s + 4, ".BIN")) ||
+               ws_streq(s, "CLIP.HDR") || ws_streq(s, "INDEX.CSV");
+    if (root == WS_CLIP_RAWLIVE) {
+        /* The exact naming of a RawLive lot is not frozen yet: any 8.3 base
+         * name of A-Z, 0-9, '_' with the .RLF extension, to be narrowed to
+         * the pattern the RawLive mod freezes. */
+        for (i = 0; i < 8u && cat_char_ok(s[i]); i++) {}
+        return i > 0u && ws_streq(s + i, ".RLF");
+    }
+    return 0;
+}
+
+/* "<ROOT>/<clip>" (parts 2) or "<ROOT>/<clip>/<name>" (parts 3): an
+ * upper-case copy into key, every part valid, and "A:/" then the key into
+ * path; *root_out its root. -1 otherwise: nothing outside the closed list,
+ * no "..", no escape, no wildcard, nothing after the last part. */
+static int clip_path(const char *rel, uint32_t parts, char key[WS_CLIP_KEY_MAX], char path[WS_PATH_MAX],
+                     int *root_out) {
+    uint32_t i, k, n = 0, slash[2];
+    int root;
+    for (i = 0; rel[i]; i++) {
+        if (i + 1u >= WS_CLIP_KEY_MAX) return -1;
+        key[i] = cat_upper(rel[i]);
+        if (key[i] == '/') {
+            if (n + 1u >= parts) return -1;
+            slash[n++] = i;
+            key[i] = 0;
+        }
+    }
+    key[i] = 0;
+    if (n + 1u != parts) return -1;
+    root = ws_clip_root_ok(key);
+    if (!root || !ws_clip_dir_ok(root, key + slash[0] + 1u)) return -1;
+    if (parts == 3u && !ws_clip_name_ok(root, key + slash[1] + 1u)) return -1;
+    for (k = 0; k < n; k++) key[slash[k]] = '/';
+    path[0] = 'A';
+    path[1] = ':';
+    path[2] = '/';
+    ws_memcpy(path + 3, key, i + 1u);
+    *root_out = root;
+    return 0;
+}
+
+/* The part of a key after its last '/'. */
+static const char *clip_name_of(const char *key) {
+    const char *p = key, *b = key;
+    while (*p) { if (*p == '/') b = p + 1; p++; }
+    return b;
+}
+
+/* Length of the part of s before '/' or the end. */
+static uint32_t clip_part_len(const char *s) {
+    uint32_t n = 0;
+    while (s[n] && s[n] != '/') n++;
+    return n;
+}
+
+/* The path of a by-name route before its query (WS_CLIP_KEY_MAX bytes, NUL
+ * included) and the query part ("" or "?..."). -1 when the path is too long. */
+static int clip_split(const char *rel, char out[WS_CLIP_KEY_MAX], const char **q) {
+    uint32_t i = 0;
+    while (rel[i] && rel[i] != '?') {
+        if (i + 1u >= WS_CLIP_KEY_MAX) return -1;
+        out[i] = rel[i];
+        i++;
+    }
+    out[i] = 0;
+    *q = rel + i;
+    return 0;
+}
+
+/* limit= of a page: digits only, 9 at most; absent or 0 gives def, a
+ * larger value max. -1 when it is not a number. */
+static int page_limit(const char *query, uint32_t def, uint32_t max, uint32_t *limit) {
+    char val[16];
+    uint32_t k;
+    int len = query_value(query, "limit", val, sizeof(val));
+    *limit = def;
+    if (len >= 0) {
+        for (k = 0; val[k]; k++)
+            if (val[k] < '0' || val[k] > '9') len = -2;
+        if (len < 1 || len > 9 || ws_parse_u32(val, limit) != 0) len = -2;
+    }
+    if (len == -2) return -1;
+    if (!*limit) *limit = def;
+    if (*limit > max) *limit = max;
+    return 0;
+}
+
+static int clips_ready(ws_server *s) {
+    return WS_ONCE(s->cat.list) && WS_ONCE(s->cat.stat) && WS_ONCE(s->io) && WS_ONCE(s->io_cap) >= 1024u;
+}
+
+typedef struct clip_walk {
+    ws_server  *s;
+    ws_conn    *c;                   /* the client of the request: a walk stops if it leaves */
+    uint32_t    stopped;             /* a walk stopped because must_stop() said so */
+    uint32_t    seen;                /* entries the listings gave */
+    uint32_t    more;                /* an entry was left out: the page is full */
+    int         root;
+    /* A walk of a root: its clip folders above dir_floor, in order. */
+    char       *dirs;                /* CLIP_DIR_LEN bytes each, NUL padded */
+    uint32_t    ndirs, dirs_cap;
+    const char *dir_floor;           /* CLIP_DIR_LEN bytes (0: none) */
+    /* A walk of a clip folder: its files that pass ws_clip_name_ok. */
+    uint32_t    files;
+    uint64_t    bytes;               /* a sum only: no 64-bit division is needed */
+    uint32_t    first, last;         /* FAT date << 16 | time of the oldest and newest file (0 none) */
+    cat_ent    *heap;                /* /clipinfo: the smallest `cap` names above floor (0: not kept) */
+    uint32_t    n, cap;
+    const char *floor;
+} clip_walk;
+
+static int clip_walk_stop(clip_walk *w) {
+    if ((w->seen & (WS_CAT_GONE_EVERY - 1u)) == 0u && must_stop(w->s, w->c)) w->stopped = 1;
+    return w->stopped ? 1 : 0;
+}
+
+/* A walk of A:/<ROOT>: its clip folders above the floor, the smallest
+ * dirs_cap kept in order. */
+static int clip_each_dir(void *arg, const ws_cat_item *it) {
+    clip_walk *w = (clip_walk *)arg;
+    char f[CLIP_DIR_LEN];
+    uint32_t i, pos;
+    w->seen++;
+    if (clip_walk_stop(w)) return 1;
+    if (!it || !it->name) return 0;
+    ws_memset(f, 0, sizeof(f));
+    for (i = 0; it->name[i]; i++) {
+        if (i + 1u >= CLIP_DIR_LEN) return 0;
+        f[i] = cat_upper(it->name[i]);
+    }
+    if (!ws_clip_dir_ok(w->root, f)) return 0;
+    if (it->has_meta && !(it->attr & 0x10u)) return 0;         /* a file, not a folder */
+    if (w->dir_floor && ws_memcmp(f, w->dir_floor, CLIP_DIR_LEN) <= 0) return 0;
+    pos = w->ndirs;
+    while (pos && ws_memcmp(w->dirs + (pos - 1u) * CLIP_DIR_LEN, f, CLIP_DIR_LEN) > 0) pos--;
+    if (pos && !ws_memcmp(w->dirs + (pos - 1u) * CLIP_DIR_LEN, f, CLIP_DIR_LEN)) return 0;
+    if (pos >= w->dirs_cap) { w->more = 1; return 0; }
+    if (w->ndirs < w->dirs_cap) w->ndirs++;
+    else w->more = 1;                                          /* the last one falls off */
+    for (i = w->ndirs - 1u; i > pos; i--)
+        ws_memcpy(w->dirs + i * CLIP_DIR_LEN, w->dirs + (i - 1u) * CLIP_DIR_LEN, CLIP_DIR_LEN);
+    ws_memcpy(w->dirs + pos * CLIP_DIR_LEN, f, CLIP_DIR_LEN);
+    return 0;
+}
+
+/* A walk of A:/<ROOT>/<clip>: count and sum its files, their oldest and
+ * newest dates, and (heap set) keep the smallest names above the floor. */
+static int clip_each_file(void *arg, const ws_cat_item *it) {
+    clip_walk *w = (clip_walk *)arg;
+    cat_ent e;
+    char d[20];
+    uint32_t i;
+    w->seen++;
+    if (clip_walk_stop(w)) return 1;
+    if (!it || !it->name || it->size_hi) return 0;             /* 4 GiB or more: never listed */
+    if (it->has_meta && (it->attr & 0x18u)) return 0;          /* a folder or the volume label */
+    ws_memset(&e, 0, sizeof(e));
+    for (i = 0; it->name[i]; i++) {
+        if (i >= 12u) return 0;
+        e.name[i] = cat_upper(it->name[i]);
+    }
+    if (!ws_clip_name_ok(w->root, e.name)) return 0;
+    e.attr = it->has_meta ? it->attr : (uint8_t)WS_CAT_ATTR_UNKNOWN;
+    e.date = it->has_meta ? it->fat_date : 0u;
+    e.time = it->has_meta ? it->fat_time : 0u;
+    e.size = it->size_lo;
+    w->files++;
+    w->bytes += it->size_lo;
+    if (ws_fat_datetime(e.date, e.time, d) == 0) {
+        uint32_t st = ((uint32_t)e.date << 16) | e.time;
+        if (!w->first || st < w->first) w->first = st;
+        if (st > w->last) w->last = st;
+    }
+    if (!w->heap) return 0;
+    if (w->floor && ws_memcmp(e.name, w->floor, 12u) <= 0) return 0;
+    if (w->n < w->cap) {
+        ws_memcpy(&w->heap[w->n], &e, sizeof(e));
+        heap_up(w->heap, w->n);
+        w->n++;
+        return 0;
+    }
+    w->more = 1;
+    if (!w->cap || ent_cmp(&e, &w->heap[0]) >= 0) return 0;
+    ws_memcpy(&w->heap[0], &e, sizeof(e));
+    heap_down(w->heap, w->n, 0);
+    return 0;
+}
+
+static void clip_put_date(ws_buf *o, const char *k, uint32_t st) {
+    char d[20];
+    buf_puts(o, k);
+    if (st && ws_fat_datetime((uint16_t)(st >> 16), (uint16_t)(st & 0xFFFFu), d) == 0) cat_put_str(o, "", d, 19u);
+    else buf_puts(o, "null");
+}
+
+/* "A:/<ROOT>" or "A:/<ROOT>/<clip>" into dir (WS_PATH_MAX). */
+static void clip_dir_path(char *dir, int root, const char *clip) {
+    ws_buf b;
+    buf_init(&b, dir, WS_PATH_MAX);
+    buf_puts(&b, "A:/");
+    buf_puts(&b, clip_root_name(root));
+    if (clip) {
+        buf_putc(&b, '/');
+        buf_puts(&b, clip);
+    }
+}
+
+/* GET /clips?after=<ROOT>/<clip>&limit=<n>: the clip folders of A:/RAW1,
+ * A:/RAWLOOP and A:/RAWLIVE, in that order then by folder name, a page at a
+ * time; for each its file count, total bytes, oldest and newest date, from
+ * one listing of the folder. A root that does not exist is empty. The work
+ * of a request is bounded like a /catalog page (WS_CAT_BUDGET_MS, OFF, the
+ * client leaving); a listing cut part way is never used in part. */
+static int serve_clips(ws_server *s, ws_conn *c, const char *query) {
+    uint8_t *io = WS_ONCE(s->io);       /* read once: see cb_now() */
+    uint32_t io_cap = WS_ONCE(s->io_cap);
+    int (*list)(void *, const char *, uint32_t, int (*)(void *, const ws_cat_item *), void *) =
+        WS_ONCE(s->cat.list);
+    void *lctx = s->cat.ctx;
+    char after[16], next[16], after_dir[CLIP_DIR_LEN], dir[WS_PATH_MAX];
+    uint32_t limit, t0 = cb_now(s), deadline, skip, count = 0, k, di, done = 1, cut = 0;
+    int after_root = 0, r, rc, len;
+    uint8_t *base;
+    clip_walk w;
+    ws_buf o;
+
+    /* after: "" or "<ROOT>/<clip>". */
+    len = query_value(query, "after", after, sizeof(after));
+    if (len == -2) return send_error(c, 400, "Bad Request", "{\"error\":\"bad_after\"}");
+    if (len < 0) len = 0;
+    after[len] = 0;
+    ws_memset(after_dir, 0, sizeof(after_dir));
+    if (len) {
+        uint32_t sl;
+        for (k = 0; after[k]; k++) after[k] = cat_upper(after[k]);
+        sl = clip_part_len(after);
+        if (after[sl] != '/') return send_error(c, 400, "Bad Request", "{\"error\":\"bad_after\"}");
+        after[sl] = 0;
+        after_root = ws_clip_root_ok(after);
+        after[sl] = '/';
+        if (!after_root || ws_strlen(after + sl + 1u) >= CLIP_DIR_LEN ||
+            !ws_clip_dir_ok(after_root, after + sl + 1u))
+            return send_error(c, 400, "Bad Request", "{\"error\":\"bad_after\"}");
+        ws_memcpy(after_dir, after + sl + 1u, ws_strlen(after + sl + 1u));
+    }
+    if (page_limit(query, WS_CLIP_LIMIT_DEFAULT, WS_CLIP_LIMIT_MAX, &limit) != 0)
+        return send_error(c, 400, "Bad Request", "{\"error\":\"bad_limit\"}");
+    if (!clips_ready(s)) return send_error(c, 404, "Not Found", "{\"error\":\"no_catalog\"}");
+
+    /* The streaming buffer is free during a request: the folder names of a
+     * root (WS_CLIP_LIMIT_MAX at most), then the JSON body. */
+    skip = (uint32_t)((4u - ((uint32_t)(uintptr_t)io & 3u)) & 3u);
+    base = io + skip;
+    ws_memset(&w, 0, sizeof(w));
+    w.s = s;
+    w.c = c;
+    w.dirs = (char *)base;
+    {
+        char *out = (char *)base + ((WS_CLIP_LIMIT_MAX * CLIP_DIR_LEN + 3u) & ~3u);
+        buf_init(&o, out, (uint32_t)(io + io_cap - (uint8_t *)out));
+    }
+    deadline = t0 + WS_CAT_BUDGET_MS;
+    ws_memcpy(next, after, sizeof(next));
+    cat_put_str(&o, "{\"after\":", after, sizeof(after));
+    buf_puts(&o, ",\"limit\":");
+    buf_putu(&o, limit);
+    buf_puts(&o, ",\"clips\":[");
+    for (r = after_root ? after_root : WS_CLIP_RAW1; r <= WS_CLIP_ROOTS; r++) {
+        if (count >= limit) { done = 0; break; }
+        if ((int32_t)(cb_now(s) - deadline) >= 0) { cut = 1; break; }
+        w.root = r;
+        w.ndirs = 0;
+        w.more = 0;
+        w.dirs_cap = limit - count;
+        w.dir_floor = (r == after_root) ? after_dir : 0;
+        clip_dir_path(dir, r, 0);
+        rc = list(lctx, dir, deadline, clip_each_dir, &w);
+        if (w.stopped || must_stop(s, c)) {        /* the client left, or OFF: no answer */
+            s->client_gone++;
+            cb_log(s, "clips_gone", (uint32_t)r);
+            return -1;
+        }
+        if (rc > 0) { cut = 1; break; }            /* nothing of this root is used */
+        if (rc < 0) continue;                      /* no such root: no clip there */
+        for (di = 0; di < w.ndirs; di++) {
+            const char *clip = w.dirs + di * CLIP_DIR_LEN;
+            if ((int32_t)(cb_now(s) - deadline) >= 0) { cut = 1; break; }
+            /* the widest entry and the closing fields must still fit */
+            if (o.len + 160u + 120u >= o.cap) { done = 0; break; }
+            clip_dir_path(dir, r, clip);
+            w.files = 0;
+            w.bytes = 0;
+            w.first = w.last = 0;
+            w.heap = 0;
+            rc = list(lctx, dir, deadline, clip_each_file, &w);
+            if (w.stopped || must_stop(s, c)) {
+                s->client_gone++;
+                cb_log(s, "clips_gone", (uint32_t)r);
+                return -1;
+            }
+            if (rc > 0) { cut = 1; break; }        /* nothing of this clip is used */
+            if (rc < 0) continue;                  /* gone since the root's listing */
+            if (count) buf_putc(&o, ',');
+            cat_put_str(&o, "{\"root\":", clip_root_name(r), 8u);
+            cat_put_str(&o, ",\"clip\":", clip, CLIP_DIR_LEN);
+            buf_puts(&o, ",\"files\":");
+            buf_putu(&o, w.files);
+            buf_puts(&o, ",\"bytes\":");
+            buf_putu64(&o, w.bytes);
+            clip_put_date(&o, ",\"first\":", w.first);
+            clip_put_date(&o, ",\"last\":", w.last);
+            buf_putc(&o, '}');
+            count++;
+            {
+                ws_buf nb;
+                buf_init(&nb, next, sizeof(next));
+                buf_puts(&nb, clip_root_name(r));
+                buf_putc(&nb, '/');
+                buf_puts(&nb, clip);
+            }
+        }
+        if (cut || !done) break;
+        if (w.more) { done = 0; break; }           /* more folders in this root: a later page */
+    }
+    if (cut) {
+        cb_log(s, "clips_cut", count);
+        if (!count) return send_error(c, 503, "Service Unavailable", "{\"error\":\"busy\"}");
+        done = 0;
+    }
+    buf_puts(&o, "],\"count\":");
+    buf_putu(&o, count);
+    cat_put_str(&o, ",\"next\":", next, sizeof(next));
+    buf_puts(&o, ",\"done\":");
+    buf_puts(&o, done ? "true" : "false");
+    buf_puts(&o, ",\"ms\":");
+    buf_putu(&o, cb_now(s) - t0);
+    buf_putc(&o, '}');
+    if (o.over) return send_error(c, 500, "Internal Server Error", "{\"error\":\"page\"}");
+    s->last_activity_ms = cb_now(s);
+    cb_log(s, "clips_page", count);
+    return send_json(c, o.p, o.len);
+}
+
+/* GET /clipinfo/<ROOT>/<clip>?after=<name>&limit=<n>: the files of one clip
+ * (name, size, date), by name, a page at a time, from one listing of its
+ * folder, with the clip's file count and total bytes. No file content is
+ * read here (the plan had header bytes in this answer): the app fetches
+ * CLIP.HDR, a RAW1 .HDR or the first .RLF through /clipfile. */
+static int serve_clipinfo(ws_server *s, ws_conn *c, const char *rel) {
+    uint8_t *io = WS_ONCE(s->io);       /* read once: see cb_now() */
+    uint32_t io_cap = WS_ONCE(s->io_cap);
+    int (*list)(void *, const char *, uint32_t, int (*)(void *, const ws_cat_item *), void *) =
+        WS_ONCE(s->cat.list);
+    char rel2[WS_CLIP_KEY_MAX], key[WS_CLIP_KEY_MAX], path[WS_PATH_MAX], after[WS_NAME_MAX], next[WS_NAME_MAX];
+    const char *q;
+    uint32_t limit, t0 = cb_now(s), skip, avail, hcap, k, count = 0, done;
+    uint8_t *base;
+    int root = 0, rc, len;
+    clip_walk w;
+    ws_buf o;
+
+    if (clip_split(rel, rel2, &q) != 0 || clip_path(rel2, 2u, key, path, &root) != 0)
+        return send_error(c, 400, "Bad Request", "{\"error\":\"bad_path\"}");
+    if (*q == '?') q++;
+    /* The cursor is compared over 12 bytes (ent_cmp): the bytes after its
+     * end are zero, like the names the walk keeps. */
+    ws_memset(after, 0, sizeof(after));
+    len = query_value(q, "after", after, sizeof(after));
+    if (len == -2) return send_error(c, 400, "Bad Request", "{\"error\":\"bad_after\"}");
+    if (len < 0) len = 0;
+    ws_memset(after + len, 0, sizeof(after) - (uint32_t)len);
+    for (k = 0; after[k]; k++) after[k] = cat_upper(after[k]);
+    if (len && !ws_clip_name_ok(root, after)) return send_error(c, 400, "Bad Request", "{\"error\":\"bad_after\"}");
+    if (page_limit(q, WS_CLIP_FILES_DEFAULT, WS_CLIP_FILES_MAX, &limit) != 0)
+        return send_error(c, 400, "Bad Request", "{\"error\":\"bad_limit\"}");
+    if (!clips_ready(s)) return send_error(c, 404, "Not Found", "{\"error\":\"no_catalog\"}");
+
+    /* The streaming buffer: the heap (1/4), then the JSON body. */
+    skip = (uint32_t)((4u - ((uint32_t)(uintptr_t)io & 3u)) & 3u);
+    base = io + skip;
+    avail = io_cap - skip;
+    hcap = (avail >> 2) / (uint32_t)sizeof(cat_ent);
+    if (hcap > limit) hcap = limit;
+    ws_memset(&w, 0, sizeof(w));
+    w.s = s;
+    w.c = c;
+    w.root = root;
+    w.heap = (cat_ent *)(void *)base;
+    w.cap = hcap;
+    w.floor = after[0] ? after : 0;
+    {
+        char *out = (char *)(w.heap + hcap);
+        buf_init(&o, out, (uint32_t)(base + avail - (uint8_t *)out));
+    }
+    rc = list(s->cat.ctx, path, t0 + WS_CAT_BUDGET_MS, clip_each_file, &w);
+    if (w.stopped || must_stop(s, c)) {
+        s->client_gone++;
+        cb_log(s, "clipinfo_gone", 0);
+        return -1;
+    }
+    if (rc > 0) {
+        cb_log(s, "clipinfo_cut", 0);
+        return send_error(c, 503, "Service Unavailable", "{\"error\":\"busy\"}");
+    }
+    if (rc < 0) return send_error(c, 404, "Not Found", "{\"error\":\"not_found\"}");
+    heap_sort(w.heap, w.n);
+    done = w.more ? 0u : 1u;
+    ws_memcpy(next, after, sizeof(next));
+    cat_put_str(&o, "{\"root\":", key, clip_part_len(key));
+    cat_put_str(&o, ",\"clip\":", clip_name_of(key), CLIP_DIR_LEN);
+    cat_put_str(&o, ",\"after\":", after, sizeof(after));
+    buf_puts(&o, ",\"limit\":");
+    buf_putu(&o, limit);
+    buf_puts(&o, ",\"files\":");
+    buf_putu(&o, w.files);
+    buf_puts(&o, ",\"bytes\":");
+    buf_putu64(&o, w.bytes);
+    buf_puts(&o, ",\"entries\":[");
+    for (k = 0; k < w.n; k++) {
+        const cat_ent *e = &w.heap[k];
+        /* the widest entry and the closing fields must still fit */
+        if (o.len + 100u + 100u >= o.cap) { done = 0; break; }
+        if (count) buf_putc(&o, ',');
+        cat_put_str(&o, "{\"name\":", e->name, 12u);
+        buf_puts(&o, ",\"size\":");
+        buf_putu(&o, e->size);
+        clip_put_date(&o, ",\"date\":", ((uint32_t)e->date << 16) | e->time);
+        buf_putc(&o, '}');
+        count++;
+        ws_memcpy(next, e->name, WS_NAME_MAX);
+    }
+    buf_puts(&o, "],\"count\":");
+    buf_putu(&o, count);
+    cat_put_str(&o, ",\"next\":", next, sizeof(next));
+    buf_puts(&o, ",\"done\":");
+    buf_puts(&o, done ? "true" : "false");
+    buf_puts(&o, ",\"ms\":");
+    buf_putu(&o, cb_now(s) - t0);
+    buf_putc(&o, '}');
+    if (o.over) return send_error(c, 500, "Internal Server Error", "{\"error\":\"page\"}");
+    s->last_activity_ms = cb_now(s);
+    cb_log(s, "clipinfo_page", count);
+    return send_json(c, o.p, o.len);
+}
+
+/* GET /clipfile/<ROOT>/<clip>/<name>: the whole file, or a Range of it,
+ * with the headers of /cfile (application/octet-stream). X-CRC32 is known
+ * when an earlier whole read of the same file (same size and change stamp)
+ * went to its end, else "pending" and computed by this stream when it
+ * reaches the end; /clipcrc then gives it. */
+static int serve_clipfile(ws_server *s, ws_conn *c, const char *rel, uint8_t have_range,
+                          uint32_t range_start, uint32_t range_end, uint8_t have_end) {
+    char key[WS_CLIP_KEY_MAX], path[WS_PATH_MAX];
+    uint32_t sz = 0, stamp = 0;
+    int root = 0, rc;
+    ws_sfile f;
+    if (clip_path(rel, 3u, key, path, &root) != 0)
+        return send_error(c, 400, "Bad Request", "{\"error\":\"bad_path\"}");
+    if (!clips_ready(s)) return send_error(c, 404, "Not Found", "{\"error\":\"no_catalog\"}");
+    if (cat_stat(s, path, &sz, &stamp) != 0) return send_error(c, 404, "Not Found", "{\"error\":\"not_found\"}");
+    f.path = path;
+    f.name = clip_name_of(key);
+    f.served = "clipfile_served";
+    f.size = sz;
+    f.crc = 0;
+    f.id = 0;
+    f.ext = WS_EXT_BIN;
+    f.crc_known = (uint8_t)ccrc_get(s, key, sz, stamp, &f.crc);
+    f.crc_done = 0;
+    rc = stream_file(s, c, &f, &s->clipfiles_served, have_range, range_start, range_end, have_end);
+    if (f.crc_done) (void)ccrc_keep(s, key, path, sz, stamp, f.crc);
+    return rc;
+}
+
+static void clipcrc_put_id(ws_buf *o, const char *key) {
+    const char *clip = key + clip_part_len(key) + 1u;
+    cat_put_str(o, "{\"root\":", key, clip_part_len(key));
+    cat_put_str(o, ",\"clip\":", clip, clip_part_len(clip));
+    cat_put_str(o, ",\"name\":", clip_name_of(key), 12u);
+}
+
+/* GET /clipcrc/<ROOT>/<clip>/<name>[?crc=1]: the /cinfo answer for a clip
+ * file (serve_crc_info). */
+static int serve_clipcrc(ws_server *s, ws_conn *c, const char *rel) {
+    char rel2[WS_CLIP_KEY_MAX], key[WS_CLIP_KEY_MAX], path[WS_PATH_MAX];
+    const char *q;
+    int root = 0;
+    if (clip_split(rel, rel2, &q) != 0 || clip_path(rel2, 3u, key, path, &root) != 0)
+        return send_error(c, 400, "Bad Request", "{\"error\":\"bad_path\"}");
+    if (!clips_ready(s)) return send_error(c, 404, "Not Found", "{\"error\":\"no_catalog\"}");
+    return serve_crc_info(s, c, key, path, q, clipcrc_put_id);
+}
+
 
 /* 1 when the file on the card no longer has the size the queue holds: it
  * grew after it was queued or served (the camera was still writing it). The
@@ -3195,6 +3769,10 @@ static void log_req(ws_server *s, const char *target, uint32_t range_start) {
     else if (ws_strneq(target, "/cfile/", 7)) route = "cfile";
     else if (ws_strneq(target, "/cpreview/", 10)) route = "cpreview";
     else if (ws_strneq(target, "/cinfo/", 7)) route = "cinfo";
+    else if (ws_strneq(target, "/clips", 6)) route = "clips";
+    else if (ws_strneq(target, "/clipinfo/", 10)) route = "clipinfo";
+    else if (ws_strneq(target, "/clipfile/", 10)) route = "clipfile";
+    else if (ws_strneq(target, "/clipcrc/", 9)) route = "clipcrc";
     buf_init(&b, m, sizeof(m));
     buf_puts(&b, "req ");
     buf_puts(&b, route);
@@ -3605,6 +4183,20 @@ static int http_serve_one(ws_server *s, ws_conn *c) {
         if (target[2] == 'f') return serve_cfile(s, c, target + 7, have_range, range_start, range_end, have_end);
         if (target[2] == 'p') return serve_cpreview(s, c, target + 10);
         return serve_cinfo(s, c, target + 7);
+    }
+    /* RAW video clips: read-only, under a closed list of paths (see serve_clips). */
+    if (ws_strneq(target, "/clips", 6) && (target[6] == 0 || target[6] == '?')) {
+        if (!ws_streq(method, "GET"))
+            return send_error(c, 405, "Method Not Allowed", "{\"error\":\"method\"}");
+        return serve_clips(s, c, target[6] ? target + 7 : "");
+    }
+    if (ws_strneq(target, "/clipinfo/", 10) || ws_strneq(target, "/clipfile/", 10) ||
+        ws_strneq(target, "/clipcrc/", 9)) {
+        if (!ws_streq(method, "GET"))
+            return send_error(c, 405, "Method Not Allowed", "{\"error\":\"method\"}");
+        if (target[5] == 'i') return serve_clipinfo(s, c, target + 10);
+        if (target[5] == 'f') return serve_clipfile(s, c, target + 10, have_range, range_start, range_end, have_end);
+        return serve_clipcrc(s, c, target + 9);
     }
     return send_error(c, 404, "Not Found", "{\"error\":\"no_route\"}");
 #undef WS_FAIL
