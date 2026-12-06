@@ -1,6 +1,8 @@
 package com.bionz.looklab.video
 
+import com.bionz.looklab.rawvideo.ClipAudio
 import com.bionz.looklab.rawvideo.RawVideoNative
+import com.bionz.looklab.rawvideo.ViewClock
 import com.bionz.looklab.rawvideo.RawVideoExport
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -113,7 +115,17 @@ class RawLiveReconstructionTest {
                     appendLine("views in the RLF tables: ${info.frames.size}, whole: ${info.completeFrames}, lost (lost_before sum): ${info.lostFrames}")
                     appendLine("sequence ${info.frames.first().sequence}..${info.frames.last().sequence}, capture span ${"%.3f".format((info.frames.last().timeUs - info.frames.first().timeUs) / 1e6)} s")
                     appendLine("output frames: ${tl.sources.size} (${"%.3f".format(tl.sources.size * local.fpsDen / local.fpsNum.toDouble())} s), held: ${tl.filled}, views left out: ${tl.dropped}")
+                    val clock = ViewClock.read(dir)
+                    appendLine("view times: " + (clock?.let { c ->
+                        "V66 RL66, id4 clock ${c.id4.values.count { it }}, worker time ${c.id4.values.count { !it }}"
+                    } ?: "before V66 (worker collection time, CaptureTimes.estimate)"))
                     appendLine("sound: " + (local.audio?.let { "${it.sampleRate} Hz x ${it.channels}" } ?: "none"))
+                    val side = ClipAudio.load(dir, 0)?.sidecar
+                    if (side != null) appendLine("sound table: ${side.sync.size} entries, " + when {
+                        side.approximate -> "no usable AUDIO.RLA (stream read from the clip start)"
+                        side.closed -> "closed (END entry)"
+                        else -> "no END entry (clip not closed): whole stream played"
+                    })
                     appendLine("encode: ${"%.1f".format((System.nanoTime() - t0) / 1e9)} s")
                 })
                 if (dngFor == dir.name) {
