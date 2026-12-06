@@ -180,5 +180,7 @@ tasks.matching { it.name.startsWith("test") && it.name.endsWith("UnitTest") }.co
         systemProperty("rawVideoSamples", System.getProperty("rawVideoSamples") ?: "")
         // Opt-in: a clip folder written by the camera sound module's host simulation (rl_son, RLS_DUMP) for ClipAudioTest.
         systemProperty("rlaSample", System.getProperty("rlaSample") ?: "")
+        // Opt-in: real RawLive clips reconstructed end to end (RawLiveReconstructionTest).
+        for (k in listOf("rawLiveClips", "rawLiveOut", "rawLiveDng")) systemProperty(k, System.getProperty(k) ?: "")
     }
 }
