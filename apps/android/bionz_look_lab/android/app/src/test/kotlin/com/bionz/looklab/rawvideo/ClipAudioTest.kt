@@ -4,6 +4,7 @@ import com.bionz.looklab.video.ProResExport
 import com.bionz.looklab.video.ProResSettings
 import com.bionz.looklab.video.VideoFrameSink
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -242,6 +243,42 @@ class ClipAudioTest {
         // an empty stream stays silent
         File(dir, "AUDIO.PCM").writeBytes(ByteArray(0))
         assertNull(ClipAudio.load(dir, fallbackStartUs = 5_000_000))
+    }
+
+    @Test
+    fun sidecarWithoutEndPlaysTheWholeStream() {
+        // V63+: AUDIO.RLA rewritten every 2 s; a crash keeps a copy whose pcm_bytes is older than the stream
+        val dir = tmp.newFolder("C0040")
+        val entries = (0..4).map { s ->
+            val t = t0 + s * 1_000_000L
+            val sony = s * rate
+            AudioSync(t, sony, sony, if (s == 0) AudioSync.FLAG_START else 0)
+        }
+        val total = 6 * rate                          // 2 s more in the stream than the copy says
+        File(dir, "AUDIO.PCM").writeBytes(pcm(0, total))
+        File(dir, "AUDIO.RLA").writeBytes(rla(entries, 4 * rate, 0, rateBps = rate.toInt()))
+        val a = ClipAudio.load(dir)!!
+        assertFalse(a.sidecar.closed)
+        assertEquals(total, a.storedBytes)
+        // 5.5 s: past the last sync entry, read on the fitted line
+        val s = a.render((t0 + 5_500_000L).toDouble(), 1)
+        assertEquals(sampleOf(5_500_000L * rate / 1_000_000L).first, s[0])
+        // with its END entry the table's count is final
+        File(dir, "AUDIO.RLA").writeBytes(rla(entries + AudioSync(t0 + 4_000_000L, 4 * rate, 4 * rate, AudioSync.FLAG_END), 4 * rate, 0, rateBps = rate.toInt()))
+        val closed = ClipAudio.load(dir)!!
+        assertTrue(closed.sidecar.closed)
+        assertEquals(4 * rate, closed.storedBytes)
+    }
+
+    @Test
+    fun tornSidecarFallsBackToTheClipStart() {
+        val dir = clip()
+        val side = File(dir, "AUDIO.RLA")
+        side.writeBytes(side.readBytes().copyOf(64 + 32 * 3))   // cut in the middle of a rewrite: CRC and count disagree
+        assertNull(ClipAudio.load(dir))
+        val a = ClipAudio.load(dir, fallbackStartUs = t0)!!
+        assertTrue(a.sidecar.approximate)
+        assertEquals(File(dir, "AUDIO.PCM").length() and 3L.inv(), a.storedBytes)
     }
 
     @Test

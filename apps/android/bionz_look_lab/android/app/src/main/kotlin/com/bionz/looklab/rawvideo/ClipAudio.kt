@@ -54,6 +54,13 @@ data class RlaSidecar(
 ) {
     val stoppedEarly: Boolean get() = flags and STOP_FLAGS != 0
 
+    /**
+     * The table has its END entry: the clip closed and [pcmBytes] is the final size. Without it (V63+ rewrite
+     * AUDIO.RLA every 2 s during the clip, a crash keeps the last copy) [pcmBytes] is the size at that copy and the
+     * stream may hold up to 2 s more.
+     */
+    val closed: Boolean get() = sync.any { it.flags and AudioSync.FLAG_END != 0 }
+
     /** Made by the app for a sound stream without its AUDIO.RLA ([assumed]): the sync is a guess. */
     val approximate: Boolean get() = flags and FLAG_ASSUMED != 0
 
@@ -141,7 +148,8 @@ class ClipAudio private constructor(
     private val fileStarts: LongArray = LongArray(files.size + 1).also { s ->
         files.forEachIndexed { i, f -> s[i + 1] = s[i] + f.length() }
     }
-    val storedBytes: Long get() = minOf(fileStarts.last(), sidecar.pcmBytes)
+    /** Stream bytes to play: the table's count once the clip closed, else what the files hold (see [RlaSidecar.closed]). */
+    val storedBytes: Long get() = if (sidecar.closed) minOf(fileStarts.last(), sidecar.pcmBytes) else fileStarts.last()
 
     /** Sony bytes per microsecond and the line's offset, least squares over the sync table. */
     private val line: Pair<Double, Double> = run {
@@ -275,17 +283,20 @@ class ClipAudio private constructor(
          * AUDIO.PCM without its AUDIO.RLA (the clip crashed) is read with [RlaSidecar.assumed] from
          * [fallbackStartUs] when given, else left out.
          */
+        private fun withoutSidecar(clipDir: File, fallbackStartUs: Long?): ClipAudio? {
+            val pcm = clipDir.listFiles()?.firstOrNull { it.name.equals(STREAM, ignoreCase = true) }
+            if (fallbackStartUs == null || pcm == null || pcm.length() < 4) return null
+            return ClipAudio(RlaSidecar.assumed(fallbackStartUs, pcm.length() and 3L.inv()), listOf(pcm))
+        }
+
         fun load(clipDir: File, fallbackStartUs: Long? = null): ClipAudio? {
             val side = clipDir.listFiles()?.firstOrNull { it.name.equals(SIDECAR, ignoreCase = true) }
-            if (side == null) {
-                val pcm = clipDir.listFiles()?.firstOrNull { it.name.equals(STREAM, ignoreCase = true) }
-                if (fallbackStartUs == null || pcm == null || pcm.length() < 4) return null
-                return ClipAudio(RlaSidecar.assumed(fallbackStartUs, pcm.length() and 3L.inv()), listOf(pcm))
-            }
+            if (side == null) return withoutSidecar(clipDir, fallbackStartUs)
             val rla = try {
                 RlaSidecar.parse(side.readBytes())
             } catch (_: ClipAudioException) {
-                return null
+                // torn by a crash in the middle of its periodic rewrite: read the stream as if it were missing
+                return withoutSidecar(clipDir, fallbackStartUs)
             }
             if (rla.pcmBytes == 0L || rla.channels !in 1..8 || rla.sampleRate <= 0 || rla.bits !in setOf(16, 32)) return null
             val files = if (rla.mode == 0) {
