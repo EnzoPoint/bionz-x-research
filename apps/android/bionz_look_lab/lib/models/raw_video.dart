@@ -71,6 +71,8 @@ class RawClip {
     this.droppedFrames = 0,
     this.thumb,
     this.modified = 0,
+    this.realPercent,
+    this.longestHoldMs,
   });
 
   factory RawClip.fromMap(Map<dynamic, dynamic> m) {
@@ -96,6 +98,8 @@ class RawClip {
       bits: (m['bits'] as num?)?.toInt() ?? 11,
       droppedFrames: (m['droppedFrames'] as num?)?.toInt() ?? 0,
       modified: (m['modified'] as num?)?.toInt() ?? 0,
+      realPercent: (m['realPercent'] as num?)?.toInt(),
+      longestHoldMs: (m['longestHoldMs'] as num?)?.toInt(),
     );
   }
 
@@ -119,6 +123,15 @@ class RawClip {
   /// Latest change of its files on the source, ms since 1970 (0: unknown, as
   /// over Wi-Fi). Kept when the clip is copied to the phone.
   final int modified;
+
+  /// RAWLIVE on the phone: share of the 24p output frames that show a new
+  /// camera view (the others repeat the previous one), in percent, rounded
+  /// down; null until the headers were read.
+  final int? realPercent;
+
+  /// The longest time the picture stands still in the 24p output (one view
+  /// held), in milliseconds; null with [realPercent].
+  final int? longestHoldMs;
 
   /// The clip folder's number (C0012: 12; S003: 3), -1 when it has none.
   int get number =>
@@ -163,6 +176,8 @@ class RawClip {
         droppedFrames: droppedFrames,
         thumb: thumb ?? this.thumb,
         modified: modified,
+        realPercent: realPercent,
+        longestHoldMs: longestHoldMs,
       );
 }
 
@@ -321,6 +336,33 @@ enum ExportFormat {
   }
 }
 
+/// How an export fills 24p between real camera views (RAWLIVE gives fewer
+/// than 24 a second, unevenly). The code goes to the phone as is.
+enum FrameFill {
+  /// Each frame shows the newest real view, held as long as needed: every
+  /// picture is a real image. The default.
+  repeat('repeat'),
+
+  /// Held frames cross-fade toward the next view: smoother, but those frames
+  /// are made up, not real images. HEVC and ProRes only.
+  blend('blend'),
+
+  /// Real images only, each at its own capture time, in a variable frame
+  /// rate MP4. HEVC only: the ProRes writer has a fixed cadence.
+  vfr('vfr');
+
+  const FrameFill(this.code);
+  final String code;
+
+  /// Whether [format] can be written with this fill. DNG always repeats (its
+  /// repeated frames are listed in NAME_frames.csv).
+  bool fits(ExportFormat format) => switch (this) {
+    FrameFill.repeat => true,
+    FrameFill.blend => format != ExportFormat.dng,
+    FrameFill.vfr => format == ExportFormat.hevc10,
+  };
+}
+
 class ExportProgress {
   const ExportProgress({
     required this.clipId,
@@ -418,6 +460,13 @@ String clipDuration(Duration? d) {
   final h = s ~/ 3600, m = (s ~/ 60) % 60, sec = s % 60;
   final ss = sec.toString().padLeft(2, '0');
   return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:$ss' : '$m:$ss';
+}
+
+/// "0.8", "12.4": a still stretch in seconds, one decimal, with the
+/// language's decimal mark (a comma in French).
+String holdSeconds(int ms, String languageCode) {
+  final s = (ms / 1000).toStringAsFixed(1);
+  return languageCode == 'fr' ? s.replaceAll('.', ',') : s;
 }
 
 /// "~ 8 s", "~ 3 min 40": transfer and export estimates, rounded up.

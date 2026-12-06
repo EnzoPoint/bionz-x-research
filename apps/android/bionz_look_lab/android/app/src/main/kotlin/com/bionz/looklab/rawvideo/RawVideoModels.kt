@@ -157,10 +157,12 @@ data class Timeline(val sources: List<Int>, val filled: Int, val dropped: Int, v
          * ([plan], lost frames filled with the previous one).
          */
         fun forClip(info: ClipInfo, rate: FrameRate, clock: ViewClock? = null): Timeline =
-            if (info.kind == ClipKind.RAWLIVE && info.frames.isNotEmpty() &&
-                (info.frames.all { it.timeUs >= 0 } || clock?.hasId4 == true)
-            ) byTime(info.frames, rate, clock)
+            if (goesByTime(info, clock)) byTime(info.frames, rate, clock)
             else plan(info.frames, fillLost = true)
+
+        private fun goesByTime(info: ClipInfo, clock: ViewClock?): Boolean =
+            info.kind == ClipKind.RAWLIVE && info.frames.isNotEmpty() &&
+                (info.frames.all { it.timeUs >= 0 } || clock?.hasId4 == true)
 
         /**
          * Output frame n shows the newest whole frame captured by start + (n + 1/2) frame durations, start being
@@ -170,9 +172,7 @@ data class Timeline(val sources: List<Int>, val filled: Int, val dropped: Int, v
          * per-view time source (RL66), used when the clip has it.
          */
         fun byTime(frames: List<FrameEntry>, rate: FrameRate, clock: ViewClock? = null): Timeline {
-            val seqs = frames.map { it.sequence }
-            val times = if (clock?.hasId4 == true) CaptureTimes.fromId4Clock(seqs, frames.map { it.timeUs }, clock)
-            else CaptureTimes.estimate(seqs, frames.map { it.timeUs })
+            val times = captureTimes(frames, clock)
             val whole = frames.indices.filter { frames[it].complete }
             if (whole.isEmpty()) return Timeline(emptyList(), 0, 0)
             val start = times[whole.first()]
@@ -192,6 +192,20 @@ data class Timeline(val sources: List<Int>, val filled: Int, val dropped: Int, v
             }
             return Timeline(out, filled, whole.size - used.size, start)
         }
+
+        /** Capture time of each frame, the axis [byTime] works on (and [Timeline.startUs] is on). */
+        fun captureTimes(frames: List<FrameEntry>, clock: ViewClock? = null): LongArray {
+            val seqs = frames.map { it.sequence }
+            return if (clock?.hasId4 == true) CaptureTimes.fromId4Clock(seqs, frames.map { it.timeUs }, clock)
+            else CaptureTimes.estimate(seqs, frames.map { it.timeUs })
+        }
+
+        /**
+         * The view times [forClip] used, for the frame fill (FillPlan): null when it planned by frame count
+         * (not RawLive, or no capture times), since then nothing says when a view was taken.
+         */
+        fun viewTimesFor(info: ClipInfo, clock: ViewClock? = null): LongArray? =
+            if (goesByTime(info, clock)) captureTimes(info.frames, clock) else null
 
         fun plan(frames: List<FrameEntry>, fillLost: Boolean): Timeline {
             val out = ArrayList<Int>(frames.size)

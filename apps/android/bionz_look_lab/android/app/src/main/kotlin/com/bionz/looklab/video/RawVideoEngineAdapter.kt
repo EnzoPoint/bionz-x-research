@@ -3,6 +3,10 @@ package com.bionz.looklab.video
 import android.os.Build
 import com.bionz.looklab.rawvideo.DngExportResult
 import com.bionz.looklab.rawvideo.DngSequenceExporter
+import com.bionz.looklab.rawvideo.FillPlan
+import com.bionz.looklab.rawvideo.FillStats
+import com.bionz.looklab.rawvideo.FrameBlend
+import com.bionz.looklab.rawvideo.FrameFill
 import com.bionz.looklab.rawvideo.FrameRate
 import com.bionz.looklab.rawvideo.HevcMain10Exporter
 import com.bionz.looklab.rawvideo.TimelineAudio
@@ -53,6 +57,9 @@ class RawVideoEngineAdapter(
             dir = dir, clip = clip, width = engine.info.width, height = engine.info.height,
             frames = timeline.sources.size, fpsNum = rate.num, fpsDen = rate.den,
             engine = engine, timeline = timeline, audio = audio,
+            viewTimesUs = Timeline.viewTimesFor(engine.info, clock),
+            whole = BooleanArray(engine.info.frames.size) { engine.info.frames[it].complete },
+            stats = FillStats.of(timeline, rate),
         )
     }
 
@@ -63,8 +70,27 @@ class RawVideoEngineAdapter(
     }
 
     override fun fillRgb48(clip: LocalClip, index: Int, params: DevelopParams, width: Int, height: Int, dst: ByteBuffer) {
-        engineOf(clip).developRgb16Into(sourceFrame(clip, index), settingsFor(params), width, height, dst)
+        val engine = engineOf(clip)
+        val settings = settingsFor(params)
+        val step = clip.plan?.frames?.getOrNull(index)
+        engine.developRgb16Into(step?.a ?: sourceFrame(clip, index), settings, width, height, dst)
+        if (step == null || !step.blended) return
+        // the next real view, developed once for the whole held stretch
+        val other = synchronized(this) {
+            val cached = blendRgb
+            if (cached != null && cached.first == BlendKey(step.b, width, height)) cached.second
+            else ByteBuffer.allocateDirect(width * height * 6).order(dst.order()).also { buf ->
+                engine.developRgb16Into(step.b, settings, width, height, buf)
+                blendRgb = BlendKey(step.b, width, height) to buf
+            }
+        }
+        FrameBlend.mix16(dst, other, width * height * 3, step.weight)
     }
+
+    private data class BlendKey(val source: Int, val width: Int, val height: Int)
+
+    /** The last "next view" developed for a blend (ProRes runs one export at a time, on one thread). */
+    private var blendRgb: Pair<BlendKey, ByteBuffer>? = null
 
     override fun export(
         clip: LocalClip,
@@ -83,7 +109,7 @@ class RawVideoEngineAdapter(
             !isCancelled()
         }
         when (format) {
-            "dng" -> when (val r = DngSequenceExporter.export(engine, out.name, settings, timeline, rate, out, progress)) {
+            "dng" -> when (val r = DngSequenceExporter.export(engine, out.name, settings, timeline, rate, out, progress, clip.viewTimesUs)) {
                 is DngExportResult.Failed -> throw IllegalStateException(r.reason)
                 is DngExportResult.Done, DngExportResult.Cancelled -> return out
             }
@@ -91,7 +117,10 @@ class RawVideoEngineAdapter(
                 val (w, h) = RawVideoExport.outputSize(clip.width, clip.height)
                 val support = synchronized(tenBitCache) { tenBitCache.getOrPut(w to h) { tenBit(w, h) } }
                 if (support !is TenBitSupport.Yes || Build.VERSION.SDK_INT < 33) throw IllegalStateException(HEVC_NOT_10BIT)
-                return when (val r = HevcMain10Exporter(support.codecName).export(engine, settings, timeline, rate, out, progress = progress, audio = clip.audio)) {
+                return when (val r = HevcMain10Exporter(support.codecName).export(
+                    engine, settings, timeline, rate, out, progress = progress, audio = clip.audio,
+                    plan = clip.plan ?: FillPlan.of(timeline, rate, null, FrameFill.REPEAT),
+                )) {
                     is VideoExportResult.Done -> r.file
                     VideoExportResult.Cancelled -> out
                     is VideoExportResult.NotTenBit -> throw IllegalStateException(HEVC_NOT_10BIT)

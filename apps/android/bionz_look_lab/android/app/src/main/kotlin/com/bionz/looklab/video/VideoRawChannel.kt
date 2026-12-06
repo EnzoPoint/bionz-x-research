@@ -9,6 +9,8 @@ import android.os.Looper
 import android.os.StatFs
 import android.os.storage.StorageManager
 import com.bionz.looklab.SyncConfig
+import com.bionz.looklab.rawvideo.FillStats
+import com.bionz.looklab.rawvideo.FrameFill
 import com.bionz.looklab.rawvideo.RawVideoExport
 import com.bionz.looklab.rawvideo.RlfClipSummary
 import io.flutter.plugin.common.BinaryMessenger
@@ -262,7 +264,7 @@ class VideoRawChannel(private val activity: Activity, messenger: BinaryMessenger
                     "width" to p.width, "height" to p.height, "rgba" to p.rgba,
                     "histogram" to p.histogram, "waveform" to p.waveform, "columns" to p.columns,
                     "frames" to local.frames, "fpsNum" to local.fpsNum, "fpsDen" to local.fpsDen,
-                )
+                ) + (local.stats?.toMap() ?: emptyMap())
                 main.post { result.success(out) }
             } catch (e: Exception) {
                 main.post { result.error(codeOf(e), e.message, null) }
@@ -273,6 +275,7 @@ class VideoRawChannel(private val activity: Activity, messenger: BinaryMessenger
     private fun startExport(call: MethodCall, result: MethodChannel.Result) {
         val clipId = call.argument<String>("clipId") ?: return result.error("ARG", "clipId", null)
         val format = call.argument<String>("format") ?: "hevc10"
+        val fill = FrameFill.of(call.argument<String>("fill"))
         val params = DevelopParams.fromMap(call.argument<Map<*, *>>("settings"))
         val key = "export:$clipId"
         val stop = AtomicBoolean(false)
@@ -280,13 +283,24 @@ class VideoRawChannel(private val activity: Activity, messenger: BinaryMessenger
         result.success(true)
         work.execute {
             try {
-                openLocal(clipId).use { local -> export(local, clipId, format, params, stop) }
+                openLocal(clipId).use { local -> export(local.withFill(fillFor(format, fill)), clipId, format, params, stop) }
             } catch (e: Exception) {
                 emit(exportEvent(clipId, "failed", 0, 0, error = codeOf(e)))
             } finally {
                 stops.remove(key)
             }
         }
+    }
+
+    /**
+     * The fill an export gets: DNG always repeats (raw files, nothing to blend; repeats are listed in
+     * NAME_frames.csv); variable rate only in the HEVC MP4, since the ProRes writer (FFmpeg mov muxer in
+     * libbionz_prores) stamps every frame on its fixed cadence.
+     */
+    private fun fillFor(format: String, fill: FrameFill): FrameFill = when {
+        format == "dng" -> FrameFill.REPEAT
+        fill == FrameFill.VFR && format != "hevc10" -> throw IllegalStateException("vfr_needs_hevc")
+        else -> fill
     }
 
     private fun export(local: LocalClip, clipId: String, format: String, params: DevelopParams, stop: AtomicBoolean) {
@@ -306,7 +320,7 @@ class VideoRawChannel(private val activity: Activity, messenger: BinaryMessenger
                 val sound = local.audio
                 val out = File(exportDir, "$base.mov")
                 val outcome = ProResExport.run(
-                    ProResWriter.open(out, settings), settings, local.frames,
+                    ProResWriter.open(out, settings), settings, local.plan?.frames?.size ?: local.frames,
                     { i, dst -> dev.fillRgb48(local, i, params, settings.width, settings.height, dst) },
                     { stop.get() }, progress,
                     sound?.let { a -> ProResExport.AudioSource { a.samplesFor(it) } },
@@ -323,8 +337,9 @@ class VideoRawChannel(private val activity: Activity, messenger: BinaryMessenger
                 val ex = RawVideoEngines.exporter ?: throw IllegalStateException("engine_missing")
                 val out = File(exportDir, if (format == "dng") base else "$base.mp4")
                 val file = ex.export(local, format, params, out, { stop.get() }, progress)
-                if (stop.get()) emit(exportEvent(clipId, "cancelled", 0, local.frames))
-                else emit(exportEvent(clipId, "done", local.frames, local.frames, file.path, sizeOf(file)))
+                val written = local.plan?.frames?.size ?: local.frames
+                if (stop.get()) emit(exportEvent(clipId, "cancelled", 0, written))
+                else emit(exportEvent(clipId, "done", written, written, file.path, sizeOf(file)))
             }
             else -> throw IllegalArgumentException("unknown format $format")
         }
@@ -348,10 +363,12 @@ class VideoRawChannel(private val activity: Activity, messenger: BinaryMessenger
             if (clip.root != ClipRoot.RAWLIVE) return emptyMap()
             val files = clip.files.filter { it.name.endsWith(".RLF") }.map { File(dir, it.name) }.filter { it.isFile }
             val s = RlfClipSummary.of(files) ?: return emptyMap()
+            // Real views against repeated frames of the 24p timeline, from the headers (no engine needed).
+            val fill = runCatching { FillStats.ofHeaders(dir, files) }.getOrNull()
             return mapOf(
                 "frames" to s.wholeFrames, "fpsNum" to s.fpsNum, "fpsDen" to s.fpsDen,
                 "width" to s.width, "height" to s.height, "bits" to s.bits, "droppedFrames" to s.lostFrames,
-            )
+            ) + (fill?.toMap() ?: emptyMap())
         }
 
         fun RawClip.toMap(location: String): Map<String, Any?> = mapOf(

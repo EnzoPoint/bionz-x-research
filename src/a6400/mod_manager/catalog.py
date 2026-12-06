@@ -329,6 +329,34 @@ BUILTIN_RUNTIME_MODS: tuple[BuiltinModSpec, ...] = (
         ),
         default_enabled=False,
     ),
+    BuiltinModSpec(
+        id="rawlive",
+        title="RawLive (RAW Video 24p)",
+        filename="RAWLIVE-24P-V68.mod",
+        summary=(
+            "REC (or C1 / C2) records 11-bit RAW video, 2016 wide, with sound, instead of Sony's 8-bit movie. "
+            "24p only, variable frame rate."
+        ),
+        details=(
+            "SMOD v2 for retail ILCE-6400 2.00 (8.2.5.7 only, refused on other builds at ON): writes Sony's "
+            "live RAW views straight to RAWLIVE/Cnnnn on the card, with the microphone (AUDIO.PCM, AUDIO.RLA), "
+            "a fake REC screen and a beep. The viewfinder pauses capture. Clips open in Look Lab "
+            "(mods/rawlive/GUIDE.md)."
+        ),
+        status="experimental",
+        target_note="ILCE-6400 (FW 2.00, 8.2.5.7) · Tried on a real ILCE-6400 (8.2.5.7)",
+        candidate_paths=(
+            "bundled_mods/RAWLIVE-24P-V68.mod",
+            "mods/rawlive/RAWLIVE-24P-V68.mod",
+        ),
+        requires_ack=True,
+        warning=(
+            "Runs in camera RAM only: nothing is written to permanent memory. It is gone after a restart and must "
+            "be turned ON again; OFF or a restart undoes everything. Do not run it together with WiFiSync. "
+            "Battery above 50 %; use a dedicated or freshly backed-up card."
+        ),
+        default_enabled=False,
+    ),
 )
 
 SUPPORTED_CATALOG_TARGETS: tuple[str, ...] = ("ilce_6400", "ilce_6400a", "ilce_6100", "ilce_7c", "ilce_7c_203", "ilce_7m3")

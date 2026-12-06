@@ -52,14 +52,21 @@ class PhoneModCatalogTest {
         assertEquals(
             listOf(
                 "menu_touch_full", "arrivederci", "rear_lcd_60fps", "mods_tab_look", "open_gate_sensor", "open_gate_32",
-                "wifisync", "film_simulations", "film_post",
+                "wifisync", "film_simulations", "film_post", "mods_ui", "cine422", "silent_shutter_unlock", "rawlive",
             ),
             catalog.mods.map { it.id },
         )
         assertEquals(
-            setOf("menu_touch_full", "arrivederci", "rear_lcd_60fps", "open_gate_sensor", "open_gate_32", "wifisync"),
+            setOf("menu_touch_full", "arrivederci", "rear_lcd_60fps", "open_gate_sensor", "open_gate_32", "wifisync", "rawlive"),
             catalog.mods.filter { it.available }.map { it.id }.toSet(),
         )
+        // RawLive V1 (RAW video): build 8.2.5.7 only, with the RAM warning and a confirmation.
+        assertEquals(
+            Artifact("ilce_6400-8.2.5.7/RAWLIVE-24P-V68.mod", 179432, "9173159db3eb69846219deedac9e68964d9995b8b32cc28c304487320dd47118"),
+            catalog.byId("rawlive")!!.artifact,
+        )
+        assertTrue(catalog.byId("rawlive")!!.requiresAck)
+        assertTrue(catalog.byId("rawlive")!!.warning!!.startsWith("Runs in camera RAM only"))
         // Arrivederci on 8.2.5.7: the tone curve only, no colour matrix (nothing saved in Backup.bin).
         assertEquals(
             Artifact("ilce_6400-8.2.5.7/Arrivederci.mod", 1692, "a34256b880d2d798d33e3c2765c665149490764e85bb62ee996091a9d2b0ca13"),
@@ -79,7 +86,7 @@ class PhoneModCatalogTest {
         assertEquals(ReleaseBuild5.TOUCH_MOD.size to ReleaseBuild5.TOUCH_MOD.sha256, touch.size to touch.sha256)
         for (m in catalog.mods.filter { !it.available }) {
             assertNull(m.artifact)
-            assertTrue(m.id, m.id in setOf("mods_tab_look", "film_simulations", "film_post"))
+            assertTrue(m.id, m.id in setOf("mods_tab_look", "film_simulations", "film_post", "mods_ui", "cine422", "silent_shutter_unlock"))
         }
         // FilmSimulations and FilmPost keep their hooks in a per-build table the release core cannot read.
         for (id in listOf("film_simulations", "film_post")) {
@@ -106,6 +113,9 @@ class PhoneModCatalogTest {
         assertFalse(c.byId("arrivederci")!!.available)
         assertTrue(c.byId("arrivederci")!!.reason!!.startsWith("Computer only for now"))
         assertTrue(c.byId("arrivederci")!!.warning!!.contains("Backup.bin"))
+        // RawLive has fixed 8.2.5.7 addresses: no file for 8.2.6.0.
+        assertFalse(c.byId("rawlive")!!.available)
+        assertTrue(c.byId("rawlive")!!.reason!!.startsWith("RawLive is made for build 8.2.5.7 only"))
         assertEquals(
             Artifact("ilce_6400-8.2.6.0/ModsTabLook.mod", 2000, "07a684c6c29e08b4001708b92cc10c4847a05ec8247f60859de5e8b110e05f15"),
             c.byId("mods_tab_look")!!.artifact,

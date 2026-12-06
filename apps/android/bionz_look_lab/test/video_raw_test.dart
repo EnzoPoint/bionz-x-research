@@ -8,6 +8,7 @@ import 'package:bionz_look_lab/models/raw_video.dart';
 import 'package:bionz_look_lab/screens/video_raw/clip_screen.dart';
 import 'package:bionz_look_lab/screens/video_raw/develop_screen.dart';
 import 'package:bionz_look_lab/screens/video_raw/export_screen.dart';
+import 'package:bionz_look_lab/screens/video_raw/raw_video_guide.dart';
 import 'package:bionz_look_lab/screens/video_raw/video_gallery.dart';
 import 'package:bionz_look_lab/screens/video_raw/video_raw_controller.dart';
 import 'package:bionz_look_lab/services/video_raw_bridge.dart';
@@ -115,8 +116,9 @@ class FakeEngine implements DevelopEngine {
   Future<void> startExport(
     RawClip clip,
     ExportFormat f,
-    DevelopSettings s,
-  ) async => calls.add('export:${clip.id}:${f.code}');
+    DevelopSettings s, {
+    FrameFill fill = FrameFill.repeat,
+  }) async => calls.add('export:${clip.id}:${f.code}:${fill.code}');
 
   @override
   Future<void> stopExport(RawClip clip) async =>
@@ -124,6 +126,17 @@ class FakeEngine implements DevelopEngine {
 
   @override
   Stream<ExportProgress> get exports => _events.stream;
+}
+
+/// Scrolls the screen's list until [key] is built and on screen (the frame
+/// fill card pushes the export button below the first screen).
+Future<void> _reveal(WidgetTester tester, String key) async {
+  await tester.scrollUntilVisible(
+    find.byKey(ValueKey(key)),
+    200,
+    scrollable: find.byType(Scrollable).first,
+  );
+  await tester.pump();
 }
 
 Future<void> _pump(
@@ -214,6 +227,100 @@ void main() {
     });
     expect(away.frames, isNull);
     expect(away.fpsNum, 24000);
+  });
+
+  test('real views: read from the phone map, said per language', () {
+    final c = RawClip.fromMap({
+      'root': 'RAWLIVE',
+      'folder': 'C0020',
+      'location': 'phone',
+      'realPercent': 83,
+      'longestHoldMs': 125,
+    });
+    expect(c.realPercent, 83);
+    expect(c.longestHoldMs, 125);
+    expect(c.copyWith(location: ClipLocation.phone).realPercent, 83);
+    expect(
+      RawClip.fromMap({'root': 'RAWLIVE', 'folder': 'C1'}).realPercent,
+      isNull,
+    );
+    expect(holdSeconds(15265, 'en'), '15.3');
+    expect(holdSeconds(125, 'fr'), '0,1');
+    // DNG always repeats; variable rate only in the HEVC MP4
+    expect(FrameFill.blend.fits(ExportFormat.dng), isFalse);
+    expect(FrameFill.blend.fits(ExportFormat.prores422hq), isTrue);
+    expect(FrameFill.vfr.fits(ExportFormat.hevc10), isTrue);
+    expect(FrameFill.vfr.fits(ExportFormat.prores4444), isFalse);
+    expect(FrameFill.repeat.fits(ExportFormat.dng), isTrue);
+  });
+
+  testWidgets('export: frame fill, blend labelled, repeat by default', (
+    tester,
+  ) async {
+    final engine = FakeEngine();
+    final c = VideoRawController(
+      transfer: FakeTransfer({
+        null: [_clip('RAWLIVE', 'C0007', ClipLocation.phone)],
+      }),
+      engine: engine,
+    );
+    await c.refresh();
+    await _pump(
+      tester,
+      ExportScreen(
+        controller: c,
+        clipId: 'RAWLIVE/C0007',
+        settings: const DevelopSettings(),
+      ),
+    );
+    expect(find.text('FRAME FILL'), findsOneWidget);
+    expect(find.text('Variable frame rate'), findsOneWidget);
+    await _reveal(tester, 'fill:blend');
+    await tester.tap(find.byKey(const ValueKey('fill:blend')));
+    await tester.pump();
+    expect(
+      find.text(
+        'Blend makes up frames between real views: they are not real images.',
+      ),
+      findsOneWidget,
+    );
+    // ProRes cannot take variable rate: the tap does nothing
+    await _reveal(tester, 'fmt:prores422hq');
+    await tester.tap(find.byKey(const ValueKey('fmt:prores422hq')));
+    await tester.pump();
+    await _reveal(tester, 'fill:vfr');
+    await tester.tap(find.byKey(const ValueKey('fill:vfr')));
+    await tester.pump();
+    await _reveal(tester, 'vrStartExport');
+    await tester.tap(find.byKey(const ValueKey('vrStartExport')));
+    await tester.pump();
+    expect(engine.calls, contains('export:RAWLIVE/C0007:prores422hq:blend'));
+  });
+
+  testWidgets('export: variable rate goes out with HEVC', (tester) async {
+    final engine = FakeEngine();
+    final c = VideoRawController(
+      transfer: FakeTransfer({
+        null: [_clip('RAWLIVE', 'C0007', ClipLocation.phone)],
+      }),
+      engine: engine,
+    );
+    await c.refresh();
+    await _pump(
+      tester,
+      ExportScreen(
+        controller: c,
+        clipId: 'RAWLIVE/C0007',
+        settings: const DevelopSettings(),
+      ),
+    );
+    await _reveal(tester, 'fill:vfr');
+    await tester.tap(find.byKey(const ValueKey('fill:vfr')));
+    await tester.pump();
+    await _reveal(tester, 'vrStartExport');
+    await tester.tap(find.byKey(const ValueKey('vrStartExport')));
+    await tester.pump();
+    expect(engine.calls, contains('export:RAWLIVE/C0007:hevc10:vfr'));
   });
 
   test('engine errors said in words', () async {
@@ -400,6 +507,74 @@ void main() {
     expect(find.text('Vidéo RAW'), findsOneWidget);
   });
 
+  testWidgets('guide: from the empty gallery, all parts, back to Mods', (
+    tester,
+  ) async {
+    final c = VideoRawController(
+      transfer: FakeTransfer({null: []}),
+      engine: FakeEngine(),
+    );
+    var mods = 0;
+    await _pump(
+      tester,
+      Scaffold(
+        body: VideoRawGallery(
+          controller: c,
+          onShowPhotos: () {},
+          onOpenMods: () => mods++,
+        ),
+      ),
+    );
+    final en = lookupAppLocalizations(const Locale('en'));
+    await tester.tap(find.byKey(const ValueKey('vrEmptyGuide')));
+    await tester.pumpAndSettle();
+    expect(find.byType(RawVideoGuideScreen), findsOneWidget);
+    expect(find.text(en.rawGuideTitle), findsOneWidget);
+    final guide = find.byKey(const ValueKey('rawGuide'));
+    for (final p in RawGuidePart.values) {
+      await tester.scrollUntilVisible(
+        find.text(en.rawGuidePartTitle(p).toUpperCase()),
+        200,
+        scrollable: find.descendant(
+          of: guide,
+          matching: find.byType(Scrollable),
+        ),
+      );
+    }
+    final open = find.byKey(const ValueKey('rawGuideOpenMods'));
+    await tester.scrollUntilVisible(
+      open,
+      200,
+      scrollable: find.descendant(of: guide, matching: find.byType(Scrollable)),
+    );
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    expect(mods, 1);
+    expect(find.byType(RawVideoGuideScreen), findsNothing);
+  });
+
+  testWidgets('guide: the help button of the clip sheet opens it, in French', (
+    tester,
+  ) async {
+    final c = VideoRawController(
+      transfer: FakeTransfer({
+        null: [_clip('RAWLIVE', 'C0002', ClipLocation.phone)],
+      }),
+      engine: FakeEngine(),
+    );
+    await c.refresh();
+    await _pump(
+      tester,
+      ClipScreen(controller: c, clipId: 'RAWLIVE/C0002'),
+      language: 'fr',
+    );
+    await tester.tap(find.byKey(const ValueKey('vrGuide')));
+    await tester.pumpAndSettle();
+    expect(find.text('Filmer en vidéo RAW'), findsOneWidget);
+    // No way to the Mods tab from a clip: no button.
+    expect(find.byKey(const ValueKey('rawGuideOpenMods')), findsNothing);
+  });
+
   testWidgets(
     'clip sheet: routes with times, Wi-Fi warning, transfer, develop',
     (tester) async {
@@ -554,9 +729,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('fmt:prores422hq')));
     await tester.pump();
     expect(find.text('10 bits 4:2:2'), findsOneWidget);
+    await _reveal(tester, 'vrStartExport');
     await tester.tap(find.byKey(const ValueKey('vrStartExport')));
     await tester.pump();
-    expect(engine.calls, contains('export:RAWLIVE/C0007:prores422hq'));
+    expect(engine.calls, contains('export:RAWLIVE/C0007:prores422hq:repeat'));
     engine.emit(
       const ExportProgress(
         clipId: 'RAWLIVE/C0007',
@@ -568,6 +744,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.text('118 / 240 fr.'), findsOneWidget);
+    await _reveal(tester, 'vrStopExport');
     await tester.tap(find.byKey(const ValueKey('vrStopExport')));
     await tester.pump();
     expect(engine.calls, contains('stopExport:RAWLIVE/C0007'));
@@ -612,6 +789,7 @@ void main() {
       find.text('ProRes export is not in this version of the app.'),
       findsOneWidget,
     );
+    await _reveal(tester, 'vrStartExport');
     final button = tester.widget<FilledButton>(
       find.descendant(
         of: find.byKey(const ValueKey('vrStartExport')),

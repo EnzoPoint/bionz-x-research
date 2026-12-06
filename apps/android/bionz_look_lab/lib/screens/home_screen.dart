@@ -1038,6 +1038,7 @@ class _HomeScreenState extends State<HomeScreen> {
           return VideoRawGallery(
             controller: _video,
             onShowPhotos: () => setState(() => _galleryVideo = false),
+            onOpenMods: () => setState(() => _tab = 3),
           );
         }
         return GalleryTab(

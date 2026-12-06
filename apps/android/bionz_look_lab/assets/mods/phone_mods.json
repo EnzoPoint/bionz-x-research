@@ -377,6 +377,107 @@
               "reason": "FilmPost.mod (mods/film_sims/film_post_mod/FilmPost.mod) keeps its hooks in a per-build table (SMOD v2 flag 64, \"TGT1\") that Mod Loader v2 reads since c05299ab (core.c targets_parse(), 2026-12-01). The Mod Loader v2 core the phone installs (release mlv2-layout-build-5) has no such reader: the mod would switch on with none of its hooks. It is offered once a Mod Loader release reads that table."
             }
           ]
+        },
+        {
+          "id": "mods_ui",
+          "filename": "ModsUI.mod",
+          "title": "Mods UI (60 FPS Touch Card Menu)",
+          "exclusive_group": null,
+          "requires_ack": false,
+          "warning": null,
+          "computer_only": false,
+          "reason": null,
+          "files": [
+            {
+              "build": "8.2.5.7",
+              "available": false,
+              "reason": "Not on the phone yet: no file of this mod is pinned for the phone (tool/fetch_mods.py). Install it from the computer."
+            },
+            {
+              "build": "8.2.6.0",
+              "available": false,
+              "reason": "Not on the phone yet: no file of this mod is pinned for the phone (tool/fetch_mods.py). Install it from the computer."
+            }
+          ]
+        },
+        {
+          "id": "cine422",
+          "filename": "Cine422.mod",
+          "title": "Cine422 (4K 10-bit / 6K-1080p / DCV / NR)",
+          "exclusive_group": null,
+          "requires_ack": true,
+          "warning": "Retail 8.2.5.7 Unicorn-verified (not yet tested on physical hardware). Turn Cine422 OFF in MENU -> Mods before power-off.",
+          "computer_only": false,
+          "reason": null,
+          "files": [
+            {
+              "build": "8.2.5.7",
+              "available": false,
+              "reason": "Not on the phone yet: no file of this mod is pinned for the phone (tool/fetch_mods.py). Install it from the computer."
+            },
+            {
+              "build": "8.2.6.0",
+              "available": false,
+              "reason": "Not on the phone yet: no file of this mod is pinned for the phone (tool/fetch_mods.py). Install it from the computer."
+            }
+          ]
+        },
+        {
+          "id": "silent_shutter_unlock",
+          "filename": "SilentShutterUnlock.mod",
+          "title": "Silent Shutter Unlock (PP / Flash / HDR / MFNR / Auto)",
+          "exclusive_group": null,
+          "requires_ack": true,
+          "warning": "Retail 8.2.5.7 Unicorn-verified (not yet tested on physical hardware). Flash sync in Silent Shooting is physically limited to 1/20 s or slower; do not load together with SilentFlashUnlock.",
+          "computer_only": false,
+          "reason": null,
+          "files": [
+            {
+              "build": "8.2.5.7",
+              "available": false,
+              "reason": "Not on the phone yet: no file of this mod is pinned for the phone (tool/fetch_mods.py). Install it from the computer."
+            },
+            {
+              "build": "8.2.6.0",
+              "available": false,
+              "reason": "Not on the phone yet: no file of this mod is pinned for the phone (tool/fetch_mods.py). Install it from the computer."
+            }
+          ]
+        },
+        {
+          "id": "rawlive",
+          "filename": "RAWLIVE-24P-V68.mod",
+          "title": "RawLive (RAW Video 24p)",
+          "exclusive_group": null,
+          "requires_ack": true,
+          "warning": "Runs in camera RAM only: nothing is written to permanent memory. It is gone after a restart and must be turned ON again; OFF or a restart undoes everything. Do not run it together with WiFiSync. Battery above 50 %; use a dedicated or freshly backed-up card.",
+          "computer_only": false,
+          "reason": null,
+          "files": [
+            {
+              "build": "8.2.5.7",
+              "available": true,
+              "asset": "ilce_6400-8.2.5.7/RAWLIVE-24P-V68.mod",
+              "size": 179432,
+              "sha256": "9173159db3eb69846219deedac9e68964d9995b8b32cc28c304487320dd47118",
+              "smod_version": 2,
+              "version": "V68 (V1) for 8.2.5.7, EnzoPoint/bionz-x-research b3d97254",
+              "source": {
+                "kind": "repository",
+                "repository": "EnzoPoint/bionz-x-research",
+                "commit": "b3d97254ff0ae7bc7d7aaf7368788af795d65e35",
+                "path": "mods/rawlive/RAWLIVE-24P-V68.mod",
+                "url": "https://raw.githubusercontent.com/EnzoPoint/bionz-x-research/b3d97254ff0ae7bc7d7aaf7368788af795d65e35/mods/rawlive/RAWLIVE-24P-V68.mod"
+              },
+              "note": "Built offline with mods/rawlive/build_docker.sh (byte-identical). V67, same capture code, ran on one ILCE-6400 8.2.5.7 on 2026-12-06 (4 clips, no crash); V68 tried by the owner the same evening (owner's observation, no log published).",
+              "reason": null
+            },
+            {
+              "build": "8.2.6.0",
+              "available": false,
+              "reason": "RawLive is made for build 8.2.5.7 only: its hooks, av-cam routine and capture registers sit at fixed 8.2.5.7 addresses, and it refuses other builds at ON. No 8.2.6.0 port exists."
+            }
+          ]
         }
       ]
     },

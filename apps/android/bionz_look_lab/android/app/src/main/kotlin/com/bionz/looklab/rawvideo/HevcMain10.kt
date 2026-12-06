@@ -338,8 +338,10 @@ class HevcMain10Exporter(private val codecName: String) {
         progress: (Int, Int) -> Boolean = { _, _ -> true },
         /** The clip's sound cut to [timeline], null = silent. */
         audio: TimelineAudio? = null,
+        /** Which pictures go out and when (FillPlan.of); repeat along [timeline] by default. */
+        plan: FillPlan = FillPlan.of(timeline, rate, null, FrameFill.REPEAT),
     ): VideoExportResult {
-        if (timeline.sources.isEmpty()) return VideoExportResult.Failed("no whole frame in the clip")
+        if (timeline.sources.isEmpty() || plan.frames.isEmpty()) return VideoExportResult.Failed("no whole frame in the clip")
         val (w, h) = RawVideoExport.outputSize(clip.info.width, clip.info.height)
         val part = File(out.parentFile, out.name + ".part")
         part.delete()
@@ -373,12 +375,28 @@ class HevcMain10Exporter(private val codecName: String) {
                 aac.feed(audio!!.samplesFor(0), null)
                 if (!aac.awaitFormat()) throw IllegalStateException("AAC encoder gave no format")
             }
-            val sps = Main10Session(codecName, w, h, rate, bitRate, sink, transfer).use { s ->
-                timeline.sources.forEachIndexed { n, frame ->
-                    if (!progress(n, timeline.sources.size)) return cleanup(muxer, started, part, VideoExportResult.Cancelled, aac)
-                    s.encode(rate.ptsUs(n)) { planes -> clip.developP010(frame, settings, w, h, planes) }
-                    if (aac != null && n > 0) aac.feed(audio!!.samplesFor(n), if (started) writeAudio else null)
+            // The sound goes in chunks of one 24p frame whatever the fill (FillPlan.audioFrames), each fed once
+            // the picture at or after its start is in: the same track in every mode, so sync never moves.
+            var chunk = 1
+            fun feedUpTo(ptsUs: Long) {
+                if (aac == null) return
+                while (chunk < plan.audioFrames && rate.ptsUs(chunk) <= ptsUs) {
+                    aac.feed(audio!!.samplesFor(chunk), if (started) writeAudio else null)
+                    chunk++
                 }
+            }
+            val total = plan.frames.size
+            val blend = if (plan.blendedFrames > 0) P010Scratch(w, h) else null
+            val sps = Main10Session(codecName, w, h, rate, bitRate, sink, transfer).use { s ->
+                for ((n, f) in plan.frames.withIndex()) {
+                    if (!progress(n, total)) return cleanup(muxer, started, part, VideoExportResult.Cancelled, aac)
+                    s.encode(f.ptsUs) { planes ->
+                        clip.developP010(f.a, settings, w, h, planes)
+                        if (f.blended) blend!!.mixInto(planes, clip, f.b, settings, f.weight)
+                    }
+                    feedUpTo(f.ptsUs)
+                }
+                feedUpTo(Long.MAX_VALUE)
                 s.finish()
                 aac?.finish(writeAudio)
                 s.sps ?: throw NotTenBitException("encoder wrote no 10-bit header")
@@ -388,12 +406,32 @@ class HevcMain10Exporter(private val codecName: String) {
             muxer?.release()
             muxer = null
             if (!part.renameTo(out)) return VideoExportResult.Failed("cannot rename ${part.name}")
-            progress(timeline.sources.size, timeline.sources.size)
-            VideoExportResult.Done(out, timeline.sources.size, timeline.filled, sps)
+            progress(total, total)
+            VideoExportResult.Done(out, total, timeline.filled, sps)
         } catch (e: NotTenBitException) {
             cleanup(muxer, started, part, VideoExportResult.NotTenBit(e.message ?: "not 10-bit"), aac)
         } catch (e: Exception) {
             cleanup(muxer, started, part, VideoExportResult.Failed(e.message ?: e.javaClass.simpleName), aac)
+        }
+    }
+
+    /** The next real view of a blend, developed once into P010 planes of its own and mixed into each held frame. */
+    private class P010Scratch(private val w: Int, private val h: Int) {
+        private val planes = P010Planes(
+            ByteBuffer.allocateDirect(w * h * 2), w * 2, 2,
+            ByteBuffer.allocateDirect(w * h / 2), w, 2,
+            ByteBuffer.allocateDirect(w * h / 2), w, 2,
+        )
+        private var source = -1
+
+        fun mixInto(dst: P010Planes, clip: RawClip, b: Int, settings: RawDevelopSettings, weight: Float) {
+            if (source != b) {
+                clip.developP010(b, settings, w, h, planes)
+                source = b
+            }
+            FrameBlend.mixPlane(dst.y, dst.yRowStride, dst.yPixelStride, planes.y, planes.yRowStride, planes.yPixelStride, h, w, weight)
+            FrameBlend.mixPlane(dst.u, dst.uRowStride, dst.uPixelStride, planes.u, planes.uRowStride, planes.uPixelStride, h / 2, w / 2, weight)
+            FrameBlend.mixPlane(dst.v, dst.vRowStride, dst.vPixelStride, planes.v, planes.vRowStride, planes.vPixelStride, h / 2, w / 2, weight)
         }
     }
 

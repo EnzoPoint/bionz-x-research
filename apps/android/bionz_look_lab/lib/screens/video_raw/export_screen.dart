@@ -29,6 +29,7 @@ class ExportScreen extends StatefulWidget {
 
 class _ExportScreenState extends State<ExportScreen> {
   ExportFormat _format = ExportFormat.hevc10;
+  FrameFill _fill = FrameFill.repeat;
   int? _free;
 
   VideoRawController get c => widget.controller;
@@ -57,6 +58,8 @@ class _ExportScreenState extends State<ExportScreen> {
         final free = _free;
         final noRoom = free != null && need > free;
         final supported = c.engines.supports(_format);
+        // A fill the format cannot take falls back to repeat (DNG always).
+        final fill = _fill.fits(_format) ? _fill : FrameFill.repeat;
         return BenchPage(
           title: l.vrExport,
           child: ListView(
@@ -130,6 +133,54 @@ class _ExportScreenState extends State<ExportScreen> {
                     color: BenchColors.danger,
                   ),
                 ),
+              if (clip.kind == ClipKind.live) ...[
+                const SizedBox(height: Space.sm),
+                BenchLabel(l.vrFill),
+                const SizedBox(height: Space.xs),
+                BenchCard(
+                  padding: 0,
+                  child: Column(
+                    children: [
+                      for (final f in FrameFill.values) ...[
+                        if (f != FrameFill.values.first)
+                          const Divider(height: 1, color: BenchColors.line),
+                        _FillRow(
+                          fill: f,
+                          selected: f == fill,
+                          available: f.fits(_format),
+                          onTap: running || !f.fits(_format)
+                              ? null
+                              : () => setState(() => _fill = f),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (fill == FrameFill.blend)
+                  Padding(
+                    padding: const EdgeInsets.only(top: Space.xs),
+                    child: BenchStatus(
+                      l.vrFillBlendWarn,
+                      color: BenchColors.warning,
+                    ),
+                  ),
+                if (_format == ExportFormat.dng)
+                  Padding(
+                    padding: const EdgeInsets.only(top: Space.xs),
+                    child: Text(
+                      l.vrFillDngNote,
+                      style: LabType.caption.copyWith(color: BenchColors.muted),
+                    ),
+                  )
+                else if (_format.isProRes)
+                  Padding(
+                    padding: const EdgeInsets.only(top: Space.xs),
+                    child: Text(
+                      l.vrFillVfrNote,
+                      style: LabType.caption.copyWith(color: BenchColors.muted),
+                    ),
+                  ),
+              ],
               if (job != null) ...[
                 const SizedBox(height: Space.sm),
                 _JobCard(job: job),
@@ -146,7 +197,14 @@ class _ExportScreenState extends State<ExportScreen> {
                   key: const ValueKey('vrStartExport'),
                   label: l.vrExportAs(_formatName(l, _format)),
                   onPressed: supported && !noRoom
-                      ? () => c.startExport(clip, _format, widget.settings)
+                      ? () => c.startExport(
+                          clip,
+                          _format,
+                          widget.settings,
+                          fill: clip.kind == ClipKind.live
+                              ? fill
+                              : FrameFill.repeat,
+                        )
                       : null,
                 ),
             ],
@@ -261,6 +319,75 @@ class _FormatRow extends StatelessWidget {
                 style: LabType.code.copyWith(
                   color: BenchColors.inkSoft,
                   fontFeatures: LabType.tabular,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One frame fill choice: radio, name and what it means for the pictures.
+class _FillRow extends StatelessWidget {
+  const _FillRow({
+    required this.fill,
+    required this.selected,
+    required this.available,
+    required this.onTap,
+  });
+
+  final FrameFill fill;
+  final bool selected;
+  final bool available;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final (name, sub) = switch (fill) {
+      FrameFill.repeat => (l.vrFillRepeat, l.vrFillRepeatSub),
+      FrameFill.blend => (l.vrFillBlend, l.vrFillBlendSub),
+      FrameFill.vfr => (l.vrFillVfr, l.vrFillVfrSub),
+    };
+    final ink = available ? BenchColors.ink : BenchColors.muted;
+    return Semantics(
+      selected: selected,
+      button: true,
+      enabled: available,
+      child: InkWell(
+        key: ValueKey('fill:${fill.code}'),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: Space.sm,
+            vertical: 10,
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 14,
+                height: 14,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: selected ? LabColors.accent : BenchColors.muted,
+                    width: selected ? 4 : 1.5,
+                  ),
+                ),
+              ),
+              const SizedBox(width: Space.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(name, style: LabType.label.copyWith(color: ink)),
+                    Text(
+                      sub,
+                      style: LabType.caption.copyWith(color: BenchColors.muted),
+                    ),
+                  ],
                 ),
               ),
             ],

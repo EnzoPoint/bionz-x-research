@@ -53,6 +53,10 @@ source, size and SHA-256, or the reason there is none:
   (no colour matrix), so nothing it writes is saved in Backup.bin (its README). On 8.2.6.0
   and the ILCE-6400A: computer only (``ARRIVEDERCI_COMPUTER_ONLY``): those files can leave
   their colour matrix saved in Backup.bin, and a phone install must be undone by a restart.
+- RawLive (RAW video V1) on build 8.2.5.7 only: ``mods/rawlive/RAWLIVE-24P-V68.mod`` at the
+  commit that added it on the owner's fork (``RAWLIVE_COMMIT``); its addresses are fixed, so
+  8.2.6.0 gets a reason. ModsUI, Cine422 and SilentShutterUnlock (catalog since E0836 to E0838): no
+  phone file pinned yet (``NOT_PINNED_YET``).
 - WiFiSync, on every target and build: ``mods/wifisync/WiFiSync.mod``, one package with a
   camera profile per body and build (its README), the file the Mod Manager bundles.
 
@@ -105,7 +109,6 @@ RELEASE_URL = f"https://github.com/{REPOSITORY}/releases/download/{RELEASE_TAG}"
 # Commit of ivica00/bionz-x-research main that added mods/ilce_6400_8257/ (2026-11-28);
 # every other pinned repository file is the same at this commit and on main (2026-11-30).
 REPO_COMMIT = "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28"
-RAW_URL = f"https://raw.githubusercontent.com/{REPOSITORY}"
 # Commit that added the ILCE-6400 ModsTabLook files (branch feat/mods-tab-look-6400; update it
 # if that branch is rebased before it is merged).
 MTL_COMMIT = "8e0bcb7ad3a048482def77028033360c99b387ed"
@@ -165,13 +168,13 @@ def _release(asset: str) -> dict[str, str]:
     }
 
 
-def _repo(path: str, commit: str = REPO_COMMIT) -> dict[str, str]:
+def _repo(path: str, commit: str = REPO_COMMIT, repository: str = REPOSITORY) -> dict[str, str]:
     return {
         "kind": "repository",
-        "repository": REPOSITORY,
+        "repository": repository,
         "commit": commit,
         "path": path,
-        "url": f"{RAW_URL}/{commit}/{path}",
+        "url": f"https://raw.githubusercontent.com/{repository}/{commit}/{path}",
     }
 
 
@@ -432,6 +435,35 @@ PINS[("ilce_6400", BUILD_8257)]["arrivederci"] = _pin(
         "Not run on a camera yet."
     ),
     warning=ARRI_8257_WARNING,
+)
+
+# Mods in catalog.py since E0836 to E0838 with no file pinned for the phone yet, on both builds.
+NOT_PINNED_YET = (
+    "Not on the phone yet: no file of this mod is pinned for the phone (tool/fetch_mods.py). "
+    "Install it from the computer."
+)
+for _build in (BUILD_8257, BUILD_8260):
+    for _mod_id in ("mods_ui", "cine422", "silent_shutter_unlock"):
+        NOT_PUBLISHED[("ilce_6400", _build)][_mod_id] = NOT_PINNED_YET
+
+# RawLive V1 (RAW video, V68): build 8.2.5.7 only; every address is fixed and the mod refuses
+# other builds at ON. Pinned at the commit that added it on the owner's fork (branch
+# feat/rawlive-v1; update it if that branch is rebased before it is merged).
+RAWLIVE_REPOSITORY = "EnzoPoint/bionz-x-research"
+RAWLIVE_COMMIT = "b3d97254ff0ae7bc7d7aaf7368788af795d65e35"
+PINS[("ilce_6400", BUILD_8257)]["rawlive"] = _pin(
+    "RAWLIVE-24P-V68.mod", 179_432, "9173159db3eb69846219deedac9e68964d9995b8b32cc28c304487320dd47118", 2,
+    f"V68 (V1) for {BUILD_8257}, {RAWLIVE_REPOSITORY} {RAWLIVE_COMMIT[:8]}",
+    _repo("mods/rawlive/RAWLIVE-24P-V68.mod", RAWLIVE_COMMIT, RAWLIVE_REPOSITORY),
+    note=(
+        "Built offline with mods/rawlive/build_docker.sh (byte-identical). V67, same capture code, ran on one "
+        f"ILCE-6400 {BUILD_8257} on 2026-12-06 (4 clips, no crash); V68 tried by the owner the same evening "
+        "(owner's observation, no log published)."
+    ),
+)
+NOT_PUBLISHED[("ilce_6400", BUILD_8260)]["rawlive"] = (
+    f"RawLive is made for build {BUILD_8257} only: its hooks, av-cam routine and capture registers sit at "
+    f"fixed {BUILD_8257} addresses, and it refuses other builds at ON. No {BUILD_8260} port exists."
 )
 
 _PACKAGE = "_phone_mods_source"
