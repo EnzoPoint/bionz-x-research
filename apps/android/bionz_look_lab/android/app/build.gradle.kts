@@ -88,6 +88,9 @@ val buildNativeRawLib by tasks.registering(Exec::class) {
         file("src/main/cpp/Android.mk"),
         file("src/main/cpp/Application.mk"),
         file("src/main/cpp/arw_decoder.cpp"),
+        file("src/main/cpp/raw_video.h"),
+        file("src/main/cpp/raw_video.cpp"),
+        file("src/main/cpp/raw_video_jni.cpp"),
         fileTree("src/main/cpp/prores"),
         file("../../tool/build_ffmpeg_prores.sh")
     )
@@ -127,6 +130,25 @@ val arwDecoderHostTest by tasks.registering(Exec::class) {
     dependsOn(buildArwDecoderHostTest)
     commandLine(arwDecoderTestBin.get().asFile.absolutePath)
 }
+// The RAW video engine (clip reading, cRAW2, develop, P010, DNG) is plain C++17
+// too. Its host test always runs on synthetic clips; real camera clips stay out
+// of git and run only when given:
+// ./gradlew :app:testDebugUnitTest -DrawVideoSamples=<dir> [-DrawVideoRefs=<dir>]
+val rawVideoTestBin = layout.buildDirectory.file("raw-video-test/raw_video_test")
+val buildRawVideoHostTest by tasks.registering(Exec::class) {
+    val src = file("src/test/cpp/raw_video_test.cpp")
+    val bin = rawVideoTestBin.get().asFile
+    inputs.files(src, file("src/main/cpp/raw_video.h"), file("src/main/cpp/raw_video.cpp"))
+    outputs.file(bin)
+    doFirst { bin.parentFile.mkdirs() }
+    commandLine("c++", "-std=c++17", "-O2", "-pthread", "-o", bin.absolutePath, src.absolutePath)
+}
+val rawVideoHostTest by tasks.registering(Exec::class) {
+    dependsOn(buildRawVideoHostTest)
+    commandLine(rawVideoTestBin.get().asFile.absolutePath)
+    environment("RAW_VIDEO_SAMPLES", System.getProperty("rawVideoSamples") ?: "")
+    environment("RAW_VIDEO_REFS", System.getProperty("rawVideoRefs") ?: "")
+}
 tasks.matching { it.name.startsWith("test") && it.name.endsWith("UnitTest") }.configureEach {
-    dependsOn(arwDecoderHostTest)
+    dependsOn(arwDecoderHostTest, rawVideoHostTest)
 }
