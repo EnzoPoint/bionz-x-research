@@ -379,7 +379,10 @@ class ClipTile extends StatelessWidget {
               child: _Dark(
                 clip.kind == ClipKind.still
                     ? l.vrFrames(clip.frameCount)
-                    : clipDuration(clip.duration),
+                    : [
+                        clipDuration(clip.duration),
+                        if (clip.realPercent case final real?) '$real %',
+                      ].join(' · '),
               ),
             ),
             if (moving)

@@ -58,7 +58,22 @@ data class LocalClip(
     val timeline: com.bionz.looklab.rawvideo.Timeline? = null,
     /** The clip's sound cut to [timeline] (RawLive AUDIO.RLA + AUDIO.PCM), null when it has none. */
     val audio: com.bionz.looklab.rawvideo.TimelineAudio? = null,
+    /** Capture time of each clip frame on the timeline's axis (Timeline.viewTimesFor), null when unknown. */
+    val viewTimesUs: LongArray? = null,
+    /** Clip frames written whole, by clip frame index. */
+    val whole: BooleanArray? = null,
+    /** Real views against repeated ones in [timeline]; null without a timeline. */
+    val stats: com.bionz.looklab.rawvideo.FillStats? = null,
+    /** The frame fill an export uses (repeat, blend, variable rate); null = repeat along [timeline]. */
+    val plan: com.bionz.looklab.rawvideo.FillPlan? = null,
 ) : AutoCloseable {
+    /** The plan for [fill] on this clip ([FillPlan.of]); repeat when the clip has no capture times. */
+    fun withFill(fill: com.bionz.looklab.rawvideo.FrameFill): LocalClip {
+        val t = timeline ?: return this
+        val rate = com.bionz.looklab.rawvideo.FrameRate(fpsNum, fpsDen)
+        return copy(plan = com.bionz.looklab.rawvideo.FillPlan.of(t, rate, viewTimesUs, fill, whole))
+    }
+
     override fun close() {
         engine?.close()
     }

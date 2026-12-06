@@ -118,12 +118,13 @@ class VideoRawController extends ChangeNotifier {
   Future<void> startExport(
     RawClip clip,
     ExportFormat f,
-    DevelopSettings s,
-  ) async {
+    DevelopSettings s, {
+    FrameFill fill = FrameFill.repeat,
+  }) async {
     exports[clip.id] = ExportProgress(clipId: clip.id, state: JobState.running);
     notifyListeners();
     try {
-      await engine.startExport(clip, f, s);
+      await engine.startExport(clip, f, s, fill: fill);
     } on VideoRawError catch (e) {
       exports[clip.id] = ExportProgress(
         clipId: clip.id,

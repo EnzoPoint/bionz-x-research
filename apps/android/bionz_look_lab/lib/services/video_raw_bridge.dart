@@ -60,7 +60,12 @@ abstract class DevelopEngine {
   Future<PreviewFrame> preview(RawClip clip, int frame, DevelopSettings s);
 
   /// Starts an export; progress comes on [exports].
-  Future<void> startExport(RawClip clip, ExportFormat f, DevelopSettings s);
+  Future<void> startExport(
+    RawClip clip,
+    ExportFormat f,
+    DevelopSettings s, {
+    FrameFill fill = FrameFill.repeat,
+  });
   Future<void> stopExport(RawClip clip);
   Stream<ExportProgress> get exports;
 }
@@ -164,12 +169,17 @@ class PlatformVideoRawBridge implements ClipTransferBridge, DevelopEngine {
   }
 
   @override
-  Future<void> startExport(RawClip clip, ExportFormat f, DevelopSettings s) =>
-      _call<bool>('export', {
-        'clipId': clip.id,
-        'format': f.code,
-        'settings': s.toMap(),
-      });
+  Future<void> startExport(
+    RawClip clip,
+    ExportFormat f,
+    DevelopSettings s, {
+    FrameFill fill = FrameFill.repeat,
+  }) => _call<bool>('export', {
+    'clipId': clip.id,
+    'format': f.code,
+    'settings': s.toMap(),
+    'fill': fill.code,
+  });
 
   @override
   Future<void> stopExport(RawClip clip) =>

@@ -5611,6 +5611,78 @@ abstract class AppLocalizations {
   /// **'pro'**
   String get vrPro;
 
+  /// No description provided for @vrRealViews.
+  ///
+  /// In en, this message translates to:
+  /// **'Real views'**
+  String get vrRealViews;
+
+  /// No description provided for @vrRealViewsValue.
+  ///
+  /// In en, this message translates to:
+  /// **'{percent} % · longest still {seconds} s'**
+  String vrRealViewsValue(int percent, String seconds);
+
+  /// No description provided for @vrFill.
+  ///
+  /// In en, this message translates to:
+  /// **'Frame fill'**
+  String get vrFill;
+
+  /// No description provided for @vrFillRepeat.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeat'**
+  String get vrFillRepeat;
+
+  /// No description provided for @vrFillRepeatSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Real images only: a view is held until the next one'**
+  String get vrFillRepeatSub;
+
+  /// No description provided for @vrFillBlend.
+  ///
+  /// In en, this message translates to:
+  /// **'Blend'**
+  String get vrFillBlend;
+
+  /// No description provided for @vrFillBlendSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Smoother, but held frames become cross-fades: not real images'**
+  String get vrFillBlendSub;
+
+  /// No description provided for @vrFillVfr.
+  ///
+  /// In en, this message translates to:
+  /// **'Variable frame rate'**
+  String get vrFillVfr;
+
+  /// No description provided for @vrFillVfrSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Real images only, each at its own time (HEVC MP4 only)'**
+  String get vrFillVfrSub;
+
+  /// No description provided for @vrFillBlendWarn.
+  ///
+  /// In en, this message translates to:
+  /// **'Blend makes up frames between real views: they are not real images.'**
+  String get vrFillBlendWarn;
+
+  /// No description provided for @vrFillDngNote.
+  ///
+  /// In en, this message translates to:
+  /// **'A DNG sequence keeps every 24p frame; repeated ones are listed in its _frames.csv file.'**
+  String get vrFillDngNote;
+
+  /// No description provided for @vrFillVfrNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Variable frame rate needs HEVC: ProRes is written at a fixed cadence.'**
+  String get vrFillVfrNote;
+
   /// No description provided for @vrEncoding.
   ///
   /// In en, this message translates to:

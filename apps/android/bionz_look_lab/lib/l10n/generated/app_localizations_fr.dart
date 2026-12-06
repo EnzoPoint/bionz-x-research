@@ -3637,6 +3637,50 @@ class AppLocalizationsFr extends AppLocalizations {
   String get vrPro => 'pro';
 
   @override
+  String get vrRealViews => 'Vraies vues';
+
+  @override
+  String vrRealViewsValue(int percent, String seconds) {
+    return '$percent % · plus longue image figée $seconds s';
+  }
+
+  @override
+  String get vrFill => 'Remplissage des images';
+
+  @override
+  String get vrFillRepeat => 'Répéter';
+
+  @override
+  String get vrFillRepeatSub =>
+      'Images réelles seulement : une vue reste jusqu\'à la suivante';
+
+  @override
+  String get vrFillBlend => 'Fondu';
+
+  @override
+  String get vrFillBlendSub =>
+      'Plus fluide, mais les images tenues deviennent des fondus : pas des images réelles';
+
+  @override
+  String get vrFillVfr => 'Cadence variable';
+
+  @override
+  String get vrFillVfrSub =>
+      'Images réelles seulement, chacune à son heure (MP4 HEVC seulement)';
+
+  @override
+  String get vrFillBlendWarn =>
+      'Le fondu fabrique des images entre les vraies vues : ce ne sont pas des images réelles.';
+
+  @override
+  String get vrFillDngNote =>
+      'Une séquence DNG garde chaque image 24p ; les répétées sont listées dans son fichier _frames.csv.';
+
+  @override
+  String get vrFillVfrNote =>
+      'La cadence variable demande le HEVC : le ProRes s\'écrit à cadence fixe.';
+
+  @override
   String get vrEncoding => 'Encodage';
 
   @override

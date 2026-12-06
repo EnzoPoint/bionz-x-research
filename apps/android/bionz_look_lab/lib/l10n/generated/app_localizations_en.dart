@@ -3571,6 +3571,50 @@ class AppLocalizationsEn extends AppLocalizations {
   String get vrPro => 'pro';
 
   @override
+  String get vrRealViews => 'Real views';
+
+  @override
+  String vrRealViewsValue(int percent, String seconds) {
+    return '$percent % · longest still $seconds s';
+  }
+
+  @override
+  String get vrFill => 'Frame fill';
+
+  @override
+  String get vrFillRepeat => 'Repeat';
+
+  @override
+  String get vrFillRepeatSub =>
+      'Real images only: a view is held until the next one';
+
+  @override
+  String get vrFillBlend => 'Blend';
+
+  @override
+  String get vrFillBlendSub =>
+      'Smoother, but held frames become cross-fades: not real images';
+
+  @override
+  String get vrFillVfr => 'Variable frame rate';
+
+  @override
+  String get vrFillVfrSub =>
+      'Real images only, each at its own time (HEVC MP4 only)';
+
+  @override
+  String get vrFillBlendWarn =>
+      'Blend makes up frames between real views: they are not real images.';
+
+  @override
+  String get vrFillDngNote =>
+      'A DNG sequence keeps every 24p frame; repeated ones are listed in its _frames.csv file.';
+
+  @override
+  String get vrFillVfrNote =>
+      'Variable frame rate needs HEVC: ProRes is written at a fixed cadence.';
+
+  @override
   String get vrEncoding => 'Encoding';
 
   @override

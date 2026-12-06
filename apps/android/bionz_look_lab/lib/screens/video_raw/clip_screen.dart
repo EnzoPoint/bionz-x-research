@@ -139,6 +139,18 @@ class _ClipScreenState extends State<ClipScreen> {
                           ? BenchColors.warning
                           : null,
                     ),
+                    if (clip.realPercent case final real?)
+                      BenchKv(
+                        l.vrRealViews,
+                        l.vrRealViewsValue(
+                          real,
+                          holdSeconds(
+                            clip.longestHoldMs ?? 0,
+                            Localizations.localeOf(context).languageCode,
+                          ),
+                        ),
+                        valueColor: real < 90 ? BenchColors.warning : null,
+                      ),
                     const SizedBox(height: Space.xxs),
                     BenchStatus(
                       locationText(l, clip.location),
