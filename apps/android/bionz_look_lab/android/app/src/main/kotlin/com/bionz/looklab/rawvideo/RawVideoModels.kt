@@ -285,7 +285,7 @@ object CaptureTimes {
      * interpolation lands half an id4 period late on average (about 21 ms at 24 Hz, spread +-11 ms: measured on
      * the synthetic V66 clips of AUDIT-APP-V66). The id4 interrupt itself is regular, so each id4-clock time is
      * replaced by a local straight line in sequence numbers (least squares over +-[FIT_HALF_SEQ] numbers, never
-     * across a pause, a stall over [SEGMENT_GAP_US] or a capture step change), minus half the fitted id4 period.
+     * across a pause, a stall over [SEGMENT_GAP_US] or a capture step change), minus half the fitted id4 period for RL66 layout 1 (layout 2, V67, already targets seq - 0.5: [ViewClock.exact] views keep the fit).
      * Views the mod could not date on the id4 clock (older than its 6.4 s of notes: their time is the worker's,
      * seconds late after a card stall) are placed by sequence number from the nearest dated view, never after
      * their own stamp. The result never goes backwards.
@@ -339,7 +339,8 @@ object CaptureTimes {
                     }
                 }
                 pace[i] = b
-                out[i] = Math.round(fitted - b / 2)
+                // layout 1 stamps are half an id4 period late; layout 2 already targets seq - 0.5
+                out[i] = Math.round(if (sequence[i] in clock.exact) fitted else fitted - b / 2)
             }
         }
         // views without an id4 time: by sequence number from the nearest dated view
@@ -367,7 +368,14 @@ object CaptureTimes {
  * view's timeUs is on the id4 clock (RL66), [step] the capture step of the file it is in (RL64: 1, 2; 0 written
  * while paused). Null from [read] when no file has the RL66 block (clips before V66 keep [CaptureTimes.estimate]).
  */
-data class ViewClock(val id4: Map<Long, Boolean>, val step: Map<Long, Int>) {
+data class ViewClock(
+    val id4: Map<Long, Boolean>,
+    val step: Map<Long, Int>,
+    /** Sequences whose id4 time comes from an RL66 layout 2 header: no half-period correction. Others are layout 1. */
+    val exact: Set<Long> = emptySet(),
+    /** Sequences of layout 2 views with no sentinel proof and no stub END+IDLE: not proven whole. */
+    val unproven: Set<Long> = emptySet(),
+) {
     val hasId4: Boolean get() = id4.values.any { it }
 
     companion object {
@@ -375,15 +383,19 @@ data class ViewClock(val id4: Map<Long, Boolean>, val step: Map<Long, Int>) {
             val files = clipDir.listFiles()?.filter { it.name.uppercase().endsWith(".RLF") }.orEmpty()
             val id4 = HashMap<Long, Boolean>()
             val step = HashMap<Long, Int>()
+            val exact = HashSet<Long>()
+            val unproven = HashSet<Long>()
             for (f in files) {
                 val h = try { RlfHeader.read(f) } catch (_: Exception) { continue }
                 val src = h.id4Clock ?: continue
                 h.frames.forEachIndexed { i, fr ->
                     id4[fr.seq] = src[i]
+                    if (h.rl66Version == 2) exact.add(fr.seq)
+                    if (h.unprovenView(i)) unproven.add(fr.seq)
                     h.captureStep?.let { step[fr.seq] = it }
                 }
             }
-            return if (id4.isEmpty()) null else ViewClock(id4, step)
+            return if (id4.isEmpty()) null else ViewClock(id4, step, exact, unproven)
         }
     }
 }

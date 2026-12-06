@@ -27,7 +27,7 @@ data class RlfFrame(
  *
  * Tolerated: the v4 "RLX1" extension at byte 3072 (read when present), the
  * per-frame flags and A390 table, and a header zone padded past the page with
- * any content (the card cluster rule). Refused: a wrong magic, another version,
+ * any content (the card cluster rule). RL66 layouts 1 and 2 are read (RL_F_LAST is never required). Refused: a wrong magic, another version,
  * a bad CRC-32 over the first 4092 bytes, or a table that does not fit.
  */
 data class RlfHeader(
@@ -76,11 +76,25 @@ data class RlfHeader(
     val timeErrorUs: List<Long?>? = null,
     /** RL66 w2: bit 0 card full (the clip ends here), bit 1 no capture in the viewfinder, bit 2 a pause came from a silent watch thread. */
     val rl66Flags: Int? = null,
+    /** RL66 layout (1 or 2); null without the block. Layout 2 (V67): id4 times already target seq - 0.5, bound = a whole id4 period. */
+    val rl66Version: Int? = null,
+    /** RL66 layout 2, one value per table entry: the sentinel was laid before this view (bit 1), so its TAIL/HEAD flags prove something. Null before layout 2. */
+    val sentinelLaid: List<Boolean>? = null,
 ) {
     val isCraw2: Boolean get() = compression == COMPRESSION_CRAW2
     val lastFile: Boolean get() = flags and FLAG_LAST != 0
     val stoppedOnError: Boolean get() = flags and FLAG_STOP_ERR != 0
     val emulator: Boolean get() = flags and FLAG_EMU != 0
+    /** RL66 w2 bit 0: the card is nearly full, the clip ends within a few files. */
+    val cardLow: Boolean get() = rl66Flags?.let { it and RL66_CARD_FULL != 0 } == true
+
+    /**
+     * Layout 2: entry [i] has no sentinel proof (not laid) and Sony's stub did not report both END and IDLE
+     * ([RlfFrame.flags] and 0x3 != 0x3), so nothing says the view was written whole. False for layout 1 or
+     * a laid sentinel (the old checks apply).
+     */
+    fun unprovenView(i: Int): Boolean =
+        sentinelLaid?.getOrNull(i)?.let { laid -> !laid && frames[i].flags and STUB_DONE != STUB_DONE } == true
 
     /** The frame is whole in a file of [fileLength] bytes (the table says it was written in full). */
     fun isComplete(frame: RlfFrame, fileLength: Long): Boolean =
@@ -102,6 +116,10 @@ data class RlfHeader(
         const val RL63_MAGIC = 0x33364C52 // "RL63", bytes 2448..2567
         const val RL66_MAGIC = 0x36364C52 // "RL66", bytes 2568..2643
         const val RL66_CARD_FULL = 0x1
+        /** RL_SF_ENDFLAG or RL_SF_IDLE: both are set on a view the stub saw finish. */
+        const val STUB_DONE = 0x3
+        const val RL66_SRC_ID4 = 0x1
+        const val RL66_SENTINEL = 0x2
         private const val RL66_AT = 2568
         private const val RL64_TIME_ID4 = 0x40
         private const val RL56_AT = 2352
@@ -131,7 +149,10 @@ data class RlfHeader(
             val rl56 = b.getInt(RL56_AT) == RL56_MAGIC
             val rl63 = b.getInt(RL63_AT) == RL63_MAGIC && b.getInt(RL63_AT + 4) == 1
             val rl64 = b.getInt(RL64_AT) == RL64_MAGIC && b.getInt(RL64_AT + 4) == 1
-            val rl66 = b.getInt(RL66_AT) == RL66_MAGIC && b.getInt(RL66_AT + 4) == 1
+            val rl66Ver = if (b.getInt(RL66_AT) == RL66_MAGIC) b.getInt(RL66_AT + 4).takeIf { it == 1 || it == 2 } else null
+            val rl66 = rl66Ver != null
+            // layout 1: the word is exactly 0 or 1; layout 2: bit 0 = id4 time, bit 1 = sentinel laid, others 0
+            fun entry(i: Int): Int = b.getInt(RL66_AT + 20 + 4 * i).let { if (rl66Ver == 2) it and 0x3 else it }
             // RL66 has 6 entry slots (RL_MAX_FPF): entries past them, if a later mod writes more, stay unknown.
             val rl66n = minOf(frames.size, 6)
             return RlfHeader(
@@ -150,11 +171,13 @@ data class RlfHeader(
                 captureStep = if (rl64) i32(RL64_AT + 8) else null,
                 stepChanges = if (rl64) i32(RL64_AT + 12) else null,
                 timeFromId4 = rl64 && b.getInt(RL64_AT + 28) and RL64_TIME_ID4 != 0,
-                id4Clock = if (rl66) List(frames.size) { i -> i < rl66n && b.getInt(RL66_AT + 20 + 4 * i) == 1 } else null,
+                id4Clock = if (rl66) List(frames.size) { i -> i < rl66n && entry(i) and RL66_SRC_ID4 != 0 } else null,
                 timeErrorUs = if (rl66) List(frames.size) { i ->
                     if (i < rl66n) u32(RL66_AT + 44 + 4 * i).takeIf { it != 0xFFFFFFFFL } else null
                 } else null,
                 rl66Flags = if (rl66) i32(RL66_AT + 8) else null,
+                rl66Version = rl66Ver,
+                sentinelLaid = if (rl66Ver == 2) List(frames.size) { i -> i < rl66n && entry(i) and RL66_SENTINEL != 0 } else null,
             )
         }
 

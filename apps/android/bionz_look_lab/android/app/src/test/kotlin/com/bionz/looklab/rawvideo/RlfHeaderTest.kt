@@ -118,8 +118,45 @@ class RlfHeaderTest {
         assertEquals(listOf(false), w.id4Clock)
         assertEquals(listOf<Long?>(null), w.timeErrorUs)
         // another layout is not read
-        put32(page, 2572, 2); recrc(page)
+        put32(page, 2572, 3); recrc(page)
         assertNull(RlfHeader.parse(page).id4Clock)
+        assertNull(RlfHeader.parse(page).rl66Version)
+    }
+
+    @Test
+    fun readsTheV67Layout2Block() {
+        val page = fixtureFile().readBytes().copyOf(RlfHeader.PAGE)
+        val n = RlfHeader.parse(page).frames.size
+        assertTrue("fixture has a table", n >= 1)
+        put32(page, 2568, RlfHeader.RL66_MAGIC); put32(page, 2572, 2); put32(page, 2576, 1 or 2)
+        put32(page, 2588, 3)                 // bit 0 id4 + bit 1 sentinel laid
+        put32(page, 2612, 41_000)            // whole id4 period
+        recrc(page)
+        val h = RlfHeader.parse(page)
+        assertEquals(2, h.rl66Version)
+        assertEquals(true, h.id4Clock!![0])
+        assertEquals(true, h.sentinelLaid!![0])
+        assertEquals(41_000L, h.timeErrorUs!![0])
+        assertTrue(h.cardLow)
+        assertFalse("no RL_F_LAST needed", h.lastFile)
+        // bit 1 alone: worker time, sentinel laid; unused bits are masked off
+        put32(page, 2588, 2 or 0x100); recrc(page)
+        val s = RlfHeader.parse(page)
+        assertEquals(false, s.id4Clock!![0])
+        assertEquals(true, s.sentinelLaid!![0])
+        // not laid and no stub END+IDLE: unproven; with END+IDLE (flags 0x3) proven
+        put32(page, 2588, 1); put32(page, 128 + 28, 0x4); recrc(page)
+        val u = RlfHeader.parse(page)
+        assertEquals(false, u.sentinelLaid!![0])
+        assertTrue(u.unprovenView(0))
+        put32(page, 128 + 28, 0x3 or 0x4); recrc(page)
+        assertFalse(RlfHeader.parse(page).unprovenView(0))
+        // layout 1 never flags a view and has no sentinel bits
+        put32(page, 2572, 1); recrc(page)
+        val v1 = RlfHeader.parse(page)
+        assertNull(v1.sentinelLaid)
+        assertFalse(v1.unprovenView(0))
+        assertEquals(1, v1.rl66Version)
     }
 
     @Test

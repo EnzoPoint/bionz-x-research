@@ -87,6 +87,42 @@ class ViewClockTest {
     }
 
     @Test
+    fun layout2TimesAreNotShiftedByHalfAPeriod() {
+        val sim = Sim(1).apply { run(10_000_000) { 1e6 * 1001 / 24000 } }
+        val v = views(sim, { 1 })
+        // V67 stamps already target seq - 0.5: half an id4 period earlier than the layout 1 interpolation
+        val half = Math.round(1e6 * 1001 / 24000 / 2)
+        val stamp2 = v.stamp.map { it - half }
+        val v2 = ViewClock(v.clock.id4, v.clock.step, exact = v.seq.toSet())
+        val out2 = CaptureTimes.fromId4Clock(v.seq, stamp2, v2)
+        val e = out2.indices.map { out2[it] - v.truth[it] }
+        assertTrue("mean ${e.average()}", abs(e.average()) < 4_000)
+        assertTrue("max ${e.maxOf { abs(it) }}", e.maxOf { abs(it) } < 12_000)
+        // the same stamps read as layout 1 would be early by about half a period
+        val wrong = CaptureTimes.fromId4Clock(v.seq, stamp2, v.clock)
+        val m = wrong.indices.map { wrong[it] - v.truth[it] }.average()
+        assertTrue("layout 1 rule on layout 2 stamps: $m", m < -12_000)
+    }
+
+    @Test
+    fun readsLayout2FromFiles() {
+        val dir = java.nio.file.Files.createTempDirectory("clk").toFile().apply { deleteOnExit() }
+        val page = RlfHeaderTest.fixtureFile().readBytes().copyOf(RlfHeader.PAGE)
+        val bb = { at: Int, v: Int -> java.nio.ByteBuffer.wrap(page).order(java.nio.ByteOrder.LITTLE_ENDIAN).putInt(at, v) }
+        bb(2568, RlfHeader.RL66_MAGIC); bb(2572, 2); bb(2588, 1)       // id4 time, sentinel not laid
+        bb(128 + 28, 0)                                                 // stub flags: not END+IDLE
+        val crc = java.util.zip.CRC32().apply { update(page, 0, RlfHeader.PAGE - 4) }.value
+        bb(RlfHeader.PAGE - 4, crc.toInt())
+        val f = java.io.File(dir, "F0000000.RLF")
+        f.writeBytes(page + ByteArray(0)); f.deleteOnExit()
+        val seq = RlfHeader.parse(page).frames[0].seq
+        val c = ViewClock.read(dir)!!
+        assertEquals(true, c.id4[seq])
+        assertTrue(seq in c.exact)
+        assertTrue(seq in c.unproven)
+    }
+
+    @Test
     fun stepChangeUnderS1() {
         // S1 2.5 .. 5 s: id4 at 47.95 Hz, one view every 2 id4
         val s1 = 2_500_000L..5_000_000L
