@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'l10n/l10n.dart';
+import 'licenses.dart';
 import 'onboarding/onboarding_flow.dart';
 import 'onboarding/permission_bridge.dart';
 import 'onboarding/setup_store.dart';
@@ -12,6 +13,7 @@ import 'ui/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  registerBundledLicenses();
   final languages = ChannelLanguageStore();
   final setup = ChannelSetupStore();
   final language = await loadSavedLanguage(languages);

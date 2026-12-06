@@ -66,16 +66,35 @@ dependencies {
     testImplementation("org.json:json:20231013")
 }
 
+// ProRes export: FFmpeg reduced to prores_ks and the mov muxer (LGPL 2.1, shared
+// libraries), built once from the pinned release tarball by tool/build_ffmpeg_prores.sh
+// (a stamp makes later runs a no-op). Its prefix must have no spaces, for ndk-build.
+val ffmpegProresPrefix: String = System.getProperty("user.home").let { home ->
+    if (home.contains(' ')) "/tmp/bionz_looklab_ffmpeg_prores"
+    else "$home/.cache/bionz-look-lab/ffmpeg-prores-android"
+}
+val buildFfmpegProres by tasks.registering(Exec::class) {
+    val script = file("../../tool/build_ffmpeg_prores.sh")
+    val ndkDir = "${android.sdkDirectory}/ndk/28.2.13676358"
+    commandLine("bash", script.absolutePath, "--ndk", ndkDir, "--prefix", ffmpegProresPrefix)
+}
+
 // GNU Make in ndk-build rejects spaces in absolute project paths ("a6400 project"),
 // so run ndk-build from src/main/cpp with relative paths into src/main/jniLibs.
 val buildNativeRawLib by tasks.registering(Exec::class) {
+    dependsOn(buildFfmpegProres)
     workingDir = file("src/main/cpp")
     inputs.files(
         file("src/main/cpp/Android.mk"),
         file("src/main/cpp/Application.mk"),
-        file("src/main/cpp/arw_decoder.cpp")
+        file("src/main/cpp/arw_decoder.cpp"),
+        fileTree("src/main/cpp/prores"),
+        file("../../tool/build_ffmpeg_prores.sh")
     )
-    outputs.file(file("src/main/jniLibs/arm64-v8a/libbionz_raw.so"))
+    outputs.files(
+        listOf("bionz_raw", "bionz_prores", "avformat", "avcodec", "avutil")
+            .map { file("src/main/jniLibs/arm64-v8a/lib$it.so") }
+    )
     val ndkDir = "${android.sdkDirectory}/ndk/28.2.13676358"
     commandLine(
         "$ndkDir/ndk-build",
@@ -84,6 +103,7 @@ val buildNativeRawLib by tasks.registering(Exec::class) {
         "NDK_APPLICATION_MK=Application.mk",
         "NDK_OUT=/tmp/bionz_looklab_ndk_out",
         "NDK_LIBS_OUT=../jniLibs",
+        "FFMPEG_PREFIX=$ffmpegProresPrefix",
         "-j4"
     )
 }

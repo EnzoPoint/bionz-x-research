@@ -1,0 +1,22 @@
+This app uses FFmpeg (https://ffmpeg.org) to write ProRes video files.
+
+FFmpeg is licensed under the GNU Lesser General Public License (LGPL) version 2.1
+or later; the full text is in FFmpeg-LGPL-2.1.txt next to this file. FFmpeg is a
+trademark of Fabrice Bellard, originator of the FFmpeg project.
+
+Version: FFmpeg 9.0.3, unmodified, from the official release
+https://ffmpeg.org/releases/ffmpeg-9.0.3.tar.xz
+(SHA-256 ca9648b3add91f598ae8fecdddc18d8e58adc210efff22fd14a3ed39664aa7da).
+
+Build: libavutil, libavcodec (prores_ks encoder only) and libavformat (mov muxer
+only), as separate shared libraries (libavutil.so, libavcodec.so, libavformat.so)
+that the app loads dynamically. No GPL or nonfree part is enabled. The exact
+configure line and the build script are in the app's source repository:
+apps/android/bionz_look_lab/tool/build_ffmpeg_prores.sh
+
+You may replace these libraries with your own build of FFmpeg: rebuild with the
+script above (or any compatible configuration) and put the three .so files in the
+APK's lib/arm64-v8a/ folder.
+
+ProRes is a trademark of Apple Inc. The prores_ks encoder is an independent
+implementation; it is not made or certified by Apple.
