@@ -18,6 +18,7 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.bionz.looklab.mods.ModsCatalogChannel
 import com.bionz.looklab.mods.ModsChannel
+import com.bionz.looklab.video.VideoRawChannel
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -48,6 +49,7 @@ class MainActivity : FlutterActivity() {
     private var eventSink: EventChannel.EventSink? = null
     private var modsChannel: ModsChannel? = null
     private var modsCatalogChannel: ModsCatalogChannel? = null
+    private var videoRawChannel: VideoRawChannel? = null
     private val stateListener: (Map<String, Any>) -> Unit = { snap ->
         mainHandler.post {
             eventSink?.success(snap)
@@ -73,6 +75,8 @@ class MainActivity : FlutterActivity() {
         }
         // Mods: catalog files, custom .mod import (file picker) and the install preview.
         modsCatalogChannel = ModsCatalogChannel(this, flutterEngine.dartExecutor.binaryMessenger)
+        // Gallery > Video: RAW clips from a card reader, the camera over USB or WiFiSync (read only).
+        videoRawChannel = VideoRawChannel(this, flutterEngine.dartExecutor.binaryMessenger)
 
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, EVENT_CHANNEL)
             .setStreamHandler(object : EventChannel.StreamHandler {
@@ -564,7 +568,8 @@ class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (!saveFolder.onActivityResult(requestCode, resultCode, data) &&
-            modsCatalogChannel?.onActivityResult(requestCode, resultCode, data) != true
+            modsCatalogChannel?.onActivityResult(requestCode, resultCode, data) != true &&
+            videoRawChannel?.onActivityResult(requestCode, resultCode, data) != true
         ) {
             super.onActivityResult(requestCode, resultCode, data)
         }
