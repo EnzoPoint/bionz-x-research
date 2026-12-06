@@ -562,6 +562,61 @@ void craw2_encode_rows(const uint16_t* codes, int width, int rows, uint8_t* out)
 
 // ---- frames ----
 
+namespace {
+
+// RawLive fills each frame buffer with this pattern before the sensor writes it
+// (rl_mod.c, checked by outil/juger_rlf.py): word at frame byte o is
+// (o * kFillK) ^ kFillB. Real pixel data matching it over a whole 32-byte cell
+// (8 words) does not happen in practice.
+constexpr uint32_t kFillK = 0x9E3779B1u;
+constexpr uint32_t kFillB = 0x5E471E00u;
+constexpr size_t kCellBytes = 32;
+
+bool cell_unwritten(const uint8_t* frame, size_t off) {
+    for (size_t k = 0; k < kCellBytes; k += 4) {
+        uint32_t o = static_cast<uint32_t>(off + k);
+        if (rd32(frame + off + k) != ((o * kFillK) ^ kFillB)) return false;
+    }
+    return true;
+}
+
+// Replaces unwritten cells with the same cell two lines away (same CFA colours),
+// so one line the sensor did not reach does not show as noise or a white bar.
+void repair_unwritten(const Clip& clip, const uint8_t* data, Bayer& out) {
+    const int cell_px = clip.packing == Packing::kCraw2 ? 32 : 16;
+    const int cells = clip.width / cell_px;
+    const int h = clip.height, w = clip.width;
+    std::vector<uint8_t> bad;
+    uint32_t count = 0;
+    for (int y = 0; y < h; ++y) {
+        const size_t row = static_cast<size_t>(y) * clip.line_bytes;
+        for (int c = 0; c < cells; ++c) {
+            if (!cell_unwritten(data, row + static_cast<size_t>(c) * kCellBytes)) continue;
+            if (bad.empty()) bad.assign(static_cast<size_t>(h) * cells, 0);
+            bad[static_cast<size_t>(y) * cells + c] = 1;
+            ++count;
+        }
+    }
+    out.unwritten_cells = count;
+    if (!count) return;
+    for (int y = 0; y < h; ++y) {
+        for (int c = 0; c < cells; ++c) {
+            if (!bad[static_cast<size_t>(y) * cells + c]) continue;
+            int from = -1;
+            if (y >= 2 && !bad[static_cast<size_t>(y - 2) * cells + c]) from = y - 2;
+            else if (y + 2 < h && !bad[static_cast<size_t>(y + 2) * cells + c]) from = y + 2;
+            if (from < 0) continue;
+            const size_t d = static_cast<size_t>(y) * w + static_cast<size_t>(c) * cell_px;
+            const size_t s = static_cast<size_t>(from) * w + static_cast<size_t>(c) * cell_px;
+            std::copy_n(out.codes.begin() + s, cell_px, out.codes.begin() + d);
+            std::copy_n(out.linear14.begin() + s, cell_px, out.linear14.begin() + d);
+            bad[static_cast<size_t>(y) * cells + c] = 0;
+        }
+    }
+}
+
+}  // namespace
+
 bool decode_frame(const Clip& clip, const uint8_t* data, size_t len, Bayer& out, std::string& err) {
     const size_t need = static_cast<size_t>(clip.line_bytes) * clip.height;
     if (clip.width <= 0 || len < need) {
@@ -573,6 +628,7 @@ bool decode_frame(const Clip& clip, const uint8_t* data, size_t len, Bayer& out,
     out.height = clip.height;
     out.codes.resize(n);
     out.linear14.resize(n);
+    out.unwritten_cells = 0;
     if (clip.packing == Packing::kCraw2) {
         craw2_decode_rows(data, clip.line_bytes, clip.width, clip.height, out.codes.data());
         std::vector<uint16_t> curve = sony_curve(clip.curve);
@@ -588,6 +644,7 @@ bool decode_frame(const Clip& clip, const uint8_t* data, size_t len, Bayer& out,
             }
         }
     }
+    if (clip.kind == ClipKind::kRawLive) repair_unwritten(clip, data, out);
     return true;
 }
 
@@ -905,6 +962,72 @@ float log_oetf(float x) {
     return std::clamp((std::log2(x) + kStops) / kStops, 0.0f, 1.0f);
 }
 
+float hlg_oetf(float x) {
+    constexpr float a = 0.17883277f, b = 0.28466892f, c = 0.55991073f;
+    x = std::clamp(x, 0.0f, 1.0f);
+    return x <= 1.0f / 12.0f ? std::sqrt(3.0f * x) : a * std::log(12.0f * x - b) + c;
+}
+
+namespace {
+
+// Chromaticity of a light at t kelvin: CIE daylight locus from 4000 K, Planckian
+// locus below (Kim et al. cubic spline).
+void locus_xy(double t, double& x, double& y) {
+    if (t >= 4000.0) {
+        x = t <= 7000.0 ? -4.6070e9 / (t * t * t) + 2.9678e6 / (t * t) + 0.09911e3 / t + 0.244063
+                        : -2.0064e9 / (t * t * t) + 1.9018e6 / (t * t) + 0.24748e3 / t + 0.237040;
+        y = -3.0 * x * x + 2.870 * x - 0.275;
+    } else {
+        x = -0.2661239e9 / (t * t * t) - 0.2343589e6 / (t * t) + 0.8776956e3 / t + 0.179910;
+        y = t <= 2222.0 ? -1.1063814 * x * x * x - 1.34811020 * x * x + 2.18555832 * x - 0.20219683
+                        : -0.9549476 * x * x * x - 1.37418593 * x * x + 2.09137015 * x - 0.16748867;
+    }
+}
+
+void xy_to_uv(double x, double y, double& u, double& v) {
+    const double d = -2.0 * x + 12.0 * y + 3.0;
+    u = 4.0 * x / d;
+    v = 6.0 * y / d;
+}
+
+}  // namespace
+
+void white_balance_for(float kelvin, float tint, float wb[3], float& std_a_mix) {
+    const double t = std::clamp(static_cast<double>(kelvin), 2000.0, 12000.0);
+    double x, y, u, v, x2, y2, u2, v2;
+    locus_xy(t, x, y);
+    xy_to_uv(x, y, u, v);
+    // Tint: along the normal of the locus in CIE 1960 uv, + towards green (up in v).
+    locus_xy(t * 1.01, x2, y2);
+    xy_to_uv(x2, y2, u2, v2);
+    const double tu = u2 - u, tv = v2 - v, tl = std::hypot(tu, tv);
+    if (tl > 0) {
+        double nu = -tv / tl, nv = tu / tl;
+        if (nv < 0) {
+            nu = -nu;
+            nv = -nv;
+        }
+        const double duv = std::clamp(static_cast<double>(tint), -100.0, 100.0) / 100.0 * 0.02;
+        u += duv * nu;
+        v += duv * nv;
+    }
+    const double d = 2.0 * u - 8.0 * v + 4.0;
+    x = 3.0 * u / d;
+    y = 2.0 * v / d;
+    const double xyz[3] = {x / y, 1.0, (1.0 - x - y) / y};
+    // Matrices mixed by inverse temperature between D65 (6504 K) and A (2856 K).
+    const double mired = 1e6 / t, m65 = 1e6 / 6504.0, ma = 1e6 / 2856.0;
+    const double mix = std::clamp((mired - m65) / (ma - m65), 0.0, 1.0);
+    double cam[3];
+    for (int r = 0; r < 3; ++r) {
+        cam[r] = 0;
+        for (int k = 0; k < 3; ++k) cam[r] += ((1 - mix) * kCmD65[r * 3 + k] + mix * kCmStdA[r * 3 + k]) * xyz[k];
+    }
+    for (int k = 0; k < 3; ++k) wb[k] = static_cast<float>(cam[1] / std::max(1e-6, cam[k]));
+    wb[1] = 1.0f;
+    std_a_mix = static_cast<float>(mix);
+}
+
 bool develop_linear(const Bayer& frame, const Clip& clip, const DevelopParams& p, const Calibration* cal,
                     std::vector<float>& rgb, int& w, int& h) {
     const int fw = frame.width, fh = frame.height;
@@ -985,6 +1108,38 @@ bool develop_linear(const Bayer& frame, const Clip& clip, const DevelopParams& p
     return true;
 }
 
+namespace {
+
+// 65536-entry table of the user curve (straight lines between the points, flat
+// outside them); empty when the curve is the identity.
+std::vector<uint16_t> user_curve_table(const std::vector<std::pair<float, float>>& pts_in) {
+    std::vector<std::pair<float, float>> pts;
+    for (const auto& q : pts_in)
+        if (std::isfinite(q.first) && std::isfinite(q.second))
+            pts.emplace_back(std::clamp(q.first, 0.0f, 1.0f), std::clamp(q.second, 0.0f, 1.0f));
+    std::sort(pts.begin(), pts.end());
+    bool identity = true;
+    for (const auto& q : pts) identity = identity && std::fabs(q.first - q.second) < 1e-6f;
+    if (pts.empty() || identity) return {};
+    std::vector<uint16_t> t(65536);
+    size_t k = 0;
+    for (int i = 0; i < 65536; ++i) {
+        float x = i / 65535.0f, y;
+        while (k + 1 < pts.size() && pts[k + 1].first < x) ++k;
+        if (x <= pts.front().first) y = pts.front().second;
+        else if (x >= pts.back().first) y = pts.back().second;
+        else {
+            const auto& a = pts[k];
+            const auto& b = pts[k + 1];
+            y = b.first > a.first ? a.second + (b.second - a.second) * (x - a.first) / (b.first - a.first) : b.second;
+        }
+        t[i] = static_cast<uint16_t>(std::lround(std::clamp(y, 0.0f, 1.0f) * 65535.0f));
+    }
+    return t;
+}
+
+}  // namespace
+
 bool develop_rgb16(const Bayer& frame, const Clip& clip, const DevelopParams& p, const Calibration* cal,
                    std::vector<uint16_t>& rgb16, int& w, int& h) {
     std::vector<float> lin;
@@ -1000,9 +1155,11 @@ bool develop_rgb16(const Bayer& frame, const Clip& clip, const DevelopParams& p,
     // Function-local statics: built once, thread-safe (several clips may develop at once).
     static const std::vector<uint16_t> lut709 = build_lut(rec709_oetf);
     static const std::vector<uint16_t> lutlog = build_lut(log_oetf);
+    static const std::vector<uint16_t> luthlg = build_lut(hlg_oetf);
     const std::vector<uint16_t>* lut = nullptr;
     if (p.curve == ToneCurve::kRec709) lut = &lut709;
     if (p.curve == ToneCurve::kLog) lut = &lutlog;
+    if (p.curve == ToneCurve::kHlg) lut = &luthlg;
     rgb16.resize(lin.size());
     const bool log_curve = p.curve == ToneCurve::kLog;
     parallel_rows(h, p.threads, [&](int y0, int y1) {
@@ -1021,6 +1178,13 @@ bool develop_rgb16(const Bayer& frame, const Clip& clip, const DevelopParams& p,
             }
         }
     });
+    std::vector<uint16_t> user = user_curve_table(p.user_curve);
+    if (!user.empty()) {
+        parallel_rows(h, p.threads, [&](int y0, int y1) {
+            for (size_t i = static_cast<size_t>(y0) * w * 3; i < static_cast<size_t>(y1) * w * 3; ++i)
+                rgb16[i] = user[rgb16[i]];
+        });
+    }
     return true;
 }
 

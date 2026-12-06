@@ -292,6 +292,79 @@ void test_rawlive_synthetic() {
     check(!open_clip(dir, c3, err) && err.find("newer") != std::string::npos, "RawLive newer version refused", err);
 }
 
+// RawLive as the camera writes it since v4 (V49 clips): an "RLX1" extension at
+// byte 3072, per-frame flags and a padded header zone holding data, one frame
+// per file, and cells the sensor did not reach still holding the fill pattern.
+void test_rawlive_extension_and_unwritten_cells() {
+    const int w = 64, h = 32;
+    std::string dir = make_tmp_dir("rawlive-v4");
+    std::vector<std::vector<uint16_t>> scenes;
+    std::vector<uint8_t> f = rlf_file(0, {1}, w, h, scenes);
+    // Header zone padded to 8 KiB, padding not zero (the card cluster rule, V22).
+    const uint32_t frame_bytes = rd32(&f[40]);
+    std::vector<uint8_t> frame(f.begin() + 4096, f.begin() + 4096 + frame_bytes);
+    f.resize(4096);
+    f.resize(8192, 0xA5);
+    f.insert(f.end(), frame.begin(), frame.end());
+    put32(f, 8, 8192);
+    put32(f, 128 + 16, 8192);
+    put32(f, 128 + 28, 0x03);  // per-frame flags RL_SF_ENDFLAG | RL_SF_IDLE
+    put32(f, 2304, 0x0D22D000);  // a390 table
+    put32(f, 3072, 0x31584c52u);  // "RLX1"
+    put32(f, 3072 + 4, 3640);
+    put32(f, 3072 + 40, h - 1);   // lines_ok: last line not proven written
+    // The last line and the first cell of line 0 were never written: fill pattern.
+    auto fill = [&](size_t frame_off) {
+        for (size_t k = 0; k < 32; k += 4) {
+            uint32_t o = static_cast<uint32_t>(frame_off + k);
+            put32(f, 8192 + frame_off + k, (o * 0x9E3779B1u) ^ 0x5E471E00u);
+        }
+    };
+    for (int c = 0; c < w / 32; ++c) fill(static_cast<size_t>(h - 1) * w + 32 * c);
+    fill(0);
+    put32(f, 4092, crc32_ieee(f.data(), 4092));
+    write_file(dir + "/F0000000.RLF", f);
+    Clip clip;
+    std::string err;
+    bool ok = open_clip(dir, clip, err);
+    check(ok && clip.frames.size() == 1 && clip.complete_frames() == 1 && clip.frames[0].offset == 8192,
+          "RawLive v4 header (RLX1 extension, frame flags, padded zone) opens", err);
+    if (!ok) return;
+    Bayer b;
+    ok = read_frame(clip, 0, b, err);
+    check(ok && b.unwritten_cells == static_cast<uint32_t>(w / 32 + 1),
+          "RawLive: cells still holding the fill pattern are found", fmt("%g cells", b.unwritten_cells));
+    bool same = ok;
+    for (int x = 0; same && x < w; ++x) {
+        same = b.codes[static_cast<size_t>(h - 1) * w + x] == b.codes[static_cast<size_t>(h - 3) * w + x];
+        if (x < 32) same = same && b.codes[x] == b.codes[static_cast<size_t>(2) * w + x];
+    }
+    for (int y = 1; same && y < h - 1; ++y)
+        for (int x = 0; same && x < w; ++x)
+            same = b.codes[static_cast<size_t>(y) * w + x] == scenes[0][static_cast<size_t>(y) * w + x];
+    check(same, "RawLive: unwritten cells take the same-colour cell two lines away, real lines untouched");
+}
+
+void check_real_rawlive_frame(const Clip& clip, const Bayer& b, const char* label);
+
+// A cropped real RawLive frame kept in the test resources (64 lines of the
+// camera's C0016, header rewritten for the crop and its CRC recomputed).
+void test_rawlive_real_fixture(const std::string& dir) {
+    Clip clip;
+    std::string err;
+    bool ok = open_clip(dir, clip, err);
+    check(ok && clip.kind == ClipKind::kRawLive && clip.packing == Packing::kCraw2 && clip.width == 2016 &&
+              clip.height == 64 && clip.complete_frames() == 1 && clip.fps_num == 12000 && clip.fps_den == 1001 &&
+              clip.black == 512.0f,
+          "real RawLive crop: cRAW2 2016 wide, one whole frame, 12000/1001, black 512", err);
+    Bayer b;
+    if (!ok || !read_frame(clip, 0, b, err)) {
+        check(false, "real RawLive crop: frame reads", err);
+        return;
+    }
+    check_real_rawlive_frame(clip, b, "real RawLive crop");
+}
+
 // ---- develop ----
 
 Clip flat_clip(int w, int h) {
@@ -554,6 +627,28 @@ double ms_since(std::chrono::steady_clock::time_point t0) {
     return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
 }
 
+// Bayer statistics of a real V49 RawLive frame: 11-bit cRAW2 codes, black at
+// 512 in 14-bit units, nothing left unwritten, and an exact 12-bit DNG.
+void check_real_rawlive_frame(const Clip& clip, const Bayer& b, const char* label) {
+    const std::string l(label);
+    uint16_t max_code = *std::max_element(b.codes.begin(), b.codes.end());
+    std::vector<uint16_t> s(b.linear14);
+    std::sort(s.begin(), s.end());
+    uint16_t p01 = s[s.size() / 1000], p50 = s[s.size() / 2];
+    check(max_code < 2048, (l + ": codes fit in 11 bits").c_str(), fmt("max %g", max_code));
+    check(p01 >= 480 && p01 <= 520 && p50 >= 500 && p50 < 4096, (l + ": black near 512").c_str(),
+          fmt("0.1th percentile %g, median %g", p01, p50));
+    check(b.unwritten_cells == 0, (l + ": no cell left unwritten").c_str(), fmt("%g cells", b.unwritten_cells));
+    double g1 = 0, g2 = 0;
+    for (int y = 0; y + 1 < b.height; y += 2)
+        for (int x = 0; x + 1 < b.width; x += 2) {
+            g1 += b.linear14[static_cast<size_t>(y) * b.width + x + 1] - 512.0;
+            g2 += b.linear14[static_cast<size_t>(y + 1) * b.width + x] - 512.0;
+        }
+    check(std::fabs(g1 / g2 - 1) < 0.05, (l + ": twin greens agree (RGGB)").c_str(), fmt("ratio %.4f", g1 / g2));
+    check_dng(clip, b, label, 12);
+}
+
 void test_real_files(const std::string& root, const std::string& refs) {
     std::string err;
     // RAW1 S003: one 16-bit frame (2016 x 1134).
@@ -663,19 +758,84 @@ void test_real_files(const std::string& root, const std::string& refs) {
             if (c002.frames[i].complete) all = all && read_frame(c002, i, f, err);
         check(all, "real C002: every whole frame reads", err);
     }
+
+    // RawLive V49 C0016: six files of one cRAW2 frame each.
+    const std::string c0016 = root + "/rawlive-v49-reel/C0016";
+    if (!is_dir(c0016)) {
+        std::printf("SKIP real RawLive C0016: no %s\n", c0016.c_str());
+        return;
+    }
+    Clip live;
+    ok = open_clip(c0016, live, err);
+    check(ok && live.packing == Packing::kCraw2 && live.width == 2016 && live.height == 1134 &&
+              live.frames.size() == 6 && live.complete_frames() == 6 && live.lost_frames == 0,
+          "real RawLive C0016: cRAW2 2016x1134, 6 whole frames over 6 files", err);
+    for (size_t i = 0; ok && i < live.frames.size(); ++i) {
+        Bayer b;
+        if (!read_frame(live, i, b, err)) {
+            check(false, "real C0016: frame reads", err);
+            break;
+        }
+        if (i == 0) check_real_rawlive_frame(live, b, "real C0016 frame 0");
+        else check(b.unwritten_cells == 0 && *std::max_element(b.codes.begin(), b.codes.end()) < 2048,
+                   "real C0016: frame decodes, 11-bit, fully written", fmt("frame %g", i));
+    }
 }
 
 }  // namespace
+
+void test_curves_and_white_balance() {
+    check(std::fabs(hlg_oetf(1.0f) - 1.0f) < 1e-4f && std::fabs(hlg_oetf(1.0f / 12) - 0.5f) < 1e-4f,
+          "HLG OETF: 1/12 -> 0.5, sensor white -> 1.0");
+    // User curve: applied on the encoded values after the tone curve.
+    const int w = 64, h = 32;
+    Clip clip = flat_clip(w, h);
+    Bayer card = grey_card(w, h, 0.18f);
+    DevelopParams p;
+    std::vector<uint16_t> plain, bent;
+    int ow, oh;
+    develop_rgb16(card, clip, p, nullptr, plain, ow, oh);
+    p.user_curve = {{0.0f, 0.0f}, {0.5f, 0.25f}, {1.0f, 1.0f}};
+    develop_rgb16(card, clip, p, nullptr, bent, ow, oh);
+    const size_t c = (static_cast<size_t>(h / 2) * w + w / 2) * 3 + 1;
+    double x = plain[c] / 65535.0, want = x <= 0.5 ? x * 0.5 : 0.25 + (x - 0.5) * 1.5;
+    check(std::fabs(bent[c] / 65535.0 - want) < 2e-4, "user curve maps the encoded grey through its points",
+          fmt("%.4f -> %.4f (want %.4f)", x, bent[c] / 65535.0, want));
+    p.user_curve = {{0.0f, 0.0f}, {1.0f, 1.0f}};
+    develop_rgb16(card, clip, p, nullptr, bent, ow, oh);
+    check(bent == plain, "identity user curve changes nothing");
+    // White balance from kelvin and tint.
+    float lo[3], hi[3], d65[3], g[3], m_lo, m_hi, m65, mg;
+    white_balance_for(3200, 0, lo, m_lo);
+    white_balance_for(8000, 0, hi, m_hi);
+    white_balance_for(6504, 0, d65, m65);
+    white_balance_for(6504, 50, g, mg);
+    check(lo[0] < d65[0] && d65[0] < hi[0] && lo[2] > d65[2] && d65[2] > hi[2] && lo[1] == 1.0f,
+          "white balance: warmer light lowers red gain and raises blue gain",
+          fmt("R %.3f/%.3f/%.3f", lo[0], d65[0], hi[0]));
+    check(m65 == 0.0f && m_lo > 0.7f && m_hi == 0.0f, "white balance: D65 matrix at 6504 K, towards A when warmer");
+    check(d65[0] > 2.0f && d65[0] < 3.2f && d65[2] > 1.2f && d65[2] < 1.8f,
+          "white balance: 6504 K close to the A6400 daylight gains", fmt("R %.3f B %.3f", d65[0], d65[2]));
+    check(g[0] > d65[0] && g[2] > d65[2], "white balance: green tint raises red and blue against green");
+}
 
 int main() {
     test_craw2_vector();
     test_rawloop_synthetic();
     test_raw1_synthetic();
     test_rawlive_synthetic();
+    test_rawlive_extension_and_unwritten_cells();
     test_develop();
     test_calibration();
     test_p010();
     test_dng();
+    test_curves_and_white_balance();
+    std::string fixtures = env_or_empty("RAW_VIDEO_FIXTURES");
+    if (!fixtures.empty() && is_dir(fixtures + "/rawlive-v49-crop/C0016")) {
+        test_rawlive_real_fixture(fixtures + "/rawlive-v49-crop/C0016");
+    } else {
+        check(false, "real RawLive crop fixture present", "set RAW_VIDEO_FIXTURES=<src/test/resources/rawvideo>");
+    }
     std::string root = env_or_empty("RAW_VIDEO_SAMPLES");
     if (!root.empty() && is_dir(root)) {
         test_real_files(root, env_or_empty("RAW_VIDEO_REFS"));

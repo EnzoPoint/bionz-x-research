@@ -148,7 +148,35 @@ val rawVideoHostTest by tasks.registering(Exec::class) {
     commandLine(rawVideoTestBin.get().asFile.absolutePath)
     environment("RAW_VIDEO_SAMPLES", System.getProperty("rawVideoSamples") ?: "")
     environment("RAW_VIDEO_REFS", System.getProperty("rawVideoRefs") ?: "")
+    environment("RAW_VIDEO_FIXTURES", file("src/test/resources/rawvideo").absolutePath)
+}
+// The same engine with its JNI bridge, built for this machine, so the JVM tests
+// run RawClip and the Look Lab engine adapter (video/RawVideoEngineAdapter.kt)
+// on real frames. Needs the JDK's jni.h; without it the JVM tests that need
+// the library are skipped (they say so).
+val rawVideoJniDir = layout.buildDirectory.dir("raw-video-jni")
+val buildRawVideoJniHost by tasks.registering(Exec::class) {
+    val javaHome = File(System.getProperty("java.home"))
+    val jniInclude = File(javaHome, "include")
+    val os = System.getProperty("os.name").lowercase()
+    val platformInclude = File(jniInclude, if (os.contains("mac")) "darwin" else "linux")
+    val lib = rawVideoJniDir.get().file(if (os.contains("mac")) "libbionz_raw.dylib" else "libbionz_raw.so").asFile
+    val sources = listOf("raw_video.cpp", "raw_video_jni.cpp").map { file("src/main/cpp/$it") }
+    onlyIf { File(jniInclude, "jni.h").isFile }
+    inputs.files(sources + file("src/main/cpp/raw_video.h"))
+    outputs.file(lib)
+    doFirst { lib.parentFile.mkdirs() }
+    commandLine(
+        listOf("c++", "-std=c++17", "-O2", "-pthread", "-shared", "-fPIC",
+            "-I${jniInclude.absolutePath}", "-I${platformInclude.absolutePath}", "-o", lib.absolutePath) +
+            sources.map { it.absolutePath }
+    )
 }
 tasks.matching { it.name.startsWith("test") && it.name.endsWith("UnitTest") }.configureEach {
-    dependsOn(arwDecoderHostTest, rawVideoHostTest)
+    dependsOn(arwDecoderHostTest, rawVideoHostTest, buildRawVideoJniHost)
+    if (this is Test) {
+        systemProperty("java.library.path", rawVideoJniDir.get().asFile.absolutePath)
+        // Opt-in: the whole real clip (C0016) for RawVideoEngineAdapterTest.
+        systemProperty("rawVideoSamples", System.getProperty("rawVideoSamples") ?: "")
+    }
 }

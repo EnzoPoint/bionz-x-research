@@ -20,6 +20,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace rawvideo {
@@ -76,9 +77,16 @@ struct Bayer {
     int height = 0;
     std::vector<uint16_t> linear14;
     std::vector<uint16_t> codes;
+    // RawLive: 32-byte cells the sensor never wrote (still the mod's fill
+    // pattern), replaced by the same cell two lines away; see decode_frame.
+    uint32_t unwritten_cells = 0;
 };
 
-// Decodes one frame already in memory (len >= line_bytes * height).
+// Decodes one frame already in memory (len >= line_bytes * height). For a
+// RawLive clip, cells still holding the fill pattern the mod writes before
+// the sensor (word at frame byte o = (o * 0x9E3779B1) ^ 0x5E471E00) are
+// replaced by the same-colour cell two lines up (or down) and counted in
+// Bayer::unwritten_cells; the real lines are kept as they are.
 bool decode_frame(const Clip& clip, const uint8_t* data, size_t len, Bayer& out, std::string& err);
 // Reads frame `index` of the clip from its file and decodes it.
 bool read_frame(const Clip& clip, size_t index, Bayer& out, std::string& err);
@@ -112,7 +120,7 @@ bool build_dark_calibration(const std::vector<Bayer>& darks, Calibration& cal, f
 void build_vignette_gain(const int16_t* params, int count, int width, int height, float part,
                          Calibration& cal);
 
-enum class ToneCurve : int { kLinear = 0, kRec709 = 1, kLog = 2 };
+enum class ToneCurve : int { kLinear = 0, kRec709 = 1, kLog = 2, kHlg = 3 };
 enum class Demosaic : int { kBilinear = 0, kMalvar = 1 };
 
 struct DevelopParams {
@@ -124,6 +132,9 @@ struct DevelopParams {
     bool use_dark = true;     // each correction applies only if the calibration has it
     bool use_hot = true;
     bool use_vignette = true;
+    // User tone curve on the encoded 0..1 values, after the curve above: (x, y)
+    // points sorted by x, straight lines between them. Empty or the identity = off.
+    std::vector<std::pair<float, float>> user_curve;
     int out_width = 0;        // 0 = native size
     int out_height = 0;
     int threads = 0;          // 0 = hardware concurrency
@@ -142,6 +153,17 @@ bool develop_rgb16(const Bayer& frame, const Clip& clip, const DevelopParams& p,
 
 float rec709_oetf(float x);
 float log_oetf(float x);  // pure log2 over 13 stops, 1.0 = sensor white
+// ITU-R BT.2100 HLG OETF, 1.0 = sensor white. Kept on Rec.709 primaries (as
+// Sony's HLG picture profiles with the 709 colour mode).
+float hlg_oetf(float x);
+
+// Camera white balance multipliers (green 1) and the D65 / illuminant A
+// matrix mix for a light of `kelvin` (2000..12000) and `tint` (-100 magenta
+// .. +100 green, as the Develop screen's slider: +100 moves the white point
+// 0.02 duv towards green). The light's chromaticity comes from the CIE
+// daylight locus (4000 K and up) or the Planckian locus (below), the camera
+// response from the A6400 colour matrices mixed by inverse temperature.
+void white_balance_for(float kelvin, float tint, float wb[3], float& std_a_mix);
 
 // 16-bit R'G'B' to P010 (BT.709, limited range, 4:2:0): Y plane of w*h 16-bit
 // words, then interleaved Cb Cr at half size, each 10-bit value in the high

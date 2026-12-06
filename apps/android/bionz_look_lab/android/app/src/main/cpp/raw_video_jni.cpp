@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "raw_video.h"
 
@@ -29,23 +30,31 @@ std::string jstr(JNIEnv* env, jstring s) {
 }
 
 // Float settings from Kotlin (RawDevelopSettings.toNative): wbR, wbG, wbB,
-// exposureEv, stdAMix, curve, demosaic, useDark, useHot, useVignette.
+// exposureEv, stdAMix, curve, demosaic, useDark, useHot, useVignette, then
+// optionally the user curve: point count n, then n (x, y) pairs.
 bool read_params(JNIEnv* env, jfloatArray arr, int out_w, int out_h, rawvideo::DevelopParams& p) {
-    if (!arr || env->GetArrayLength(arr) < 10) return false;
-    float v[10];
-    env->GetFloatArrayRegion(arr, 0, 10, v);
+    const jsize len = arr ? env->GetArrayLength(arr) : 0;
+    if (len < 10) return false;
+    std::vector<float> v(static_cast<size_t>(len));
+    env->GetFloatArrayRegion(arr, 0, len, v.data());
     for (int k = 0; k < 3; ++k) p.wb[k] = std::max(0.05f, v[k]);
     p.exposure_ev = std::clamp(v[3], -8.0f, 8.0f);
     p.std_a_mix = std::clamp(v[4], 0.0f, 1.0f);
     switch (static_cast<int>(v[5])) {
         case 0: p.curve = rawvideo::ToneCurve::kLinear; break;
         case 2: p.curve = rawvideo::ToneCurve::kLog; break;
+        case 3: p.curve = rawvideo::ToneCurve::kHlg; break;
         default: p.curve = rawvideo::ToneCurve::kRec709; break;
     }
     p.demosaic = static_cast<int>(v[6]) == 0 ? rawvideo::Demosaic::kBilinear : rawvideo::Demosaic::kMalvar;
     p.use_dark = v[7] != 0;
     p.use_hot = v[8] != 0;
     p.use_vignette = v[9] != 0;
+    if (len > 10) {
+        const int n = static_cast<int>(v[10]);
+        if (n < 0 || n > 64 || 11 + 2 * n > len) return false;
+        for (int k = 0; k < n; ++k) p.user_curve.emplace_back(v[11 + 2 * k], v[12 + 2 * k]);
+    }
     p.out_width = out_w;
     p.out_height = out_h;
     return true;
@@ -229,6 +238,16 @@ JNIEXPORT jboolean JNICALL Java_com_bionz_looklab_rawvideo_RawVideoNative_native
     opt.frame_index = static_cast<uint32_t>(std::max(0, static_cast<int>(frame_number)));
     if (jneutral && env->GetArrayLength(jneutral) >= 3) env->GetFloatArrayRegion(jneutral, 0, 3, opt.neutral);
     return rawvideo::write_dng(s->clip, frame, opt, jstr(env, jpath), g_last_error) ? JNI_TRUE : JNI_FALSE;
+}
+
+// White balance for a light (kelvin, tint): wbR, wbG, wbB, stdAMix.
+JNIEXPORT jfloatArray JNICALL Java_com_bionz_looklab_rawvideo_RawVideoNative_nativeWhiteBalance(
+    JNIEnv* env, jclass, jfloat kelvin, jfloat tint) {
+    float v[4];
+    rawvideo::white_balance_for(kelvin, tint, v, v[3]);
+    jfloatArray out = env->NewFloatArray(4);
+    if (out) env->SetFloatArrayRegion(out, 0, 4, v);
+    return out;
 }
 
 // Dark frames from a lens-capped clip: mean frame and hot photosites for
