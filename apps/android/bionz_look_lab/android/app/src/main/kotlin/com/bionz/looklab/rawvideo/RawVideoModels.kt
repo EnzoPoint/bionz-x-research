@@ -127,7 +127,11 @@ data class RawDevelopSettings(
     }
 }
 
-/** Output cadence: the clip's own when it has one, else 24000/1001. */
+/**
+ * Output cadence: 24000/1001 for RawLive (its header fps words are the view rate measured over the last 2 s,
+ * different in each file, or a placeholder in the first ones: not an output cadence), the clip's own for the
+ * others when it has one, else 24000/1001.
+ */
 data class FrameRate(val num: Int, val den: Int) {
     val frameDurationUs: Double get() = 1_000_000.0 * den / num
 
@@ -137,17 +141,54 @@ data class FrameRate(val num: Int, val den: Int) {
         val FILM = FrameRate(24000, 1001)
 
         fun of(info: ClipInfo): FrameRate =
-            if (info.fpsNum > 0 && info.fpsDen > 0) FrameRate(info.fpsNum, info.fpsDen) else FILM
+            if (info.kind != ClipKind.RAWLIVE && info.fpsNum > 0 && info.fpsDen > 0) FrameRate(info.fpsNum, info.fpsDen)
+            else FILM
     }
 }
 
 /**
- * Which clip frame goes to each output frame. A frame the camera lost is
- * filled with the previous one (counted in [filled]) when [fillLost] is set,
- * so the output keeps the real timing; frames missing on the card count too.
+ * Which clip frame goes to each output frame. [filled]: output frames that repeat the previous clip frame;
+ * [dropped]: clip frames left out. [startUs]: time of output frame 0 on the clip's time axis (FrameEntry.timeUs).
  */
-data class Timeline(val sources: List<Int>, val filled: Int, val dropped: Int) {
+data class Timeline(val sources: List<Int>, val filled: Int, val dropped: Int, val startUs: Long = 0) {
     companion object {
+        /**
+         * The timeline the app uses: by capture time for a RawLive clip ([byTime]), else by frame count
+         * ([plan], lost frames filled with the previous one).
+         */
+        fun forClip(info: ClipInfo, rate: FrameRate): Timeline =
+            if (info.kind == ClipKind.RAWLIVE && info.frames.isNotEmpty() && info.frames.all { it.timeUs >= 0 })
+                byTime(info.frames, rate)
+            else plan(info.frames, fillLost = true)
+
+        /**
+         * Output frame n shows the newest whole frame captured by start + (n + 1/2) frame durations, start being
+         * the first whole frame's capture time ([CaptureTimes]): the picture holds through losses, pauses and
+         * slower stretches, and views closer than one output frame are left out (counted in [dropped]). The
+         * output ends on the last whole frame. [frames] in sequence order, as ClipInfo gives them.
+         */
+        fun byTime(frames: List<FrameEntry>, rate: FrameRate): Timeline {
+            val times = CaptureTimes.estimate(frames.map { it.sequence }, frames.map { it.timeUs })
+            val whole = frames.indices.filter { frames[it].complete }
+            if (whole.isEmpty()) return Timeline(emptyList(), 0, 0)
+            val start = times[whole.first()]
+            val dur = rate.frameDurationUs
+            val count = ((times[whole.last()] - start) / dur + 0.5).toLong().toInt() + 1
+            val out = ArrayList<Int>(count)
+            val used = HashSet<Int>()
+            var k = 0
+            var filled = 0
+            for (n in 0 until count) {
+                val limit = start + (n + 0.5) * dur
+                while (k + 1 < whole.size && times[whole[k + 1]] <= limit) k++
+                val src = whole[k]
+                if (out.isNotEmpty() && out.last() == src) filled++
+                out.add(src)
+                used.add(src)
+            }
+            return Timeline(out, filled, whole.size - used.size, start)
+        }
+
         fun plan(frames: List<FrameEntry>, fillLost: Boolean): Timeline {
             val out = ArrayList<Int>(frames.size)
             var filled = 0
@@ -171,5 +212,59 @@ data class Timeline(val sources: List<Int>, val filled: Int, val dropped: Int) {
             }
             return Timeline(out, filled, dropped)
         }
+    }
+}
+
+/**
+ * Capture time of each RawLive view, from the RLF tables. The mod stamps a view when its Linux worker collects
+ * it for a file, so the 1 to 6 views of one file mostly share one time, the newest view's (it was collected
+ * right after it came); older views of the lot are older by their distance in sensor frame numbers. Their pace is
+ * the lot's own (sequence advance over time since the previous lot), since the sensor rate the numbers follow
+ * changes during a clip (about 24, then 48 per second on the A6400), kept between 15 and 90 ms per number so a
+ * pause or a burst does not spread a lot's views over it. Views stamped one by one keep their own time. The
+ * result never goes backwards.
+ */
+object CaptureTimes {
+    /** Stamps closer than this belong to one lot (the worker stamps a lot in a few microseconds). */
+    const val SAME_LOT_US = 2_000L
+    const val MIN_STEP_US = 15_000.0
+    const val MAX_STEP_US = 90_000.0
+    private const val DEFAULT_STEP_US = 1_000_000.0 * 1001 / 24000
+
+    /** [sequence] and [timeUs] in sequence order, same size; a time below 0 (unknown) leaves the list as is. */
+    fun estimate(sequence: List<Long>, timeUs: List<Long>): LongArray {
+        require(sequence.size == timeUs.size) { "one time per frame" }
+        val n = timeUs.size
+        val out = LongArray(n) { timeUs[it] }
+        if (n == 0 || timeUs.any { it < 0 }) return out
+        // lots: runs of nearly equal stamps; anchor = newest view (last sequence) at the lot's latest stamp
+        val lots = ArrayList<IntRange>()
+        var a = 0
+        for (i in 1..n) {
+            if (i == n || kotlin.math.abs(timeUs[i] - timeUs[i - 1]) > SAME_LOT_US) {
+                lots.add(a until i)
+                a = i
+            }
+        }
+        fun anchorT(r: IntRange) = r.maxOf { timeUs[it] }
+        fun anchorS(r: IntRange) = sequence[r.last]
+        fun step(from: IntRange, to: IntRange): Double {
+            val ds = anchorS(to) - anchorS(from)
+            if (ds <= 0) return DEFAULT_STEP_US
+            return ((anchorT(to) - anchorT(from)).toDouble() / ds).coerceIn(MIN_STEP_US, MAX_STEP_US)
+        }
+        for ((j, r) in lots.withIndex()) {
+            if (r.first == r.last) continue
+            val p = when {
+                j > 0 -> step(lots[j - 1], r)
+                lots.size > 1 -> step(r, lots[1])
+                else -> DEFAULT_STEP_US
+            }
+            val t = anchorT(r)
+            val s = anchorS(r)
+            for (i in r) out[i] = t - Math.round((s - sequence[i]) * p)
+        }
+        for (i in 1 until n) if (out[i] <= out[i - 1]) out[i] = out[i - 1] + 1
+        return out
     }
 }

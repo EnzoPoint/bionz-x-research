@@ -108,6 +108,47 @@ class RawVideoExportTest {
     }
 
     @Test
+    fun rawLivePlaysAtFilmWhateverItsHeaderSays() {
+        assertEquals(FrameRate.FILM, FrameRate.of(info(fps = 12000).copy(kind = ClipKind.RAWLIVE)))
+    }
+
+    @Test
+    fun captureTimesSpreadALotBackFromItsNewestView() {
+        // lot 1: seq 1..3 stamped one by one; lot 2: seq 4..7 stamped together at 300 ms; lot 3: 8, 10, 12 at 400 ms
+        val seq = listOf(1L, 2, 3, 4, 5, 6, 7, 8, 10, 12)
+        val t = listOf(0L, 42_000, 84_000, 300_000, 300_000, 300_000, 300_000, 400_000, 400_000, 400_000)
+        val e = CaptureTimes.estimate(seq, t)
+        assertEquals(listOf(0L, 42_000, 84_000), e.take(3).toList())
+        // lot 2 pace: (300 - 84) ms over 4 numbers = 54 ms, newest view at 300 ms
+        assertEquals(300_000L, e[6])
+        assertEquals(300_000L - 3 * 54_000L, e[3])
+        // lot 3 pace: 100 ms over 5 numbers = 20 ms
+        assertEquals(400_000L - 4 * 20_000L, e[7])
+        assertEquals(400_000L, e[9])
+        for (i in 1 until e.size) assertTrue(e[i] > e[i - 1])
+        // a pause: the pace is capped at 90 ms a number, so views stay near their lot
+        val p = CaptureTimes.estimate(listOf(1L, 2, 3), listOf(0L, 5_000_000, 5_000_000))
+        assertEquals(5_000_000L - 90_000L, p[1])
+    }
+
+    @Test
+    fun timelineByTimeHoldsThroughGapsAndDropsDenseViews() {
+        val us = FrameRate.FILM.frameDurationUs
+        fun e(t: Double, s: Long, ok: Boolean = true) = FrameEntry(Math.round(t), s, 0, ok)
+        // views at output frames 0, 1, (2 missing on the card), 5 (pause), then two within one frame
+        val frames = listOf(e(0.0, 1), e(us, 2), e(2 * us + 3_000, 3, ok = false), e(5 * us, 6), e(6 * us, 7), e(6 * us + 5_000, 8))
+        val tl = Timeline.byTime(frames, FrameRate.FILM)
+        assertEquals(listOf(0, 1, 1, 1, 1, 3, 5), tl.sources)
+        assertEquals(3, tl.filled)
+        assertEquals(1, tl.dropped) // view 4 is replaced by view 5, captured in the same output frame
+        assertEquals(0L, tl.startUs)
+        val live = info(frames = frames).copy(kind = ClipKind.RAWLIVE)
+        assertEquals(tl, Timeline.forClip(live, FrameRate.FILM))
+        // other clips keep the frame-count timeline
+        assertEquals(Timeline.plan(frames, fillLost = true), Timeline.forClip(info(frames = frames), FrameRate.FILM))
+    }
+
+    @Test
     fun timelineOfAnEmptyClip() {
         assertTrue(Timeline.plan(listOf(f(complete = false)), fillLost = true).sources.isEmpty())
     }

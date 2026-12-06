@@ -70,6 +70,32 @@ class RlfHeaderTest {
     }
 
     @Test
+    fun readsTheV56V63V64Blocks() {
+        val page = fixtureFile().readBytes().copyOf(RlfHeader.PAGE)
+        assertNull(RlfHeader.parse(page).clipStartUs)
+        // same words as rl_mod.c: RL56 at 2352, RL64 at 2368 (layout 1), RL63 at 2448 (layout 1)
+        put32(page, 2352, RlfHeader.RL56_MAGIC); put32(page, 2356, 128); put32(page, 2360, 844); put32(page, 2364, 1134)
+        put32(page, 2368, RlfHeader.RL64_MAGIC); put32(page, 2372, 1); put32(page, 2376, 2); put32(page, 2380, 3)
+        put32(page, 2448, RlfHeader.RL63_MAGIC); put32(page, 2452, 1); put32(page, 2456, 2); put32(page, 2460, 4321)
+        put32(page, 2468, 0x89ABCDEF.toInt()); put32(page, 2472, 1)
+        put32(page, 112, 1000); put32(page, 116, 0)
+        recrc(page)
+        val h = RlfHeader.parse(page)
+        assertEquals(128, h.bandFirstLine)
+        assertEquals(1134, h.frameLines)
+        assertEquals(2, h.captureStep)
+        assertEquals(3, h.stepChanges)
+        assertEquals(2, h.pauses)
+        assertEquals(4321L, h.pausedMs)
+        assertEquals(0x1_89AB_CDEFL, h.clipStartUs)
+        assertEquals(1000L, h.t0Us)
+        // the header fps words are a view rate: the summary gives the export cadence
+        val s = RlfClipSummary.of(listOf(fixtureFile()))!!
+        assertEquals(24000, s.fpsNum)
+        assertEquals(1001, s.fpsDen)
+    }
+
+    @Test
     fun headerWithoutTheExtensionStillReads() {
         val page = fixtureFile().readBytes().copyOf(RlfHeader.PAGE)
         for (i in 3072 until 3200) page[i] = 0

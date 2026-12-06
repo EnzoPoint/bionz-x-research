@@ -42,7 +42,8 @@ class RawVideoEngineAdapterTest {
             assertEquals(2016, c.width)
             assertEquals(64, c.height)
             assertEquals(1, c.frames)
-            assertEquals(12000, c.fpsNum)
+            // the header says 12000/1001 (a view rate): a RawLive clip plays at 24000/1001
+            assertEquals(24000, c.fpsNum)
             assertEquals(1001, c.fpsDen)
         }
     }
@@ -70,7 +71,7 @@ class RawVideoEngineAdapterTest {
         assertArrayEquals(intArrayOf(0, 1, 1, 2), t.values(33422)) // RGGB
         assertEquals(512, t.int(50714))
         assertEquals(16300, t.int(50717))
-        assertArrayEquals(intArrayOf(12000, 1001), t.values(51044)) // CinemaDNG frame rate
+        assertArrayEquals(intArrayOf(24000, 1001), t.values(51044)) // CinemaDNG frame rate: the export cadence
         val strip = t.int(273)
         assertEquals(2016 * 64 * 3 / 2, t.int(279))
         val codes = unpack12(t.bytes, strip, 2016, 64)
@@ -177,7 +178,7 @@ class RawVideoEngineAdapterTest {
         val dir = RlfHeaderTest.fixtureDir()
         val m = VideoRawChannel.headerInfo(listing(dir), dir)
         assertEquals(1, m["frames"])
-        assertEquals(12000, m["fpsNum"])
+        assertEquals(24000, m["fpsNum"])
         assertEquals(2016, m["width"])
         assertEquals(64, m["height"])
         assertEquals(11, m["bits"])

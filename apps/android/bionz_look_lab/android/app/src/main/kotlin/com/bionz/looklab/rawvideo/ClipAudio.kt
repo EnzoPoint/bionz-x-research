@@ -54,6 +54,9 @@ data class RlaSidecar(
 ) {
     val stoppedEarly: Boolean get() = flags and STOP_FLAGS != 0
 
+    /** Made by the app for a sound stream without its AUDIO.RLA ([assumed]): the sync is a guess. */
+    val approximate: Boolean get() = flags and FLAG_ASSUMED != 0
+
     /** Bytes of one sample frame (all channels). */
     val frameBytes: Int get() = channels * bits / 8
 
@@ -64,6 +67,27 @@ data class RlaSidecar(
         const val ENTRY = 32
         const val MAX_ENTRIES = 1 shl 16
         const val FLAG_OVERRUN = 0x8
+        /** Not a camera flag (the module uses bits 0..9, 14, 15): set on the sidecar [assumed] makes. */
+        const val FLAG_ASSUMED = 0x10000
+
+        /**
+         * A sidecar for an AUDIO.PCM whose AUDIO.RLA was never written (the mod writes it when the clip closes,
+         * so a crash leaves the stream alone): the module's expected format (48 kHz, 16-bit stereo, 192000 B/s)
+         * and stream byte 0 at worker time [startUs], the clip start (sound starts a few ms after it: 6.5 ms
+         * on C0008, whose AUDIO.RLA exists).
+         */
+        fun assumed(startUs: Long, pcmBytes: Long): RlaSidecar {
+            val rate = 192_000
+            val endUs = startUs + pcmBytes * 1_000_000 / rate
+            return RlaSidecar(
+                flags = FLAG_ASSUMED, channel = 0, ringBase = 0, ringSize = 0, rateBps = rate, sampleRate = 48_000,
+                channels = 2, bits = 16, pcmBytes = pcmBytes, lostBytes = 0, mode = 0, chunks = 0,
+                sync = listOf(
+                    AudioSync(startUs, 0, 0, AudioSync.FLAG_START),
+                    AudioSync(endUs, pcmBytes, pcmBytes, AudioSync.FLAG_END),
+                ),
+            )
+        }
         /** Fault, not moving, bad ring, lost lock, card error, odd rate, position outside the ring. */
         const val STOP_FLAGS = 0x1 or 0x2 or 0x4 or 0x10 or 0x20 or 0x40 or 0x80
 
@@ -95,51 +119,6 @@ data class RlaSidecar(
                 pcmBytes = u32(44), lostBytes = u32(48), mode = (word and 0xFF).toInt(),
                 chunks = (word shr 16 and 0xFFFF).toInt(), sync = sync,
             )
-        }
-    }
-}
-
-/**
- * Frame times without the worker's jitter: a RawLive frame's timeUs is when the Linux worker saw it, late by up
- * to a card write. The camera's frame number grows at a fixed sensor rate, so time = a + b x sequence with b the
- * least-squares slope and a on the lower envelope (delays are only ever positive).
- */
-class FrameClock private constructor(private val a: Double, private val b: Double) {
-    fun timeUs(sequence: Long): Double = a + b * sequence
-
-    companion object {
-        /** [points]: (sequence, timeUs) of the frames. Null with fewer than 2 distinct sequences. */
-        fun fit(points: List<Pair<Long, Long>>): FrameClock? {
-            if (points.size < 2) return null
-            val n = points.size.toDouble()
-            val mx = points.sumOf { it.first.toDouble() } / n
-            val my = points.sumOf { it.second.toDouble() } / n
-            var sxx = 0.0
-            var sxy = 0.0
-            for ((x, y) in points) {
-                sxx += (x - mx) * (x - mx)
-                sxy += (x - mx) * (y - my)
-            }
-            if (sxx == 0.0) return null
-            var b = sxy / sxx
-            // Lateness is one-sided: refit on the earliest quarter of the residuals, a few times, so the slope
-            // follows the lower envelope instead of the late frames.
-            var pts = points
-            repeat(4) {
-                val res = pts.map { it.second - b * it.first }.sorted()
-                val cut = res[(res.size - 1) / 4]
-                val low = pts.filter { it.second - b * it.first <= cut }
-                if (low.size < 2) return@repeat
-                val lx = low.sumOf { it.first.toDouble() } / low.size
-                val ly = low.sumOf { it.second.toDouble() } / low.size
-                var lxx = 0.0
-                var lxy = 0.0
-                for ((x, y) in low) { lxx += (x - lx) * (x - lx); lxy += (x - lx) * (y - ly) }
-                if (lxx > 0) b = lxy / lxx
-                pts = low.takeIf { it.size >= 8 } ?: pts
-            }
-            val a = points.minOf { it.second - b * it.first }
-            return FrameClock(a, b)
         }
     }
 }
@@ -291,9 +270,18 @@ class ClipAudio private constructor(
         const val STREAM = "AUDIO.PCM"
         private val CHUNK = Regex("A\\d{7}\\.PCM", RegexOption.IGNORE_CASE)
 
-        /** The clip's sound, or null when the folder has none (older mods, sound off) or it cannot be used. */
-        fun load(clipDir: File): ClipAudio? {
-            val side = clipDir.listFiles()?.firstOrNull { it.name.equals(SIDECAR, ignoreCase = true) } ?: return null
+        /**
+         * The clip's sound, or null when the folder has none (older mods, sound off) or it cannot be used. An
+         * AUDIO.PCM without its AUDIO.RLA (the clip crashed) is read with [RlaSidecar.assumed] from
+         * [fallbackStartUs] when given, else left out.
+         */
+        fun load(clipDir: File, fallbackStartUs: Long? = null): ClipAudio? {
+            val side = clipDir.listFiles()?.firstOrNull { it.name.equals(SIDECAR, ignoreCase = true) }
+            if (side == null) {
+                val pcm = clipDir.listFiles()?.firstOrNull { it.name.equals(STREAM, ignoreCase = true) }
+                if (fallbackStartUs == null || pcm == null || pcm.length() < 4) return null
+                return ClipAudio(RlaSidecar.assumed(fallbackStartUs, pcm.length() and 3L.inv()), listOf(pcm))
+            }
             val rla = try {
                 RlaSidecar.parse(side.readBytes())
             } catch (_: ClipAudioException) {
@@ -337,28 +325,38 @@ class TimelineAudio(
 
     companion object {
         /**
-         * The sound of [clipDir] for [timeline], or null when the clip has none. The video start is the first
-         * timeline frame's time on the worker clock, from the RLF headers (absolute timeUs) and [FrameClock].
+         * The sound of [clipDir] for [timeline], or null when the clip has none. The video start is the timeline's
+         * start on the worker clock: the RLF tables' absolute times give the origin of ClipInfo's times.
          */
         fun of(clipDir: File, info: ClipInfo, timeline: Timeline, rate: FrameRate, delayUs: Long = 0): TimelineAudio? {
             if (info.kind != ClipKind.RAWLIVE || timeline.sources.isEmpty()) return null
-            val audio = ClipAudio.load(clipDir) ?: return null
-            val start = firstFrameUs(clipDir, info, timeline) ?: return null
-            return TimelineAudio(audio, start, rate, delayUs)
+            val clock = clipClock(clipDir) ?: return null
+            val audio = ClipAudio.load(clipDir, clock.clipStartUs) ?: return null
+            return TimelineAudio(audio, clock.firstFrameUs + timeline.startUs.toDouble(), rate, delayUs)
         }
 
-        /** Worker time of the timeline's first frame, from the RLF tables (absolute times, same clock as AUDIO.RLA). */
-        fun firstFrameUs(clipDir: File, info: ClipInfo, timeline: Timeline): Double? {
+        /**
+         * Worker time of the timeline's first frame: ClipInfo's times start at the clip's first frame (lowest
+         * sequence of the readable RLF files, as the native reader counts them), plus [Timeline.startUs].
+         */
+        fun firstFrameUs(clipDir: File, timeline: Timeline): Double? =
+            clipClock(clipDir)?.let { it.firstFrameUs + timeline.startUs.toDouble() }
+
+        /** Absolute worker times read from the RLF headers. */
+        private class ClipClock(val firstFrameUs: Double, val clipStartUs: Long)
+
+        private fun clipClock(clipDir: File): ClipClock? {
             val rlf = clipDir.listFiles()?.filter { it.name.uppercase().endsWith(".RLF") }?.sortedBy { it.name }.orEmpty()
-            val points = ArrayList<Pair<Long, Long>>()
+            var first: RlfFrame? = null
+            var start: Long? = null
             for (f in rlf) {
                 val h = try { RlfHeader.read(f) } catch (_: Exception) { continue }
-                for (fr in h.frames) points.add(Pair(fr.seq, fr.timeUs))
+                // RL63 clip start (sound starts right after it), else the arming time t0 of the RLF header
+                if (start == null) start = h.clipStartUs ?: h.t0Us.takeIf { it > 0 }
+                for (fr in h.frames) if (first == null || fr.seq < first.seq) first = fr
             }
-            if (points.isEmpty()) return null
-            val seq = info.frames.getOrNull(timeline.sources[0])?.sequence ?: return null
-            val clock = FrameClock.fit(points)
-            return clock?.timeUs(seq) ?: points.firstOrNull { it.first == seq }?.second?.toDouble()
+            val f = first ?: return null
+            return ClipClock(f.timeUs.toDouble(), start ?: f.timeUs)
         }
     }
 }

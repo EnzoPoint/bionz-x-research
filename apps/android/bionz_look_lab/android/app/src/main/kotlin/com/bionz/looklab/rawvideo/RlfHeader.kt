@@ -53,6 +53,18 @@ data class RlfHeader(
     val linesOk: Int?,
     /** From the RLX1 extension: views per second x 1000 measured on the sensor. */
     val cadenceMilliHz: Int?,
+    /** Worker clock (same as the frames' timeUs) when the capture was armed. */
+    val t0Us: Long = 0,
+    /** V56 "RL56" words: first line of the stored band in the full frame, and the full frame's lines. */
+    val bandFirstLine: Int? = null,
+    val frameLines: Int? = null,
+    /** V63 "RL63" block: clip start on the worker clock, pauses so far and their total in ms. */
+    val clipStartUs: Long? = null,
+    val pauses: Int? = null,
+    val pausedMs: Long? = null,
+    /** V64 "RL64" block: capture step when this file was written (1, 2, 0 = written while paused), step changes so far. */
+    val captureStep: Int? = null,
+    val stepChanges: Int? = null,
 ) {
     val isCraw2: Boolean get() = compression == COMPRESSION_CRAW2
     val lastFile: Boolean get() = flags and FLAG_LAST != 0
@@ -74,6 +86,12 @@ data class RlfHeader(
         const val FLAG_LAST = 0x8
         const val FLAG_EMU = 0x4000
         private const val EXT_AT = 3072
+        const val RL56_MAGIC = 0x36354C52 // "RL56", bytes 2352..2367
+        const val RL64_MAGIC = 0x34364C52 // "RL64", bytes 2368..2399
+        const val RL63_MAGIC = 0x33364C52 // "RL63", bytes 2448..2567
+        private const val RL56_AT = 2352
+        private const val RL64_AT = 2368
+        private const val RL63_AT = 2448
 
         fun parse(page: ByteArray): RlfHeader {
             if (page.size < PAGE) throw RlfException("header shorter than one page")
@@ -95,6 +113,9 @@ data class RlfHeader(
                 )
             }
             val ext = b.getInt(EXT_AT) == EXT_MAGIC
+            val rl56 = b.getInt(RL56_AT) == RL56_MAGIC
+            val rl63 = b.getInt(RL63_AT) == RL63_MAGIC && b.getInt(RL63_AT + 4) == 1
+            val rl64 = b.getInt(RL64_AT) == RL64_MAGIC && b.getInt(RL64_AT + 4) == 1
             return RlfHeader(
                 dataOffset = dataOffset, clipId = i32(12), fileIndex = i32(16), flags = i32(24),
                 widthPx = i32(28), lineBytes = i32(32), lines = i32(36), frameBytes = u32(40),
@@ -102,6 +123,14 @@ data class RlfHeader(
                 fpsNum = i32(80), fpsDen = i32(84), step = i32(108), frames = frames,
                 linesOk = if (ext) i32(EXT_AT + 40) else null,
                 cadenceMilliHz = if (ext) i32(EXT_AT + 4) else null,
+                t0Us = b.getLong(112),
+                bandFirstLine = if (rl56) i32(RL56_AT + 4) else null,
+                frameLines = if (rl56) i32(RL56_AT + 12) else null,
+                clipStartUs = if (rl63) u32(RL63_AT + 20) or (u32(RL63_AT + 24) shl 32) else null,
+                pauses = if (rl63) i32(RL63_AT + 8) else null,
+                pausedMs = if (rl63) u32(RL63_AT + 12) else null,
+                captureStep = if (rl64) i32(RL64_AT + 8) else null,
+                stepChanges = if (rl64) i32(RL64_AT + 12) else null,
             )
         }
 
@@ -161,8 +190,10 @@ data class RlfClipSummary(
             } else {
                 minOf(h.widthPx, h.lineBytes / 2)
             }
+            // The header fps words are a measured view rate (or a placeholder in the first files): the clip
+            // plays at the export cadence (FrameRate.of).
             return RlfClipSummary(
-                width = width, height = h.lines, bits = h.bits, fpsNum = h.fpsNum, fpsDen = maxOf(1, h.fpsDen),
+                width = width, height = h.lines, bits = h.bits, fpsNum = FrameRate.FILM.num, fpsDen = FrameRate.FILM.den,
                 frames = frames, wholeFrames = whole, lostFrames = lost, badFiles = bad,
             )
         }

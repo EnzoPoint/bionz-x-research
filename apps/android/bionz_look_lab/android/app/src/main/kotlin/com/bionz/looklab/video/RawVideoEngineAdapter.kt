@@ -24,9 +24,10 @@ import com.bionz.looklab.rawvideo.RawClip as EngineClip
  * the Gallery's [ClipDeveloper] and [ClipExporter] slots: preview frames,
  * RGB48 frames for ProRes, the DNG sequence and HEVC Main10.
  *
- * Frame numbers seen by the app are output frames: lost frames are filled
- * with the previous whole one ([Timeline], fillLost), so the preview slider,
- * ProRes, DNG and HEVC all count the same frames.
+ * Frame numbers seen by the app are output frames ([Timeline.forClip]: a
+ * RawLive clip by capture time at 24000/1001, the picture held through losses
+ * and pauses), so the preview slider, ProRes, DNG and HEVC all count the same
+ * frames.
  */
 class RawVideoEngineAdapter(
     /** Whether this phone writes true 10-bit HEVC at a size (a one-second encoder test, run once per size). */
@@ -37,12 +38,12 @@ class RawVideoEngineAdapter(
 
     override fun open(dir: File, clip: RawClip): LocalClip {
         val engine = EngineClip.open(dir)
-        val timeline = Timeline.plan(engine.info.frames, fillLost = true)
+        val rate = engine.frameRate
+        val timeline = Timeline.forClip(engine.info, rate)
         if (timeline.sources.isEmpty()) {
             engine.close()
             throw IllegalStateException(NO_WHOLE_FRAME)
         }
-        val rate = engine.frameRate
         // A sound file that cannot be read never blocks the pictures: the export is then silent.
         val audio = runCatching { TimelineAudio.of(dir, engine.info, timeline, rate) }.getOrNull()
         return LocalClip(

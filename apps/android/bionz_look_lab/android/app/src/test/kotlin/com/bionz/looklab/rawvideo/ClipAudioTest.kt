@@ -173,20 +173,6 @@ class ClipAudioTest {
     }
 
     @Test
-    fun frameClockIgnoresTheWorkersLateness() {
-        // 24 views/s, seen by the worker 0.5..120 ms late (card writes), never early
-        val period = 1e6 / 23.976
-        val pts = (0 until 240).map { i ->
-            val late = if (i % 7 == 0) 500L else (i * 7919 % 120_000).toLong()
-            Pair(100L + i, (t0 + 3_000 + i * period).toLong() + late)
-        }
-        val c = FrameClock.fit(pts)!!
-        assertTrue(abs(c.timeUs(100) - (t0 + 3_000)) < 2_000)
-        assertTrue(abs(c.timeUs(339) - (t0 + 3_000 + 239 * period)) < 2_000)
-        assertNull(FrameClock.fit(listOf(Pair(1L, 5L))))
-    }
-
-    @Test
     fun timelineAudioCutsExactSampleCountsPerFrame() {
         val a = ClipAudio.load(clip())!!
         val rate = FrameRate(24000, 1001)
@@ -210,8 +196,10 @@ class ClipAudioTest {
         val frames = (0 until 48).map { FrameEntry(it * 41_708L, 10L + it, 0, true) }
         val info = ClipInfo(ClipKind.RAWLIVE, FramePacking.CRAW2, 64, 32, frames, 0, 24000, 1001, 512, 16383, false, false, "t")
         val tl = Timeline.plan(frames, fillLost = true)
-        val start = TimelineAudio.firstFrameUs(dir, info, tl)!!
+        val start = TimelineAudio.firstFrameUs(dir, tl)!!
         assertTrue("start $start", abs(start - (t0 + 200_000)) < 2_000)
+        // the timeline's own start moves the sound with it
+        assertEquals(start + 41_708, TimelineAudio.firstFrameUs(dir, tl.copy(startUs = 41_708))!!, 0.5)
         assertNotNull(TimelineAudio.of(dir, info, tl, FrameRate(24000, 1001)))
         assertNull(TimelineAudio.of(dir, info.copy(kind = ClipKind.RAW1), tl, FrameRate(24000, 1001)))
     }
@@ -235,6 +223,25 @@ class ClipAudioTest {
         assertEquals(48, got.size)
         assertEquals(ta.samplesBefore(48), got.sumOf { it.toLong() })
         assertTrue(got.all { it == 2002 || it == 2003 })      // 48000 x 1001 / 24000 = 2002
+    }
+
+    @Test
+    fun streamWithoutItsSidecarIsReadFromTheClipStart() {
+        val dir = tmp.newFolder("C0011")
+        // a crash: AUDIO.PCM (sample k holds k) but no AUDIO.RLA
+        val n = 48_000
+        val pcm = ByteBuffer.allocate(4 * n).order(ByteOrder.LITTLE_ENDIAN)
+        for (k in 0 until n) { pcm.putShort(k.toShort()); pcm.putShort(k.toShort()) }
+        File(dir, "AUDIO.PCM").writeBytes(pcm.array())
+        assertNull(ClipAudio.load(dir))
+        val a = ClipAudio.load(dir, fallbackStartUs = 5_000_000)!!
+        assertTrue(a.sidecar.approximate)
+        assertEquals(48_000, a.sampleRate)
+        // half a second after the clip start: sample 24000
+        assertEquals(24_000, a.render(5_500_000.0, 1)[0].toInt() and 0xFFFF)
+        // an empty stream stays silent
+        File(dir, "AUDIO.PCM").writeBytes(ByteArray(0))
+        assertNull(ClipAudio.load(dir, fallbackStartUs = 5_000_000))
     }
 
     @Test
