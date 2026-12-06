@@ -230,6 +230,9 @@ class DevelopSettings {
     this.kelvin = 5600,
     this.tint = 0,
     this.curve = const [(0.0, 0.0), (1.0, 1.0)],
+    this.lensVignetting = true,
+    this.lensDistortion = true,
+    this.lensCa = true,
   });
 
   final RenderCurve render;
@@ -240,18 +243,31 @@ class DevelopSettings {
   /// Tone curve points (x, y) in 0..1, sorted by x.
   final List<(double, double)> curve;
 
+  /// Lens corrections (vignetting, distortion, lateral chromatic aberration),
+  /// on by default; the engine applies them only when the clip has lens
+  /// parameters.
+  final bool lensVignetting;
+  final bool lensDistortion;
+  final bool lensCa;
+
   DevelopSettings copyWith({
     RenderCurve? render,
     double? exposureEv,
     int? kelvin,
     int? tint,
     List<(double, double)>? curve,
+    bool? lensVignetting,
+    bool? lensDistortion,
+    bool? lensCa,
   }) => DevelopSettings(
     render: render ?? this.render,
     exposureEv: exposureEv ?? this.exposureEv,
     kelvin: kelvin ?? this.kelvin,
     tint: tint ?? this.tint,
     curve: curve ?? this.curve,
+    lensVignetting: lensVignetting ?? this.lensVignetting,
+    lensDistortion: lensDistortion ?? this.lensDistortion,
+    lensCa: lensCa ?? this.lensCa,
   );
 
   Map<String, Object> toMap() => {
@@ -262,6 +278,9 @@ class DevelopSettings {
     'curve': [
       for (final p in curve) [p.$1, p.$2],
     ],
+    'lensVignetting': lensVignetting,
+    'lensDistortion': lensDistortion,
+    'lensCa': lensCa,
   };
 }
 

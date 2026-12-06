@@ -289,6 +289,26 @@ class _DevelopScreenState extends State<DevelopScreen> {
               onChanged: (pts) => _change(_s.copyWith(curve: pts)),
             ),
           ),
+          const SizedBox(height: Space.sm),
+          BenchLabel(l.vrLens),
+          _LensSwitch(
+            keyName: 'vrLensVignetting',
+            label: l.vrLensVignetting,
+            value: _s.lensVignetting,
+            onChanged: (v) => _change(_s.copyWith(lensVignetting: v)),
+          ),
+          _LensSwitch(
+            keyName: 'vrLensDistortion',
+            label: l.vrLensDistortion,
+            value: _s.lensDistortion,
+            onChanged: (v) => _change(_s.copyWith(lensDistortion: v)),
+          ),
+          _LensSwitch(
+            keyName: 'vrLensCa',
+            label: l.vrLensCa,
+            value: _s.lensCa,
+            onChanged: (v) => _change(_s.copyWith(lensCa: v)),
+          ),
         ],
       ),
     );
@@ -300,6 +320,36 @@ class _DevelopScreenState extends State<DevelopScreen> {
     final f = (frame % rate.round()).toString().padLeft(2, '0');
     final s = secs.floor() % 60, m = secs ~/ 60;
     return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}:$f';
+  }
+}
+
+/// One lens correction on or off (it acts only when the clip has lens parameters).
+class _LensSwitch extends StatelessWidget {
+  const _LensSwitch({
+    required this.keyName,
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String keyName;
+  final String label;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: LabType.caption.copyWith(color: BenchColors.inkSoft),
+          ),
+        ),
+        Switch(key: Key(keyName), value: value, onChanged: onChanged),
+      ],
+    );
   }
 }
 

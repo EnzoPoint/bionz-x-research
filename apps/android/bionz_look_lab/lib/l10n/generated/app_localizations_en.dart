@@ -3386,6 +3386,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get vrCurveHint => 'tap to add, double tap to reset';
 
   @override
+  String get vrLens => 'Lens corrections';
+
+  @override
+  String get vrLensVignetting => 'Vignetting';
+
+  @override
+  String get vrLensDistortion => 'Distortion';
+
+  @override
+  String get vrLensCa => 'Colour fringes';
+
+  @override
   String get vrCurveOut => 'Curve';
 
   @override

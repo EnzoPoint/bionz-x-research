@@ -5281,6 +5281,30 @@ abstract class AppLocalizations {
   /// **'tap to add, double tap to reset'**
   String get vrCurveHint;
 
+  /// No description provided for @vrLens.
+  ///
+  /// In en, this message translates to:
+  /// **'Lens corrections'**
+  String get vrLens;
+
+  /// No description provided for @vrLensVignetting.
+  ///
+  /// In en, this message translates to:
+  /// **'Vignetting'**
+  String get vrLensVignetting;
+
+  /// No description provided for @vrLensDistortion.
+  ///
+  /// In en, this message translates to:
+  /// **'Distortion'**
+  String get vrLensDistortion;
+
+  /// No description provided for @vrLensCa.
+  ///
+  /// In en, this message translates to:
+  /// **'Colour fringes'**
+  String get vrLensCa;
+
   /// No description provided for @vrCurveOut.
   ///
   /// In en, this message translates to:

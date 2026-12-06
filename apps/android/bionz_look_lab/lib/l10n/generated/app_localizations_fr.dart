@@ -3450,6 +3450,18 @@ class AppLocalizationsFr extends AppLocalizations {
       'toucher pour ajouter, double toucher pour remettre';
 
   @override
+  String get vrLens => 'Corrections de l\'objectif';
+
+  @override
+  String get vrLensVignetting => 'Vignetage';
+
+  @override
+  String get vrLensDistortion => 'Distorsion';
+
+  @override
+  String get vrLensCa => 'Franges colorées';
+
+  @override
   String get vrCurveOut => 'Courbe';
 
   @override
