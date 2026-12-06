@@ -13,6 +13,7 @@ import com.bionz.looklab.rawvideo.TenBitProbe
 import com.bionz.looklab.rawvideo.TenBitSupport
 import com.bionz.looklab.rawvideo.Timeline
 import com.bionz.looklab.rawvideo.ToneCurve
+import com.bionz.looklab.rawvideo.ViewClock
 import com.bionz.looklab.rawvideo.VideoExportResult
 import java.io.File
 import java.nio.ByteBuffer
@@ -39,7 +40,9 @@ class RawVideoEngineAdapter(
     override fun open(dir: File, clip: RawClip): LocalClip {
         val engine = EngineClip.open(dir)
         val rate = engine.frameRate
-        val timeline = Timeline.forClip(engine.info, rate)
+        // V66 clips date each view on the id4 clock (RL66): read from the headers, older clips have none.
+        val clock = runCatching { ViewClock.read(dir) }.getOrNull()
+        val timeline = Timeline.forClip(engine.info, rate, clock)
         if (timeline.sources.isEmpty()) {
             engine.close()
             throw IllegalStateException(NO_WHOLE_FRAME)

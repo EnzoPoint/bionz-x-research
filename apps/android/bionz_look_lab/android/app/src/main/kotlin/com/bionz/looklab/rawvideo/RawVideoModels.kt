@@ -156,19 +156,23 @@ data class Timeline(val sources: List<Int>, val filled: Int, val dropped: Int, v
          * The timeline the app uses: by capture time for a RawLive clip ([byTime]), else by frame count
          * ([plan], lost frames filled with the previous one).
          */
-        fun forClip(info: ClipInfo, rate: FrameRate): Timeline =
-            if (info.kind == ClipKind.RAWLIVE && info.frames.isNotEmpty() && info.frames.all { it.timeUs >= 0 })
-                byTime(info.frames, rate)
+        fun forClip(info: ClipInfo, rate: FrameRate, clock: ViewClock? = null): Timeline =
+            if (info.kind == ClipKind.RAWLIVE && info.frames.isNotEmpty() &&
+                (info.frames.all { it.timeUs >= 0 } || clock?.hasId4 == true)
+            ) byTime(info.frames, rate, clock)
             else plan(info.frames, fillLost = true)
 
         /**
          * Output frame n shows the newest whole frame captured by start + (n + 1/2) frame durations, start being
          * the first whole frame's capture time ([CaptureTimes]): the picture holds through losses, pauses and
          * slower stretches, and views closer than one output frame are left out (counted in [dropped]). The
-         * output ends on the last whole frame. [frames] in sequence order, as ClipInfo gives them.
+         * output ends on the last whole frame. [frames] in sequence order, as ClipInfo gives them. [clock]: the V66
+         * per-view time source (RL66), used when the clip has it.
          */
-        fun byTime(frames: List<FrameEntry>, rate: FrameRate): Timeline {
-            val times = CaptureTimes.estimate(frames.map { it.sequence }, frames.map { it.timeUs })
+        fun byTime(frames: List<FrameEntry>, rate: FrameRate, clock: ViewClock? = null): Timeline {
+            val seqs = frames.map { it.sequence }
+            val times = if (clock?.hasId4 == true) CaptureTimes.fromId4Clock(seqs, frames.map { it.timeUs }, clock)
+            else CaptureTimes.estimate(seqs, frames.map { it.timeUs })
             val whole = frames.indices.filter { frames[it].complete }
             if (whole.isEmpty()) return Timeline(emptyList(), 0, 0)
             val start = times[whole.first()]
@@ -266,5 +270,120 @@ object CaptureTimes {
         }
         for (i in 1 until n) if (out[i] <= out[i - 1]) out[i] = out[i - 1] + 1
         return out
+    }
+
+    /** Neighbours (in sequence numbers, each side) of the local line fitted through id4-clock times. */
+    const val FIT_HALF_SEQ = 24L
+    /** A pause, a card stall or a cadence change: id4-clock views further apart than this are not fitted together. */
+    const val SEGMENT_GAP_US = 300_000L
+    const val MIN_ID4_US = 10_000.0
+    const val MAX_ID4_US = 100_000.0
+
+    /**
+     * V66 clips (RL66 block): [timeUs] of an id4-clock view is the time the id4 counter reached its sequence,
+     * interpolated by the mod between heartbeat notes 50 ms apart. The counter is a step function, so that linear
+     * interpolation lands half an id4 period late on average (about 21 ms at 24 Hz, spread +-11 ms: measured on
+     * the synthetic V66 clips of AUDIT-APP-V66). The id4 interrupt itself is regular, so each id4-clock time is
+     * replaced by a local straight line in sequence numbers (least squares over +-[FIT_HALF_SEQ] numbers, never
+     * across a pause, a stall over [SEGMENT_GAP_US] or a capture step change), minus half the fitted id4 period.
+     * Views the mod could not date on the id4 clock (older than its 6.4 s of notes: their time is the worker's,
+     * seconds late after a card stall) are placed by sequence number from the nearest dated view, never after
+     * their own stamp. The result never goes backwards.
+     */
+    fun fromId4Clock(sequence: List<Long>, timeUs: List<Long>, clock: ViewClock): LongArray {
+        require(sequence.size == timeUs.size) { "one time per frame" }
+        val n = sequence.size
+        val id4 = BooleanArray(n) { clock.id4[sequence[it]] == true }
+        val step = IntArray(n) { clock.step[sequence[it]] ?: 0 }
+        val out = LongArray(n) { timeUs[it] }
+        val pace = DoubleArray(n) { DEFAULT_STEP_US }
+        val dated = (0 until n).filter { id4[it] }
+        if (dated.isEmpty()) return estimate(sequence, timeUs)
+        // segments of id4-clock views fitted together
+        val segments = ArrayList<List<Int>>()
+        var cur = ArrayList<Int>()
+        for (i in dated) {
+            val p = cur.lastOrNull()
+            val cut = p != null && (timeUs[i] - timeUs[p] > SEGMENT_GAP_US ||
+                (step[i] > 0 && step[p] > 0 && step[i] != step[p]))
+            if (cut) { segments.add(cur); cur = ArrayList() }
+            cur.add(i)
+        }
+        segments.add(cur)
+        for (seg in segments) {
+            val segPace = if (seg.size >= 2) {
+                val ds = sequence[seg.last()] - sequence[seg.first()]
+                if (ds > 0) ((timeUs[seg.last()] - timeUs[seg.first()]).toDouble() / ds).coerceIn(MIN_ID4_US, MAX_ID4_US)
+                else DEFAULT_STEP_US
+            } else DEFAULT_STEP_US
+            var lo = 0
+            var hi = 0
+            for (i in seg) {
+                while (sequence[i] - sequence[seg[lo]] > FIT_HALF_SEQ) lo++
+                while (hi + 1 < seg.size && sequence[seg[hi + 1]] - sequence[i] <= FIT_HALF_SEQ) hi++
+                var fitted = timeUs[i].toDouble()
+                var b = segPace
+                if (hi - lo + 1 >= 4) {
+                    // least squares t = a + b (seq - seq_i): a is the fitted time of view i
+                    var sx = 0.0; var sy = 0.0; var sxx = 0.0; var sxy = 0.0
+                    val m = (hi - lo + 1).toDouble()
+                    for (j in lo..hi) {
+                        val x = (sequence[seg[j]] - sequence[i]).toDouble()
+                        val y = (timeUs[seg[j]] - timeUs[i]).toDouble()
+                        sx += x; sy += y; sxx += x * x; sxy += x * y
+                    }
+                    val den = m * sxx - sx * sx
+                    if (den > 0) {
+                        b = ((m * sxy - sx * sy) / den).coerceIn(MIN_ID4_US, MAX_ID4_US)
+                        fitted = timeUs[i] + (sy - b * sx) / m
+                    }
+                }
+                pace[i] = b
+                out[i] = Math.round(fitted - b / 2)
+            }
+        }
+        // views without an id4 time: by sequence number from the nearest dated view
+        for (i in 0 until n) {
+            if (id4[i]) continue
+            val p = dated.lastOrNull { it < i }
+            val q = dated.firstOrNull { it > i }
+            val fromP = p?.let { out[it] + Math.round((sequence[i] - sequence[it]) * pace[it]) }
+            val fromQ = q?.let { out[it] - Math.round((sequence[it] - sequence[i]) * pace[it]) }
+            var t = when {
+                fromP != null && (fromQ == null || sequence[i] - sequence[p] <= sequence[q] - sequence[i]) -> fromP
+                else -> fromQ!!
+            }
+            t = minOf(t, timeUs[i])                     // collected by the worker at its stamp, so taken before
+            if (q != null) t = minOf(t, out[q] - 1)
+            out[i] = t
+        }
+        for (i in 1 until n) if (out[i] <= out[i - 1]) out[i] = out[i - 1] + 1
+        return out
+    }
+}
+
+/**
+ * Per-view time source of a V66 RawLive clip, by sensor sequence, from the RLF headers: [id4] true when the
+ * view's timeUs is on the id4 clock (RL66), [step] the capture step of the file it is in (RL64: 1, 2; 0 written
+ * while paused). Null from [read] when no file has the RL66 block (clips before V66 keep [CaptureTimes.estimate]).
+ */
+data class ViewClock(val id4: Map<Long, Boolean>, val step: Map<Long, Int>) {
+    val hasId4: Boolean get() = id4.values.any { it }
+
+    companion object {
+        fun read(clipDir: java.io.File): ViewClock? {
+            val files = clipDir.listFiles()?.filter { it.name.uppercase().endsWith(".RLF") }.orEmpty()
+            val id4 = HashMap<Long, Boolean>()
+            val step = HashMap<Long, Int>()
+            for (f in files) {
+                val h = try { RlfHeader.read(f) } catch (_: Exception) { continue }
+                val src = h.id4Clock ?: continue
+                h.frames.forEachIndexed { i, fr ->
+                    id4[fr.seq] = src[i]
+                    h.captureStep?.let { step[fr.seq] = it }
+                }
+            }
+            return if (id4.isEmpty()) null else ViewClock(id4, step)
+        }
     }
 }
