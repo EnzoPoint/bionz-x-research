@@ -125,6 +125,56 @@
      "unavailable_reason": "FilmPost.mod (mods/film_sims/film_post_mod/FilmPost.mod) keeps its hooks in a per-build table (SMOD v2 flag 64, \"TGT1\") that Mod Loader v2 reads since c05299ab (core.c targets_parse(), 2026-12-01). The Mod Loader v2 core the phone installs (release mlv2-layout-build-5) has no such reader: the mod would switch on with none of its hooks. It is offered once a Mod Loader release reads that table.",
      "path": null,
      "smod": null
+    },
+    {
+     "id": "mods_ui",
+     "title": "Mods UI (60 FPS Touch Card Menu)",
+     "filename": "ModsUI.mod",
+     "exclusive_group": null,
+     "requires_ack": false,
+     "warning": null,
+     "available": false,
+     "unavailable_reason": "Not on the phone yet: no file of this mod is pinned for the phone (tool/fetch_mods.py). Install it from the computer.",
+     "path": null,
+     "smod": null
+    },
+    {
+     "id": "cine422",
+     "title": "Cine422 (4K 10-bit / 6K-1080p / DCV / NR)",
+     "filename": "Cine422.mod",
+     "exclusive_group": null,
+     "requires_ack": true,
+     "warning": "Retail 8.2.5.7 Unicorn-verified (not yet tested on physical hardware). Turn Cine422 OFF in MENU -> Mods before power-off.",
+     "available": false,
+     "unavailable_reason": "Not on the phone yet: no file of this mod is pinned for the phone (tool/fetch_mods.py). Install it from the computer.",
+     "path": null,
+     "smod": null
+    },
+    {
+     "id": "silent_shutter_unlock",
+     "title": "Silent Shutter Unlock (PP / Flash / HDR / MFNR / Auto)",
+     "filename": "SilentShutterUnlock.mod",
+     "exclusive_group": null,
+     "requires_ack": true,
+     "warning": "Retail 8.2.5.7 Unicorn-verified (not yet tested on physical hardware). Flash sync in Silent Shooting is physically limited to 1/20 s or slower; do not load together with SilentFlashUnlock.",
+     "available": false,
+     "unavailable_reason": "Not on the phone yet: no file of this mod is pinned for the phone (tool/fetch_mods.py). Install it from the computer.",
+     "path": null,
+     "smod": null
+    },
+    {
+     "id": "rawlive",
+     "title": "RawLive (RAW Video 24p)",
+     "filename": "RAWLIVE-24P-V68.mod",
+     "exclusive_group": null,
+     "requires_ack": true,
+     "warning": "Runs in camera RAM only: nothing is written to permanent memory. It is gone after a restart and must be turned ON again; OFF or a restart undoes everything. Do not run it together with WiFiSync. Battery above 50 %; use a dedicated or freshly backed-up card.",
+     "available": true,
+     "unavailable_reason": null,
+     "path": "mods/ilce_6400-8.2.5.7/RAWLIVE-24P-V68.mod",
+     "smod": {
+      "sha256": "9173159db3eb69846219deedac9e68964d9995b8b32cc28c304487320dd47118"
+     }
     }
    ],
    "pmca_tweaks": []
@@ -252,6 +302,56 @@
      "unavailable_reason": "FilmPost.mod (mods/film_sims/film_post_mod/FilmPost.mod) keeps its hooks in a per-build table (SMOD v2 flag 64, \"TGT1\") that Mod Loader v2 reads since c05299ab (core.c targets_parse(), 2026-12-01). The Mod Loader v2 core the phone installs (release mlv2-layout-build-5) has no such reader: the mod would switch on with none of its hooks. It is offered once a Mod Loader release reads that table.",
      "path": null,
      "smod": null
+    },
+    {
+     "id": "mods_ui",
+     "title": "Mods UI (60 FPS Touch Card Menu)",
+     "filename": "ModsUI.mod",
+     "exclusive_group": null,
+     "requires_ack": false,
+     "warning": null,
+     "available": false,
+     "unavailable_reason": "Not on the phone yet: no file of this mod is pinned for the phone (tool/fetch_mods.py). Install it from the computer.",
+     "path": null,
+     "smod": null
+    },
+    {
+     "id": "cine422",
+     "title": "Cine422 (4K 10-bit / 6K-1080p / DCV / NR)",
+     "filename": "Cine422.mod",
+     "exclusive_group": null,
+     "requires_ack": true,
+     "warning": "Retail 8.2.5.7 Unicorn-verified (not yet tested on physical hardware). Turn Cine422 OFF in MENU -> Mods before power-off.",
+     "available": false,
+     "unavailable_reason": "Not on the phone yet: no file of this mod is pinned for the phone (tool/fetch_mods.py). Install it from the computer.",
+     "path": null,
+     "smod": null
+    },
+    {
+     "id": "silent_shutter_unlock",
+     "title": "Silent Shutter Unlock (PP / Flash / HDR / MFNR / Auto)",
+     "filename": "SilentShutterUnlock.mod",
+     "exclusive_group": null,
+     "requires_ack": true,
+     "warning": "Retail 8.2.5.7 Unicorn-verified (not yet tested on physical hardware). Flash sync in Silent Shooting is physically limited to 1/20 s or slower; do not load together with SilentFlashUnlock.",
+     "available": false,
+     "unavailable_reason": "Not on the phone yet: no file of this mod is pinned for the phone (tool/fetch_mods.py). Install it from the computer.",
+     "path": null,
+     "smod": null
+    },
+    {
+     "id": "rawlive",
+     "title": "RawLive (RAW Video 24p)",
+     "filename": "RAWLIVE-24P-V68.mod",
+     "exclusive_group": null,
+     "requires_ack": true,
+     "warning": "Runs in camera RAM only: nothing is written to permanent memory. It is gone after a restart and must be turned ON again; OFF or a restart undoes everything. Do not run it together with WiFiSync. Battery above 50 %; use a dedicated or freshly backed-up card.",
+     "available": true,
+     "unavailable_reason": null,
+     "path": "mods/ilce_6400-8.2.5.7/RAWLIVE-24P-V68.mod",
+     "smod": {
+      "sha256": "9173159db3eb69846219deedac9e68964d9995b8b32cc28c304487320dd47118"
+     }
     },
     {
      "id": "custom:WiFiSyncTest.mod",
@@ -407,6 +507,56 @@
      "unavailable_reason": "FilmPost.mod (mods/film_sims/film_post_mod/FilmPost.mod) keeps its hooks in a per-build table (SMOD v2 flag 64, \"TGT1\") that Mod Loader v2 reads since c05299ab (core.c targets_parse(), 2026-12-01). The Mod Loader v2 core the phone installs (release mlv2-layout-build-5) has no such reader: the mod would switch on with none of its hooks. It is offered once a Mod Loader release reads that table.",
      "path": null,
      "smod": null
+    },
+    {
+     "id": "mods_ui",
+     "title": "Mods UI (60 FPS Touch Card Menu)",
+     "filename": "ModsUI.mod",
+     "exclusive_group": null,
+     "requires_ack": false,
+     "warning": null,
+     "available": false,
+     "unavailable_reason": "Not on the phone yet: no file of this mod is pinned for the phone (tool/fetch_mods.py). Install it from the computer.",
+     "path": null,
+     "smod": null
+    },
+    {
+     "id": "cine422",
+     "title": "Cine422 (4K 10-bit / 6K-1080p / DCV / NR)",
+     "filename": "Cine422.mod",
+     "exclusive_group": null,
+     "requires_ack": true,
+     "warning": "Retail 8.2.5.7 Unicorn-verified (not yet tested on physical hardware). Turn Cine422 OFF in MENU -> Mods before power-off.",
+     "available": false,
+     "unavailable_reason": "Not on the phone yet: no file of this mod is pinned for the phone (tool/fetch_mods.py). Install it from the computer.",
+     "path": null,
+     "smod": null
+    },
+    {
+     "id": "silent_shutter_unlock",
+     "title": "Silent Shutter Unlock (PP / Flash / HDR / MFNR / Auto)",
+     "filename": "SilentShutterUnlock.mod",
+     "exclusive_group": null,
+     "requires_ack": true,
+     "warning": "Retail 8.2.5.7 Unicorn-verified (not yet tested on physical hardware). Flash sync in Silent Shooting is physically limited to 1/20 s or slower; do not load together with SilentFlashUnlock.",
+     "available": false,
+     "unavailable_reason": "Not on the phone yet: no file of this mod is pinned for the phone (tool/fetch_mods.py). Install it from the computer.",
+     "path": null,
+     "smod": null
+    },
+    {
+     "id": "rawlive",
+     "title": "RawLive (RAW Video 24p)",
+     "filename": "RAWLIVE-24P-V68.mod",
+     "exclusive_group": null,
+     "requires_ack": true,
+     "warning": "Runs in camera RAM only: nothing is written to permanent memory. It is gone after a restart and must be turned ON again; OFF or a restart undoes everything. Do not run it together with WiFiSync. Battery above 50 %; use a dedicated or freshly backed-up card.",
+     "available": true,
+     "unavailable_reason": null,
+     "path": "mods/ilce_6400-8.2.5.7/RAWLIVE-24P-V68.mod",
+     "smod": {
+      "sha256": "9173159db3eb69846219deedac9e68964d9995b8b32cc28c304487320dd47118"
+     }
     }
    ],
    "pmca_tweaks": []
@@ -534,6 +684,54 @@
      "unavailable_reason": "FilmPost.mod (mods/film_sims/film_post_mod/FilmPost.mod) keeps its hooks in a per-build table (SMOD v2 flag 64, \"TGT1\") that Mod Loader v2 reads since c05299ab (core.c targets_parse(), 2026-12-01). The Mod Loader v2 core the phone installs (release mlv2-layout-build-5) has no such reader: the mod would switch on with none of its hooks. It is offered once a Mod Loader release reads that table.",
      "path": null,
      "smod": null
+    },
+    {
+     "id": "mods_ui",
+     "title": "Mods UI (60 FPS Touch Card Menu)",
+     "filename": "ModsUI.mod",
+     "exclusive_group": null,
+     "requires_ack": false,
+     "warning": null,
+     "available": false,
+     "unavailable_reason": "Not on the phone yet: no file of this mod is pinned for the phone (tool/fetch_mods.py). Install it from the computer.",
+     "path": null,
+     "smod": null
+    },
+    {
+     "id": "cine422",
+     "title": "Cine422 (4K 10-bit / 6K-1080p / DCV / NR)",
+     "filename": "Cine422.mod",
+     "exclusive_group": null,
+     "requires_ack": true,
+     "warning": "Retail 8.2.5.7 Unicorn-verified (not yet tested on physical hardware). Turn Cine422 OFF in MENU -> Mods before power-off.",
+     "available": false,
+     "unavailable_reason": "Not on the phone yet: no file of this mod is pinned for the phone (tool/fetch_mods.py). Install it from the computer.",
+     "path": null,
+     "smod": null
+    },
+    {
+     "id": "silent_shutter_unlock",
+     "title": "Silent Shutter Unlock (PP / Flash / HDR / MFNR / Auto)",
+     "filename": "SilentShutterUnlock.mod",
+     "exclusive_group": null,
+     "requires_ack": true,
+     "warning": "Retail 8.2.5.7 Unicorn-verified (not yet tested on physical hardware). Flash sync in Silent Shooting is physically limited to 1/20 s or slower; do not load together with SilentFlashUnlock.",
+     "available": false,
+     "unavailable_reason": "Not on the phone yet: no file of this mod is pinned for the phone (tool/fetch_mods.py). Install it from the computer.",
+     "path": null,
+     "smod": null
+    },
+    {
+     "id": "rawlive",
+     "title": "RawLive (RAW Video 24p)",
+     "filename": "RAWLIVE-24P-V68.mod",
+     "exclusive_group": null,
+     "requires_ack": true,
+     "warning": "Runs in camera RAM only: nothing is written to permanent memory. It is gone after a restart and must be turned ON again; OFF or a restart undoes everything. Do not run it together with WiFiSync. Battery above 50 %; use a dedicated or freshly backed-up card.",
+     "available": false,
+     "unavailable_reason": "RawLive is made for build 8.2.5.7 only: its hooks, av-cam routine and capture registers sit at fixed 8.2.5.7 addresses, and it refuses other builds at ON. No 8.2.6.0 port exists.",
+     "path": null,
+     "smod": null
     }
    ],
    "pmca_tweaks": []
@@ -645,6 +843,54 @@
      "exclusive_group": null,
      "requires_ack": true,
      "warning": "User-toggled ON / OFF in MENU -> Mods; defaults to Follow FilmSim mode (zero-cost bypass when FilmSimulations.mod is on STOCK/Off). Hardware-verified on ILCE-6400 8.2.5.7 across Follow-mode single shots, RAW+JPEG bursts, and fp_off detach (E0822).",
+     "available": false,
+     "unavailable_reason": "The camera's build was not read, or its fingerprint is not one of the builds the phone has files for: no file made for one build is sent (the phone never guesses).",
+     "path": null,
+     "smod": null
+    },
+    {
+     "id": "mods_ui",
+     "title": "Mods UI (60 FPS Touch Card Menu)",
+     "filename": "ModsUI.mod",
+     "exclusive_group": null,
+     "requires_ack": false,
+     "warning": null,
+     "available": false,
+     "unavailable_reason": "The camera's build was not read, or its fingerprint is not one of the builds the phone has files for: no file made for one build is sent (the phone never guesses).",
+     "path": null,
+     "smod": null
+    },
+    {
+     "id": "cine422",
+     "title": "Cine422 (4K 10-bit / 6K-1080p / DCV / NR)",
+     "filename": "Cine422.mod",
+     "exclusive_group": null,
+     "requires_ack": true,
+     "warning": "Retail 8.2.5.7 Unicorn-verified (not yet tested on physical hardware). Turn Cine422 OFF in MENU -> Mods before power-off.",
+     "available": false,
+     "unavailable_reason": "The camera's build was not read, or its fingerprint is not one of the builds the phone has files for: no file made for one build is sent (the phone never guesses).",
+     "path": null,
+     "smod": null
+    },
+    {
+     "id": "silent_shutter_unlock",
+     "title": "Silent Shutter Unlock (PP / Flash / HDR / MFNR / Auto)",
+     "filename": "SilentShutterUnlock.mod",
+     "exclusive_group": null,
+     "requires_ack": true,
+     "warning": "Retail 8.2.5.7 Unicorn-verified (not yet tested on physical hardware). Flash sync in Silent Shooting is physically limited to 1/20 s or slower; do not load together with SilentFlashUnlock.",
+     "available": false,
+     "unavailable_reason": "The camera's build was not read, or its fingerprint is not one of the builds the phone has files for: no file made for one build is sent (the phone never guesses).",
+     "path": null,
+     "smod": null
+    },
+    {
+     "id": "rawlive",
+     "title": "RawLive (RAW Video 24p)",
+     "filename": "RAWLIVE-24P-V68.mod",
+     "exclusive_group": null,
+     "requires_ack": true,
+     "warning": "Runs in camera RAM only: nothing is written to permanent memory. It is gone after a restart and must be turned ON again; OFF or a restart undoes everything. Do not run it together with WiFiSync. Battery above 50 %; use a dedicated or freshly backed-up card.",
      "available": false,
      "unavailable_reason": "The camera's build was not read, or its fingerprint is not one of the builds the phone has files for: no file made for one build is sent (the phone never guesses).",
      "path": null,

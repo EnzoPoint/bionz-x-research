@@ -8,6 +8,7 @@ import 'package:bionz_look_lab/models/raw_video.dart';
 import 'package:bionz_look_lab/screens/video_raw/clip_screen.dart';
 import 'package:bionz_look_lab/screens/video_raw/develop_screen.dart';
 import 'package:bionz_look_lab/screens/video_raw/export_screen.dart';
+import 'package:bionz_look_lab/screens/video_raw/raw_video_guide.dart';
 import 'package:bionz_look_lab/screens/video_raw/video_gallery.dart';
 import 'package:bionz_look_lab/screens/video_raw/video_raw_controller.dart';
 import 'package:bionz_look_lab/services/video_raw_bridge.dart';
@@ -504,6 +505,74 @@ void main() {
     expect(find.text('Aucun clip RAW'), findsOneWidget);
     expect(find.byKey(const ValueKey('vrEmpty')), findsOneWidget);
     expect(find.text('Vidéo RAW'), findsOneWidget);
+  });
+
+  testWidgets('guide: from the empty gallery, all parts, back to Mods', (
+    tester,
+  ) async {
+    final c = VideoRawController(
+      transfer: FakeTransfer({null: []}),
+      engine: FakeEngine(),
+    );
+    var mods = 0;
+    await _pump(
+      tester,
+      Scaffold(
+        body: VideoRawGallery(
+          controller: c,
+          onShowPhotos: () {},
+          onOpenMods: () => mods++,
+        ),
+      ),
+    );
+    final en = lookupAppLocalizations(const Locale('en'));
+    await tester.tap(find.byKey(const ValueKey('vrEmptyGuide')));
+    await tester.pumpAndSettle();
+    expect(find.byType(RawVideoGuideScreen), findsOneWidget);
+    expect(find.text(en.rawGuideTitle), findsOneWidget);
+    final guide = find.byKey(const ValueKey('rawGuide'));
+    for (final p in RawGuidePart.values) {
+      await tester.scrollUntilVisible(
+        find.text(en.rawGuidePartTitle(p).toUpperCase()),
+        200,
+        scrollable: find.descendant(
+          of: guide,
+          matching: find.byType(Scrollable),
+        ),
+      );
+    }
+    final open = find.byKey(const ValueKey('rawGuideOpenMods'));
+    await tester.scrollUntilVisible(
+      open,
+      200,
+      scrollable: find.descendant(of: guide, matching: find.byType(Scrollable)),
+    );
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    expect(mods, 1);
+    expect(find.byType(RawVideoGuideScreen), findsNothing);
+  });
+
+  testWidgets('guide: the help button of the clip sheet opens it, in French', (
+    tester,
+  ) async {
+    final c = VideoRawController(
+      transfer: FakeTransfer({
+        null: [_clip('RAWLIVE', 'C0002', ClipLocation.phone)],
+      }),
+      engine: FakeEngine(),
+    );
+    await c.refresh();
+    await _pump(
+      tester,
+      ClipScreen(controller: c, clipId: 'RAWLIVE/C0002'),
+      language: 'fr',
+    );
+    await tester.tap(find.byKey(const ValueKey('vrGuide')));
+    await tester.pumpAndSettle();
+    expect(find.text('Filmer en vidéo RAW'), findsOneWidget);
+    // No way to the Mods tab from a clip: no button.
+    expect(find.byKey(const ValueKey('rawGuideOpenMods')), findsNothing);
   });
 
   testWidgets(

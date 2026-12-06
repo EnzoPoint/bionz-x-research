@@ -195,6 +195,10 @@ extension ModsText on AppLocalizations {
     'wifisync' => modTitleWifiSync,
     'film_simulations' => modTitleFilmSimulations,
     'film_post' => modTitleFilmPost,
+    'rawlive' => modTitleRawLive,
+    'mods_ui' => modTitleModsUi,
+    'cine422' => modTitleCine422,
+    'silent_shutter_unlock' => modTitleSilentShutterUnlock,
     'open_gate_5400_test' => modTitleOpenGate5400Test,
     'rcraw_enable_test' => modTitleRcrawEnableTest,
     'rcraw_w2_probe' => modTitleRcrawW2Probe,
@@ -215,6 +219,10 @@ extension ModsText on AppLocalizations {
     'wifisync' => modPlainWifiSync,
     'film_simulations' => modPlainFilmSimulations,
     'film_post' => modPlainFilmPost,
+    'rawlive' => modPlainRawLive,
+    'mods_ui' => modPlainModsUi,
+    'cine422' => modPlainCine422,
+    'silent_shutter_unlock' => modPlainSilentShutterUnlock,
     'open_gate_5400_test' => modPlainOpenGate5400Test,
     'rcraw_enable_test' => modPlainRcrawEnableTest,
     'rcraw_w2_probe' => modPlainRcrawW2Probe,
@@ -231,6 +239,9 @@ extension ModsText on AppLocalizations {
     'wifisync' => modWarnWifiSync,
     'film_simulations' => modWarnFilmSimulations,
     'film_post' => modWarnFilmPost,
+    'rawlive' => modWarnRawLive,
+    'cine422' => modWarnCine422,
+    'silent_shutter_unlock' => modWarnSilentShutterUnlock,
     _ => null,
   };
 
@@ -248,12 +259,15 @@ extension ModsText on AppLocalizations {
 
   /// The plain warning for [id], or the one of the phone's file for this
   /// build when it has its own ([PhoneModPin.warning]: the 8.2.5.7
-  /// Arrivederci changes the tone curve only and saves nothing).
+  /// Arrivederci changes the tone curve only and saves nothing). RawLive
+  /// exists for one build only, so its file's warning is the catalog's
+  /// RAM warning: the plain one is said in both cases.
   String? modWarningFor(String id, PhoneModPin? pin) {
     final own = pin?.warning;
     if (own == null) return modWarning(id);
     return switch (id) {
       'arrivederci' => modWarnArrivederciCurveOnly,
+      'rawlive' => modWarnRawLive,
       _ => own,
     };
   }

@@ -2911,6 +2911,47 @@ class AppLocalizationsFr extends AppLocalizations {
       'Va avec Rendus film Fujifilm : sans rendu choisi, vos JPEG restent tels quels. Activez-le ou coupez-le dans MENU → Mods.';
 
   @override
+  String get modTitleRawLive => 'Vidéo RAW (RawLive)';
+
+  @override
+  String get modPlainRawLive =>
+      'Filme en vidéo RAW 24p à la place du film de Sony : 11 bits, 2016 pixels de large, avec le son. Expérimental : certaines images répètent la précédente.';
+
+  @override
+  String get modWarnRawLive =>
+      'Tourne seulement dans la mémoire vive de l\'appareil : rien n\'est écrit dans sa mémoire permanente. Il disparaît au redémarrage et doit être réactivé ; OFF ou un redémarrage annule tout. Ne l\'utilisez pas en même temps que WiFiSync. Batterie au-dessus de 50 %. Utilisez une carte réservée à la vidéo RAW, ou déjà sauvegardée.';
+
+  @override
+  String get modTitleModsUi => 'Menu Mods animé';
+
+  @override
+  String get modPlainModsUi =>
+      'Remplace la liste de l\'onglet Mods de la caméra par des cartes animées que vous pouvez toucher.';
+
+  @override
+  String get modTitleCine422 => 'Suite vidéo cinéma';
+
+  @override
+  String get modPlainCine422 =>
+      'Des réglages vidéo de meilleure qualité en un seul mod : 4K 10 bits, 6K réduit en 1080p, débits plus élevés, netteté adoucie et sans réduction du bruit vidéo.';
+
+  @override
+  String get modWarnCine422 =>
+      'Vérifié seulement dans un simulateur, pas encore sur une vraie caméra. Mettez-le sur OFF dans MENU → Mods avant d\'éteindre la caméra.';
+
+  @override
+  String get modTitleSilentShutterUnlock =>
+      'Prise de vue silencieuse débloquée';
+
+  @override
+  String get modPlainSilentShutterUnlock =>
+      'Vous permet d\'utiliser les profils d\'image, les effets, le HDR, la réduction du bruit multi-images, tous les modes d\'exposition et le flash en prise de vue silencieuse.';
+
+  @override
+  String get modWarnSilentShutterUnlock =>
+      'Vérifié seulement dans un simulateur, pas encore sur une vraie caméra. En prise de vue silencieuse, le flash ne se synchronise qu\'à 1/20 s ou plus lent. Ne l\'utilisez pas avec Silent Flash Unlock.';
+
+  @override
   String cardTileOnPhone(String name) {
     return '$name, sur le téléphone';
   }
@@ -3737,4 +3778,66 @@ class AppLocalizationsFr extends AppLocalizations {
   String vrErrOther(String detail) {
     return '$detail';
   }
+
+  @override
+  String get rawGuideTitle => 'Filmer en vidéo RAW';
+
+  @override
+  String get rawGuideSummary =>
+      'RawLive sur l\'A6400 : de l\'onglet Mods au clip exporté.';
+
+  @override
+  String get rawGuideWhatTitle => 'Ce que tu obtiens';
+
+  @override
+  String get rawGuideWhatBody =>
+      'De la vidéo RAW tout droit du capteur : couleurs, balance des blancs et luminosité se règlent après, dans Développer.\n2016 pixels de large, 11 bits, 24 images par seconde seulement, avec le son du micro de la caméra.\nExpérimental : la caméra ne tient pas toujours 24 vraies images par seconde. Une image manquée est remplacée par la précédente : de petites saccades sont possibles, surtout quand la caméra bouge.';
+
+  @override
+  String get rawGuideBeforeTitle => 'Avant de commencer';
+
+  @override
+  String get rawGuideBeforeBody =>
+      'Un A6400 en firmware 2.00 (build 8.2.5.7). Sur toute autre version, RawLive refuse de démarrer et ne change rien.\nMode film en 24p : MENU → Réglage enregistrement → 24p. La 4K, le 25p, le 30p et plus sont refusés.\nBatterie au-dessus de 50 %.\nUne carte réservée à la vidéo RAW, ou déjà sauvegardée, avec beaucoup de place : une minute fait environ 2,4 Go.\nFais la mise au point avant d\'appuyer sur REC, ou passe en mise au point manuelle (MF) : une mi-course pendant un clip coûte des images.\nFilme avec l\'écran arrière : le viseur met la capture RAW en pause (le son continue).\nPas en même temps que WiFiSync : coupe WiFiSync d\'abord.';
+
+  @override
+  String get rawGuideRamTitle => 'Seulement en mémoire vive';
+
+  @override
+  String get rawGuideRamBody =>
+      'RawLive tourne seulement dans la mémoire vive de la caméra : rien n\'est écrit dans sa mémoire permanente.\nIl disparaît au redémarrage : remets-le sur ON à chaque fois.\nOFF, ou un redémarrage, annule tout.\nSi la caméra se fige, retire la batterie 10 secondes. Rien de permanent ne reste.';
+
+  @override
+  String get rawGuideStepsTitle => 'Pas à pas';
+
+  @override
+  String get rawGuideStepsBody =>
+      'Dans l\'onglet Mods, choisis Vidéo RAW (RawLive), lis l\'avertissement sur la mémoire et installe-le. Mod Loader doit déjà être sur la caméra.\nSur la caméra : MENU → Mods → RawLive → ON. Il vérifie la caméra, teste la carte et dit qu\'il est prêt.\nDans le même menu, Trigger (déclencheur) : REC (par défaut), C1 ou C2. Avec C1 ou C2, REC filme toujours le film de Sony.\nGeometry (lignes) : 720 est le plus fluide, 844 le réglage par défaut ; plus de lignes demande une carte rapide et saccade plus.\nCadre avec l\'écran arrière, fais la mise au point, puis appuie sur ton déclencheur : un bip et un REC rouge avec un chrono. Appuie encore pour arrêter : un autre bip.\nQuand tu as fini, mets RawLive sur OFF ou éteins la caméra.';
+
+  @override
+  String get rawGuideClipsTitle => 'Récupérer tes clips';
+
+  @override
+  String get rawGuideClipsBody =>
+      'Le mieux : sors la carte et mets-la dans un lecteur de carte USB-C branché au téléphone. Un clip de 40 secondes se copie en une minute environ.\nWiFiSync montre aussi les clips RAW, mais c\'est lent : plusieurs minutes par clip.\nDans Galerie → Vidéo RAW, choisis la carte SD (le haut, là où sont DCIM et RAWLIVE), touche un clip, puis Récupérer.';
+
+  @override
+  String get rawGuideExportTitle => 'Exporter';
+
+  @override
+  String get rawGuideExportBody =>
+      'Touche Développer pour régler l\'exposition, la balance des blancs et les corrections d\'objectif, puis Exporter.\nHEVC 10 bits (.mp4) : pour regarder et partager. Le choix par défaut.\nProRes (FFmpeg) (.mov) : pour monter sur ordinateur.\nProRes 4444 (.mov) : pour un étalonnage poussé. Fichiers plus lourds.\nSéquence DNG : le RAW complet, pour DaVinci Resolve.\nRemplissage : Répéter (par défaut) garde la dernière vraie image jusqu\'à la suivante, la vitesse reste juste et le son reste synchro. Fondu est plus fluide mais invente des fondus qui ne sont pas de vraies images. Cadence variable (HEVC seulement) garde chaque vraie image à son heure ; pas encore vérifié sur un vrai téléphone. Une séquence DNG liste les images répétées dans son fichier _frames.csv.';
+
+  @override
+  String get rawGuideTroubleTitle => 'Messages de la caméra';
+
+  @override
+  String get rawGuideTroubleBody =>
+      '« passe en 24p » : la caméra n\'est pas en 24p. Règle le 24p, puis RawLive OFF et ON.\n« carte pleine » : la carte est pleine. Copie tes clips, formate la carte, puis OFF et ON.\n« Carte lente » : la carte est lente. Choisis 844 ou 720 lignes, ou une carte plus rapide.\n« Sony filme » : le film de Sony tourne. Arrête-le, puis appuie sur ton déclencheur RAW.\n« firmware non reconnu » : ce n\'est pas le build 8.2.5.7. RawLive ne peut pas tourner sur cette caméra ; rien n\'a été changé.\nPas de nouveau clip : vérifie que RawLive est sur ON et quel bouton utilise Trigger.\nLa caméra est figée : ne prends pas de photo ; retire la batterie 10 secondes. Rien de permanent n\'a été changé.';
+
+  @override
+  String get rawGuideOpenMods => 'Ouvrir l\'onglet Mods';
+
+  @override
+  String get rawGuideSource => 'Tiré du guide d\'utilisation de RawLive.';
 }

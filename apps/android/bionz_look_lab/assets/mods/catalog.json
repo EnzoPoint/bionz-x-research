@@ -128,7 +128,7 @@
             "fr": {
               "summary": "Débloque la visée en direct à 59,94 i/s (60 i/s) sur l'écran arrière, en gardant Display Quality = High (qualité d'affichage élevée) dans le viseur.",
               "details": "Intercepte Backup_read (libbackup.so+0x1204) pour passer BK4 0x01071489 (NoAdapter High Rear LCD EE FrameRate) de 30 i/s (0x02) à 60 i/s (0x01) en mémoire vive, sans toucher à Backup.bin, à la haute qualité du viseur (1996x800) ni aux chemins des adaptateurs de monture LA-EA, et s'applique en direct à l'activation ou la désactivation quand l'écran arrière est actif.",
-              "target_note": "ILCE-6400 (FW 2.00) · vérifié sous Unicorn",
+              "target_note": "ILCE-6400 (FW 2.00) · essayé sur un vrai ILCE-6400 (8.2.5.7)",
               "unavailable_reason": "Fichier RearLcd60fps.mod manquant"
             }
           }
@@ -273,6 +273,101 @@
               "target_note": "ILCE-6400 (FW 2.00, 8.2.5.7) · va avec FilmSimulations.mod",
               "warning": "Vous l'activez ou le désactivez (ON / OFF) dans MENU -> Mods ; en mode Follow FilmSim par défaut (rien n'est appliqué ni ralenti quand FilmSimulations.mod est sur STOCK/Off). Vérifié sur un vrai ILCE-6400 8.2.5.7 : vues une par une en mode Follow, rafales RAW+JPEG et retrait par fp_off (E0822).",
               "unavailable_reason": "Fichier FilmPost.mod manquant"
+            }
+          }
+        },
+        {
+          "id": "mods_ui",
+          "title": "Mods UI (60 FPS Touch Card Menu)",
+          "filename": "ModsUI.mod",
+          "summary": "60 FPS animated dark card UI & touch controls for the Mods tab (preserves Sony top tab bar).",
+          "details": "SMOD v2 InfraInput::SendAttachEvent hook port for ILCE-6400 2.00 (8.2.5.7, libObj.so + 0x8604b4, Unicorn-verified): replaces the Tab 7 Mods list below y=66 with a 60 FPS animated card menu using MlUiApi v1.",
+          "status": "experimental",
+          "target_note": "ILCE-6400 (FW 2.00, 8.2.5.7) · Unicorn-verified",
+          "persistence": "ram_only",
+          "exclusive_group": null,
+          "requires_ack": false,
+          "warning": null,
+          "unavailable_reason": "Missing ModsUI.mod",
+          "default_enabled": false,
+          "translations": {
+            "fr": {
+              "summary": "Interface sombre à cartes animées à 60 FPS et commandes tactiles pour l'onglet Mods (garde la barre d'onglets de Sony).",
+              "details": "Portage SMOD v2 du crochet InfraInput::SendAttachEvent pour l'ILCE-6400 2.00 (8.2.5.7, libObj.so + 0x8604b4, vérifié dans Unicorn) : remplace la liste Mods de l'onglet 7 sous y=66 par un menu à cartes animé à 60 FPS avec MlUiApi v1.",
+              "target_note": "ILCE-6400 (FW 2.00, 8.2.5.7) · vérifié dans Unicorn",
+              "unavailable_reason": "Fichier ModsUI.mod manquant"
+            }
+          }
+        },
+        {
+          "id": "cine422",
+          "title": "Cine422 (4K 10-bit / 6K-1080p / DCV / NR)",
+          "filename": "Cine422.mod",
+          "summary": "All-in-one cinema video suite: 4K 10b 4:2:0/4:2:2 All-I, 6K->1080p 10b, up to 240 Mbps, DCV Soft 50%, Movie NR Off.",
+          "details": "SMOD v2 + 5-row SMNU submenu mod for retail ILCE-6400 2.00 (8.2.5.7, av-cam.bin 90d515cf..., Unicorn-verified): patches config_start_param_avc, create_ch, SSYC/APL0/IMOLA (6K-1080p), DCV Soft 50% bind-mounts, and CAMNRMOV with CamShadow Backup-redirect guard.",
+          "status": "experimental",
+          "target_note": "ILCE-6400 (FW 2.00, 8.2.5.7) · Unicorn-verified",
+          "persistence": "ram_only",
+          "exclusive_group": null,
+          "requires_ack": true,
+          "warning": "Retail 8.2.5.7 Unicorn-verified (not yet tested on physical hardware). Turn Cine422 OFF in MENU -> Mods before power-off.",
+          "unavailable_reason": "Missing Cine422.mod",
+          "default_enabled": false,
+          "translations": {
+            "fr": {
+              "summary": "Suite vidéo cinéma tout-en-un : 4K 10b 4:2:0/4:2:2 All-I, 6K->1080p 10b, jusqu'à 240 Mbps, DCV Soft 50%, Movie NR Off.",
+              "details": "Mod SMOD v2 avec sous-menu SMNU de 5 lignes pour l'ILCE-6400 2.00 du commerce (8.2.5.7, av-cam.bin 90d515cf..., vérifié dans Unicorn) : modifie config_start_param_avc, create_ch, SSYC/APL0/IMOLA (6K-1080p), les montages DCV Soft 50% et CAMNRMOV, avec une garde de redirection Backup de CamShadow.",
+              "target_note": "ILCE-6400 (FW 2.00, 8.2.5.7) · vérifié dans Unicorn",
+              "warning": "8.2.5.7 du commerce, vérifié dans Unicorn (pas encore essayé sur un vrai boîtier). Mettez Cine422 sur OFF dans MENU -> Mods avant d'éteindre.",
+              "unavailable_reason": "Fichier Cine422.mod manquant"
+            }
+          }
+        },
+        {
+          "id": "silent_shutter_unlock",
+          "title": "Silent Shutter Unlock (PP / Flash / HDR / MFNR / Auto)",
+          "filename": "SilentShutterUnlock.mod",
+          "summary": "Unlocks Picture Profile, Picture Effect, Auto HDR/DRO, Multi Frame NR, P/A/S/M, and Flash/Strobe (up to 1/20 s sync) while Silent Shooting is active.",
+          "details": "RAM-only SMOD v2 port for retail ILCE-6400 2.00 (8.2.5.7, ExcMgr libObj.so + 0x00c70920, strobe gate + 0x00abce76, DefInh::sm_refTbl + 0x000208b8, Unicorn-verified): bypasses ExcMgr exclusion checks, clears 461 DefInh grey-out bits, and opens the libObj.so strobe-OFF gate. Restores all 461 DefInh bits and the strobe gate on OFF.",
+          "status": "experimental",
+          "target_note": "ILCE-6400 (FW 2.00, 8.2.5.7) · Unicorn-verified",
+          "persistence": "ram_only",
+          "exclusive_group": null,
+          "requires_ack": true,
+          "warning": "Retail 8.2.5.7 Unicorn-verified (not yet tested on physical hardware). Flash sync in Silent Shooting is physically limited to 1/20 s or slower; do not load together with SilentFlashUnlock.",
+          "unavailable_reason": "Missing SilentShutterUnlock.mod",
+          "default_enabled": false,
+          "translations": {
+            "fr": {
+              "summary": "Débloque Profil d'image, Effet de photo, HDR/DRO auto, Réduction du bruit multi-images, P/A/S/M et le flash (synchro jusqu'à 1/20 s) pendant la Prise de vue silencieuse.",
+              "details": "Portage SMOD v2 en mémoire vive seulement pour l'ILCE-6400 2.00 du commerce (8.2.5.7, ExcMgr libObj.so + 0x00c70920, porte du flash + 0x00abce76, DefInh::sm_refTbl + 0x000208b8, vérifié dans Unicorn) : contourne les exclusions d'ExcMgr, efface 461 bits de grisage DefInh et ouvre la porte flash OFF de libObj.so. Remet les 461 bits DefInh et la porte du flash à l'OFF.",
+              "target_note": "ILCE-6400 (FW 2.00, 8.2.5.7) · vérifié dans Unicorn",
+              "warning": "8.2.5.7 du commerce, vérifié dans Unicorn (pas encore essayé sur un vrai boîtier). En Prise de vue silencieuse, la synchro flash est limitée physiquement à 1/20 s ou plus lent ; ne pas charger avec SilentFlashUnlock.",
+              "unavailable_reason": "Fichier SilentShutterUnlock.mod manquant"
+            }
+          }
+        },
+        {
+          "id": "rawlive",
+          "title": "RawLive (RAW Video 24p)",
+          "filename": "RAWLIVE-24P-V68.mod",
+          "summary": "REC (or C1 / C2) records 11-bit RAW video, 2016 wide, with sound, instead of Sony's 8-bit movie. 24p only, variable frame rate.",
+          "details": "SMOD v2 for retail ILCE-6400 2.00 (8.2.5.7 only, refused on other builds at ON): writes Sony's live RAW views straight to RAWLIVE/Cnnnn on the card, with the microphone (AUDIO.PCM, AUDIO.RLA), a fake REC screen and a beep. The viewfinder pauses capture. Clips open in Look Lab (mods/rawlive/GUIDE.md).",
+          "status": "experimental",
+          "target_note": "ILCE-6400 (FW 2.00, 8.2.5.7) · Tried on a real ILCE-6400 (8.2.5.7)",
+          "persistence": "ram_only",
+          "exclusive_group": null,
+          "requires_ack": true,
+          "warning": "Runs in camera RAM only: nothing is written to permanent memory. It is gone after a restart and must be turned ON again; OFF or a restart undoes everything. Do not run it together with WiFiSync. Battery above 50 %; use a dedicated or freshly backed-up card.",
+          "unavailable_reason": "Missing RAWLIVE-24P-V68.mod",
+          "default_enabled": false,
+          "translations": {
+            "fr": {
+              "summary": "REC (ou C1 / C2) enregistre de la vidéo RAW 11 bits, 2016 de large, avec le son, à la place du film 8 bits de Sony. 24p seulement, cadence variable.",
+              "details": "SMOD v2 pour l'ILCE-6400 2.00 du commerce (8.2.5.7 seulement, refusé sur les autres builds à l'ON) : écrit les vues RAW en direct de Sony dans RAWLIVE/Cnnnn sur la carte, avec le micro (AUDIO.PCM, AUDIO.RLA), un faux écran REC et un bip. Le viseur met la prise en pause. Les clips s'ouvrent dans Look Lab (mods/rawlive/GUIDE.md).",
+              "target_note": "ILCE-6400 (FW 2.00, 8.2.5.7) · Essayé sur un vrai ILCE-6400 (8.2.5.7)",
+              "warning": "Tourne seulement dans la mémoire vive de la caméra : rien n'est écrit en mémoire permanente. Il disparaît au redémarrage et doit être remis sur ON ; OFF ou un redémarrage annule tout. Ne pas l'utiliser avec WiFiSync. Batterie au-dessus de 50 % ; carte dédiée ou déjà sauvegardée.",
+              "unavailable_reason": "Fichier RAWLIVE-24P-V68.mod manquant"
             }
           }
         }

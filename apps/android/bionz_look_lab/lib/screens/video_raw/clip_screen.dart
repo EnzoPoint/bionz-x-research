@@ -6,6 +6,7 @@ import '../../ui/bench_widgets.dart';
 import '../../ui/raw_scopes.dart';
 import '../../ui/tokens.dart';
 import 'develop_screen.dart';
+import 'raw_video_guide.dart';
 import 'transfer_screen.dart';
 import 'video_gallery.dart';
 import 'video_raw_controller.dart';
@@ -72,6 +73,7 @@ class _ClipScreenState extends State<ClipScreen> {
         return BenchPage(
           title: clip.folder,
           mono: true,
+          actions: const [RawGuideButton()],
           child: ListView(
             padding: const EdgeInsets.all(Space.gutter),
             children: [

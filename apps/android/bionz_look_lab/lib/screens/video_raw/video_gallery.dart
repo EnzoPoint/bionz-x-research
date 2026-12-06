@@ -6,6 +6,7 @@ import '../../ui/bench_widgets.dart';
 import '../../ui/raw_scopes.dart';
 import '../../ui/tokens.dart';
 import 'clip_screen.dart';
+import 'raw_video_guide.dart';
 import 'video_raw_controller.dart';
 
 /// Photo or Video, at the top of the Gallery. Light on the photo side, dark
@@ -78,10 +79,14 @@ class VideoRawGallery extends StatefulWidget {
     super.key,
     required this.controller,
     required this.onShowPhotos,
+    this.onOpenMods,
   });
 
   final VideoRawController controller;
   final VoidCallback onShowPhotos;
+
+  /// Shows the Mods tab, where RawLive is installed (from the guide).
+  final VoidCallback? onOpenMods;
 
   @override
   State<VideoRawGallery> createState() => _VideoRawGalleryState();
@@ -126,11 +131,18 @@ class _VideoRawGalleryState extends State<VideoRawGallery> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Text(
-                              l.galleryTitle,
-                              style: LabType.headline.copyWith(
-                                color: BenchColors.ink,
-                              ),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    l.galleryTitle,
+                                    style: LabType.headline.copyWith(
+                                      color: BenchColors.ink,
+                                    ),
+                                  ),
+                                ),
+                                RawGuideButton(onOpenMods: widget.onOpenMods),
+                              ],
                             ),
                             const SizedBox(height: Space.xs),
                             GalleryMediaSwitch(
@@ -193,12 +205,30 @@ class _VideoRawGalleryState extends State<VideoRawGallery> {
                       SliverPadding(
                         padding: const EdgeInsets.all(Space.gutter),
                         sliver: SliverToBoxAdapter(
-                          child: Text(
-                            l.vrEmpty,
-                            key: const ValueKey('vrEmpty'),
-                            style: LabType.body.copyWith(
-                              color: BenchColors.inkSoft,
-                            ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                l.vrEmpty,
+                                key: const ValueKey('vrEmpty'),
+                                style: LabType.body.copyWith(
+                                  color: BenchColors.inkSoft,
+                                ),
+                              ),
+                              const SizedBox(height: Space.xs),
+                              TextButton(
+                                key: const ValueKey('vrEmptyGuide'),
+                                style: TextButton.styleFrom(
+                                  padding: EdgeInsets.zero,
+                                  foregroundColor: LabColors.accent,
+                                ),
+                                onPressed: () => openRawVideoGuide(
+                                  context,
+                                  onOpenMods: widget.onOpenMods,
+                                ),
+                                child: Text(l.rawGuideTitle),
+                              ),
+                            ],
                           ),
                         ),
                       ),

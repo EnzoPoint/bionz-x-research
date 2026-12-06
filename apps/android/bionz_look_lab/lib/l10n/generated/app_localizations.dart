@@ -4585,6 +4585,72 @@ abstract class AppLocalizations {
   /// **'Goes with Fujifilm film looks: with no look picked there, your JPEGs stay as they are. Switch it on or off in MENU → Mods.'**
   String get modWarnFilmPost;
 
+  /// No description provided for @modTitleRawLive.
+  ///
+  /// In en, this message translates to:
+  /// **'RAW video (RawLive)'**
+  String get modTitleRawLive;
+
+  /// No description provided for @modPlainRawLive.
+  ///
+  /// In en, this message translates to:
+  /// **'Films 24p RAW video instead of Sony\'s movie: 11-bit, 2016 pixels wide, with sound. Experimental: some frames are repeats of the previous one.'**
+  String get modPlainRawLive;
+
+  /// No description provided for @modWarnRawLive.
+  ///
+  /// In en, this message translates to:
+  /// **'Runs only in the camera\'s memory: nothing is written to its permanent memory. It is gone after a restart and must be turned ON again; OFF or a restart undoes everything. Do not use it together with WiFiSync. Battery above 50 %. Use a card kept for RAW video, or one already backed up.'**
+  String get modWarnRawLive;
+
+  /// No description provided for @modTitleModsUi.
+  ///
+  /// In en, this message translates to:
+  /// **'Animated Mods menu'**
+  String get modTitleModsUi;
+
+  /// No description provided for @modPlainModsUi.
+  ///
+  /// In en, this message translates to:
+  /// **'Replaces the list in the camera\'s Mods tab with animated cards you can touch.'**
+  String get modPlainModsUi;
+
+  /// No description provided for @modTitleCine422.
+  ///
+  /// In en, this message translates to:
+  /// **'Cinema video suite'**
+  String get modTitleCine422;
+
+  /// No description provided for @modPlainCine422.
+  ///
+  /// In en, this message translates to:
+  /// **'Higher-quality movie settings in one mod: 10-bit 4K, 6K scaled to 1080p, higher bitrates, softer sharpening and no movie noise reduction.'**
+  String get modPlainCine422;
+
+  /// No description provided for @modWarnCine422.
+  ///
+  /// In en, this message translates to:
+  /// **'Only checked in a simulator, not on a real camera yet. Turn it OFF in MENU → Mods before switching the camera off.'**
+  String get modWarnCine422;
+
+  /// No description provided for @modTitleSilentShutterUnlock.
+  ///
+  /// In en, this message translates to:
+  /// **'Silent shooting unlocked'**
+  String get modTitleSilentShutterUnlock;
+
+  /// No description provided for @modPlainSilentShutterUnlock.
+  ///
+  /// In en, this message translates to:
+  /// **'Lets you use Picture Profiles, Picture Effects, HDR, Multi Frame NR, all exposure modes and the flash while silent shooting is on.'**
+  String get modPlainSilentShutterUnlock;
+
+  /// No description provided for @modWarnSilentShutterUnlock.
+  ///
+  /// In en, this message translates to:
+  /// **'Only checked in a simulator, not on a real camera yet. With silent shooting the flash only syncs at 1/20 s or slower. Do not use it together with Silent Flash Unlock.'**
+  String get modWarnSilentShutterUnlock;
+
   /// No description provided for @cardTileOnPhone.
   ///
   /// In en, this message translates to:
@@ -5772,6 +5838,114 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{detail}'**
   String vrErrOther(String detail);
+
+  /// No description provided for @rawGuideTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'How to film RAW video'**
+  String get rawGuideTitle;
+
+  /// No description provided for @rawGuideSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'RawLive on the A6400: from the Mods tab to an exported clip.'**
+  String get rawGuideSummary;
+
+  /// No description provided for @rawGuideWhatTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'What you get'**
+  String get rawGuideWhatTitle;
+
+  /// No description provided for @rawGuideWhatBody.
+  ///
+  /// In en, this message translates to:
+  /// **'RAW video straight from the sensor: you set colours, white balance and brightness later, in Develop.\n2016 pixels wide, 11 bits, 24 frames per second only, with sound from the camera\'s microphone.\nExperimental: it does not always manage 24 real pictures a second. A missed picture is replaced by the previous one, so you may see small stutters, mostly when the camera moves.'**
+  String get rawGuideWhatBody;
+
+  /// No description provided for @rawGuideBeforeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Before you start'**
+  String get rawGuideBeforeTitle;
+
+  /// No description provided for @rawGuideBeforeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'An A6400 with firmware 2.00 (build 8.2.5.7). On any other version RawLive refuses to start and changes nothing.\nMovie mode at 24p: MENU → Record Setting → 24p. 4K, 25p, 30p and higher are refused.\nBattery above 50 %.\nA card kept for RAW video, or one already backed up, with plenty of free space: one minute is about 2.4 GB.\nFocus before you press REC, or use manual focus (MF): a half-press during a clip costs pictures.\nFilm on the rear screen: the viewfinder pauses the RAW capture (the sound goes on).\nNot together with WiFiSync: turn WiFiSync OFF first.'**
+  String get rawGuideBeforeBody;
+
+  /// No description provided for @rawGuideRamTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera memory only'**
+  String get rawGuideRamTitle;
+
+  /// No description provided for @rawGuideRamBody.
+  ///
+  /// In en, this message translates to:
+  /// **'RawLive runs only in the camera\'s memory: nothing is written to its permanent memory.\nIt is gone after a restart: turn it ON again each time.\nOFF, or a restart, undoes everything.\nIf the camera freezes, take the battery out for 10 seconds. Nothing permanent is left behind.'**
+  String get rawGuideRamBody;
+
+  /// No description provided for @rawGuideStepsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Step by step'**
+  String get rawGuideStepsTitle;
+
+  /// No description provided for @rawGuideStepsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'In the Mods tab, choose RAW video (RawLive), read the memory warning and install it. Mod Loader must already be on the camera.\nOn the camera: MENU → Mods → RawLive → ON. It checks the camera, tests the card and says it is ready.\nIn the same menu, Trigger: REC (default), C1 or C2. With C1 or C2, REC keeps filming Sony\'s movie.\nGeometry (lines): 720 is the smoothest, 844 the default; more lines need a fast card and stutter more.\nFrame on the rear screen, focus, then press your trigger: a beep and a red REC with a timer. Press it again to stop: another beep.\nWhen you are done, turn RawLive OFF or switch the camera off.'**
+  String get rawGuideStepsBody;
+
+  /// No description provided for @rawGuideClipsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Get your clips'**
+  String get rawGuideClipsTitle;
+
+  /// No description provided for @rawGuideClipsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Best: take the card out and put it in a USB-C card reader on the phone. A 40-second clip copies in about a minute.\nWiFiSync shows RAW clips too, but it is slow: several minutes per clip.\nIn Gallery → RAW video, choose the SD card (its top, where DCIM and RAWLIVE are), tap a clip, then Get it.'**
+  String get rawGuideClipsBody;
+
+  /// No description provided for @rawGuideExportTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Export'**
+  String get rawGuideExportTitle;
+
+  /// No description provided for @rawGuideExportBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap Develop to set exposure, white balance and lens corrections, then Export.\nHEVC 10 bits (.mp4): to watch and share. The default.\nProRes (FFmpeg) (.mov): to edit on a computer.\nProRes 4444 (.mov): for heavy colour grading. Bigger files.\nDNG sequence: the full RAW, for DaVinci Resolve.\nFrame fill: Repeat (default) holds the last real picture until the next one, so the speed is right and the sound stays in sync. Blend is smoother but makes up cross-fades that are not real pictures. Variable frame rate (HEVC only) keeps each real picture at its own time; it is not checked on a real phone yet. A DNG sequence lists the repeated frames in its _frames.csv file.'**
+  String get rawGuideExportBody;
+
+  /// No description provided for @rawGuideTroubleTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera messages'**
+  String get rawGuideTroubleTitle;
+
+  /// No description provided for @rawGuideTroubleBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The camera\'s messages are in French for now.\n“passe en 24p”: the camera is not in 24p. Set 24p, then RawLive OFF and ON.\n“carte pleine”: the card is full. Copy your clips, format the card, then OFF and ON.\n“Carte lente”: the card is slow. Choose 844 or 720 lines, or use a faster card.\n“Sony filme”: Sony\'s own movie is running. Stop it, then press your RAW trigger.\n“firmware non reconnu”: not build 8.2.5.7. RawLive cannot run on this camera; nothing was changed.\nNo new clip: check that RawLive is ON and which button Trigger uses.\nThe camera froze: do not take a photo; take the battery out for 10 seconds. Nothing permanent was changed.'**
+  String get rawGuideTroubleBody;
+
+  /// No description provided for @rawGuideOpenMods.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the Mods tab'**
+  String get rawGuideOpenMods;
+
+  /// No description provided for @rawGuideSource.
+  ///
+  /// In en, this message translates to:
+  /// **'From the RawLive user guide.'**
+  String get rawGuideSource;
 }
 
 class _AppLocalizationsDelegate
