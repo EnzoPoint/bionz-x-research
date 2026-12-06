@@ -17,6 +17,7 @@ import '../services/mods_bridge.dart';
 import '../services/phone_mods_bridge.dart';
 import '../services/usb_mods_bridge.dart';
 import '../services/sync_bridge.dart';
+import '../services/video_raw_bridge.dart';
 import '../ui/camera_status.dart';
 import '../ui/lab_icons.dart';
 import '../ui/lab_widgets.dart';
@@ -32,6 +33,8 @@ import 'mods_tab.dart';
 import 'phone_mods_controller.dart';
 import 'settings_tab.dart';
 import 'snapseed_editor_screen.dart';
+import 'video_raw/video_gallery.dart';
+import 'video_raw/video_raw_controller.dart';
 
 /// App shell: owns the sync state and hands it to five tabs
 /// (Home, Looks, Gallery, Mods, Settings). The data flow is the one the
@@ -42,9 +45,16 @@ class HomeScreen extends StatefulWidget {
     required this.bridge,
     this.modsBridge,
     this.phoneModsBridge,
+    this.clipTransfer,
+    this.developEngine,
   });
 
   final SyncBridge bridge;
+
+  /// Gallery › Video: clip sources and the develop engine (the native
+  /// channel when null; fakes in tests).
+  final ClipTransferBridge? clipTransfer;
+  final DevelopEngine? developEngine;
 
   /// The camera for the Mods tab. When null: the read-only USB scan on
   /// Android, a [FakeModsBridge] ("cannot read the camera") elsewhere.
@@ -67,6 +77,18 @@ class _HomeScreenState extends State<HomeScreen> {
   ];
 
   /// Kept here so the Mods tab keeps its catalog and section between visits.
+  /// Gallery › Video, made the first time it is opened (its channels are
+  /// not listened to before).
+  bool _galleryVideo = false;
+  VideoRawController? _videoRaw;
+  VideoRawController get _video => _videoRaw ??= () {
+    final platform = PlatformVideoRawBridge();
+    return VideoRawController(
+      transfer: widget.clipTransfer ?? platform,
+      engine: widget.developEngine ?? platform,
+    );
+  }();
+
   late final ModsController _mods = ModsController(
     widget.modsBridge ??
         (Platform.isAndroid ? UsbModsBridge() : FakeModsBridge()),
@@ -154,6 +176,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _liveTick.dispose();
     _mods.removeListener(_noteUsbRead);
     _mods.dispose();
+    _videoRaw?.dispose();
     super.dispose();
   }
 
@@ -1011,7 +1034,17 @@ class _HomeScreenState extends State<HomeScreen> {
           snapshot: _snapshot,
         );
       case 2:
+        if (_galleryVideo) {
+          return VideoRawGallery(
+            controller: _video,
+            onShowPhotos: () => setState(() => _galleryVideo = false),
+          );
+        }
         return GalleryTab(
+          mediaSwitch: GalleryMediaSwitch(
+            video: false,
+            onChanged: (v) => setState(() => _galleryVideo = v),
+          ),
           snapshot: _snapshot,
           files: _shownFiles,
           totalCount: _shownCount,

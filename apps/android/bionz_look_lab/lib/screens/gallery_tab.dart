@@ -53,7 +53,11 @@ class GalleryTab extends StatelessWidget {
     this.downloads,
     this.onOpenDownloads,
     this.onRefresh,
+    this.mediaSwitch,
   });
+
+  /// Photo or Video, under the title (null: photos only).
+  final Widget? mediaSwitch;
 
   /// A pull at the top: the camera is looked at again (photos deleted on
   /// it leave "on the camera"); the spinner stays until the future ends.
@@ -203,6 +207,11 @@ class GalleryTab extends StatelessWidget {
               ),
             ),
           ),
+          if (mediaSwitch case final media?)
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(side, Space.sm, side, 0),
+              sliver: SliverToBoxAdapter(child: media),
+            ),
           if (progress != null || toDownload.isNotEmpty || failed > 0)
             SliverPadding(
               padding: EdgeInsets.fromLTRB(side, Space.sm, side, 0),

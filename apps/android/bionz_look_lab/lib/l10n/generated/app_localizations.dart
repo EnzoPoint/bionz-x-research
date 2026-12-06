@@ -2767,6 +2767,12 @@ abstract class AppLocalizations {
     String modelVowel,
   );
 
+  /// No description provided for @modsWhyNotMade.
+  ///
+  /// In en, this message translates to:
+  /// **'Not made for your {model} yet.'**
+  String modsWhyNotMade(String model);
+
   /// No description provided for @modsWhyKeepsSetting.
   ///
   /// In en, this message translates to:
@@ -4404,6 +4410,7 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Goes with Fujifilm film looks: with no look picked there, your JPEGs stay as they are. Switch it on or off in MENU → Mods.'**
   String get modWarnFilmPost;
+
   /// No description provided for @cardTileOnPhone.
   ///
   /// In en, this message translates to:
@@ -4919,6 +4926,522 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{eta}. Goes before the waiting files.'**
   String sheetEtaGoesFirst(String eta);
+
+  /// No description provided for @vrPhotos.
+  ///
+  /// In en, this message translates to:
+  /// **'Photos'**
+  String get vrPhotos;
+
+  /// No description provided for @vrVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'RAW video'**
+  String get vrVideo;
+
+  /// No description provided for @vrLooking.
+  ///
+  /// In en, this message translates to:
+  /// **'Looking for clips…'**
+  String get vrLooking;
+
+  /// No description provided for @vrClipCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No RAW clip} =1{1 RAW clip} other{{count} RAW clips}}'**
+  String vrClipCount(int count);
+
+  /// No description provided for @vrEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No RAW clip yet. Plug in a card reader or the camera, or turn on WiFiSync, then pull down to look again.'**
+  String get vrEmpty;
+
+  /// No description provided for @vrSourcesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sources'**
+  String get vrSourcesTitle;
+
+  /// No description provided for @vrPickCard.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the card in the card reader'**
+  String get vrPickCard;
+
+  /// No description provided for @vrPickUsb.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the camera plugged in by USB'**
+  String get vrPickUsb;
+
+  /// No description provided for @vrTileLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Clip {name}, {length}, {where}'**
+  String vrTileLabel(String name, String length, String where);
+
+  /// No description provided for @vrOnCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'on the camera'**
+  String get vrOnCamera;
+
+  /// No description provided for @vrOnCard.
+  ///
+  /// In en, this message translates to:
+  /// **'on the card (reader)'**
+  String get vrOnCard;
+
+  /// No description provided for @vrOnUsb.
+  ///
+  /// In en, this message translates to:
+  /// **'on the camera (USB)'**
+  String get vrOnUsb;
+
+  /// No description provided for @vrOnPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'on the phone'**
+  String get vrOnPhone;
+
+  /// No description provided for @vrFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'Format'**
+  String get vrFormat;
+
+  /// No description provided for @vrBits.
+  ///
+  /// In en, this message translates to:
+  /// **'{bits} bits'**
+  String vrBits(int bits);
+
+  /// No description provided for @vrCadence.
+  ///
+  /// In en, this message translates to:
+  /// **'Frame rate'**
+  String get vrCadence;
+
+  /// No description provided for @vrBurstRate.
+  ///
+  /// In en, this message translates to:
+  /// **'about 4.7 fps (burst)'**
+  String get vrBurstRate;
+
+  /// No description provided for @vrFps.
+  ///
+  /// In en, this message translates to:
+  /// **'{fps} fps'**
+  String vrFps(String fps);
+
+  /// No description provided for @vrLength.
+  ///
+  /// In en, this message translates to:
+  /// **'Length'**
+  String get vrLength;
+
+  /// No description provided for @vrFrames.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 frame} other{{count} frames}}'**
+  String vrFrames(int count);
+
+  /// No description provided for @vrSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Size'**
+  String get vrSize;
+
+  /// No description provided for @vrFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 file} other{{count} files}}'**
+  String vrFiles(int count);
+
+  /// No description provided for @vrDropped.
+  ///
+  /// In en, this message translates to:
+  /// **'Dropped frames'**
+  String get vrDropped;
+
+  /// No description provided for @vrGetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Get the clip'**
+  String get vrGetTitle;
+
+  /// No description provided for @vrAdvised.
+  ///
+  /// In en, this message translates to:
+  /// **'advised'**
+  String get vrAdvised;
+
+  /// No description provided for @vrRouteReader.
+  ///
+  /// In en, this message translates to:
+  /// **'Card reader'**
+  String get vrRouteReader;
+
+  /// No description provided for @vrRouteUsb.
+  ///
+  /// In en, this message translates to:
+  /// **'USB cable to the camera'**
+  String get vrRouteUsb;
+
+  /// No description provided for @vrRouteWifi.
+  ///
+  /// In en, this message translates to:
+  /// **'Wi-Fi'**
+  String get vrRouteWifi;
+
+  /// No description provided for @vrWifiSlow.
+  ///
+  /// In en, this message translates to:
+  /// **'{wifi} over Wi-Fi; with a card reader, {reader}.'**
+  String vrWifiSlow(String wifi, String reader);
+
+  /// No description provided for @vrUsbNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Not checked yet: Android may write a folder on the card when it mounts the camera. Ask before the first try.'**
+  String get vrUsbNote;
+
+  /// No description provided for @vrGetBy.
+  ///
+  /// In en, this message translates to:
+  /// **'Get it by {route}'**
+  String vrGetBy(String route);
+
+  /// No description provided for @vrSeeTransfer.
+  ///
+  /// In en, this message translates to:
+  /// **'See the transfer'**
+  String get vrSeeTransfer;
+
+  /// No description provided for @vrDevelop.
+  ///
+  /// In en, this message translates to:
+  /// **'Develop'**
+  String get vrDevelop;
+
+  /// No description provided for @vrTransferTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Getting the clip'**
+  String get vrTransferTitle;
+
+  /// No description provided for @vrTransferBy.
+  ///
+  /// In en, this message translates to:
+  /// **'Transfer · {route}'**
+  String vrTransferBy(String route);
+
+  /// No description provided for @vrReceived.
+  ///
+  /// In en, this message translates to:
+  /// **'received'**
+  String get vrReceived;
+
+  /// No description provided for @vrRate.
+  ///
+  /// In en, this message translates to:
+  /// **'rate'**
+  String get vrRate;
+
+  /// No description provided for @vrLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'left'**
+  String get vrLeft;
+
+  /// No description provided for @vrFilesChecked.
+  ///
+  /// In en, this message translates to:
+  /// **'files complete'**
+  String get vrFilesChecked;
+
+  /// No description provided for @vrFilesIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Files in'**
+  String get vrFilesIn;
+
+  /// No description provided for @vrTransferDone.
+  ///
+  /// In en, this message translates to:
+  /// **'The clip is on the phone. The card was only read.'**
+  String get vrTransferDone;
+
+  /// No description provided for @vrTransferPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused: {done} of {total}, resumes at the same place'**
+  String vrTransferPaused(String done, String total);
+
+  /// No description provided for @vrTransferFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped: {why}. Resume starts from the last complete part.'**
+  String vrTransferFailed(String why);
+
+  /// No description provided for @vrTransferKeepsGoing.
+  ///
+  /// In en, this message translates to:
+  /// **'Stay in the app while it copies; if it stops, it resumes where it was.'**
+  String get vrTransferKeepsGoing;
+
+  /// No description provided for @vrPause.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause'**
+  String get vrPause;
+
+  /// No description provided for @vrResume.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume'**
+  String get vrResume;
+
+  /// No description provided for @vrCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get vrCancel;
+
+  /// No description provided for @vrDevelopTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Develop'**
+  String get vrDevelopTitle;
+
+  /// No description provided for @vrExport.
+  ///
+  /// In en, this message translates to:
+  /// **'Export'**
+  String get vrExport;
+
+  /// No description provided for @vrHistogram.
+  ///
+  /// In en, this message translates to:
+  /// **'Histogram'**
+  String get vrHistogram;
+
+  /// No description provided for @vrWaveform.
+  ///
+  /// In en, this message translates to:
+  /// **'Waveform'**
+  String get vrWaveform;
+
+  /// No description provided for @vrRenderStandard.
+  ///
+  /// In en, this message translates to:
+  /// **'Standard'**
+  String get vrRenderStandard;
+
+  /// No description provided for @vrRenderLog.
+  ///
+  /// In en, this message translates to:
+  /// **'Log'**
+  String get vrRenderLog;
+
+  /// No description provided for @vrRenderHdr.
+  ///
+  /// In en, this message translates to:
+  /// **'HDR (HLG)'**
+  String get vrRenderHdr;
+
+  /// No description provided for @vrExposure.
+  ///
+  /// In en, this message translates to:
+  /// **'Exposure'**
+  String get vrExposure;
+
+  /// No description provided for @vrBalance.
+  ///
+  /// In en, this message translates to:
+  /// **'Balance'**
+  String get vrBalance;
+
+  /// No description provided for @vrTint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tint'**
+  String get vrTint;
+
+  /// No description provided for @vrCurve.
+  ///
+  /// In en, this message translates to:
+  /// **'Curve'**
+  String get vrCurve;
+
+  /// No description provided for @vrCurveHint.
+  ///
+  /// In en, this message translates to:
+  /// **'tap to add, double tap to reset'**
+  String get vrCurveHint;
+
+  /// No description provided for @vrCurveOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Curve'**
+  String get vrCurveOut;
+
+  /// No description provided for @vrDepth.
+  ///
+  /// In en, this message translates to:
+  /// **'Depth'**
+  String get vrDepth;
+
+  /// No description provided for @vrDngDepth.
+  ///
+  /// In en, this message translates to:
+  /// **'sensor codes, about 12 useful bits'**
+  String get vrDngDepth;
+
+  /// No description provided for @vrFree.
+  ///
+  /// In en, this message translates to:
+  /// **'Free on the phone'**
+  String get vrFree;
+
+  /// No description provided for @vrNoRoom.
+  ///
+  /// In en, this message translates to:
+  /// **'It needs {need}, the phone has {free}.'**
+  String vrNoRoom(String need, String free);
+
+  /// No description provided for @vrCancelExport.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel the export'**
+  String get vrCancelExport;
+
+  /// No description provided for @vrExportAs.
+  ///
+  /// In en, this message translates to:
+  /// **'Export as {format}'**
+  String vrExportAs(String format);
+
+  /// No description provided for @vrFmtHevc.
+  ///
+  /// In en, this message translates to:
+  /// **'HEVC 10 bits'**
+  String get vrFmtHevc;
+
+  /// No description provided for @vrFmtHevcSub.
+  ///
+  /// In en, this message translates to:
+  /// **'.mp4 · plays everywhere · default'**
+  String get vrFmtHevcSub;
+
+  /// No description provided for @vrFmtProResSub.
+  ///
+  /// In en, this message translates to:
+  /// **'.mov · for editing on a computer'**
+  String get vrFmtProResSub;
+
+  /// No description provided for @vrFmtProRes4444Sub.
+  ///
+  /// In en, this message translates to:
+  /// **'.mov · 4:4:4, heavier, for grading'**
+  String get vrFmtProRes4444Sub;
+
+  /// No description provided for @vrFmtDng.
+  ///
+  /// In en, this message translates to:
+  /// **'DNG sequence'**
+  String get vrFmtDng;
+
+  /// No description provided for @vrFmtDngSub.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} files · full grading in DaVinci Resolve'**
+  String vrFmtDngSub(int count);
+
+  /// No description provided for @vrPro.
+  ///
+  /// In en, this message translates to:
+  /// **'pro'**
+  String get vrPro;
+
+  /// No description provided for @vrEncoding.
+  ///
+  /// In en, this message translates to:
+  /// **'Encoding'**
+  String get vrEncoding;
+
+  /// No description provided for @vrFramesOf.
+  ///
+  /// In en, this message translates to:
+  /// **'{done} / {total} fr.'**
+  String vrFramesOf(int done, int total);
+
+  /// No description provided for @vrExportDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready: {size}, in {path}'**
+  String vrExportDone(String size, String path);
+
+  /// No description provided for @vrExportFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Export stopped: {why}'**
+  String vrExportFailed(String why);
+
+  /// No description provided for @vrExportCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Export cancelled; no partial file is left.'**
+  String get vrExportCancelled;
+
+  /// No description provided for @vrExportKeepsGoing.
+  ///
+  /// In en, this message translates to:
+  /// **'Stay in the app until it is done.'**
+  String get vrExportKeepsGoing;
+
+  /// No description provided for @vrErrEngineMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'The develop engine is not in this version of the app yet.'**
+  String get vrErrEngineMissing;
+
+  /// No description provided for @vrErrProResMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'ProRes export is not in this version of the app.'**
+  String get vrErrProResMissing;
+
+  /// No description provided for @vrErrNotOnPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Get the clip on the phone first.'**
+  String get vrErrNotOnPhone;
+
+  /// No description provided for @vrErrNoSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the card or the camera first.'**
+  String get vrErrNoSource;
+
+  /// No description provided for @vrErrClipGone.
+  ///
+  /// In en, this message translates to:
+  /// **'This clip is not there any more.'**
+  String get vrErrClipGone;
+
+  /// No description provided for @vrErrUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'something went wrong'**
+  String get vrErrUnknown;
+
+  /// No description provided for @vrErrOther.
+  ///
+  /// In en, this message translates to:
+  /// **'{detail}'**
+  String vrErrOther(String detail);
 }
 
 class _AppLocalizationsDelegate

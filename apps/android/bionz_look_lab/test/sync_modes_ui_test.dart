@@ -60,6 +60,20 @@ void _expectAsked(
 }
 
 Future<void> _show(WidgetTester tester, Finder f) async {
+  // A tile below the built part of the grid (the Photo / Video switch takes a
+  // row): scroll the gallery until it is built, then show it whole.
+  if (f.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(
+      f,
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(CustomScrollView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+  }
   await tester.ensureVisible(f);
   await tester.pumpAndSettle();
 }

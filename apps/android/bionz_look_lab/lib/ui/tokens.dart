@@ -38,6 +38,32 @@ abstract final class LabColors {
   static const Color metal = Color(0xFFC9CCD2);
 }
 
+/// The dark "bench" of Gallery › Video (design A "Banc pro", chosen on
+/// 2026-12-06): RAW clips are judged on a dark surround, like a grading
+/// suite. Same accent, type, spacing and radii as the rest of the app; only
+/// the paper turns dark. Status colours stay small dots and small text.
+abstract final class BenchColors {
+  static const Color background = Color(0xFF0D0E10);
+  static const Color surface = Color(0xFF16171B);
+  static const Color sunken = Color(0xFF24252B);
+  static const Color ink = Color(0xFFECEDEF);
+  static const Color inkSoft = Color(0xFFB9BCC4);
+  static const Color muted = Color(0xFF7D818B);
+  static const Color line = Color(0xFF25262C);
+
+  /// Behind scopes (histogram, waveform, curve).
+  static const Color scope = Color(0xFF0A0A0C);
+  static const Color scopeRed = Color(0xFFE2524A);
+  static const Color scopeGreen = Color(0xFF4FB36B);
+  static const Color scopeBlue = Color(0xFF4C8DE0);
+  static const Color scopeLuma = Color(0xFF9FD29F);
+
+  /// Status on the dark bench (lighter than on paper, same meaning).
+  static const Color live = Color(0xFF4CC27A);
+  static const Color warning = Color(0xFFE0A33A);
+  static const Color danger = Color(0xFFFF6B5E);
+}
+
 /// One spacing scale, in logical pixels.
 abstract final class Space {
   static const double xxs = 4;

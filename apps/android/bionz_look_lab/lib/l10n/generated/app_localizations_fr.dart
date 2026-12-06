@@ -1720,6 +1720,11 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String modsWhyNotMade(String model) {
+    return 'Pas encore fait pour votre $model.';
+  }
+
+  @override
   String get modsWhyKeepsSetting =>
       'Garde un réglage après l\'extinction : pas encore sur le téléphone.';
 
@@ -3219,5 +3224,327 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String sheetEtaGoesFirst(String eta) {
     return '$eta. Passe avant les fichiers en attente.';
+  }
+
+  @override
+  String get vrPhotos => 'Photos';
+
+  @override
+  String get vrVideo => 'Vidéo RAW';
+
+  @override
+  String get vrLooking => 'Recherche des clips…';
+
+  @override
+  String vrClipCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count clips RAW',
+      one: '1 clip RAW',
+      zero: 'Aucun clip RAW',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get vrEmpty =>
+      'Pas encore de clip RAW. Branche un lecteur de carte ou la caméra, ou allume WiFiSync, puis tire vers le bas pour chercher.';
+
+  @override
+  String get vrSourcesTitle => 'Sources';
+
+  @override
+  String get vrPickCard => 'Choisir la carte dans le lecteur';
+
+  @override
+  String get vrPickUsb => 'Choisir la caméra branchée en USB';
+
+  @override
+  String vrTileLabel(String name, String length, String where) {
+    return 'Clip $name, $length, $where';
+  }
+
+  @override
+  String get vrOnCamera => 'sur la caméra';
+
+  @override
+  String get vrOnCard => 'sur la carte (lecteur)';
+
+  @override
+  String get vrOnUsb => 'sur la caméra (USB)';
+
+  @override
+  String get vrOnPhone => 'sur le téléphone';
+
+  @override
+  String get vrFormat => 'Format';
+
+  @override
+  String vrBits(int bits) {
+    return '$bits bits';
+  }
+
+  @override
+  String get vrCadence => 'Cadence';
+
+  @override
+  String get vrBurstRate => 'environ 4,7 i/s (rafale)';
+
+  @override
+  String vrFps(String fps) {
+    return '$fps i/s';
+  }
+
+  @override
+  String get vrLength => 'Durée';
+
+  @override
+  String vrFrames(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count vues',
+      one: '1 vue',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get vrSize => 'Taille';
+
+  @override
+  String vrFiles(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count fichiers',
+      one: '1 fichier',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get vrDropped => 'Vues perdues';
+
+  @override
+  String get vrGetTitle => 'Récupérer le clip';
+
+  @override
+  String get vrAdvised => 'conseillé';
+
+  @override
+  String get vrRouteReader => 'Lecteur de carte';
+
+  @override
+  String get vrRouteUsb => 'Câble USB vers la caméra';
+
+  @override
+  String get vrRouteWifi => 'Wi-Fi';
+
+  @override
+  String vrWifiSlow(String wifi, String reader) {
+    return '$wifi en Wi-Fi ; avec un lecteur de carte, $reader.';
+  }
+
+  @override
+  String get vrUsbNote =>
+      'Pas encore vérifié : Android peut écrire un dossier sur la carte en montant la caméra. À valider avant le premier essai.';
+
+  @override
+  String vrGetBy(String route) {
+    return 'Récupérer par $route';
+  }
+
+  @override
+  String get vrSeeTransfer => 'Voir le transfert';
+
+  @override
+  String get vrDevelop => 'Développer';
+
+  @override
+  String get vrTransferTitle => 'Récupération';
+
+  @override
+  String vrTransferBy(String route) {
+    return 'Transfert · $route';
+  }
+
+  @override
+  String get vrReceived => 'reçu';
+
+  @override
+  String get vrRate => 'débit';
+
+  @override
+  String get vrLeft => 'reste';
+
+  @override
+  String get vrFilesChecked => 'fichiers complets';
+
+  @override
+  String get vrFilesIn => 'Fichiers reçus';
+
+  @override
+  String get vrTransferDone =>
+      'Le clip est sur le téléphone. La carte a seulement été lue.';
+
+  @override
+  String vrTransferPaused(String done, String total) {
+    return 'En pause : $done sur $total, reprise au même endroit';
+  }
+
+  @override
+  String vrTransferFailed(String why) {
+    return 'Arrêté : $why. La reprise repart du dernier morceau complet.';
+  }
+
+  @override
+  String get vrTransferKeepsGoing =>
+      'Reste dans l\'app pendant la copie ; si elle s\'arrête, elle reprend où elle en était.';
+
+  @override
+  String get vrPause => 'Mettre en pause';
+
+  @override
+  String get vrResume => 'Reprendre';
+
+  @override
+  String get vrCancel => 'Annuler';
+
+  @override
+  String get vrDevelopTitle => 'Développer';
+
+  @override
+  String get vrExport => 'Exporter';
+
+  @override
+  String get vrHistogram => 'Histogramme';
+
+  @override
+  String get vrWaveform => 'Forme d\'onde';
+
+  @override
+  String get vrRenderStandard => 'Standard';
+
+  @override
+  String get vrRenderLog => 'Log';
+
+  @override
+  String get vrRenderHdr => 'HDR (HLG)';
+
+  @override
+  String get vrExposure => 'Expo.';
+
+  @override
+  String get vrBalance => 'Balance';
+
+  @override
+  String get vrTint => 'Teinte';
+
+  @override
+  String get vrCurve => 'Courbe';
+
+  @override
+  String get vrCurveHint =>
+      'toucher pour ajouter, double toucher pour remettre';
+
+  @override
+  String get vrCurveOut => 'Courbe';
+
+  @override
+  String get vrDepth => 'Profondeur';
+
+  @override
+  String get vrDngDepth => 'codes du capteur, environ 12 bits utiles';
+
+  @override
+  String get vrFree => 'Place libre';
+
+  @override
+  String vrNoRoom(String need, String free) {
+    return 'Il faut $need, il reste $free.';
+  }
+
+  @override
+  String get vrCancelExport => 'Annuler l\'export';
+
+  @override
+  String vrExportAs(String format) {
+    return 'Exporter en $format';
+  }
+
+  @override
+  String get vrFmtHevc => 'HEVC 10 bits';
+
+  @override
+  String get vrFmtHevcSub => '.mp4 · lisible partout · par défaut';
+
+  @override
+  String get vrFmtProResSub => '.mov · pour le montage sur ordinateur';
+
+  @override
+  String get vrFmtProRes4444Sub =>
+      '.mov · 4:4:4, plus lourd, pour l\'étalonnage';
+
+  @override
+  String get vrFmtDng => 'Séquence DNG';
+
+  @override
+  String vrFmtDngSub(int count) {
+    return '$count fichiers · étalonnage complet dans DaVinci Resolve';
+  }
+
+  @override
+  String get vrPro => 'pro';
+
+  @override
+  String get vrEncoding => 'Encodage';
+
+  @override
+  String vrFramesOf(int done, int total) {
+    return '$done / $total im.';
+  }
+
+  @override
+  String vrExportDone(String size, String path) {
+    return 'Prêt : $size, dans $path';
+  }
+
+  @override
+  String vrExportFailed(String why) {
+    return 'Export arrêté : $why';
+  }
+
+  @override
+  String get vrExportCancelled =>
+      'Export annulé ; aucun fichier partiel n\'est laissé.';
+
+  @override
+  String get vrExportKeepsGoing => 'Reste dans l\'app jusqu\'à la fin.';
+
+  @override
+  String get vrErrEngineMissing =>
+      'Le moteur de développement n\'est pas encore dans cette version de l\'app.';
+
+  @override
+  String get vrErrProResMissing =>
+      'L\'export ProRes n\'est pas dans cette version de l\'app.';
+
+  @override
+  String get vrErrNotOnPhone => 'Récupère d\'abord le clip sur le téléphone.';
+
+  @override
+  String get vrErrNoSource => 'Choisis d\'abord la carte ou la caméra.';
+
+  @override
+  String get vrErrClipGone => 'Ce clip n\'est plus là.';
+
+  @override
+  String get vrErrUnknown => 'un problème est survenu';
+
+  @override
+  String vrErrOther(String detail) {
+    return '$detail';
   }
 }
