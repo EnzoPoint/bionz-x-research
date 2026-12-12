@@ -165,15 +165,15 @@
     {
      "id": "rawlive",
      "title": "RawLive (RAW Video 24p)",
-     "filename": "RAWLIVE-24P-V68.mod",
+     "filename": "RAWLIVE-24P-V713.mod",
      "exclusive_group": null,
      "requires_ack": true,
      "warning": "Runs in camera RAM only: nothing is written to permanent memory. It is gone after a restart and must be turned ON again; OFF or a restart undoes everything. Do not run it together with WiFiSync. Battery above 50 %; use a dedicated or freshly backed-up card.",
      "available": true,
      "unavailable_reason": null,
-     "path": "mods/ilce_6400-8.2.5.7/RAWLIVE-24P-V68.mod",
+     "path": "mods/ilce_6400-8.2.5.7/RAWLIVE-24P-V713.mod",
      "smod": {
-      "sha256": "9173159db3eb69846219deedac9e68964d9995b8b32cc28c304487320dd47118"
+      "sha256": "6ec3571faecc8173f84551d670c9d76d78074ec15db4bd102da0f958b5339a92"
      }
     }
    ],
@@ -342,15 +342,15 @@
     {
      "id": "rawlive",
      "title": "RawLive (RAW Video 24p)",
-     "filename": "RAWLIVE-24P-V68.mod",
+     "filename": "RAWLIVE-24P-V713.mod",
      "exclusive_group": null,
      "requires_ack": true,
      "warning": "Runs in camera RAM only: nothing is written to permanent memory. It is gone after a restart and must be turned ON again; OFF or a restart undoes everything. Do not run it together with WiFiSync. Battery above 50 %; use a dedicated or freshly backed-up card.",
      "available": true,
      "unavailable_reason": null,
-     "path": "mods/ilce_6400-8.2.5.7/RAWLIVE-24P-V68.mod",
+     "path": "mods/ilce_6400-8.2.5.7/RAWLIVE-24P-V713.mod",
      "smod": {
-      "sha256": "9173159db3eb69846219deedac9e68964d9995b8b32cc28c304487320dd47118"
+      "sha256": "6ec3571faecc8173f84551d670c9d76d78074ec15db4bd102da0f958b5339a92"
      }
     },
     {
@@ -547,15 +547,15 @@
     {
      "id": "rawlive",
      "title": "RawLive (RAW Video 24p)",
-     "filename": "RAWLIVE-24P-V68.mod",
+     "filename": "RAWLIVE-24P-V713.mod",
      "exclusive_group": null,
      "requires_ack": true,
      "warning": "Runs in camera RAM only: nothing is written to permanent memory. It is gone after a restart and must be turned ON again; OFF or a restart undoes everything. Do not run it together with WiFiSync. Battery above 50 %; use a dedicated or freshly backed-up card.",
      "available": true,
      "unavailable_reason": null,
-     "path": "mods/ilce_6400-8.2.5.7/RAWLIVE-24P-V68.mod",
+     "path": "mods/ilce_6400-8.2.5.7/RAWLIVE-24P-V713.mod",
      "smod": {
-      "sha256": "9173159db3eb69846219deedac9e68964d9995b8b32cc28c304487320dd47118"
+      "sha256": "6ec3571faecc8173f84551d670c9d76d78074ec15db4bd102da0f958b5339a92"
      }
     }
    ],
@@ -724,7 +724,7 @@
     {
      "id": "rawlive",
      "title": "RawLive (RAW Video 24p)",
-     "filename": "RAWLIVE-24P-V68.mod",
+     "filename": "RAWLIVE-24P-V713.mod",
      "exclusive_group": null,
      "requires_ack": true,
      "warning": "Runs in camera RAM only: nothing is written to permanent memory. It is gone after a restart and must be turned ON again; OFF or a restart undoes everything. Do not run it together with WiFiSync. Battery above 50 %; use a dedicated or freshly backed-up card.",
@@ -887,7 +887,7 @@
     {
      "id": "rawlive",
      "title": "RawLive (RAW Video 24p)",
-     "filename": "RAWLIVE-24P-V68.mod",
+     "filename": "RAWLIVE-24P-V713.mod",
      "exclusive_group": null,
      "requires_ack": true,
      "warning": "Runs in camera RAM only: nothing is written to permanent memory. It is gone after a restart and must be turned ON again; OFF or a restart undoes everything. Do not run it together with WiFiSync. Battery above 50 %; use a dedicated or freshly backed-up card.",

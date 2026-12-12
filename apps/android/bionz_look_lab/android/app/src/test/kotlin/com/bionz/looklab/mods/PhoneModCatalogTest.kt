@@ -60,9 +60,9 @@ class PhoneModCatalogTest {
             setOf("menu_touch_full", "arrivederci", "rear_lcd_60fps", "open_gate_sensor", "open_gate_32", "wifisync", "rawlive"),
             catalog.mods.filter { it.available }.map { it.id }.toSet(),
         )
-        // RawLive V1 (RAW video): build 8.2.5.7 only, with the RAM warning and a confirmation.
+        // RawLive V71.3 (RAW video): build 8.2.5.7 only, with the RAM warning and a confirmation.
         assertEquals(
-            Artifact("ilce_6400-8.2.5.7/RAWLIVE-24P-V68.mod", 179432, "9173159db3eb69846219deedac9e68964d9995b8b32cc28c304487320dd47118"),
+            Artifact("ilce_6400-8.2.5.7/RAWLIVE-24P-V713.mod", 202596, "6ec3571faecc8173f84551d670c9d76d78074ec15db4bd102da0f958b5339a92"),
             catalog.byId("rawlive")!!.artifact,
         )
         assertTrue(catalog.byId("rawlive")!!.requiresAck)

@@ -295,7 +295,7 @@ void main() {
         'OpenGateSensor.mod',
         'OpenGate32.mod',
         'WiFiSync.mod',
-        'RAWLIVE-24P-V68.mod',
+        'RAWLIVE-24P-V713.mod',
       ]);
       // RawLive: fixed 8.2.5.7 addresses, refused on 8.2.6.0 with the reason.
       expect(t.pin('rawlive', '8.2.6.0')!.available, isFalse);

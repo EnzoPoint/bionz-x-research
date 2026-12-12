@@ -332,7 +332,7 @@ BUILTIN_RUNTIME_MODS: tuple[BuiltinModSpec, ...] = (
     BuiltinModSpec(
         id="rawlive",
         title="RawLive (RAW Video 24p)",
-        filename="RAWLIVE-24P-V68.mod",
+        filename="RAWLIVE-24P-V713.mod",
         summary=(
             "REC (or C1 / C2) records 11-bit RAW video, 2016 wide, with sound, instead of Sony's 8-bit movie. "
             "24p only, variable frame rate."
@@ -340,14 +340,14 @@ BUILTIN_RUNTIME_MODS: tuple[BuiltinModSpec, ...] = (
         details=(
             "SMOD v2 for retail ILCE-6400 2.00 (8.2.5.7 only, refused on other builds at ON): writes Sony's "
             "live RAW views straight to RAWLIVE/Cnnnn on the card, with the microphone (AUDIO.PCM, AUDIO.RLA), "
-            "a fake REC screen and a beep. The viewfinder pauses capture. Clips open in Look Lab "
-            "(mods/rawlive/GUIDE.md)."
+            "a fake REC screen and a beep. The viewfinder pauses capture. 4K is refused at ON. Clips open in "
+            "Look Lab (mods/rawlive/GUIDE.md)."
         ),
         status="experimental",
-        target_note="ILCE-6400 (FW 2.00, 8.2.5.7) · Tried on a real ILCE-6400 (8.2.5.7)",
+        target_note="ILCE-6400 (FW 2.00, 8.2.5.7) · V71.3 not yet run on a camera (V1 was)",
         candidate_paths=(
-            "bundled_mods/RAWLIVE-24P-V68.mod",
-            "mods/rawlive/RAWLIVE-24P-V68.mod",
+            "bundled_mods/RAWLIVE-24P-V713.mod",
+            "mods/rawlive/RAWLIVE-24P-V713.mod",
         ),
         requires_ack=True,
         warning=(

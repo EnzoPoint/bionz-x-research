@@ -350,24 +350,24 @@
         {
           "id": "rawlive",
           "title": "RawLive (RAW Video 24p)",
-          "filename": "RAWLIVE-24P-V68.mod",
+          "filename": "RAWLIVE-24P-V713.mod",
           "summary": "REC (or C1 / C2) records 11-bit RAW video, 2016 wide, with sound, instead of Sony's 8-bit movie. 24p only, variable frame rate.",
-          "details": "SMOD v2 for retail ILCE-6400 2.00 (8.2.5.7 only, refused on other builds at ON): writes Sony's live RAW views straight to RAWLIVE/Cnnnn on the card, with the microphone (AUDIO.PCM, AUDIO.RLA), a fake REC screen and a beep. The viewfinder pauses capture. Clips open in Look Lab (mods/rawlive/GUIDE.md).",
+          "details": "SMOD v2 for retail ILCE-6400 2.00 (8.2.5.7 only, refused on other builds at ON): writes Sony's live RAW views straight to RAWLIVE/Cnnnn on the card, with the microphone (AUDIO.PCM, AUDIO.RLA), a fake REC screen and a beep. The viewfinder pauses capture. 4K is refused at ON. Clips open in Look Lab (mods/rawlive/GUIDE.md).",
           "status": "experimental",
-          "target_note": "ILCE-6400 (FW 2.00, 8.2.5.7) · Tried on a real ILCE-6400 (8.2.5.7)",
+          "target_note": "ILCE-6400 (FW 2.00, 8.2.5.7) · V71.3 not yet run on a camera (V1 was)",
           "persistence": "ram_only",
           "exclusive_group": null,
           "requires_ack": true,
           "warning": "Runs in camera RAM only: nothing is written to permanent memory. It is gone after a restart and must be turned ON again; OFF or a restart undoes everything. Do not run it together with WiFiSync. Battery above 50 %; use a dedicated or freshly backed-up card.",
-          "unavailable_reason": "Missing RAWLIVE-24P-V68.mod",
+          "unavailable_reason": "Missing RAWLIVE-24P-V713.mod",
           "default_enabled": false,
           "translations": {
             "fr": {
               "summary": "REC (ou C1 / C2) enregistre de la vidéo RAW 11 bits, 2016 de large, avec le son, à la place du film 8 bits de Sony. 24p seulement, cadence variable.",
-              "details": "SMOD v2 pour l'ILCE-6400 2.00 du commerce (8.2.5.7 seulement, refusé sur les autres builds à l'ON) : écrit les vues RAW en direct de Sony dans RAWLIVE/Cnnnn sur la carte, avec le micro (AUDIO.PCM, AUDIO.RLA), un faux écran REC et un bip. Le viseur met la prise en pause. Les clips s'ouvrent dans Look Lab (mods/rawlive/GUIDE.md).",
-              "target_note": "ILCE-6400 (FW 2.00, 8.2.5.7) · Essayé sur un vrai ILCE-6400 (8.2.5.7)",
+              "details": "SMOD v2 pour l'ILCE-6400 2.00 du commerce (8.2.5.7 seulement, refusé sur les autres builds à l'ON) : écrit les vues RAW en direct de Sony dans RAWLIVE/Cnnnn sur la carte, avec le micro (AUDIO.PCM, AUDIO.RLA), un faux écran REC et un bip. Le viseur met la prise en pause. Le 4K est refusé à l'ON. Les clips s'ouvrent dans Look Lab (mods/rawlive/GUIDE.md).",
+              "target_note": "ILCE-6400 (FW 2.00, 8.2.5.7) · V71.3 pas encore essayée sur une caméra (la V1 l'a été)",
               "warning": "Tourne seulement dans la mémoire vive de la caméra : rien n'est écrit en mémoire permanente. Il disparaît au redémarrage et doit être remis sur ON ; OFF ou un redémarrage annule tout. Ne pas l'utiliser avec WiFiSync. Batterie au-dessus de 50 % ; carte dédiée ou déjà sauvegardée.",
-              "unavailable_reason": "Fichier RAWLIVE-24P-V68.mod manquant"
+              "unavailable_reason": "Fichier RAWLIVE-24P-V713.mod manquant"
             }
           }
         }

@@ -446,7 +446,7 @@
         },
         {
           "id": "rawlive",
-          "filename": "RAWLIVE-24P-V68.mod",
+          "filename": "RAWLIVE-24P-V713.mod",
           "title": "RawLive (RAW Video 24p)",
           "exclusive_group": null,
           "requires_ack": true,
@@ -457,19 +457,19 @@
             {
               "build": "8.2.5.7",
               "available": true,
-              "asset": "ilce_6400-8.2.5.7/RAWLIVE-24P-V68.mod",
-              "size": 179432,
-              "sha256": "9173159db3eb69846219deedac9e68964d9995b8b32cc28c304487320dd47118",
+              "asset": "ilce_6400-8.2.5.7/RAWLIVE-24P-V713.mod",
+              "size": 202596,
+              "sha256": "6ec3571faecc8173f84551d670c9d76d78074ec15db4bd102da0f958b5339a92",
               "smod_version": 2,
-              "version": "V68 (V1) for 8.2.5.7, EnzoPoint/bionz-x-research b3d97254",
+              "version": "V71.3 for 8.2.5.7, EnzoPoint/bionz-x-research 849ff6b7",
               "source": {
                 "kind": "repository",
                 "repository": "EnzoPoint/bionz-x-research",
-                "commit": "b3d97254ff0ae7bc7d7aaf7368788af795d65e35",
-                "path": "mods/rawlive/RAWLIVE-24P-V68.mod",
-                "url": "https://raw.githubusercontent.com/EnzoPoint/bionz-x-research/b3d97254ff0ae7bc7d7aaf7368788af795d65e35/mods/rawlive/RAWLIVE-24P-V68.mod"
+                "commit": "849ff6b7a98b85be27d05bb2c7a26cbffa130db5",
+                "path": "mods/rawlive/RAWLIVE-24P-V713.mod",
+                "url": "https://raw.githubusercontent.com/EnzoPoint/bionz-x-research/849ff6b7a98b85be27d05bb2c7a26cbffa130db5/mods/rawlive/RAWLIVE-24P-V713.mod"
               },
-              "note": "Built offline with mods/rawlive/build_docker.sh (byte-identical). V67, same capture code, ran on one ILCE-6400 8.2.5.7 on 2026-12-06 (4 clips, no crash); V68 tried by the owner the same evening (owner's observation, no log published).",
+              "note": "Built offline with mods/rawlive/build_docker.sh (byte-identical). Host tests green and reviewed; V71.3 has not run on a camera yet. Its base, V67 / V68 (V1, same capture code), ran on one ILCE-6400 8.2.5.7 on 2026-12-06 (owner's observation).",
               "reason": null
             },
             {

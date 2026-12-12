@@ -53,7 +53,7 @@ source, size and SHA-256, or the reason there is none:
   (no colour matrix), so nothing it writes is saved in Backup.bin (its README). On 8.2.6.0
   and the ILCE-6400A: computer only (``ARRIVEDERCI_COMPUTER_ONLY``): those files can leave
   their colour matrix saved in Backup.bin, and a phone install must be undone by a restart.
-- RawLive (RAW video V1) on build 8.2.5.7 only: ``mods/rawlive/RAWLIVE-24P-V68.mod`` at the
+- RawLive (RAW video, V71.3) on build 8.2.5.7 only: ``mods/rawlive/RAWLIVE-24P-V713.mod`` at the
   commit that added it on the owner's fork (``RAWLIVE_COMMIT``); its addresses are fixed, so
   8.2.6.0 gets a reason. ModsUI, Cine422 and SilentShutterUnlock (catalog since E0836 to E0838): no
   phone file pinned yet (``NOT_PINNED_YET``).
@@ -446,19 +446,20 @@ for _build in (BUILD_8257, BUILD_8260):
     for _mod_id in ("mods_ui", "cine422", "silent_shutter_unlock"):
         NOT_PUBLISHED[("ilce_6400", _build)][_mod_id] = NOT_PINNED_YET
 
-# RawLive V1 (RAW video, V68): build 8.2.5.7 only; every address is fixed and the mod refuses
-# other builds at ON. Pinned at the commit that added it on the owner's fork (branch
-# feat/rawlive-v1; update it if that branch is rebased before it is merged).
+# RawLive V71.3 (RAW video): build 8.2.5.7 only; every address is fixed and the mod refuses
+# other builds at ON (firmware fingerprint). Pinned at the commit that added it on the owner's
+# fork (branch feat/rawlive-v71; update it if that branch is rebased before it is merged).
+# V68 (V1) stays on feat/rawlive-v1 at b3d97254.
 RAWLIVE_REPOSITORY = "EnzoPoint/bionz-x-research"
-RAWLIVE_COMMIT = "b3d97254ff0ae7bc7d7aaf7368788af795d65e35"
+RAWLIVE_COMMIT = "849ff6b7a98b85be27d05bb2c7a26cbffa130db5"
 PINS[("ilce_6400", BUILD_8257)]["rawlive"] = _pin(
-    "RAWLIVE-24P-V68.mod", 179_432, "9173159db3eb69846219deedac9e68964d9995b8b32cc28c304487320dd47118", 2,
-    f"V68 (V1) for {BUILD_8257}, {RAWLIVE_REPOSITORY} {RAWLIVE_COMMIT[:8]}",
-    _repo("mods/rawlive/RAWLIVE-24P-V68.mod", RAWLIVE_COMMIT, RAWLIVE_REPOSITORY),
+    "RAWLIVE-24P-V713.mod", 202_596, "6ec3571faecc8173f84551d670c9d76d78074ec15db4bd102da0f958b5339a92", 2,
+    f"V71.3 for {BUILD_8257}, {RAWLIVE_REPOSITORY} {RAWLIVE_COMMIT[:8]}",
+    _repo("mods/rawlive/RAWLIVE-24P-V713.mod", RAWLIVE_COMMIT, RAWLIVE_REPOSITORY),
     note=(
-        "Built offline with mods/rawlive/build_docker.sh (byte-identical). V67, same capture code, ran on one "
-        f"ILCE-6400 {BUILD_8257} on 2026-12-06 (4 clips, no crash); V68 tried by the owner the same evening "
-        "(owner's observation, no log published)."
+        "Built offline with mods/rawlive/build_docker.sh (byte-identical). Host tests green and reviewed; "
+        "V71.3 has not run on a camera yet. Its base, V67 / V68 (V1, same capture code), ran on one "
+        f"ILCE-6400 {BUILD_8257} on 2026-12-06 (owner's observation)."
     ),
 )
 NOT_PUBLISHED[("ilce_6400", BUILD_8260)]["rawlive"] = (
