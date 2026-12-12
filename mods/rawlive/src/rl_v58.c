@@ -119,7 +119,23 @@ __attribute__((used, noinline)) void rl_v58_ppf_draw(void *job) {
         {   /* v6.4: clip: red REC + timer always (pause included), Sony's look ; messages and PAUSE only in their own line ;
              * no clip: Sony's STBY / 0:00 untouched, messages in their own line only */
             uint32_t m = S->v58_disp ? 0u : S->v60_msg, pk = (S->v58_show && S->v63_paused) ? (S->v63_kind ? S->v63_kind : 1u) : 0u;
+#if defined(RL_V71R) || defined(RL_V71K)
+            if (S->v58_show) {
+#ifdef RL_V71K
+                uint32_t spd = S->v71_spd;
+#else
+                uint32_t spd = 0;
+#endif
+#ifdef RL_V71R
+                o71_frame(&cv, (uint32_t)rl_udiv64(t0 - S->v58_t0_us, 1000000u), 1u, spd);
+                S->v71_marks++;
+#else
+                o71_frame(&cv, (uint32_t)rl_udiv64(t0 - S->v58_t0_us, 1000000u), 0u, spd);
+#endif
+            }
+#else
             if (S->v58_show) o58_frame(&cv, (uint32_t)rl_udiv64(t0 - S->v58_t0_us, 1000000u));
+#endif
             if (pk || m) {
                 char txt[O64_MAX + 1u];
                 o64_text(txt, m, pk);

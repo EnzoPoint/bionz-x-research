@@ -62,6 +62,13 @@
 #define RLS_MAX_SYNC 2048u
 #include "rl_son.h"
 #endif
+#if defined(RL_V71K) || defined(RL_V71F)
+#include "rl_v71.h"   /* v7.1: card mark, firmware fingerprint (pure helpers) */
+#endif
+#ifdef RL_V70C
+#define V70C_UDIV64(a, b) rl_udiv64((a), (b))
+#include "rl_v70c.h"   /* v7.0 carte: drive info at ON, per-clip card statistics (read-only) */
+#endif
 
 #ifndef RL_EMU
 #define RL_EMU 0          /* emulator build: control file, zeroed padding, EMU flag in headers */
@@ -180,7 +187,12 @@ static uint32_t rd32(const uint8_t *p) { return rd16(p) | (rd16(p + 2) << 16); }
  * three old indices point at unused bytes of cfg[8] (always 0). */
 #ifdef RL_V61
 /* v6.1: sixth item "Bip" (On | Off) at index 5 ; the unused developer indices move to bytes 6 and 7 (always 0) */
+#ifdef RL_V69
+/* v6.9: seventh item "Viseur" (Pause | Continu (essai)) at index 6 ; the unused card-cluster index moves to byte 7 (always 0) */
+enum { CFG_TRIG = 0, CFG_GEOM = 1, CFG_MAXLEN = 2, CFG_DISP = 3, CFG_SON = 4, CFG_BIP = 5, CFG_VIS = 6, CFG_FPF = 7, CFG_ALIGN = 7, CFG_STAGE = 7, CFG_N = 8 };
+#else
 enum { CFG_TRIG = 0, CFG_GEOM = 1, CFG_MAXLEN = 2, CFG_DISP = 3, CFG_SON = 4, CFG_BIP = 5, CFG_FPF = 7, CFG_ALIGN = 6, CFG_STAGE = 7, CFG_N = 8 };
+#endif
 #else
 enum { CFG_TRIG = 0, CFG_GEOM = 1, CFG_MAXLEN = 2, CFG_DISP = 3, CFG_SON = 4, CFG_FPF = 5, CFG_ALIGN = 6, CFG_STAGE = 7, CFG_N = 8 };
 #endif
@@ -272,6 +284,9 @@ enum { STAGE_READ = 0, STAGE_HOOK, STAGE_ONE, STAGE_CLIP };
  * lost_busy (3 tries used by 13.7 s), and the full-height card rate (about 40 MB/s) cannot carry 24 views per s. */
 #define V56_BUSY_N      3u           /* pipeline off only if 3 lost_busy or more within the last 4 windows (2 s) */
 #define V56_STABLE_US   1000000u     /* pipeline back on after 1 s without a sign */
+#ifdef RL_V71S
+#define V71_FAST_MHZ    36000u       /* v7.1: id4 over 250 ms at or above 36 per s within 3 s of an S1 press: pipeline off at once */
+#endif
 #define V56_PIPE_TRIES  20u          /* switched on at most 20 times per mode B run (on from the arming = try 1) */
 #define V56_GROUP_MIN   3u           /* write when 3 views wait (3 to 6 per file), one Flush per file */
 #define V56_GROUP_WAIT_US 250000u    /* or when the oldest waiting view is 250 ms old */
@@ -285,8 +300,16 @@ enum { STAGE_READ = 0, STAGE_HOOK, STAGE_ONE, STAGE_CLIP };
 /* v5.7: 6 choices (the loader's menu takes 6 options at most, mlv2.h SMOD_SUBMENU_MAX_OPTS): 768 removed, 1090 (1.85:1),
  * 1080 (1080p) and 858 (Sony's 2.35:1 marker, lines 128..985, ETUDE-MARQUEUR-ASPECT) added ; same 4 KiB rule */
 #define V56_NB          6u
+#ifdef RL_V712
+/* v7.1.2 (ETUDE-REDUCTION-DONNEES 4.3): 736 lines from line 256 = the same file as 720 (34 clusters of 128 KiB per 3 views),
+ * 16 lines more ; 736 x 2016 is a multiple of 512, first line a multiple of 128, last line 991 ; 720 kept ; 6 choices at most,
+ * so 1090 (1.85:1, 10 lines from 1080) leaves the menu */
+static const uint32_t V56_BAND_LINES[V56_NB] = { 1134u, 1080u, 858u, 844u, 736u, 720u };
+static const uint32_t V56_BAND_FIRST[V56_NB] = { 0u, 0u, 128u, 128u, 256u, 256u };
+#else
 static const uint32_t V56_BAND_LINES[V56_NB] = { 1134u, 1090u, 1080u, 858u, 844u, 720u };
 static const uint32_t V56_BAND_FIRST[V56_NB] = { 0u, 0u, 0u, 128u, 128u, 256u };
+#endif
 #else
 #define V56_NB          4u
 /* band written to the card (W0 still takes the whole 2016 x 1134 frame, nothing changes in av-cam): lines and first line,
@@ -343,6 +366,26 @@ static const uint32_t V57_LIM_S[3] = { 30u, 120u, 0u };   /* menu "Max clip": 30
 #endif
 #ifdef RL_V62
 #define V62_M_DISP      10u          /* "ECRAN CHANGE / ATTENDS..." (O60_M_DISP) */
+#ifdef RL_V71R
+#define V71_M_FAIL      14u          /* "RAW : ECHEC / AUCUN FICHIER" (O71_M_FAIL), 4 s */
+#define V71_SILENT_MS   1000u        /* clip running, armed, not paused, worker outside any card write: no new file for 1 s */
+#define V71_SILENT_T0   2000u        /* not in the first 2 s of a clip */
+#define V71_SILENT_VIEWS 6u          /* ... with at least 6 views started meanwhile (a file holds 3 to 6) */
+#define V71_SILENT_ALL_MS 3000u      /* or no file and no view for 3 s while armed */
+#ifdef RL_V712
+#define V712_SILENT_N   10u          /* v7.1.2 (audit V71 R4): 10 watch samples outside card writes (1 s) with 6 views, ... */
+#define V712_SILENT_ALL_N 30u        /* ... or 30 samples (3 s) with nothing ; samples inside a card write are not counted */
+#endif
+#endif
+#ifdef RL_V712
+#define V712_M_MODE     15u          /* "PASSE EN HD 24P / PAS 4K" (O712_M_MODE), kept until OFF at ON, 4 s at a clip start */
+#define V712_P884_HD    0x7D8u       /* CamPig0 +0x884 = input width 2008: Sony's HD movie descriptor (ETUDE-VRAI-24P B.2) */
+#define V712_SUB_MS     250u         /* F1: id4 rate per 250 ms sub-window on a fixed grid ... */
+#define V712_LATE_MS    20u          /* ... a turn later than 20 ms restarts the grid (card write) and uses the real time */
+#endif
+#ifdef RL_V713
+#define V713_RETRY_MS   250u         /* v7.1.3 (audit V71.2 N3): refused resume: at most one /dev/mem read per 250 ms */
+#endif
 #ifdef RL_V66
 #define V66_M_EVF       11u          /* "VISEUR : PAUSE / RAW A L'ECRAN" (O60_M_EVF) */
 #define V66_M_STUCK     12u          /* "ETEINS CAMERA. / RETIRE L'ACCU" (O60_M_STUCK), kept */
@@ -461,6 +504,9 @@ typedef int (*fsys_free_t)(uint32_t drive, uint32_t *out);
 typedef int (*fsys_open_t)(const char *path, uint32_t *h, uint32_t mode);
 typedef int (*fsys_h_t)(uint32_t h);
 typedef int (*fsys_remove_t)(const char *path);
+#ifdef RL_V70C
+typedef int (*fsys_drvinfo_t)(uint32_t drive, uint8_t *out);   /* Fsys_GetDriveInfo, libInfraFsys 0x17e1c */
+#endif
 #ifdef RL_V59
 typedef int (*fsys_write_t)(uint32_t h, const void *buf, uint32_t n);
 #endif
@@ -619,6 +665,10 @@ typedef struct {
     volatile uint32_t v65_slow;                  /* written by the watch thread: slow cycle (step 2 viewfinder, W0 late or dip) */
     uint32_t v65_thin, v65_thin_carry, v65_thinned, v65_thinned_win, v65_thin_ons;   /* card: even skipping */
     uint32_t v65_slow_writes, v65_wdf_max, v65_last_wend_ms;                          /* card: slow writes */
+#ifdef RL_V70C
+    fsys_drvinfo_t v70_getdrv;                   /* optional: missing symbol = no v70_drive line, nothing refused */
+    v70c_stats v70_st;
+#endif
 #endif
 #if defined(RL_V64)
 #if !defined(RL_V65)
@@ -667,8 +717,55 @@ typedef struct {
     volatile uint32_t v68_cmd, v68_ack;          /* worker -> sound thread order (generation << 2 | op), STOP word done */
     volatile uint32_t v68_rla_ready;             /* 1: v63_rla holds an AUDIO.RLA image for the worker */
 #endif
+#ifdef RL_V69
+    uint32_t v69_on, v69_gate, v69_gate_eye, v69_refused, v69_probes, v69_tokens, v69_thr_on, v69_held, v69_div;
+    uint32_t v69_downs, v69_ramps, v69_thr_views, v69_ref_ok, v69_ref_stab, v69_armed_rel, v69_seq_start, v69_tok_out, v69_tok_slot;
+    uint32_t v69_lb0, v69_w1b0, v69_t_ok, v69_armed0;
+    uint32_t v69_ref[23];                        /* 24p reference of the viewfinder probe (rl_v69.c, V69_N words) */
+#endif
+#ifdef RL_V71A
+    uint32_t v71_son_to;                         /* v7.1: a sound STOP timed out in this ON (not the thread-never-seen fallback) */
+#endif
+#ifdef RL_V71S
+    uint32_t v71_s1_q, v71_fi, v71_fast_offs, v71_quick_ons;   /* v7.1 S1: quick pipeline after S1 ; fast id4 check ring */
+    volatile uint32_t v711_wt_s1_offs;           /* v7.1.1: S1 step 2 cuts done by the watch thread in this clip */
+    uint32_t v71_fc[6], v71_ft[6];
+#endif
+#ifdef RL_V71R
+    uint32_t v71_files0, v71_file_ms, v71_armed0, v71_fail, v71_fail_n, v71_marks;   /* v7.1: silent failure watch ; RAW mark drawn */
+#endif
+#ifdef RL_V712
+    uint32_t v71_idle_n;                         /* v7.1.2 (R4): silent watch samples outside card writes since the last file */
+    uint32_t v712_t, v712_c, v712_lo, v712_last, v712_drops;   /* F1: sub-window start (ms), id4 count, lows in a row, last rate, cuts */
+    uint32_t v712_p884, v712_mode_refused, v712_said;           /* 4K refusal: last CamPig0 +0x884 read, refusals, said in this pause */
+#endif
+#ifdef RL_V713
+    uint32_t v713_p804, v713_retry_ms;           /* v7.1.3: last CamPig0 +0x804 read (log only, N2) ; last refused resume read (N3) */
+#endif
+#ifdef RL_V71F
+    uint32_t v71_fp_bad;                         /* v7.1: firmware fingerprint mismatch mask at the last ON */
+#endif
+#ifdef RL_V71K
+    volatile uint32_t v71_spd;                   /* v7.1: card mark 0 none, 1 green (rate fits the band), 2 orange */
+    uint32_t v71_kB[4], v71_kus[4], v71_ki, v71_kn, v71_meas_Bps, v71_need_Bps, v71_orange_n;
+#endif
 } rl_state;
+#ifdef RL_V69
+/* v6.9: a slot freed while the viewfinder token runs is held by Linux (the stub only prepares FREE slots, rl_v69.c) */
+#define V69_SLOT_HELD   4u
+#define V69_FREED       (S->v69_thr_on ? (S->v69_held = 1u, V69_SLOT_HELD) : RL_SLOT_FREE)
+static void v69_clip_start(void);
+static void v69_paused_turn(void);
+static void v69_throttle(uint64_t t);
+static void v69_unhold(rl_shared *sh);
+static void v69_clip_end_line(void);
+#else
+#define V69_FREED       RL_SLOT_FREE
+#endif
 
+#ifdef RL_V71F
+static int v71_fingerprint(void);
+#endif
 #define RL_BSS_BYTES 16384u
 _Static_assert(sizeof(rl_state) <= RL_BSS_BYTES, "rl_state larger than the declared bss");
 _Static_assert(__builtin_offsetof(rl_state, cfg) == 4, "submenu cfg must sit at bss + 4");
@@ -1948,6 +2045,12 @@ static void v55_b_reset(uint64_t t) {
     S->v55_wn = S->v55_wi = 0; S->v55_armed_win = sh->frames_armed; S->v55_fail_run = 0;
     S->v55_pipe_tries = 0; S->v55_pipe_on = 0; sh->v55_pipe = 0u; S->v55_busy0 = sh->lost_busy; S->v55_t_stable = t;
     S->v55_avg_mhz = S->v55_view_mhz = 0;
+#ifdef RL_V71S
+    S->v71_s1_q = 0;                               /* v7.1.1 (audit V71 #1): a quick return asked before a pause is forgotten */
+#endif
+#ifdef RL_V712
+    S->v712_t = 0; S->v712_lo = 0;                 /* F1: the 250 ms sub-windows start again at each arming */
+#endif
 #ifdef RL_V56
     {   /* v5.6: pipeline on from the arming (104 takes in V55, no fault), lost_busy history starts here */
         uint32_t i;
@@ -1991,6 +2094,24 @@ static void v55_window(uint64_t t, uint32_t dc, uint64_t dt) {
       lkv(&l, "slow", S->v65_slow); lkv(&l, "step", S->v64_step); lflush(&l); }
     S->v65_thinned_win = 0;
 #endif
+#ifdef RL_V71K
+    /* v7.1: card mark of the REC screen: write rate over the last 2 s against the band's need (no band change) */
+    if (du) {
+        S->v71_kB[S->v71_ki % V71K_WIN] = (uint32_t)(db >> 10); S->v71_kus[S->v71_ki % V71K_WIN] = (uint32_t)du;
+        S->v71_ki++; if (S->v71_kn < V71K_WIN) S->v71_kn++;
+        S->v71_meas_Bps = v71k_rate(S->v71_kB, S->v71_kus, S->v71_kn, rl_udiv64);
+    }
+    S->v71_need_Bps = S->v56_stored ? v66_need_Bps(S->v56_stored) : 0u;
+    {
+        uint32_t k = v71k_mark(S->v71_meas_Bps ? S->v71_meas_Bps : S->card_Bps, S->v71_need_Bps);
+        if (k == 2u) S->v71_orange_n++;
+        if (k != S->v71_spd) {
+            lbuf l; l.n = 0; ls(&l, "v71_card_mark"); lkv(&l, "mark", k); lkv(&l, "meas_kBps", S->v71_meas_Bps >> 10);
+            lkv(&l, "on_kBps", S->card_Bps >> 10); lkv(&l, "need_kBps", S->v71_need_Bps >> 10); lflush(&l);
+        }
+        S->v71_spd = k;
+    }
+#endif
     S->v55_backlog_win = 0; S->v55_ring0 = sh->lost_ring; S->v55_wbytes0 = S->bytes_written; S->v55_wus0 = S->write_us;
 }
 /* mode B, every loop turn: early check (250 ms) and single window under 12 per s, 2 s average under 18 per s, IRQ 36 under
@@ -2010,17 +2131,64 @@ static uint32_t v55_rate_check(uint64_t t, int new_win) {
     if (!S->v53_views && dt >= V53_VIEW_US) return V53_AB_NOVIEW;
     return 0;
 }
+#ifdef RL_V712
+/* v7.1.2 (F1, ETUDE-VRAI-24P A.5): Sony sometimes skips 3 jobs at once (one 167 ms gap, then 24 Hz again at once) ; the 0.5 s
+ * window then reads 17 Hz and V55 cut the pipeline for 1.2 s (C0020 18.43 to 19.63 s, about 14 views). Here the id4 rate is
+ * taken per 250 ms sub-window on a fixed grid (nominal 250 ms: 5 id4 = 20.0 Hz, not under) and the pipeline is cut only when
+ * two sub-windows in a row are under V55_STABLE_MHZ. A turn later than V712_LATE_MS (card write) closes one longer sub-window
+ * at its real length and restarts the grid. Called at every turn of v55_pipe_ctl ; 1 = two lows in a row, at a closing. */
+static uint32_t v712_drop_step(uint64_t t) {
+    uint32_t tm = (uint32_t)rl_udiv64(t, 1000u), c = S->sh->calls_target, el, d, m;
+    if (!S->v712_t) { S->v712_t = tm | 1u; S->v712_c = c; S->v712_lo = 0; return 0; }
+    el = tm - S->v712_t;
+    if (el < V712_SUB_MS) return 0;
+    d = el > V712_SUB_MS + V712_LATE_MS ? el : V712_SUB_MS;
+    m = (uint32_t)rl_udiv64((uint64_t)(c - S->v712_c) * 1000000u, d);
+    S->v712_t = d == V712_SUB_MS ? S->v712_t + V712_SUB_MS : tm | 1u;
+    S->v712_c = c; S->v712_last = m;
+    S->v712_lo = m < V55_STABLE_MHZ ? S->v712_lo + 1u : 0u;
+    return S->v712_lo >= 2u;
+}
+#endif
 /* mode B: 1 id4 per view (stub pipeline) after 2 s stable, back to 2 at the first sign: W0 busy at a take id4, a window
  * under 20 per s, a failing view, the ring almost full (card behind) ; at most 3 tries per mode B run */
 static void v55_pipe_ctl(uint64_t t, int new_win, uint32_t filled) {
     rl_shared *sh = S->sh;
     uint32_t why = 0, lb = sh->lost_busy;
+#ifdef RL_V712
+    uint32_t lo2 = v712_drop_step(t);              /* F1: sub-windows kept up to date at every turn, used below only */
+#endif
 #ifdef RL_V66
-    if (S->v55_pipe_on && !sh->v55_pipe) { S->v55_pipe_on = 0; S->v55_t_stable = t; }   /* switched off by the push hook (S1) */
+    if (S->v55_pipe_on && !sh->v55_pipe) {         /* switched off by the push hook (S1) */
+        S->v55_pipe_on = 0; S->v55_t_stable = t;
+#ifdef RL_V71S
+        S->v71_s1_q = 0;                           /* v7.1.1 (audit V71 #1): a new press cancels a quick return still pending */
+#endif
+    }
+#endif
+#ifdef RL_V71S
+    /* v7.1: within RD71_S1_WATCH_MS of an S1 press, with the pipeline on, an id4 rate of V71_FAST_MHZ or more over the last
+     * 250 ms (worker clock, 50 ms samples) cuts the pipeline at once, before the watch thread's next 0.3 s window */
+    {
+        uint32_t tm = (uint32_t)rl_udiv64(t, 1000u), c = sh->calls_target, j;
+        if (tm - S->v71_ft[S->v71_fi % 6u] >= 50u || !S->v71_fi) { S->v71_fi++; S->v71_fc[S->v71_fi % 6u] = c; S->v71_ft[S->v71_fi % 6u] = tm; }
+        j = (S->v71_fi + 1u) % 6u;                  /* oldest of the 6 samples: about 250 ms back */
+        if (S->v55_pipe_on && S->rb.s1_ms && now_ms32() - S->rb.s1_ms < RD71_S1_WATCH_MS && S->v71_fi >= 6u) {
+            uint32_t dt = tm - S->v71_ft[j], m = dt >= 200u && dt <= 600u ? (uint32_t)rl_udiv64((uint64_t)(c - S->v71_fc[j]) * 1000000u, dt) : 0u;
+            if (m >= V71_FAST_MHZ) {
+                sh->v55_pipe = 0u; DSB(); S->v55_pipe_on = 0; S->v55_t_stable = t; S->v71_s1_q = 0; S->v71_fast_offs++;
+                { lbuf l; l.n = 0; ls(&l, "v71_s1_fast_off"); lkv(&l, "id4_mhz_250", m); lkv(&l, "dt", dt); lkv(&l, "lost_busy", lb); lflush(&l); }
+                return;
+            }
+        }
+    }
 #endif
 #ifdef RL_V64
     /* v6.4: step 2 (viewfinder resume, or S1 held): the pipeline stays off, 2 id4 per view ; the stable time restarts here */
     if (S->v64_step == 2u || S->v64_s1) {
+#ifdef RL_V71S
+        S->v71_s1_q = S->v64_step != 2u;           /* S1 alone: the pipeline comes back at once when it ends (rd65 checked 0.3 s) */
+#endif
         S->v55_t_stable = t; S->v55_busy0 = lb;
         if (new_win) {
             S->v56_lb_hist[S->v56_lb_i] = lb;
@@ -2044,7 +2212,23 @@ static void v55_pipe_ctl(uint64_t t, int new_win, uint32_t filled) {
         S->v56_lb_i = S->v56_lb_i + 1u >= V55_NWIN ? 0u : S->v56_lb_i + 1u;
     }
     if (lb - S->v56_lb_hist[S->v56_lb_i] >= V56_BUSY_N) why = 1;
+#ifdef RL_V712
+    else if (lo2) {                                /* F1: two 250 ms sub-windows in a row under 20 per s */
+        why = 2;
+        if (S->v55_pipe_on) { S->v712_drops++; log1("v712_two_low_250ms_mhz", S->v712_last); }
+    }
+#ifdef RL_V713
+    /* v7.1.3 (audit V71.2 N4): 5 id4 in 250 ms read 20.0 Hz, so a steady 18.0 to 19.9 Hz (sub-windows 4, 5, 4, 5) never gave
+     * two lows in a row ; the 2 s average (v55_window, 4 windows) under 20 per s cuts it too ; one isolated 3-id4 gap reads
+     * 22.5 Hz over 2 s and two 21 Hz, no cut ; under 18 per s the mode B abort (v55_rate_check) comes first, unchanged */
+    else if (new_win && S->v55_wn >= V55_NWIN && S->v55_avg_mhz < V55_STABLE_MHZ) {
+        why = 2;
+        if (S->v55_pipe_on) log1("v713_avg2s_low_mhz", S->v55_avg_mhz);
+    }
+#endif
+#else
     else if (new_win && S->v52_rate_win < V55_STABLE_MHZ) why = 2;
+#endif
     else if (S->v55_fail_run) why = 3;
     S->v55_busy0 = lb;
 #else
@@ -2055,6 +2239,9 @@ static void v55_pipe_ctl(uint64_t t, int new_win, uint32_t filled) {
 #endif
     if (why) {
         S->v55_t_stable = t;
+#ifdef RL_V71S
+        S->v71_s1_q = 0;
+#endif
         if (S->v55_pipe_on) {
             sh->v55_pipe = 0u; DSB(); S->v55_pipe_on = 0;
             { lbuf l; l.n = 0; ls(&l, "v55_pipe_off"); ls(&l, why == 1u ? " why=w0_busy_at_take" : why == 2u ? " why=window_drop" :
@@ -2064,7 +2251,19 @@ static void v55_pipe_ctl(uint64_t t, int new_win, uint32_t filled) {
         }
         return;
     }
-#ifdef RL_V56
+#if defined(RL_V71S) && defined(RL_V712)
+    /* v7.1.2 (audit V71 R1, R2): no return of the pipeline, quick or after 1 s stable, less than V711_S1_SEEN_MS after the last
+     * press ; signed difference, the hook stamps the press (ms | 1), so a turn in the same millisecond is not 0xFFFFFFFF */
+    uint32_t v71_seen = !S->rb.s1_ms || (int32_t)(now_ms32() - S->rb.s1_ms) >= (int32_t)V711_S1_SEEN_MS;
+    uint32_t v71_q = S->v71_s1_q && v71_seen;
+    if (!S->v55_pipe_on && S->v55_pipe_tries < V56_PIPE_TRIES && v71_seen && (v71_q || t - S->v55_t_stable >= V56_STABLE_US)) {
+        if (S->v71_s1_q) { S->v71_s1_q = 0; if (v71_q) { S->v71_quick_ons++; log1("v71_s1_quick_pipe_on", S->v71_quick_ons); } }
+#elif defined(RL_V71S)
+    /* v7.1.1 (audit V71 #1): the quick return waits V711_S1_SEEN_MS after the last press, so that the watch thread has seen it */
+    uint32_t v71_q = S->v71_s1_q && now_ms32() - S->rb.s1_ms >= V711_S1_SEEN_MS;
+    if (!S->v55_pipe_on && S->v55_pipe_tries < V56_PIPE_TRIES && (v71_q || t - S->v55_t_stable >= V56_STABLE_US)) {
+        if (S->v71_s1_q) { S->v71_s1_q = 0; if (v71_q) { S->v71_quick_ons++; log1("v71_s1_quick_pipe_on", S->v71_quick_ons); } }
+#elif defined(RL_V56)
     if (!S->v55_pipe_on && S->v55_pipe_tries < V56_PIPE_TRIES && t - S->v55_t_stable >= V56_STABLE_US) {
 #else
     if (!S->v55_pipe_on && S->v55_pipe_tries < V55_PIPE_TRIES && S->v55_wn >= V55_NWIN && t - S->v55_t_stable >= V55_STABLE_US) {
@@ -2138,7 +2337,7 @@ static int write_batch(uint32_t max) {
             if (sent_lay(sh->slot_pa[drop[i]]) != 0) { S->card_dead = 1; sh->arm = 0; log1("sentinel_lay_error", drop[i]); }
 #endif
             DMB();
-            sh->slot_state[drop[i]] = RL_SLOT_FREE;
+            sh->slot_state[drop[i]] = V69_FREED;
             S->v65_thinned++; S->v65_thinned_win++;
         }
     }
@@ -2168,7 +2367,7 @@ static int write_batch(uint32_t max) {
                 S->drop_unproven++;
                 sent_lay(sh->slot_pa[s]);
                 DMB();
-                sh->slot_state[s] = RL_SLOT_FREE;
+                sh->slot_state[s] = V69_FREED;
                 continue;
             }
             if (f & RL_SF_TAIL) S->proven_sent++;
@@ -2190,7 +2389,15 @@ static int write_batch(uint32_t max) {
 #endif
     nz = rl_zones(S->hdr_pa, hz, slot_pa, idx, n, WB_STORED, z);   /* zones: multiples of 512 (V22) */
     size = hz + n * WB_STORED;
+#ifdef RL_V71R
+    /* v7.1.1 (audit V71 #4): the free-space read is a card access too: the silent-failure watch waits, the watch beats */
+    S->v66_busy_ms = now_ms32() | 1u;
+    {   int room = card_room(size);
+        S->v66_busy_ms = 0;
+        if (!room) {
+#else
     if (!card_room(size)) {              /* card full soon: stop before Sony's write can fail (V22, V43) */
+#endif
         for (i = 0; i < n; i++) sh->slot_state[idx[i]] = RL_SLOT_FREE;
 #ifdef RL_V66
         /* v6.6 (audit V64 #8): a full card is the normal end of a clip ("until card"), not a failure: capture off now, the clip
@@ -2206,6 +2413,9 @@ static int write_batch(uint32_t max) {
         log1("stop_card_full", S->free_clusters);
         return -2;
     }
+#ifdef RL_V71R
+    }
+#endif
     h->data_off = hz; h->clip_id = S->clip_id; h->file_index = S->file_index; h->n_frames = n;
     h->flags = RL_EMU ? RL_F_EMU : 0u;
 #ifdef RL_V67
@@ -2319,13 +2529,22 @@ static int write_batch(uint32_t max) {
 #ifdef RL_V50
     v50_header(S->hdr_tmp, S->file_index, h->fr[0].seq);       /* read-only state of this view, CRC done again */
 #endif
+#ifdef RL_V71R
+    S->v66_busy_ms = now_ms32() | 1u;              /* v7.1.1 (audit V71 #4): header page, then the data write below */
+#endif
     {
         long m = devmem_map(S->hdr_pa >> 12, DM_RW_IO, 0);       /* one page, uncached, guarded, unmapped at once */
         int bad = m == -1;
         for (i = 0; !bad && i < RL_HDR_PAGE; i += 4u) bad = dm_wr(m, i, rd32(S->hdr_tmp + i));
         DSB();
         if (m != -1) devmem_unmap(m);
-        if (bad) { for (i = 0; i < n; i++) sh->slot_state[idx[i]] = RL_SLOT_FREE; S->card_dead = 1; sh->arm = 0; log1("hdr_page_error", S->faults); return -1; }
+        if (bad) {
+#ifdef RL_V71R
+            S->v66_busy_ms = 0;
+#endif
+            for (i = 0; i < n; i++) sh->slot_state[idx[i]] = RL_SLOT_FREE;
+            S->card_dead = 1; sh->arm = 0; log1("hdr_page_error", S->faults); return -1;
+        }
     }
     S->gettime(&tm);
     t0 = now_us();
@@ -2386,7 +2605,7 @@ static int write_batch(uint32_t max) {
         if (sent_lay(sh->slot_pa[idx[i]]) != 0) { S->card_dead = 1; sh->arm = 0; log1("sentinel_lay_error", idx[i]); }
 #endif
         DMB();
-        sh->slot_state[idx[i]] = RL_SLOT_FREE;
+        sh->slot_state[idx[i]] = V69_FREED;
     }
     {
         lbuf l; l.n = 0; ls(&l, "file"); lkv(&l, "clip", S->clip_id); lkv(&l, "idx", S->file_index);
@@ -2409,6 +2628,12 @@ static int write_batch(uint32_t max) {
             lkv(&l, "n_slow", S->v65_slow_writes); lflush(&l);
         }
         S->v65_last_wend_ms = now;
+    }
+#endif
+#ifdef RL_V70C
+    if (rc == 0 && v70c_note(&S->v70_st, size, ms)) {
+        lbuf l; l.n = 0; ls(&l, "v70_slow"); lkv(&l, "clip", S->clip_id); lkv(&l, "idx", S->file_index); lkv(&l, "ms", ms);
+        lkv(&l, "mb_since_on", S->v70_st.last_slow_mb_on); lkv(&l, "free_cl", S->free_clusters); lflush(&l);
     }
 #endif
     if (rc != 0) {                       /* V22: an error leaves an empty file and lost clusters: stop, no retry */
@@ -3071,6 +3296,9 @@ static void v61_band_set(void) {
 }
 static void v61_son_set(uint32_t off) {
     if (off) { S->v59_son_want = 0; log1("v61_son_off", 0); return; }
+#ifdef RL_V71A
+    if (S->v71_son_to) { log1("v71_son_on_refused_thread_timeout", S->clip_id); return; }   /* audit V68 #6: off until OFF */
+#endif
     if (S->v59_son) { S->v59_son_want = 1; log1("v61_son_on", 0); return; }
     v59_init();                                    /* Son was Off at ON: its state is mapped now (reads the menu byte) */
 }
@@ -3144,9 +3372,56 @@ static void v61_beep(uint32_t id, const char *tag) {
 }
 #endif
 /* New clip: its folder, per-clip counters, stub backstop. 0 ok, -1 refused (stays ready). */
+#ifdef RL_V712
+/* v7.1.2 (ETUDE-RECADRAGE-1-1 §3, ETUDE-VRAI-24P B.2): the stub writes Sony's HD movie input block (0x884 = 2008, 0x11204 =
+ * 2008 x 1134) at every prepare ; in 4K 24p (sensor mode 16, CamPig0 and CamPig1, 0x884 = 3096) that write would break Sony's
+ * job, and the "24p" rate check does not see it (4K 24p also runs about 24 id4 per s). Before any arming (ON, each clip start,
+ * each resume) Linux reads CamPig0 +0x884: one word, /dev/mem read only, SIGBUS guard, page 0xF3000 that the worker already
+ * maps (route 0x478, w0_snap) ; the stub itself reads this register at every arming (save_regs). Not 0x7D8, or not read:
+ * refused, nothing armed. 0x11204 (page 0xF3011, never read from Linux with Viseur on Pause) is not read. */
+static int v712_mode_ok(uint32_t p884) { return p884 == V712_P884_HD; }
+static uint32_t v712_read884(void) {
+    uint32_t v = 0xffffffffu;
+#ifdef RL_V713
+    /* v7.1.3 (audit V71.2 N2, step 1, log only): +0x804 on the same page, read only, after a good +0x884 read ; the stub
+     * never writes nor restores it ; 0 in HD, 1 in 4K in the emulator (ETUDE-RECADRAGE-1-1) ; nothing is decided on it */
+    uint32_t w = 0xffffffffu;
+    long m = devmem_map(IO_PIG >> 12, DM_RO, 0);
+    if (m != -1) {
+        if (dm_rd(m, 0x884u, &v)) v = 0xffffffffu;
+        else if (dm_rd(m, 0x804u, &w)) w = 0xffffffffu;
+        devmem_unmap(m);
+    }
+    S->v713_p804 = w;
+#else
+    long m = devmem_map(IO_PIG >> 12, DM_RO, 0);
+    if (m != -1) { if (dm_rd(m, 0x884u, &v)) v = 0xffffffffu; devmem_unmap(m); }
+#endif
+    S->v712_p884 = v;
+    return v;
+}
+static void v712_mode_line(const char *where, uint32_t v) {
+    lbuf l; l.n = 0; ls(&l, v712_mode_ok(v) ? "v712_mode_hd" : "v712_mode_refused"); ls(&l, " at="); ls(&l, where);
+    lkx(&l, "p884", v);
+#ifdef RL_V713
+    lkx(&l, "p804", S->v713_p804);                 /* v7.1.3 (N2): logged next to p884, not decided on */
+#endif
+    lkv(&l, "clip", S->clip_id); lkv(&l, "refused", S->v712_mode_refused); lflush(&l);
+}
+/* 0 = HD movie input block, -1 = refused (counted, logged) */
+static int v712_mode_check(const char *where) {
+    uint32_t v = v712_read884();
+    if (!v712_mode_ok(v)) S->v712_mode_refused++;
+    v712_mode_line(where, v);
+    return v712_mode_ok(v) ? 0 : -1;
+}
+#endif
 static int v57_clip_open(void) {
     rl_shared *sh = S->sh;
     uint32_t i, lim_s = V57_LIM_S[S->v57_maxlen < 3u ? S->v57_maxlen : 0u];
+#ifdef RL_V712
+    if (v712_mode_check("clip") != 0) { v60_msg(V712_M_MODE, 4000u, "RawLive : passe en HD 24p (pas 4K)"); return -1; }
+#endif
 #if defined(RL_V66) && defined(RL_SERIE)
     if (S->card_untrusted && card_query() == 0 && S->cluster >= 16384u) {   /* v6.6 (audit #24): free space read again */
         S->card_untrusted = 0;
@@ -3185,6 +3460,9 @@ static int v57_clip_open(void) {
 #endif
 #ifdef RL_V67
     S->v67_eye0 = S->rb.eye_ms; S->v67_hk0 = S->v66_hk_dis; S->v67_wt0 = S->v66_wt_dis;   /* audit V66 #8: before any check */
+#endif
+#ifdef RL_V69
+    v69_clip_start();                              /* menu Viseur, 24p reference of the probe (read only) */
 #endif
     S->rb.recording = 1; DMB();
 #ifdef RL_V58
@@ -3225,6 +3503,10 @@ static int v57_ready(void) {
 #endif
 #ifdef RL_V66
     if (S->v66_card_full) log1("v66_ready_after_card_full", S->free_clusters);   /* CARTE PLEINE stays on the screen */
+    else
+#endif
+#ifdef RL_V71R
+    if (S->v60_msg == V71_M_FAIL) log1("v711_ready_after_fail", S->clip_id);   /* audit V71 #5: RAW : ECHEC stays its 4 s, PRET after */
     else
 #endif
     if (((S->rb.presses - S->rb.seen_presses) & 1u) == 0u) v60_msg(V60_M_READY, V60_RDY_MS, 0);
@@ -3341,11 +3623,20 @@ static int v57_clip_close(uint64_t t) {
     sh->v55_pipe = 0u; S->v55_pipe_on = 0;
     sh->arm = 0; DSB();
     for (i = 0; i < V52_CLEAN_US / 5000u && sh->state == RL_ST_RUNNING; i++) { sleep_ms(5); S->rb.beat_ms = now_ms32(); }
+#ifdef RL_V69
+    S->v69_thr_on = 0; v69_unhold(sh); v69_clip_end_line();
+#endif
 #ifdef RL_V63
     v63_clip_end(t);                               /* a pause still open is closed in the record ; the timer stops here */
 #endif
 #ifdef RL_V59
+#ifdef RL_V71A
+    S->v66_busy_ms = now_ms32() | 1u;              /* v7.1 (audit V68 #5): the watch feeds the key watchdog while the sound closes */
+    v59_son_stop();
+    S->v66_busy_ms = 0;
+#else
     v59_son_stop();                                /* sound ends with the last view, before the views are drained */
+#endif
 #endif
     n = now_us();
     trip = sh->guard_trip;
@@ -3384,6 +3675,28 @@ static int v57_clip_close(uint64_t t) {
         lkv(&l, "ms", (uint32_t)rl_udiv64(now_us() - S->v57_t_clip, 1000u)); lkv(&l, "lost_ring", sh->lost_ring); lkv(&l, "lost_busy", sh->lost_busy);
         lkv(&l, "retries", S->v55_retries); lkv(&l, "pauses", S->gaps); lkv(&l, "log_dropped", S->v57_log_dropped); lflush(&l);
     }
+#if defined(RL_V70C) && defined(RL_V71C)
+    /* v7.1 (limit of mod-v70-card): the clip's card line comes after the drain, so the last files are in it */
+    { lbuf l; l.n = 0; ls(&l, "v70_clip"); lkv(&l, "clip", S->clip_id); lkv(&l, "files", S->v70_st.files); lkv(&l, "slow", S->v70_st.slow);
+      lkv(&l, "avg_kBps", v70c_avg_kBps(&S->v70_st)); lkv(&l, "best_kBps", S->v70_st.best_kBps); lkv(&l, "best_size", S->v70_st.best_size);
+      lkv(&l, "best_ms", S->v70_st.best_ms); lkv(&l, "over_sdr50", S->v70_st.over_sdr50);
+      lkv(&l, "mb_since_on", (uint32_t)(S->v70_st.on_bytes >> 20)); lkv(&l, "last_slow_mb_on", S->v70_st.last_slow_mb_on); lflush(&l); }
+#endif
+#if defined(RL_V71S) || defined(RL_V71R) || defined(RL_V71K)
+    { lbuf l; l.n = 0; ls(&l, "v71_clip"); lkv(&l, "clip", S->clip_id);
+#ifdef RL_V71S
+      lkv(&l, "s1_n", S->v63_rd.s1_n); lkv(&l, "s1_quick", S->v63_rd.s1_quick); lkv(&l, "s1_rehalf", S->v63_rd.s1_rehalf);
+      lkv(&l, "fast_offs", S->v71_fast_offs); lkv(&l, "quick_ons", S->v71_quick_ons); lkv(&l, "wt_s1_offs", S->v711_wt_s1_offs);
+#endif
+#ifdef RL_V71R
+      lkv(&l, "silent_fail", S->v71_fail); lkv(&l, "raw_marks", S->v71_marks);
+#endif
+#ifdef RL_V71K
+      lkv(&l, "card_mark", S->v71_spd); lkv(&l, "meas_kBps", S->v71_meas_Bps >> 10); lkv(&l, "need_kBps", S->v71_need_Bps >> 10);
+      lkv(&l, "orange_windows", S->v71_orange_n);
+#endif
+      lflush(&l); }
+#endif
 #ifdef RL_V58
     v58_log("v58_osd_clip");
 #endif
@@ -3407,7 +3720,13 @@ static int v57_clip_tick(uint64_t t) {
     v58_tick();
 #endif
 #ifdef RL_V59
+#ifdef RL_V71R
+    S->v66_busy_ms = now_ms32() | 1u;              /* v7.1.1 (audit V71 #4): AUDIO.PCM blocks and flush, AUDIO.RLA: card writes too */
     v59_son_tick();
+    S->v66_busy_ms = 0;
+#else
+    v59_son_tick();
+#endif
 #endif
     v57_ev_drain();
 #ifdef RL_V60
@@ -3436,6 +3755,9 @@ static int v57_clip_tick(uint64_t t) {
     if (cmd == RB_CMD_STOP) { S->v57_why = why; return 1; }
 #endif
     if (S->v57_clip_failed) { S->v57_why = 10u; return 1; }
+#ifdef RL_V71R
+    if (S->v71_fail == 1u) { S->v71_fail = 2u; S->v57_why = 14u; return 1; }   /* v7.1: silent failure: clip ended, stop beep */
+#endif
 #ifdef RL_V66
     if (S->v66_card_full) { S->v57_why = 13u; return 1; }   /* v6.6: card full = normal end of the clip */
 #endif
@@ -3451,6 +3773,9 @@ static int v57_clip_tick(uint64_t t) {
 #endif
 #ifdef RL_V63
 #include "rl_v63.c"
+#ifdef RL_V69
+#include "rl_v69.c"
+#endif
 #endif
 
 static void worker_run(void) {
@@ -3482,6 +3807,14 @@ static void worker_run(void) {
     sleep_ms(RL_STEP_MS);
     st = f2_check_stock();
     if (st != 1) { log1("refused_f2_not_stock_or_fault", (uint32_t)st); say("RawLive : code d'av-cam inattendu, rien n'a ete fait."); return; }
+#ifdef RL_V713
+    /* v7.1.3 (audit V71.2 N1): 4K refused here, before the DMM ring, the card test, the stub page, the heartbeat and the F2
+     * patch: an ON in 4K reserves nothing and poses no hook ; the check after the rate wait stays (the menu may go to 4K) */
+    if (S->stage != STAGE_READ && v712_mode_check("on_early") != 0) {
+        v60_msg(V712_M_MODE, 0u, "RawLive : passe en HD 24p (pas 4K)");
+        log1("stop_not_hd24p_input_block", S->v712_p884); S->stop_why = 8; return;
+    }
+#endif
     sleep_ms(RL_STEP_MS);
     S->card_ok = card_query() == 0;                                 /* cluster and free space of the card */
     /* v4.3: right after a reboot or a card insertion, Fsys_GetFreeSpace once answered cluster=2048
@@ -3501,6 +3834,22 @@ static void worker_run(void) {
     }
     S->align = S->card_ok ? S->cluster : ALIGN_OF[S->cfg[CFG_ALIGN] < 3u ? S->cfg[CFG_ALIGN] : 0u];
     { lbuf l; l.n = 0; ls(&l, "card"); lkv(&l, "ok", S->card_ok); lkv(&l, "cluster", S->cluster); lkv(&l, "free_clusters", S->free_clusters); lflush(&l); }
+#ifdef RL_V70C
+    if (S->v70_getdrv) {   /* v7.0: one read-only query of the drive table, same family as Fsys_GetFreeSpace just above */
+#ifdef RL_V71C
+        uint8_t b[V70C_DRV_BYTES];                 /* v7.1: on the stack (a static array is .bss, refused by the SMOD v2 linker) */
+#else
+        static uint8_t b[V70C_DRV_BYTES];
+#endif
+        v70c_drive d; uint32_t i; int r;
+        for (i = 0; i < V70C_DRV_BYTES; i++) b[i] = 0;
+        r = S->v70_getdrv('A', b);
+        v70c_drive_parse(b, &d);
+        { lbuf l; l.n = 0; ls(&l, "v70_drive"); lkx(&l, "rc", (uint32_t)r); lkx(&l, "status", d.status); lkx(&l, "type", d.type);
+          lkv(&l, "block", d.block); lkx(&l, "speed", d.speed); lkv(&l, "rate", d.rate); lkx(&l, "fs", d.fs);
+          lkx(&l, "id0", v70c_le32(d.id)); lkx(&l, "id1", v70c_le32(d.id + 4)); lkx(&l, "id2", v70c_le32(d.id + 8)); lflush(&l); }
+    }
+#endif
 #ifdef RL_SERIE
     S->card_untrusted = 0; S->serie_budget = 0; S->serie_bytes = 0; S->test_peak = 0;
     if (S->card_ok && S->cluster < 16384u) {        /* first ON after install: 2048 / 506 for the whole ON */
@@ -3712,6 +4061,12 @@ serie_next:
         log1("stop_not_24p", mhz); S->stop_why = 8; return;
 #endif
     }
+#ifdef RL_V712
+    if (v712_mode_check("on") != 0) {   /* 4K (or another input block): refused before any arming */
+        v60_msg(V712_M_MODE, 0u, "RawLive : passe en HD 24p (pas 4K)");
+        log1("stop_not_hd24p_input_block", S->v712_p884); S->stop_why = 8; return;
+    }
+#endif
     if (S->stage == STAGE_CLIP) {
         verdict((uint32_t)rl_udiv64(S->rate_mhz, S->step));
         if (S->verdict == 2) { S->stop_why = 7; return; }
@@ -3837,11 +4192,18 @@ v57_again:
             if (r < 0) { if (!S->stop_why) S->stop_why = 23; break; }
             if (r == 2) { S->v57_user_stop = 1; break; }
             if (r == 1) {
+#ifdef RL_V69
+                v69_paused_turn();
+                v69_throttle(t);                   /* paused: gives every held slot back */
+#endif
                 if (t - last_status > 2000000u) { status_line("status_paused"); last_status = t; }
                 sleep_ms(2);
                 continue;
             }
         }
+#endif
+#ifdef RL_V69
+        if (S->stage == STAGE_CLIP) v69_throttle(t);
 #endif
         if (!snap_run && sh->phase == RL_PH_STARTED && !sh->guard_trip) {   /* first view running: progress after ~5 ms */
             if (!t_run) t_run = t;
@@ -4033,7 +4395,7 @@ v57_again:
         S->stop_why = 22;
     }
 v57_out:
-#ifdef RL_V59
+#if defined(RL_V59) && !defined(RL_V71A)
     v59_son_stop();                                /* a clip left by a full stop: files closed if the card is fine */
 #endif
     S->rb.live = 0; S->rb.recording = 0;           /* keys back to Sony */
@@ -4046,6 +4408,9 @@ v57_out:
 #endif
 #endif
     stop_all();                                    /* hook removed by the thread itself, never left to the menu */
+#if defined(RL_V57) && defined(RL_V59) && defined(RL_V71A)
+    v59_son_stop();                                /* v7.1 (audit V68 #2): the sound closes once F2 is removed (V64 #14) */
+#endif
 #if defined(RL_V48) && !defined(RL_V66)   /* v6.6 (audit #45): V48..V55 end lines dropped */
     if (sh->guard_trip == RL_TRIP_ROUTE) log1("v48_refused_route_values", sh->saved_pig[RL_SAVE_I478]);
     { lbuf l; l.n = 0; ls(&l, "v48_route"); lkv(&l, "mode", sh->v48_mode);
@@ -4201,6 +4566,9 @@ void rl_on(int on) {
 #ifdef RL_V68
     S->v68_broken = 0; S->v68_quit = 0;
 #endif
+#ifdef RL_V71A
+    S->v71_son_to = 0;
+#endif
     S->files_ok = S->frames_written = S->write_errors = S->write_max_ms = 0;
     S->drop_unproven = S->proven_sent = 0; S->last_seq = 0;
     S->bytes_written = S->write_us = 0; S->file_index = 0; S->irq_max_per_s = 0; S->flush_errors = 0;
@@ -4224,8 +4592,15 @@ void rl_on(int on) {
     S->flush_ = (fsys_h_t)resolve("/usr/lib/libInfraFsys.so", "Fsys_Flush");
     S->close_ = (fsys_h_t)resolve("/usr/lib/libInfraFsys.so", "Fsys_Close");
     S->remove_ = (fsys_remove_t)resolve("/usr/lib/libInfraFsys.so", "Fsys_Remove");
+#ifdef RL_V70C
+    S->v70_getdrv = (fsys_drvinfo_t)resolve("/usr/lib/libInfraFsys.so", "Fsys_GetDriveInfo");
+    S->v70_st.on_bytes = 0; S->v70_st.last_slow_mb_on = 0; v70c_clip_reset(&S->v70_st);
+#endif
     if (!S->open_ || !S->flush_ || !S->close_ || !S->remove_ || !S->getfree) { log1("on_refused_resolve_flush", 0); return; }
     if (!S->wdf || !S->mkdir_ || !S->gettime) { log1("on_refused_resolve", 0); return; }
+#ifdef RL_V71F
+    if (v71_fingerprint() != 0) return;            /* v7.1: not 8.2.5.7 at our hook addresses: nothing armed, nothing written */
+#endif
     {
         uint32_t g = S->cfg[CFG_GEOM] < 2u ? S->cfg[CFG_GEOM] : 0u, f = S->cfg[CFG_FPF] < 3u ? S->cfg[CFG_FPF] : 0u;
         S->geom = g; S->lines = GEOM_LINES[g];
@@ -4369,6 +4744,28 @@ void rl_on(int on) {
 #endif
 }
 
+#ifdef RL_V71F
+/* v7.1: firmware fingerprint at ON (menu thread), before the push / PPF gates open, the watch thread or the worker start:
+ * read only (/proc/self/maps, libObj code bytes, SIGBUS-guarded). Any mismatch: ON refused with a log line and an on-screen
+ * message. 0 ok, -1 refused. v7.1.1 (audit V71 #6, #7): no /dev/mem from the menu thread ; the av-cam checks (ORIL, F2 stock)
+ * stay where they were, in worker_run, before any hook is laid, with their own messages. */
+static int v71_fingerprint(void) {
+    const char *L = "/usr/lib/libObj.so";
+    uint32_t base = maps_scan(L, 0), bad = 0;
+    if (!base) bad |= V71F_BAD_LIBOBJ;
+    else {
+        if (!v57_lib_range(L, base + V71F_PUSH_TAIL, V71F_PUSH_TAIL_N, V71F_PUSH_TAIL_FNV)) bad |= V71F_BAD_PUSH;
+        if (!v57_lib_range(L, base + V71F_PPF_TAIL, V71F_PPF_TAIL_N, V71F_PPF_TAIL_FNV)) bad |= V71F_BAD_PPF;
+        if (!v57_lib_range(L, base + V61_BEEP_OFF, 22u, V61_BEEP_FNV)) bad |= V71F_BAD_BEEP;
+    }
+    S->v71_fp_bad = bad;
+    { lbuf l; l.n = 0; ls(&l, bad ? "v71_fingerprint_refused" : "v71_fingerprint_ok"); lkx(&l, "bad", bad); lkx(&l, "libobj", base); lflush(&l); }
+    if (!bad) return 0;
+    say("RawLive : firmware non reconnu (pas 8.2.5.7 aux adresses des crochets), ON refuse, rien n'a ete fait.");
+    return -1;
+}
+
+#endif
 __attribute__((visibility("default"), used))
 void rl_off(int on) {
     uint32_t i;

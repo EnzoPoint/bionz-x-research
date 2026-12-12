@@ -38,9 +38,40 @@ enum { RD65_SLOW_BUSY = 1u, RD65_SLOW_DIP = 2u };
 #define RD67_UNBLOCK_MAX 2u            /* v6.7 (audit V66 #1): unblocks by the cadence per clip ; then blocked until the clip ends */
 #endif
 
+#ifdef RL_V69
+/* v6.9, menu Viseur = Continu (essai), V64 clip 17 read again (NOTE-V69): Sony's viewfinder cadence takes 1 to 1.5 s to settle
+ * after the eye event, then our capture made Sony's W1 overrun its 20.8 ms job (w1_run_id4 = 1 on 2 of 3 views, never at 24p),
+ * then Sony dropped to 24..27 Hz and needed 0.5 to 1 s to come back even disarmed. So, in the viewfinder:
+ *   settle    EVF class held RD69_EVF_RUN_MS on every sample, eye present and unchanged RD69_EYE_MS, and the worker's register
+ *             probe (rl_v69.c) said Sony's input block in the viewfinder equals the one of this clip's 24p start (evf_gate 1) ;
+ *   strict    the V65 slow cycle and the dip-with-eye are not used: BUSY and LO pause as in V64 ;
+ *   canary    W1 still running at Sony's own id4 (stub counter v53_w1b, read only) RD69_W1B_N times within 0.5 s while
+ *             capturing in the viewfinder: pause CANARY, counted as a failed resume (2 failures: blocked until the eye leaves). */
+#define RD69_EVF_RUN_MS     2000u
+#define RD69_EYE_MS         1500u
+#define RD69_W1B_N          2u
+#define RD69_WHY_CANARY     128u
+#endif
+#ifdef RL_V71S
+/* v7.1 (ETUDE-DEBIT-CARTE-2 section 6, clip C20: the S1 rule cost 61 of 87 lost views): at the S1 press the push hook still
+ * cuts the pipeline at once (unchanged, V62 crash context) ; then, while Sony's id4 stays in [RD64_R24_LO, RD71_S1_MAX_MHZ)
+ * on the 0.3 s and 0.5 s windows, IRQ 37 at 0 and IRQ 36 per id4 at or above the RATIO guard (1.55), the S1 step 2 ends after
+ * RD71_S1_RUN_MS (V64: 700 ms of the 24p class and 1.5 s after the press, then 1 s more before the pipeline) ; the worker turns
+ * the pipeline back on at once. For RD71_S1_WATCH_MS after the last press, the first 0.3 s window at or above RD71_S1_MAX_MHZ
+ * puts the S1 step 2 back (pipeline off, HI threshold of step 2), as V64 did at the press. RATIO, RATIO3, HARD, HI, EYE kept. */
+#define RD71_S1_MAX_MHZ   30000u
+#define RD71_S1_RUN_MS    500u              /* v7.1.1 (audit V71 #3): 300 -> 500, no exposure in the model up to a 400 ms rise */
+#define RD71_S1_WATCH_MS  3000u
+#define RD711_S1_RATIO    170u              /* v7.1.1 (audit V71 #9): "clean" IRQ 36 per id4 from 1.70 (C20 first S1: 1.74) */
+#define V711_S1_SEEN_MS   250u              /* v7.1.1 (audit V71 #1): quick return at least this long after the last press */
+#endif
 struct rd65_in {
     struct rd64_in b;               /* same inputs as rd64 */
     uint32_t armed;                 /* stub frames_armed (views started) */
+#ifdef RL_V69
+    uint32_t w1b;                   /* stub v53_w1b: id4 where Sony's W1 was still running (read only) */
+    uint32_t evf_gate;              /* worker: 1 viewfinder registers equal to the 24p start, 0 not probed yet, 2 refused */
+#endif
 };
 
 struct rd65 {
@@ -64,6 +95,13 @@ struct rd65 {
 #endif
 #ifdef RL_V67
     uint32_t unblocks, eye_clip;    /* v6.7: cadence unblocks in this clip ; an eye event was seen in this clip */
+#endif
+#ifdef RL_V69
+    uint32_t wh[RD64_BUSY_W];       /* v6.9: v53_w1b history, same ring as bh */
+    uint32_t dw1, canary_n, evf_resumes, gate_wait;   /* last 0.5 s W1 overruns ; canary pauses ; viewfinder resumes ; refused by gate */
+#endif
+#ifdef RL_V71S
+    uint32_t s1w, s1_quick, s1_rehalf;   /* v7.1: S1 watch (pipeline back, halved again if fast) ; quick ends ; halved again */
 #endif
 };
 

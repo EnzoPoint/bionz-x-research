@@ -38,6 +38,13 @@
 #ifndef RD64_EVF_RESUME
 #define RD64_EVF_RESUME    1u          /* internal flag, no menu: 0 = V63 behaviour in the viewfinder (stay paused) */
 #endif
+#ifdef RL_V69
+/* v6.9: menu "Viseur" (Pause | Continu (essai)) read at each clip start ; the viewfinder class exists when either is on */
+static uint32_t rd69_evf(void);
+#define RD64_EVF_CLASS (RD64_EVF_RESUME || rd69_evf())
+#else
+#define RD64_EVF_CLASS RD64_EVF_RESUME
+#endif
 #ifndef RD64_S1_ADAPT
 #define RD64_S1_ADAPT      1u          /* internal flag, no menu: 0 = S1 handled by the cadence rules only (HI pause) */
 #endif

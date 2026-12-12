@@ -15,7 +15,7 @@ void rd64_init(struct rd64 *d) {
 
 uint32_t rd64_class(uint32_t m) {
     if (m >= RD64_R24_LO && m < RD64_R24_HI) return RD64_C_24P;
-    if (RD64_EVF_RESUME && m >= RD64_R48_LO && m < RD64_R48_HI) return RD64_C_EVF;
+    if (RD64_EVF_CLASS && m >= RD64_R48_LO && m < RD64_R48_HI) return RD64_C_EVF;
     return RD64_C_NONE;
 }
 

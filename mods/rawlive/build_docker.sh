@@ -1,5 +1,5 @@
 #!/bin/bash
-# Offline build of RawLive V68 in the mlv2-build:24.04 image (no network). From anywhere:
+# Offline build of RawLive V71.3 in the mlv2-build:24.04 image (no network). From anywhere:
 #   bash mods/rawlive/build_docker.sh
 # The inputs go into the container as a tar stream and out/ comes back the same way, so the checkout does not
 # have to be in a folder Docker Desktop shares. Then compare out/SHA256SUMS with README.md ("Rebuild").

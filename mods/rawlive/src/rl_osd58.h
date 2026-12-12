@@ -84,4 +84,24 @@ uint16_t o64_colour(uint32_t code);
 void o63_pause(const struct o58_cv *cv, uint32_t secs, uint32_t kind);
 const char *o63_word(uint32_t kind);
 #endif
+#if defined(RL_V71R) || defined(RL_V71K)
+/* v7.1: Sony's REC screen plus our marks, drawn only through the PPF hook (no direct OSD drawing, V62 crash cause K3):
+ *   raw = 1: small white "RAW" right of the timer (timer box x 140..157, y 399..412), left out past 59:59 (no room) ;
+ *   spd: card mark right of REC, 8 x 8 square x 146..153, y 361..368 with a 2-pixel black border: 1 green (measured card
+ *   rate covers the band), 2 orange (below what the band needs), 0 none. Same boxes as o58_frame, nothing else touched. */
+#define O71_GREEN  O58_RGBA(2, 14, 2, 15)
+#define O71_ORANGE O58_RGBA(15, 9, 0, 15)
+#define O71_RAW_X  72u                 /* in the 92-pixel box */
+#define O71_RAW_Y  10u
+#define O71_SQ_X   146u
+#define O71_SQ_Y   361u
+#define O71_SQ     8u
+void o71_frame(const struct o58_cv *cv, uint32_t secs, uint32_t raw, uint32_t spd);
+#endif
+#ifdef RL_V71R
+#define O71_M_FAIL 14u                 /* "RAW : ECHEC / AUCUN FICHIER" (red), after O60_M_SLOW */
+#endif
+#ifdef RL_V712
+#define O712_M_MODE 15u                /* "PASSE EN HD 24P / PAS 4K" (white): 4K or another input block, refused */
+#endif
 #endif

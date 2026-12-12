@@ -185,6 +185,10 @@ void rls_fifo_set(rls_state *s, uint8_t *fifo, uint32_t cap);
 void rls_final(rls_state *s, const rls_ops *o);
 /* Card side (worker): write what the FIFO holds to AUDIO.PCM, at most max bytes. Returns bytes written, < 0 on a card error. */
 int rls_drain(rls_state *s, const rls_ops *o, uint32_t max);
+#ifdef RL_V71A
+/* v7.1: cap the pcm_bytes of an AUDIO.RLA image to what AUDIO.PCM holds (CRC recomputed). Returns n. */
+uint32_t rls_side_clamp(uint8_t *out, uint32_t n, uint32_t pcm_max);
+#endif
 /* FIFO mode: rls_stop never reads the ring (rls_final did, on the sound side) ; it drains the FIFO, closes, writes AUDIO.RLA. */
 #endif
 

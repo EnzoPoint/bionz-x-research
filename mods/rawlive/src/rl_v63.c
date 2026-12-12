@@ -26,6 +26,22 @@ static void v63_clip_reset(void) {
     S->v65_thin = 0; S->v65_thin_carry = 0; S->v65_thinned = 0; S->v65_thinned_win = 0; S->v65_thin_ons = 0;
     S->v65_slow_writes = 0; S->v65_wdf_max = 0;
 #endif
+#ifdef RL_V70C
+    v70c_clip_reset(&S->v70_st);
+#endif
+#ifdef RL_V71S
+    S->v71_s1_q = 0; S->v71_fi = 0; S->v71_fast_offs = 0; S->v71_quick_ons = 0; S->v711_wt_s1_offs = 0;
+#endif
+#ifdef RL_V71R
+    S->v71_files0 = S->files_ok; S->v71_file_ms = now_ms32(); S->v71_fail = 0;
+#endif
+#ifdef RL_V712
+    S->v71_idle_n = 0; S->v712_said = 0;
+#endif
+#ifdef RL_V71K
+    S->v71_ki = S->v71_kn = 0; S->v71_orange_n = 0;
+    S->v71_spd = 0; S->v71_meas_Bps = 0;           /* v7.1.1 (audit V71 #10): no rate of the previous clip on the screen */
+#endif
 #ifdef RL_V66
     S->v66_pwhy = 0; S->v66_abort_pauses = 0; S->v66_card_full = 0; S->v66_stale_pauses = 0; S->v66_resume_held = 0;
     S->v66_ext_dis = 0; S->v66_sent_k = 0;
@@ -62,6 +78,9 @@ static int v63_pause(uint64_t t) {
     sh->v55_pipe = 0u; S->v55_pipe_on = 0;
     sh->arm = 0; DSB();
     for (i = 0; i < V52_CLEAN_US / 5000u && sh->state == RL_ST_RUNNING; i++) { sleep_ms(5); S->rb.beat_ms = now_ms32(); }
+#ifdef RL_V69
+    S->v69_thr_on = 0; if (S->v69_held) { uint32_t j; for (j = 0; j < S->nslots && j < RL_MAX_SLOTS; j++) if (sh->slot_state[j] == V69_SLOT_HELD) sh->slot_state[j] = RL_SLOT_FREE; S->v69_held = 0; }
+#endif
     n = now_us();
     trip = sh->guard_trip;
     { lbuf l; l.n = 0; ls(&l, "v63_pause_clean"); lkv(&l, "clip", S->clip_id); lkv(&l, "clean_ms", (uint32_t)rl_udiv64(n - t, 1000u));
@@ -114,6 +133,11 @@ static int v63_resume(uint64_t t) {
         log1("v63_not_rearmable_clip_end", sh->state); S->v57_why = 24u; return 2;
     }
 #endif
+#ifdef RL_V713
+    /* v7.1.3 (audit V71.2 N3): while a refusal of 4K is said, at most one /dev/mem read per V713_RETRY_MS (neither P5 nor
+     * +0x884 in between) ; signed difference, the stamp is set at each refused read */
+    if (S->v712_said && (int32_t)(now_ms32() - S->v713_retry_ms) < (int32_t)V713_RETRY_MS) return 1;
+#endif
     {   /* P5 again: Sony's raw reservation idle (read only, the V49 check before every first arming) */
         uint32_t wc = 0xffffffffu, ws = 0xffffffffu;
         long m = devmem_map(PG_RAWCTX, DM_RO, 0);
@@ -125,6 +149,26 @@ static int v63_resume(uint64_t t) {
             return 1;
         }
     }
+#ifdef RL_V712
+    {   /* v7.1.2: the menu may have switched Sony to 4K during the pause: no arming unless CamPig0 +0x884 is the HD 24p width ;
+         * waits (still paused, said once per pause), the user stops the clip or goes back to HD 24p */
+        uint32_t v = v712_read884();
+        if (!v712_mode_ok(v)) {
+            if (!S->v712_said) {
+                S->v712_said = 1; S->v712_mode_refused++; v712_mode_line("resume", v);
+                v60_msg(V712_M_MODE, 4000u, "RawLive : passe en HD 24p (pas 4K)");
+            }
+#ifdef RL_V713
+            S->v713_retry_ms = now_ms32();         /* N3: next read 250 ms later at the earliest */
+#endif
+            return 1;
+        }
+        if (S->v712_said) { S->v712_said = 0; v712_mode_line("resume", v); }
+#ifdef RL_V713
+        else v712_mode_line("resume", v);          /* N2: p884 and p804 logged at every resume */
+#endif
+    }
+#endif
 #ifdef RL_V66
     /* v6.6: resume only on a decision of a live watch thread that has seen the last eye event (else the eye event just
      * received by the push hook may not be in resume_ok yet) */
@@ -257,7 +301,11 @@ static void v66_block(uint8_t *o, uint32_t n) {
     /* v6.7: layout 2: t_us aims at the instant the counter reached seq (no half id4 late), bound = whole time per id4,
      * w2 bit 0 set as soon as the card may not take two more files (so it reaches the card), w5..w10 bit 1 sentinel laid */
     w[0] = V66_MAGIC; w[1] = 2u;
+#ifdef RL_V69
+    w[2] = (S->v66_card_full || S->v67_card_low ? 1u : 0u) | (S->v69_on ? 0u : 2u) | (S->v66_stale_pauses ? 4u : 0u);   /* v6.9: bit 1 = 0 with Viseur Continu */
+#else
     w[2] = (S->v66_card_full || S->v67_card_low ? 1u : 0u) | 2u | (S->v66_stale_pauses ? 4u : 0u);
+#endif
 #else
     w[0] = V66_MAGIC; w[1] = 1u;
     w[2] = (S->v66_card_full ? 1u : 0u) | 2u | (S->v66_stale_pauses ? 4u : 0u);
@@ -293,6 +341,12 @@ static void v63_clip_end(uint64_t t) {
     { lbuf l; l.n = 0; ls(&l, "v65_clip"); lkv(&l, "clip", S->clip_id); lkv(&l, "slow_n", S->v63_rd.slow_n); lkv(&l, "dips", S->v63_rd.dip_n);
       lkv(&l, "busy_kept", S->v63_rd.busy_kept); lkv(&l, "thinned", S->v65_thinned); lkv(&l, "thin_ons", S->v65_thin_ons);
       lkv(&l, "slow_writes", S->v65_slow_writes); lkv(&l, "wdf_max", S->v65_wdf_max); lkv(&l, "wmax", S->write_max_ms); lflush(&l); }
+#endif
+#if defined(RL_V70C) && !defined(RL_V71C)
+    { lbuf l; l.n = 0; ls(&l, "v70_clip"); lkv(&l, "clip", S->clip_id); lkv(&l, "files", S->v70_st.files); lkv(&l, "slow", S->v70_st.slow);
+      lkv(&l, "avg_kBps", v70c_avg_kBps(&S->v70_st)); lkv(&l, "best_kBps", S->v70_st.best_kBps); lkv(&l, "best_size", S->v70_st.best_size);
+      lkv(&l, "best_ms", S->v70_st.best_ms); lkv(&l, "over_sdr50", S->v70_st.over_sdr50);
+      lkv(&l, "mb_since_on", (uint32_t)(S->v70_st.on_bytes >> 20)); lkv(&l, "last_slow_mb_on", S->v70_st.last_slow_mb_on); lflush(&l); }
 #endif
 #ifdef RL_V67
     { lbuf l; l.n = 0; ls(&l, "v67_clip"); lkv(&l, "clip", S->clip_id); lkv(&l, "blocks_unblocked", S->v63_rd.unblocks);

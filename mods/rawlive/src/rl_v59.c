@@ -73,6 +73,10 @@ static void v68_rla_image(rls_state *a) {         /* sound thread only, while RU
     if (!S->v63_rla || __atomic_load_n(&S->v68_rla_ready, __ATOMIC_ACQUIRE) || t - S->v68_rla_t < V68_RLA_MS) return;
     S->v68_rla_t = t;
     S->v68_rla_n = rls_side_build(a, S->v63_rla, S->v63_rla_bytes);
+#ifdef RL_V71A
+    /* v7.1 (audit V68 #9): f_tail counts the bytes already written to AUDIO.PCM in this clip (zeroed at rls_start) */
+    if (S->v68_rla_n) rls_side_clamp(S->v63_rla, S->v68_rla_n, __atomic_load_n(&a->f_tail, __ATOMIC_ACQUIRE));
+#endif
     if (S->v68_rla_n) __atomic_store_n(&S->v68_rla_ready, 1u, __ATOMIC_RELEASE);
 }
 static void v68_aud_step(void) {
@@ -126,6 +130,9 @@ static int v68_take_back(void) {
     for (i = 0; i < V68_STOP_WAIT && __atomic_load_n(&S->v68_ack, __ATOMIC_ACQUIRE) != c; i++) sleep_ms(2);
     if (__atomic_load_n(&S->v68_ack, __ATOMIC_ACQUIRE) == c) return 0;
     S->v68_broken = 1; S->v59_son_want = 0;       /* never touch the state again while the thread may */
+#ifdef RL_V71A
+    S->v71_son_to = 1;                            /* v7.1: sound off until OFF, menu Son On refused (audit V68 #6) */
+#endif
     log1("v68_son_stop_timeout_sound_off", S->clip_id);
     return -1;
 }
@@ -186,6 +193,9 @@ static void v59_son_start(void) {
     int r;
     S->v59_son_open = 0;
     if (!S->v59_son_want || !S->v59_son || S->fault_seen) return;
+#ifdef RL_V71A
+    if (S->v71_son_to) return;                    /* v7.1 (audit V68 #6): a STOP timed out, the sound thread may still own the state */
+#endif
 #ifdef RL_V68
     if (!v68_fifo_mode()) rls_fifo_set(S->v59_son, 0, 0);     /* no thread: V67 inline copy */
     S->v68_rla_ready = 0; S->v68_rla_t = now_ms32(); S->v68_rla_w = 0;

@@ -151,6 +151,22 @@ uint32_t rls_side_build(const rls_state *s, uint8_t *out, uint32_t cap) {
     return need;
 }
 
+#ifdef RL_V71A
+/* v7.1 (audit V68 #9): a periodic AUDIO.RLA image must not announce more PCM than the card holds: header pcm_bytes capped to
+ * pcm_max (bytes already written to AUDIO.PCM), CRC recomputed. Returns n. */
+uint32_t rls_side_clamp(uint8_t *out, uint32_t n, uint32_t pcm_max) {
+    uint32_t c, v;
+    if (n < RLS_HDR) return n;
+    v = (uint32_t)out[44] | ((uint32_t)out[45] << 8) | ((uint32_t)out[46] << 16) | ((uint32_t)out[47] << 24);
+    if (v <= pcm_max) return n;
+    put32(out + 44, pcm_max);
+    c = crc_step(0xffffffffu, out, 60u);
+    c = crc_step(c, out + RLS_HDR, n - RLS_HDR);
+    put32(out + 60, ~c);
+    return n;
+}
+#endif
+
 /* ---- with callbacks ----------------------------------------------------------------------------- */
 static void stop_sound(rls_state *s, uint32_t flag) { s->flags |= flag; s->active = 0; }
 
@@ -376,7 +392,11 @@ static int step(rls_state *s, const rls_ops *o, int final) {
 int rls_start(rls_state *s, const rls_ops *o, const char *clip_dir, uint32_t ch, uint32_t mode, uint32_t align,
               uint32_t wp_bias, uint32_t flags_cfg, uint32_t want_base, uint32_t want_size, uint32_t ch2nd) {
     uint32_t pa[2], nw[2], r[2] = { 0, 0 }, i, e;
+#ifdef RL_V71A
+    uint64_t t = 0;                                  /* v7.1 (audit V68 #4): never used unset */
+#else
     uint64_t t;
+#endif
     uint8_t *p = (uint8_t *)s;
 #ifdef RL_V68
     uint8_t *ff = s->fifo;
@@ -386,6 +406,13 @@ int rls_start(rls_state *s, const rls_ops *o, const char *clip_dir, uint32_t ch,
 #ifdef RL_V68
     s->fifo = ff; s->fifo_cap = fc;                  /* the FIFO stays ; its counters start at 0 (no producer runs here) */
 #endif
+#ifdef RL_V71A
+    /* v7.1 (audit V68 #3): the V68 fields sit after the sync table and were never cleared: card_err stuck at 1 after one
+     * write error (every later clip of the ON without sound), per-clip counters cumulated since ON, bytes of the previous
+     * clip left in the FIFO. The sound thread is idle here (IDLE order, STOP acknowledged), the worker owns everything. */
+    s->f_wr = s->f_rd = 0; s->f_head = s->f_tail = 0; s->card_err = 0;
+    s->fifo_peak = s->fifo_full_n = s->busy_reads = s->relocks = s->drain_writes = s->rd_gap_max_us = 0;
+#endif
     s->ch = ch; s->mode = mode; s->align = align; s->wp_bias = wp_bias; s->flags_cfg = flags_cfg;
     s->ch2nd = ch2nd == ch ? 0xffffffffu : ch2nd;
     s->sync_stride = 1u;
@@ -393,7 +420,12 @@ int rls_start(rls_state *s, const rls_ops *o, const char *clip_dir, uint32_t ch,
     s->dir[i] = 0;
     if (ch > 2u || (mode == RLS_MODE_WDF && (!o->f_wdf || align < 512u || (align & (align - 1u))))) { s->flags |= RLS_F_BAD_RING; return -1; }
     rls_reg_runs(ch, pa, nw);
+#ifdef RL_V71A
+    {   int rr = o->rd_run(o->ctx, pa[0], nw[0], r);   /* v7.1 (audit V68 #4): busy lock = no sound this clip, not a fault */
+        if (rr) { if (rr != RLS_RD_BUSY) s->flags |= RLS_F_FAULT; return -1; } }
+#else
     if (o->rd_run(o->ctx, pa[0], nw[0], r)) { s->flags |= RLS_F_FAULT; return -1; }
+#endif
     s->base = r[0]; s->size = r[1];
     if (!rls_ring_ok(s->base, s->size) || (want_base && s->base != want_base) || (want_size && s->size != want_size)) {
         s->flags |= RLS_F_BAD_RING;
@@ -402,6 +434,9 @@ int rls_start(rls_state *s, const rls_ops *o, const char *clip_dir, uint32_t ch,
     s->active = 1;
     e = read_end(s, o, &t);
     if (e == 0xffffffffu) return -1;
+#ifdef RL_V71A
+    if (e == 0xfffffffeu) { s->active = 0; return -1; }   /* v7.1 (audit V68 #4): busy, t unset: refused, no fault flag */
+#endif
     (void)read_behind2(s, o, e);
     if (!s->active) return -1;
     s->last_end = e;
@@ -481,6 +516,12 @@ int rls_drain(rls_state *s, const rls_ops *o, uint32_t max) {
         if (n > s->fifo_cap - s->f_rd) n = s->fifo_cap - s->f_rd;
         if (n > RLS_STAGE_BYTES) n = RLS_STAGE_BYTES;
         if (n > max - done) n = max - done;
+#ifdef RL_V71A
+        /* v7.1 (audit V68 #1): mid-clip only whole RLS_STAGE_BYTES blocks (V67's 64 KiB writes, 3 per second) ; the rest
+         * goes at rls_stop (max = 0xffffffff). Per-clip counters start at 0 and the capacity is a multiple of 64 KiB, so a
+         * whole block never straddles the end of the FIFO. */
+        if (max != 0xffffffffu && n < RLS_STAGE_BYTES) break;
+#endif
         w = o->f_write(o->ctx, s->fh, s->fifo + s->f_rd, n);
         s->card_writes++;
         s->drain_writes++;

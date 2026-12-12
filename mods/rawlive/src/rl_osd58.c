@@ -155,7 +155,9 @@ void o58_erase(const struct o58_cv *cv) {
 
 #ifdef RL_V60
 /* v6.0: letters for the state messages (5x7 columns, bit 0 at the top, classic 5x7 font) ; one more data symbol. */
-#if defined(RL_V62)
+#if defined(RL_V712)
+__attribute__((used, aligned(4), visibility("hidden"))) const uint8_t o60_font[20u * 5u] = {   /* v7.1.2: + K ("PAS 4K") */
+#elif defined(RL_V62)
 __attribute__((used, aligned(4), visibility("hidden"))) const uint8_t o60_font[19u * 5u] = {
 #elif defined(RL_V61)
 __attribute__((used, aligned(4), visibility("hidden"))) const uint8_t o60_font[18u * 5u] = {
@@ -185,9 +187,14 @@ __attribute__((used, aligned(4), visibility("hidden"))) const uint8_t o60_font[1
 #ifdef RL_V62
     0x7F, 0x08, 0x08, 0x08, 0x7F,   /* H */
 #endif
+#ifdef RL_V712
+    0x7F, 0x08, 0x14, 0x22, 0x41,   /* K */
+#endif
 };
 static const uint8_t *o60_glyph(char c) {
-#if defined(RL_V62)
+#if defined(RL_V712)
+    static const char L[] = "ADFILMNOPSTUVWY.GQHK";
+#elif defined(RL_V62)
     static const char L[] = "ADFILMNOPSTUVWY.GQH";
 #elif defined(RL_V61)
     static const char L[] = "ADFILMNOPSTUVWY.GQ";
@@ -208,6 +215,9 @@ static const char *o67_slow_line(void) {
     case 1080u: return "GEOMETRY 1080";
     case 858u:  return "GEOMETRY 858";
     case 844u:  return "GEOMETRY 844";
+#ifdef RL_V712
+    case 736u:  return "GEOMETRY 736";
+#endif
     case 720u:  return "GEOMETRY 720";
     default:    return "AUTRE CARTE";   /* even 720 lines do not fit */
     }
@@ -233,6 +243,12 @@ const char *o60_line(uint32_t code, uint32_t line) {
     /* v6.6: line 0 padded to 14 letters so that the 15-letter split of o64_line falls between the two words (no B, J, K, X, Z) */
     case O60_M_EVF:     return line ? "RAW A L'ECRAN" : "VISEUR : PAUSE";
     case O60_M_STUCK:   return line ? "RETIRE L'ACCU" : "ETEINS CAMERA.";
+#ifdef RL_V71R
+    case O71_M_FAIL:    return line ? "AUCUN FICHIER" : "RAW : ECHEC   ";   /* line 0 padded to 14: the split falls between the words */
+#endif
+#ifdef RL_V712
+    case O712_M_MODE:   return line ? "PAS 4K" : "PASSE EN HD 24P";   /* 15 letters: the 15-letter split falls between the lines */
+#endif
 #ifdef RL_V67
     case O60_M_SLOW:    return line ? o67_slow_line() : "CARTE LENTE : ";
 #else
@@ -300,6 +316,9 @@ uint32_t o64_text(char *out, uint32_t code, uint32_t pause_kind) {
     return n;
 }
 uint16_t o64_colour(uint32_t code) {
+#ifdef RL_V71R
+    if (code == O71_M_FAIL) return O58_RED;
+#endif
 #ifdef RL_V66
     if (code == O60_M_STUCK || code == O60_M_SLOW) return O58_RED;
 #endif
@@ -321,5 +340,30 @@ void o63_pause(const struct o58_cv *cv, uint32_t secs, uint32_t kind) {
     mtext(f, O58_TIM_X - O58_LINE1_X, O58_TIM_Y - O58_LINE2_Y, t, 13u);
     mdilate(f, o);
     mblit(cv, O58_LINE2_Y, f, o, O58_WHITE);
+}
+#endif
+#if defined(RL_V71R) || defined(RL_V71K)
+void o71_frame(const struct o58_cv *cv, uint32_t secs, uint32_t raw, uint32_t spd) {
+    o58_mask f, o;
+    char t[12];
+    uint32_t n;
+    mzero(f);
+    mtext(f, O58_REC_X - O58_LINE1_X, O58_REC_Y - O58_LINE1_Y, "REC", 14u);
+    mdilate(f, o);
+    mblit(cv, O58_LINE1_Y, f, o, O58_RED);
+    mzero(f);
+    n = o58_fmt(t, secs);
+    mtext(f, O58_TIM_X - O58_LINE1_X, O58_TIM_Y - O58_LINE2_Y, t, 13u);
+    if (raw && n <= 5u) mtext_s(f, O71_RAW_X, O71_RAW_Y, "RAW");   /* "mm:ss" ends at x 66 with its border */
+    mdilate(f, o);
+    mblit(cv, O58_LINE2_Y, f, o, O58_WHITE);
+    if (spd == 1u || spd == 2u) {
+        uint16_t c = spd == 1u ? O71_GREEN : O71_ORANGE;
+        for (uint32_t y = 0; y < O71_SQ + 4u; y++)
+            for (uint32_t x = 0; x < O71_SQ + 4u; x++) {
+                uint32_t in = x >= 2u && x < O71_SQ + 2u && y >= 2u && y < O71_SQ + 2u;
+                px(cv, O71_SQ_X - 2u + x, O71_SQ_Y - 2u + y, in ? c : O58_BLACK);
+            }
+    }
 }
 #endif

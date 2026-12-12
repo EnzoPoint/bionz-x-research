@@ -31,8 +31,19 @@ static void v60_msg(uint32_t code, uint32_t ms, const char *txt) {
 #ifdef RL_V64
     /* v6.4: messages shown 2 s ; states kept while true: Sony films, start queued, waiting for a stable screen or 24p */
 #ifdef RL_V66
+#if defined(RL_V71R) && defined(RL_V712)
+    /* v7.1.2: "PASSE EN HD 24P / PAS 4K" kept (ms 0) at ON, 4 s at a clip start */
+    if (code != V60_M_SONY && code != V60_M_PREP && code != V66_M_STUCK &&
+        !((code == V62_M_DISP || code == V60_M_24P || code == V60_M_FULL || code == V712_M_MODE) && !ms) &&
+        (!ms || ms > V64_MSG_MS) && !((code == V66_M_SLOW || code == V66_M_EVF || code == V71_M_FAIL || code == V712_M_MODE) && ms <= 4000u))
+        ms = V64_MSG_MS;
+#elif defined(RL_V71R)
+    if (code != V60_M_SONY && code != V60_M_PREP && code != V66_M_STUCK && !((code == V62_M_DISP || code == V60_M_24P || code == V60_M_FULL) && !ms) &&
+        (!ms || ms > V64_MSG_MS) && !((code == V66_M_SLOW || code == V66_M_EVF || code == V71_M_FAIL) && ms <= 4000u)) ms = V64_MSG_MS;
+#else
     if (code != V60_M_SONY && code != V60_M_PREP && code != V66_M_STUCK && !((code == V62_M_DISP || code == V60_M_24P || code == V60_M_FULL) && !ms) &&
         (!ms || ms > V64_MSG_MS) && !((code == V66_M_SLOW || code == V66_M_EVF) && ms <= 4000u)) ms = V64_MSG_MS;
+#endif
 #else
     if (code != V60_M_SONY && code != V60_M_PREP && !((code == V62_M_DISP || code == V60_M_24P) && !ms) && (!ms || ms > V64_MSG_MS)) ms = V64_MSG_MS;
 #endif
@@ -76,6 +87,9 @@ static void v62_watch_detect(uint32_t t, uint32_t ok5, uint32_t m5, uint32_t ok1
         {   /* v6.5: rd65 (EVF settle 1.3 s, slow cycle instead of BUSY in the viewfinder, dip with the eye kept) */
             struct rd65_in q5;
             q5.b = q; q5.armed = S->sh ? S->sh->frames_armed : 0u;
+#ifdef RL_V69
+            q5.w1b = S->sh ? S->sh->v53_w1b : 0u; q5.evf_gate = S->v69_gate;
+#endif
             e4 = rd65_step(&S->v63_rd, &q5);
             S->v65_slow = S->v63_rd.slow;
             if (e4 & (RD65_EV_SLOW_ON | RD65_EV_SLOW_OFF | RD65_EV_DIP | RD64_EV_PAUSE | RD64_EV_RESUME_OK)) {
@@ -93,6 +107,17 @@ static void v62_watch_detect(uint32_t t, uint32_t ok5, uint32_t m5, uint32_t ok1
 #endif
         S->v63_why = S->v63_rd.why; S->v64_resume_step = S->v63_rd.resume_step; DMB();
         S->v64_s1 = S->v63_rd.s1;
+#if defined(RL_V71S) && defined(RL_V712)
+        /* v7.1.2 (audit V71 R3): cut on the level, not on the event: at every step while the S1 step 2 holds, clip open and not
+         * paused, a pipeline found on (the worker may have put 1 just after reading v64_s1 = 0) is put off here ; the counter
+         * counts only the real cuts (pipeline found on) */
+        if (S->v63_rd.s1 && q.recording && !q.paused && S->sh && S->sh->v55_pipe) { S->sh->v55_pipe = 0u; DSB(); S->v711_wt_s1_offs++; }
+#elif defined(RL_V71S)
+        /* v7.1.1 (audit V71 #2): an S1 step 2 (press seen, or id4 back at 30 Hz within 3 s) cuts the pipeline here at once, one
+         * word as the push hook does, not at the worker's next turn, which may sit in a card write for seconds ; the worker
+         * does the bookkeeping (v55_pipe_ctl, "switched off by the push hook") */
+        if ((e4 & RD64_EV_S1) && q.recording && !q.paused && S->sh) { S->sh->v55_pipe = 0u; DSB(); S->v711_wt_s1_offs++; }
+#endif
         S->v63_req = S->v63_rd.req; S->v63_resume_ok = S->v63_rd.resume_ok;
 #ifdef RL_V66
         /* v6.6 (audit V64 #1): the pause is executed here at once (pipeline off, arm = 0), not at the worker's next turn,
@@ -184,6 +209,36 @@ static void v62_watch_detect(uint32_t t, uint32_t ok5, uint32_t m5, uint32_t ok1
     S->rb.sony_known = 1;
 }
 #endif
+#ifdef RL_V71R
+/* v7.1: recording that fails silently (REC shown, nothing written): clip open, capture armed and not paused, the worker outside
+ * any card write and not draining, the clip older than 2 s, and no new file for V71_SILENT_MS. Then the screen says so (red,
+ * 4 s) and the worker ends the clip (why 14) with Sony's stop beep. Once per clip ; nothing written anywhere from here. */
+static void v71_silent_watch(uint32_t t) {
+    uint32_t f = S->files_ok, a;
+    if (!S->rb.recording || S->v71_fail) return;
+#ifdef RL_V712
+    /* v7.1.2 (audit V71 R4): a sample inside a card write of the worker (views or sound) waits: nothing reset, nothing counted ;
+     * the decision counts the samples taken outside card writes since the last file (10 = 1 s, 30 = 3 s) */
+    if (S->v66_busy_ms) return;
+    if (f != S->v71_files0 || S->v63_paused || S->v67_drain || !S->sh || !S->sh->arm || t - S->v60_clip_t0_ms < V71_SILENT_T0) {
+        S->v71_files0 = f; S->v71_file_ms = t; S->v71_armed0 = S->sh ? S->sh->frames_armed : 0u; S->v71_idle_n = 0; return;
+    }
+    S->v71_idle_n++;
+    a = S->sh->frames_armed - S->v71_armed0;
+    if (!((S->v71_idle_n >= V712_SILENT_N && a >= V71_SILENT_VIEWS) || S->v71_idle_n >= V712_SILENT_ALL_N)) return;
+#else
+    if (f != S->v71_files0 || S->v63_paused || S->v66_busy_ms || S->v67_drain || !S->sh || !S->sh->arm ||
+        t - S->v60_clip_t0_ms < V71_SILENT_T0) { S->v71_files0 = f; S->v71_file_ms = t; S->v71_armed0 = S->sh ? S->sh->frames_armed : 0u; return; }
+    a = S->sh->frames_armed - S->v71_armed0;
+    /* views started but none written for 1 s (worker side), or nothing at all for 3 s while armed (capture side) */
+    if (!((t - S->v71_file_ms >= V71_SILENT_MS && a >= V71_SILENT_VIEWS) || t - S->v71_file_ms >= V71_SILENT_ALL_MS)) return;
+#endif
+    S->v71_fail = 1; S->v71_fail_n++;
+    { lbuf l; l.n = 0; ls(&l, "v71_silent_fail"); lkv(&l, "clip", S->clip_id); lkv(&l, "ms_no_file", t - S->v71_file_ms);
+      lkv(&l, "files", f); lkv(&l, "armed", S->sh->frames_armed); lkv(&l, "lost_ring", S->sh->lost_ring); lkv(&l, "state", S->sh->state); lflush(&l); }
+    v60_msg(V71_M_FAIL, 4000u, "RawLive : prise RAW en echec, aucun fichier ecrit. Clip arrete.");
+}
+#endif
 static void v60_watch_step(void) {
 #ifdef RL_V62
     uint32_t q37s[1];
@@ -198,6 +253,9 @@ static void v60_watch_step(void) {
 #endif
     S->v60_si = ++n;
     S->rb.watch_ms = t;
+#ifdef RL_V71R
+    v71_silent_watch(t);
+#endif
 #ifdef RL_V66
     /* v6.6 (audit V64 #2): the worker is alive inside a card write (2.45 s seen): the key watchdog is fed from here, up to 15 s */
     if (S->rb.live && v66_may_beat(S->worker_alive, S->v66_busy_ms, t)) S->rb.beat_ms = t;
@@ -264,7 +322,11 @@ static void v60_watch_step(void) {
         uint32_t was = S->v60_msg;
         S->v60_msg = 0; S->v60_msg_until = 0;
         /* v6.7 (audit V66 #5, #27): "CARTE LENTE" shown 4 s, then "RAWLIVE PRET" again while nothing is going on */
-        if (was == V66_M_SLOW && S->rb.live && !S->rb.recording && !S->rb.prep &&
+        if ((was == V66_M_SLOW
+#ifdef RL_V71R
+             || was == V71_M_FAIL                  /* v7.1.1 (audit V71 #5): same for "RAW : ECHEC" */
+#endif
+            ) && S->rb.live && !S->rb.recording && !S->rb.prep &&
             ((S->rb.presses - S->rb.seen_presses) & 1u) == 0u) v60_msg(V60_M_READY, V60_RDY_MS, 0);
     }
 #else

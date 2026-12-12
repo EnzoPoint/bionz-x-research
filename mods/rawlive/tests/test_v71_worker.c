@@ -50,6 +50,9 @@
 #define RL_V67 1
 #ifndef BASELINE_V67
 #define RL_V68 1
+#ifndef NO_V71A
+#define RL_V71A 1
+#endif
 #endif
 #define RD64_EVF_RESUME 0u
 #define RL_EMU 0
@@ -127,6 +130,7 @@ typedef struct {
     volatile uint32_t v66_hk_dis; uint32_t v67_arm_over, v67_card_low, v67_drain, v67_last_set;
     uint8_t v66_laid[RL_MAX_SLOTS]; uint32_t v66_sent_lay_k;
     uint8_t *v68_fifo; uint32_t v68_stack, v68_gen, v68_rla_t, v68_rla_n, v68_rla_w, v68_broken;
+    uint32_t v71_son_to;                         /* v7.1 test: same field as mod rl_state (RL_V71A) */
     volatile uint32_t v68_alive, v68_quit, v68_cmd, v68_ack, v68_rla_ready;
 } rl_state;
 static rl_state st; static rl_shared shm;
